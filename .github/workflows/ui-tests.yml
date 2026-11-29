@@ -1,7 +1,7 @@
-# Actions > UI tests > Run workflow. The full XCUITest suite takes one to two hours, so it runs on
-# demand and not on every push. It runs on the newest iOS GitHub's runners have. Tether supports
-# iOS 26 and later, and iOS 27 isn't on the runners yet, so it needs a phone or a Mac with that
-# simulator (TESTING.md).
+# Actions > UI tests > Run workflow. The full XCUITest suite takes about two and a half hours, so it
+# runs on demand and not on every push. It runs on the newest iOS GitHub's runners have. Tether
+# supports iOS 26 and later, and iOS 27 isn't on the runners yet, so it needs a phone or a Mac with
+# that simulator (TESTING.md).
 name: UI tests
 
 on:
@@ -20,7 +20,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
-    timeout-minutes: 270 # 139 tests passed in the 150 min limit on iOS 26.5 for 1.14.0 (Nov 29), out of about 190
+    timeout-minutes: 240 # 191 tests ran past the old 150 min limit on iOS 26.5 for 1.14.0 (Nov 29)
     strategy:
       fail-fast: false
       matrix:
@@ -46,12 +46,13 @@ jobs:
       - name: UI tests
         run: |
           xcodegen generate --quiet
-          # Every test's line, with its time, so a slow or stuck run shows where. A test that hangs
-          # fails after 10 minutes instead of using up the job's time.
+          # Every test's line, with its time, as it finishes (grep holds back its output in a pipe
+          # without --line-buffered), so a slow or stuck run shows where. A test that hangs fails
+          # after 10 minutes instead of using up the job's time.
           xcodebuild test -project Tether.xcodeproj -scheme Tether -destination "id=$SIM" \
             -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/UITests.xcresult" \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 \
-            | grep -E "Test Case .* (passed|failed)|Executed [0-9]+ tests|error:|TEST (SUCCEEDED|FAILED)"
+            | grep --line-buffered -E "Test Case .* (passed|failed)|Executed [0-9]+ tests|error:|TEST (SUCCEEDED|FAILED)"
       # The result bundle has a screenshot of every failure. Open it in Xcode.
       - name: Keep the results of a failed run
         if: failure() || cancelled()
