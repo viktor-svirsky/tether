@@ -538,13 +538,13 @@ final class HotspotSession {
         if !sharing { forgetNeighbors() } // also when sharing stops, which comes through here
     }
 
-    /// The same as opening Tether, for Start Tether in Shortcuts: the 10 minutes' wait for the hotspot
-    /// starts again, sharing stopped while idle starts again, and sharing starts now if the hotspot
-    /// is on. True when the silent sound plays, so iOS keeps Tether running after the action ends.
-    /// `byYou`: Start on a widget, in Control Center or in Shortcuts, which takes away the note about
-    /// a Stop from there, since whoever stopped it started it again. A stop Tether made keeps its note.
+    /// Opening Tether, and Start on a widget, in Control Center or in Shortcuts: the 10 minutes' wait
+    /// for the hotspot starts again, sharing stopped while idle starts again, and sharing starts now if
+    /// the hotspot is on. True when the silent sound plays, so iOS keeps Tether running after the
+    /// action ends. `byYou` is a Start, which also takes away the note about a Stop from there, since
+    /// whoever stopped it started it again. Opening Tether, and a stop Tether made, keep their note.
     @discardableResult
-    func wake(byYou: Bool = false) -> Bool {
+    func wake(byYou: Bool) -> Bool {
         if waitingSince != nil { waitingSince = now() }
         if idleStopped != nil { idleStopped = nil }
         if byYou, lastStop?.reason == .byYou { dismissLastStop() }
@@ -559,7 +559,7 @@ final class HotspotSession {
         log("Tether on screen") // so a shared log shows whether a recovery waited for this (#231)
         // The background's last read, not the list from before the app left, until the sampler reads.
         if wireGuardConnected != watchedConnected { wireGuardConnected = watchedConnected }
-        wake()
+        wake(byYou: false)
     }
 
     /// iOS moved Tether to the background, see `inBackground`.
@@ -641,7 +641,8 @@ final class HotspotSession {
     private var serverSetup: WireGuardSetup {
         var setup = devices.setup
         if !readyLetIn { setup.ready = nil }
-        // A paused device's new config is paused before it's claimed too, which copies the pause.
+        // A paused device's new config is paused before it's claimed too. The claim copies the pause
+        // into the saved setup, see `WireGuardSetup.claimReady`.
         if let replacing, setup.ready?.paused == nil, let pause = setup.pause(of: replacing) { setup.ready?.paused = pause }
         // The ready one stays, paused like the rest: left out, a device scanning the code now would
         // look like one whose config no longer works.
@@ -1202,9 +1203,16 @@ final class HotspotSession {
     /// The server lets in exactly the saved devices, and the ready one while the add window is open. If
     /// it refuses the new list, it starts again with the saved setup, and a start that fails leaves it
     /// stopped: a removed device is never let in, the problem shows, and the watcher tries again.
-    /// `preparingReady` false leaves a full subnet without a code, see `claimReady`.
-    private func wireGuardPeersChanged(preparingReady: Bool = true) {
-        if preparingReady { devices.prepareReady() } // a removal on a full subnet makes room for the QR code
+    /// On a full subnet the only free address is one a device just left, by a removal or a new config.
+    /// It leaves the server's list first, which drops what was counted there, here and in Go, and only
+    /// then does the next code take it, so that code doesn't start with those bytes.
+    private func wireGuardPeersChanged() {
+        if devices.loaded, devices.setup.ready == nil { applyPeers() }
+        devices.prepareReady()
+        applyPeers()
+    }
+
+    private func applyPeers() {
         publishSetup()
         do {
             try server.setPeers(serverSetup, dns: dns(), blockLocal: blockLocal())
@@ -1275,7 +1283,6 @@ final class HotspotSession {
     /// Not saved means not claimed: the next check tries again. A code that isn't on the server can't
     /// have connected, whatever an older read says.
     private func claimReady(_ peers: [String: PeerStats], handshakeBy end: Date? = nil) {
-        let replacedAt = replacing.flatMap { id in devices.setup.peers.first { $0.id == id }?.address }
         guard readyLetIn, let ready = wireGuardReady, let reached = peers[ready.address], reached.connected,
               // Handshake times come in whole seconds, so one in the window's last second can't be told
               // from one just after it: only an earlier second counts.
@@ -1285,9 +1292,6 @@ final class HotspotSession {
         log(replacing == nil ? "WireGuard: a new device connected with the QR code" : "WireGuard: a device connected with its new config")
         if let id = replacing { monthlyUsage.newCounters(id) }
         replacing = nil
-        // On a full subnet the old address is the only free one. It leaves the server's list first,
-        // which drops what was counted there, so the next code doesn't start with it.
-        if replacedAt != nil, devices.setup.ready == nil { wireGuardPeersChanged(preparingReady: false) }
         wireGuardPeersChanged()
     }
 

@@ -259,7 +259,7 @@ final class ProxyTests: XCTestCase {
         sceneActive = false
         idleAfter = .tenMinutes
         _ = try proxyOn()
-        session.wake()
+        session.wake(byYou: true)
         server.proxyOpen = 1
         session.watch()
         for _ in 1 ... 11 {
@@ -286,7 +286,7 @@ final class ProxyTests: XCTestCase {
         idleAfter = .tenMinutes
         let proxy = try proxyOn()
         session.pauseWireGuardDevice(proxy.id)
-        session.wake()
+        session.wake(byYou: true)
         server.proxyOpen = 1
         session.watch()
         now = now.addingTimeInterval(11 * 60)
@@ -300,7 +300,7 @@ final class ProxyTests: XCTestCase {
         sceneActive = false
         idleAfter = .tenMinutes
         _ = try proxyOn()
-        session.wake()
+        session.wake(byYou: true)
         session.watch()
         for minute in 1 ... 30 {
             now = now.addingTimeInterval(60)

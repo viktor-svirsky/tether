@@ -1753,7 +1753,7 @@ final class HotspotSessionTests: XCTestCase {
             sound.interrupted = round.call
             sound.interruptedSinceTaken = round.callEnded
             session.callOn = { round.callOn }
-            if round.wake { session.wake() } else { session.syncWithHotspot() }
+            if round.wake { session.wake(byYou: true) } else { session.syncWithHotspot() }
             XCTAssertEqual(sound.playing, round.plays, line: round.line)
         }
     }
@@ -1858,9 +1858,9 @@ final class HotspotSessionTests: XCTestCase {
 
     func testWakeSaysWhetherTheSoundIsMade() {
         makeSession(sceneActive: false)
-        XCTAssertTrue(session.wake())
+        XCTAssertTrue(session.wake(byYou: true))
         sound.silent = true // iOS refused the audio session, in the background say
-        XCTAssertFalse(session.wake())
+        XCTAssertFalse(session.wake(byYou: true))
     }
 
     // MARK: Stopping when idle (#76)
@@ -1869,7 +1869,7 @@ final class HotspotSessionTests: XCTestCase {
     private func shareInTheBackground() {
         makeSession(sceneActive: false)
         address = hotspot
-        session.wake()
+        session.wake(byYou: true)
         session.watch()
     }
 
@@ -1880,7 +1880,7 @@ final class HotspotSessionTests: XCTestCase {
         makeSession(sceneActive: false)
         let a = "2607:fb91:88a2:e822::a"
         address = a
-        session.wake()
+        session.wake(byYou: true)
         session.watch()
         XCTAssertEqual(names?.changes, ["\(name()) \(a)"])
         now = minutes(10)
@@ -2450,7 +2450,7 @@ final class HotspotSessionTests: XCTestCase {
         session.watch()
         XCTAssertFalse(server.running, "the hotspot is still on, but it stays stopped")
         XCTAssertFalse(session.stopNow(), "stopping again changes nothing")
-        XCTAssertTrue(session.wake())
+        XCTAssertTrue(session.wake(byYou: true))
         XCTAssertTrue(server.running)
         XCTAssertTrue(session.awake)
         XCTAssertFalse(session.shortcutState().stoppedByYou)
@@ -2469,7 +2469,7 @@ final class HotspotSessionTests: XCTestCase {
         let stop = LastStop(at: minutes(10), reason: .idle(.tenMinutes))
         XCTAssertEqual(session.lastStop, stop)
         XCTAssertEqual(LastStop.load(from: noteDefaults), stop, "saved at once")
-        session.wake()
+        session.wake(byYou: true)
         XCTAssertNil(session.idleStopped, "sharing again")
         XCTAssertEqual(session.lastStop, stop, "the note stays")
         makeSession() // a relaunch
@@ -2488,7 +2488,7 @@ final class HotspotSessionTests: XCTestCase {
         shareInTheBackground()
         XCTAssertEqual(session.lastStop, LastStop(at: start, reason: .lowBattery(percent: 17)), "what the battery read, not the setting")
         battery = LowBatteryStop.Battery(percent: 20, charging: true)
-        session.wake()
+        session.wake(byYou: true)
         session.watch()
         now = minutes(5)
         XCTAssertTrue(session.stopNow())
@@ -2511,9 +2511,9 @@ final class HotspotSessionTests: XCTestCase {
         now = minutes(15)
         XCTAssertTrue(session.stopNow())
         XCTAssertEqual(session.lastStop?.reason, .byYou)
-        session.wake()
+        session.cameOnScreen()
         XCTAssertEqual(session.lastStop?.reason, .byYou, "opening Tether keeps it")
-        session.watch()
+        session.leftScreen()
         session.wake(byYou: true)
         XCTAssertNil(session.lastStop)
         XCTAssertNil(LastStop.load(from: noteDefaults))
@@ -2529,7 +2529,7 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertFalse(session.stopNow())
         XCTAssertTrue(session.stopIgnored)
         XCTAssertNil(session.lastStop, "nothing stopped")
-        session.wake()
+        session.wake(byYou: true)
         XCTAssertTrue(session.stopIgnored, "until Got it")
         session.dismissStopIgnored()
         XCTAssertFalse(session.stopIgnored)
@@ -2548,7 +2548,7 @@ final class HotspotSessionTests: XCTestCase {
         makeSession(sceneActive: false)
         server.startError = FakeServer.Failure()
         address = hotspot
-        session.wake()
+        session.wake(byYou: true)
         XCTAssertTrue(session.running)
         XCTAssertFalse(session.sharing)
         session.stopNow()
@@ -2559,7 +2559,7 @@ final class HotspotSessionTests: XCTestCase {
     /// A Stop with the hotspot off stopped nothing anyone used, so there's no note about it.
     func testAStopWithTheHotspotOffLeavesNoNote() {
         makeSession(sceneActive: false)
-        session.wake()
+        session.wake(byYou: true)
         XCTAssertFalse(session.stopNow(), "it wasn't sharing")
         XCTAssertNotNil(session.idleStopped)
         XCTAssertNil(session.lastStop)
@@ -2741,9 +2741,7 @@ final class HotspotSessionTests: XCTestCase {
     /// On a full subnet the replaced device's address is the only free one. It leaves the server's
     /// list before the next code takes it, so the next device doesn't start with what was counted there.
     func testOnAFullSubnetTheOldAddressLeavesTheServerBeforeTheNextCodeTakesIt() throws {
-        var saved = WireGuardSetup.new()
-        for n in 1...252 { _ = try XCTUnwrap(saved.addPeer(name: "Device \(n)")) }
-        let first = saved.peers[0]
+        let (saved, first) = try fullSubnet(peers: 252)
         makeSession(saved: saved)
         address = hotspot
         session.syncWithHotspot()
@@ -2753,12 +2751,51 @@ final class HotspotSessionTests: XCTestCase {
         server.connected = [ready.address]
         session.sampleTraffic()
         XCTAssertEqual(session.wireGuardPeers.first { $0.id == first.id }?.address, ready.address, "claimed")
-        let next = try XCTUnwrap(session.wireGuardReady)
-        XCTAssertEqual(next.address, first.address, "the only free one")
+        try assertLeftBeforeTaken(first.address, since: before)
+    }
+
+    /// The same with the new config downloaded from the page.
+    func testOnAFullSubnetADownloadedConfigsOldAddressLeavesTheServerFirst() throws {
+        let (saved, first) = try fullSubnet(peers: 252)
+        makeSession(saved: saved)
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow(replacing: first.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        let before = server.setups.count
+        XCTAssertEqual(page.ask(.config).status, .ok)
+        XCTAssertEqual(session.wireGuardPeers.first { $0.id == first.id }?.address, ready.address, "claimed")
+        try assertLeftBeforeTaken(first.address, since: before)
+    }
+
+    /// And with a device removed, where there was no code at all.
+    func testOnAFullSubnetARemovedDevicesAddressLeavesTheServerFirst() throws {
+        let (saved, first) = try fullSubnet(peers: 253)
+        makeSession(saved: saved)
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        XCTAssertNil(session.wireGuardReady, "no free address")
+        let before = server.setups.count
+        XCTAssertTrue(session.removeWireGuardDevice(first.id))
+        try assertLeftBeforeTaken(first.address, since: before)
+    }
+
+    /// A setup with `peers` devices, at most all 253 addresses, and its first device.
+    private func fullSubnet(peers: Int) throws -> (WireGuardSetup, WireGuardSetup.Peer) {
+        var saved = WireGuardSetup.new()
+        for n in 1...peers { _ = try XCTUnwrap(saved.addPeer(name: "Device \(n)")) }
+        return (saved, saved.peers[0])
+    }
+
+    /// The next code took `address`, and since setup `before` the server first had a list without it.
+    private func assertLeftBeforeTaken(_ address: String, since before: Int, line: UInt = #line) throws {
+        let next = try XCTUnwrap(session.wireGuardReady, line: line)
+        XCTAssertEqual(next.address, address, "the only free one", line: line)
         let after = Array(server.setups.dropFirst(before))
-        let withNext = try XCTUnwrap(after.firstIndex { $0.ready?.publicKey == next.publicKey })
-        XCTAssertTrue(after[..<withNext].contains { !$0.serverPeers.contains { $0.address == first.address } },
-                      "a list without the old address came first")
+        let withNext = try XCTUnwrap(after.firstIndex { $0.ready?.publicKey == next.publicKey }, line: line)
+        XCTAssertTrue(after[..<withNext].contains { !$0.serverPeers.contains { $0.address == address } },
+                      "a list without the old address came first", line: line)
     }
 
     // MARK: Rows against their limits (M2), and kept out (H1)
@@ -2808,7 +2845,7 @@ final class HotspotSessionTests: XCTestCase {
         makeSession(sceneActive: false, saved: saved)
         server.connected = [ipad.address]
         address = hotspot
-        session.wake()
+        session.wake(byYou: true)
         session.watch()
         XCTAssertEqual(session.connectedPeers.map(\.id), [ipad.id])
         XCTAssertTrue(session.stopNow())
@@ -2821,7 +2858,7 @@ final class HotspotSessionTests: XCTestCase {
         makeSession(sceneActive: false)
         sound.silent = true
         address = hotspot
-        session.wake()
+        session.wake(byYou: true)
         session.watch()
         XCTAssertFalse(session.awake, "the widgets don't say Sharing")
         XCTAssertTrue(session.up, "but nothing stopped it")
@@ -2844,7 +2881,7 @@ final class HotspotSessionTests: XCTestCase {
         makeSession(sceneActive: false)
         sound.silent = true
         address = hotspot
-        session.wake()
+        session.wake(byYou: true)
         session.watch()
         XCTAssertTrue(session.sharing, "the server runs for now")
         XCTAssertFalse(session.staysRunning)
@@ -2873,7 +2910,7 @@ final class HotspotSessionTests: XCTestCase {
         shareInTheBackground()
         now = minutes(10)
         session.watch()
-        XCTAssertTrue(session.wake())
+        XCTAssertTrue(session.wake(byYou: true))
         XCTAssertNil(session.idleStopped)
         XCTAssertTrue(server.running)
         XCTAssertFalse(session.shortcutState().idleStopped)
@@ -2886,7 +2923,7 @@ final class HotspotSessionTests: XCTestCase {
         now = minutes(10)
         session.watch()
         now = minutes(11)
-        session.wake()
+        session.wake(byYou: true)
         session.watch()
         now = minutes(20.9)
         session.watch()
