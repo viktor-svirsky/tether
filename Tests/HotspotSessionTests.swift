@@ -2719,6 +2719,25 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertNil(session.replacing)
     }
 
+    /// A new config started right after a download from the same computer is its own download, not a
+    /// repeat of the last one: the earlier answer was another device's config.
+    func testANewConfigRightAfterADownloadIsNotTheLastDownloadAgain() throws {
+        var saved = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(saved.addPeer(name: "iPad"))
+        makeSession(saved: saved)
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        let first = page.ask(.config)
+        XCTAssertTrue(first.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-Device.conf\""))
+        session.closeAddWindow()
+        session.openAddWindow(replacing: ipad.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        let second = page.ask(.config)
+        XCTAssertTrue(second.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-iPad.conf\""), "the iPad's new config")
+        XCTAssertEqual(session.wireGuardPeers.first { $0.id == ipad.id }?.publicKey, ready.publicKey, "the iPad took the new key")
+    }
+
     /// The code for a paused device's new config is let in paused, before anyone claims it: a device
     /// that scanned it gets nothing through until the device is resumed.
     func testANewConfigForAPausedDeviceIsPausedBeforeItsClaimed() throws {

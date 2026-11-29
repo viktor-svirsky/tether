@@ -583,6 +583,9 @@ final class HotspotSession {
     /// place, with its id, name, limit and pause, so its data count stays.
     func openAddWindow(replacing: WireGuardSetup.Peer.ID? = nil) {
         self.replacing = replacing
+        // A download from just before is another device's config: the page mustn't hand it out as a
+        // repeat for this one. Downloads after this one are still repeated, see ConfigPageHandler.
+        if replacing != nil { pageHandler.forget() }
         // A code still let in from a sheet closed less than 10 minutes ago may be on another device
         // already, which would take this one's place: a new code for this one.
         // Even when the new code can't be saved: the earlier one leaves the server all the same.
