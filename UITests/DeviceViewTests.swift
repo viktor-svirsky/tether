@@ -113,7 +113,9 @@ final class DeviceViewTests: TetherUITestCase {
         app.buttons["Rename"].firstMatch.tap()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
+        // It starts editing with the name selected. A tap then opens the edit menu, and on iOS 26.5 the
+        // keys typed under it land 6 to 24 seconds later, so it only taps a field that is not editing.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 2) { field.tap() }
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: name.count) + newName + "\n")
     }
 
