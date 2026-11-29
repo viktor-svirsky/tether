@@ -18,7 +18,7 @@ Lots of plans give the iPhone plenty of data, then cap, slow down or block Perso
 
 ![How Tether works: a laptop runs out of hotspot data, then connects to Tether over WireGuard and its traffic counts as the iPhone's own.](docs/tether.gif)
 
-<img src="docs/sharing.png" width="260" alt="Tether sharing with an iPad and a Windows PC"> <img src="docs/add-device.png" width="260" alt="Tether's Add a device sheet with a QR code"> <img src="docs/notifications.png" width="260" alt="Tether's Settings sheet with a switch for each kind of notification">
+<img src="docs/sharing.png" width="260" alt="Tether sharing with an iPad and a Windows PC"> <img src="docs/add-device.png" width="260" alt="Tether's Add a device sheet with a QR code"> <img src="docs/notifications.png" width="260" alt="Tether's Settings sheet: when to stop sharing, the data count reset day and the VPN rule">
 
 ## How it works
 
