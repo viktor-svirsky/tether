@@ -104,6 +104,15 @@ struct ProxyView: View {
                     Text("Turn off the proxy").foregroundStyle(Theme.danger)
                 }
                 .accessibilityIdentifier("proxy.off")
+                // On the button, where iOS points its popover.
+                .confirmationDialog(Copy.turnOffProxyTitle, isPresented: $confirmTurnOff, titleVisibility: .visible) {
+                    Button(Copy.turnOffProxyButton, role: .destructive) {
+                        model.setProxy(on: false)
+                        if !model.proxyOn { dismiss() }
+                    }
+                } message: {
+                    Text(Copy.turnOffProxyMessage)
+                }
             }
             .paperRow()
         }
@@ -118,14 +127,6 @@ struct ProxyView: View {
         .navigationTitle(ProxyStatus.name)
         .navigationBarTitleDisplayMode(.inline)
         .dataLimitQuestions($limitQuestions, limitChoice)
-        .confirmationDialog(Copy.turnOffProxyTitle, isPresented: $confirmTurnOff, titleVisibility: .visible) {
-            Button(Copy.turnOffProxyButton, role: .destructive) {
-                model.setProxy(on: false)
-                if !model.proxyOn { dismiss() }
-            }
-        } message: {
-            Text(Copy.turnOffProxyMessage)
-        }
     }
 
     /// What it used this period, like a device's (M4): the card, last month and its data limit.

@@ -2496,6 +2496,29 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(LastStop.load(from: noteDefaults), LastStop(at: minutes(5), reason: .byYou))
     }
 
+    /// Start on a widget or in Control Center takes away the note about a Stop from there: the person
+    /// who stopped it started it again. A note about a stop Tether made stays, as opening Tether leaves it.
+    func testAStartFromAWidgetTakesAwayOnlyTheNoteAboutAStop() {
+        idleAfter = .tenMinutes
+        shareInTheBackground()
+        now = minutes(10)
+        session.watch()
+        let idle = LastStop(at: minutes(10), reason: .idle(.tenMinutes))
+        XCTAssertEqual(session.lastStop, idle)
+        session.wake(byYou: true)
+        XCTAssertEqual(session.lastStop, idle, "it stopped by itself")
+        session.watch()
+        now = minutes(15)
+        XCTAssertTrue(session.stopNow())
+        XCTAssertEqual(session.lastStop?.reason, .byYou)
+        session.wake()
+        XCTAssertEqual(session.lastStop?.reason, .byYou, "opening Tether keeps it")
+        session.watch()
+        session.wake(byYou: true)
+        XCTAssertNil(session.lastStop)
+        XCTAssertNil(LastStop.load(from: noteDefaults))
+    }
+
     /// Stop on a widget or in Control Center does nothing while Tether is on screen, and Home says so
     /// until Got it (M11). Nothing is saved: Tether is open, and it says so now.
     func testAStopWhileOnScreenIsToldNotDone() {
@@ -2694,6 +2717,48 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(session.wireGuardPeers.map(\.id), [pc.id])
         XCTAssertEqual(session.wireGuardPeers.first?.publicKey, ready.publicKey)
         XCTAssertNil(session.replacing)
+    }
+
+    /// The code for a paused device's new config is let in paused, before anyone claims it: a device
+    /// that scanned it gets nothing through until the device is resumed.
+    func testANewConfigForAPausedDeviceIsPausedBeforeItsClaimed() throws {
+        var saved = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(saved.addPeer(name: "iPad"))
+        saved.pausePeer(ipad.id, .byYou)
+        makeSession(saved: saved)
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow(replacing: ipad.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        let letIn = try XCTUnwrap(server.lastSetup?.ready)
+        XCTAssertEqual(letIn.publicKey, ready.publicKey)
+        XCTAssertEqual(letIn.paused, .byYou)
+        session.resumeWireGuardDevice(ipad.id)
+        XCTAssertEqual(server.lastSetup?.ready?.publicKey, ready.publicKey)
+        XCTAssertNil(server.lastSetup?.ready?.paused, "resumed, it gets through")
+    }
+
+    /// On a full subnet the replaced device's address is the only free one. It leaves the server's
+    /// list before the next code takes it, so the next device doesn't start with what was counted there.
+    func testOnAFullSubnetTheOldAddressLeavesTheServerBeforeTheNextCodeTakesIt() throws {
+        var saved = WireGuardSetup.new()
+        for n in 1...252 { _ = try XCTUnwrap(saved.addPeer(name: "Device \(n)")) }
+        let first = saved.peers[0]
+        makeSession(saved: saved)
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow(replacing: first.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        let before = server.setups.count
+        server.connected = [ready.address]
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.first { $0.id == first.id }?.address, ready.address, "claimed")
+        let next = try XCTUnwrap(session.wireGuardReady)
+        XCTAssertEqual(next.address, first.address, "the only free one")
+        let after = Array(server.setups.dropFirst(before))
+        let withNext = try XCTUnwrap(after.firstIndex { $0.ready?.publicKey == next.publicKey })
+        XCTAssertTrue(after[..<withNext].contains { !$0.serverPeers.contains { $0.address == first.address } },
+                      "a list without the old address came first")
     }
 
     // MARK: Rows against their limits (M2), and kept out (H1)

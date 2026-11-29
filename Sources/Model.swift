@@ -485,13 +485,13 @@ final class Model: ObservableObject {
         session.syncWithHotspot()
     }
 
-    /// See `HotspotSession.wake`.
+    /// Start on a widget, in Control Center or in Shortcuts, see `HotspotSession.wake`.
     @discardableResult
     func wake() -> Bool {
         #if DEBUG
         if demo != nil { return true }
         #endif
-        return session.wake()
+        return session.wake(byYou: true)
     }
 
     /// See `HotspotSession.refuseStartAtLowBattery`. A stop it makes is told and shown now, as a

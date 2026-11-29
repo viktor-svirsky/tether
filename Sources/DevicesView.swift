@@ -142,6 +142,13 @@ struct DeviceView: View {
                         Text("Remove device").foregroundStyle(Theme.danger)
                     }
                     .accessibilityIdentifier("device.remove")
+                    // On the button, where iOS points its popover.
+                    .confirmationDialog("Remove \(current.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                        Button("Remove", role: .destructive) {
+                            // A removal that couldn't be saved stays here, and the screen says so.
+                            if model.removeWireGuardDevice(peer.id) { dismiss() }
+                        }
+                    }
                 } footer: {
                     Text("After that it can't connect. Delete its tunnel in its WireGuard app too.")
                         .foregroundStyle(Theme.secondary)
@@ -172,12 +179,6 @@ struct DeviceView: View {
             Button("Cancel", role: .cancel) {}
         }
         .modifier(SelectsAllOnEdit(pending: $selectsName))
-        .confirmationDialog("Remove \(current.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
-                // A removal that couldn't be saved stays here, and the screen says so.
-                if model.removeWireGuardDevice(peer.id) { dismiss() }
-            }
-        }
         // Closing it any way leaves this device as it was, unless its new config was claimed.
         .sheet(isPresented: $givingNewConfig) { AddDeviceSheet(model: model, replacing: peer.id) }
     }
