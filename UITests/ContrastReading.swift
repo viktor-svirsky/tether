@@ -23,11 +23,14 @@ enum ContrastReading {
 
     /// The weakest contrast between the background and a colour the text is drawn in, or nil when
     /// nothing is. The commonest colour is the background. A colour the text is drawn in fills the
-    /// inside of its strokes: at least `inside` of its pixels have all four neighbours in that same
-    /// colour. The in-between shades along a stroke's edges are one pixel thin, so they never count,
-    /// however many there are. A faint word is a flat run of its own colour, so it counts however
-    /// small a share of the image it covers.
-    static func weakestText(_ px: [UInt32], width w: Int, height h: Int, inside: Int = 3) -> Double? {
+    /// inside of its strokes: at least 3 of its pixels have all four neighbours in that same colour.
+    /// The in-between shades along a stroke's edges are one pixel thin, so they never count, however
+    /// many there are, and a faint word counts whatever share of the image it covers.
+    /// It can't read text whose strokes are under 3 pixels across, 1 point at 3x: a faint word that
+    /// thin beside ink reads as the ink. That's ultraLight and thin up to 17 points, light at 13 and
+    /// under, regular at 11, and narrow letters like "ill" at 13. Tether's smallest text, the 12 point
+    /// monospaced capitals, is thick enough, and its light weight is only in large ink titles.
+    static func weakestText(_ px: [UInt32], width w: Int, height h: Int) -> Double? {
         guard w >= 3, h >= 3, px.count == w * h else { return nil }
         var counts: [UInt32: Int] = [:]
         for c in px { counts[c, default: 0] += 1 }
@@ -40,7 +43,7 @@ enum ContrastReading {
                 filled[c, default: 0] += 1
             }
         }
-        return filled.filter { $0.value >= inside }.keys
+        return filled.filter { $0.value >= 3 }.keys
             .map { contrast($0, background) }
             .filter { $0 >= decorationBelow }
             .min()
