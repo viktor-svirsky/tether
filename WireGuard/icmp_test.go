@@ -4,23 +4,38 @@ import (
 	"bytes"
 	"fmt"
 	"net/netip"
+	"os"
+	"reflect"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
+	"golang.zx2c4.com/wireguard/tun/netstack"
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/checksum"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
+	"gvisor.dev/gvisor/pkg/waiter"
 )
 
+// pingEndpoint is the gVisor endpoint and wait queue inside a PingConn, which wireguard-go doesn't
+// export, like deviceStack. NewAt keeps the fields' types, so a change in wireguard-go fails loudly.
+func pingEndpoint(pc *netstack.PingConn) (tcpip.Endpoint, *waiter.Queue) {
+	v := reflect.ValueOf(pc).Elem()
+	ep := v.FieldByName("ep")
+	wq := v.FieldByName("wq")
+	return reflect.NewAt(ep.Type(), unsafe.Pointer(ep.UnsafeAddr())).Elem().Interface().(tcpip.Endpoint),
+		reflect.NewAt(wq.Type(), unsafe.Pointer(wq.UnsafeAddr())).Interface().(*waiter.Queue)
+}
+
 // pingFrom sends one echo request from the device and returns the reply, or an error after wait.
-// The read starts before the request goes out: wireguard-go's PingConn.Read waits for gVisor to
-// say a reply came without first checking the socket's queue, so a reply that landed before Read
-// was never read, and since gVisor says so only when the queue was empty, no later reply rescued it
-// (#363).
+// It doesn't use PingConn.Read: that waits for gVisor to say a reply came without first checking
+// the socket's queue, and gVisor says so only when the queue was empty, so a reply that landed
+// before Read was waiting was never read (#363). This read registers first, then sends, and tries
+// the queue before each wait, so a reply is read whenever it lands.
 func pingFrom(c *client, dst string, seq int, data []byte, wait time.Duration) (*icmp.Echo, error) {
 	pc, err := c.net.DialPingAddr(netip.Addr{}, netip.MustParseAddr(dst))
 	if err != nil {
@@ -31,28 +46,31 @@ func pingFrom(c *client, dst string, seq int, data []byte, wait time.Duration) (
 	if err != nil {
 		return nil, err
 	}
-	pc.SetReadDeadline(time.Now().Add(wait))
-	type result struct {
-		n   int
-		err error
+	ep, wq := pingEndpoint(pc)
+	e, replied := waiter.NewChannelEntry(waiter.EventIn)
+	wq.EventRegister(&e)
+	defer wq.EventUnregister(&e)
+	if _, err := pc.Write(b); err != nil {
+		return nil, err
 	}
 	buf := make([]byte, 65535)
-	reading, read := make(chan struct{}), make(chan result, 1)
-	go func() {
-		close(reading)
-		n, err := pc.Read(buf)
-		read <- result{n, err}
-	}()
-	// Read can't say when it waits, so the request goes out a moment after it started.
-	<-reading
-	time.Sleep(10 * time.Millisecond)
-	if _, err := pc.Write(b); err != nil {
-		return nil, err // the deferred Close ends the read
-	}
-	r := <-read
-	n, err := r.n, r.err
-	if err != nil {
-		return nil, err
+	deadline := time.After(wait)
+	var n int
+	for {
+		w := tcpip.SliceWriter(buf)
+		res, rerr := ep.Read(&w, tcpip.ReadOptions{})
+		if rerr == nil {
+			n = res.Count
+			break
+		}
+		if _, empty := rerr.(*tcpip.ErrWouldBlock); !empty {
+			return nil, fmt.Errorf("ping read: %s", rerr)
+		}
+		select {
+		case <-replied:
+		case <-deadline:
+			return nil, os.ErrDeadlineExceeded
+		}
 	}
 	m, err := icmp.ParseMessage(1, buf[:n])
 	if err != nil {
