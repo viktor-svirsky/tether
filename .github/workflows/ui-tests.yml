@@ -20,7 +20,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
-    timeout-minutes: 150 # 127 tests took 87 min on iOS 26.5 for 1.10.0 (Nov 16), 3 min short of the old 90
+    timeout-minutes: 270 # 139 tests passed in the 150 min limit on iOS 26.5 for 1.14.0 (Nov 29), out of about 190
     strategy:
       fail-fast: false
       matrix:
