@@ -14,8 +14,14 @@ extension TetherUITestCase {
     /// Flips one of Settings' ink switches (InkToggleStyle). Only the switch itself takes taps, at the
     /// row's right end, so a tap on the element's centre, which is the space after the label, does nothing.
     /// Scrolled into view first: a tap on a coordinate doesn't scroll, and help opened above can push
-    /// the row down.
+    /// the row down. On the iPhone Duo the element runs on under the status column at the screen's
+    /// right, past the row's cell, so the right end is the nearer of the two.
     func flip(_ toggle: XCUIElement) {
-        reveal(toggle).coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -25, dy: 0)).tap()
+        reveal(toggle)
+        let frame = toggle.frame
+        let cell = list.cells.allElementsBoundByIndex.first { $0.frame.minY <= frame.midY && frame.midY <= $0.frame.maxY }
+        let right = min(frame.maxX, cell?.frame.maxX ?? frame.maxX)
+        toggle.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: right - frame.minX - 25, dy: frame.height / 2)).tap()
     }
 }

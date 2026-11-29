@@ -3,6 +3,27 @@ import SwiftUI
 // The paper and ink pieces Settings, Diagnostics and the device and proxy screens share (#349).
 // They could move into Theme.swift once the other screens settle on the same ones.
 
+/// The dash in front of a row's title, drawn as a line the size and place of SF Pro's "–". As a
+/// Text it stayed in the accessibility tree on iOS 27 despite `accessibilityHidden`: a switch put
+/// it in its label ("–, Only share through a VPN"), and the contrast audit judged the thin line as
+/// text. `space` adds the width of the space that followed it in "– iPad".
+struct DashMark: View {
+    var space = false
+    /// The body text size, as Dynamic Type scales it. The measures are fractions of it, taken from
+    /// the "–" at 17 points: 8.7 wide in a 9.7 advance, 1.5 thick, its middle 4.7 above the baseline.
+    @ScaledMetric(relativeTo: .body) private var em: CGFloat = 17
+
+    var body: some View {
+        Rectangle()
+            .fill(Theme.secondary)
+            .frame(width: em * 0.51, height: em * 0.088)
+            .frame(width: em * 0.57, alignment: .center)
+            .padding(.trailing, space ? em * 0.25 : 0)
+            .alignmentGuide(.firstTextBaseline) { $0[.bottom] + em * 0.23 }
+            .accessibilityHidden(true)
+    }
+}
+
 /// A screen's large light title, the first row of its list. The navigation bar keeps the same title
 /// for VoiceOver's screen change and the UI tests, but doesn't show it (see `paperNavigationBar`).
 struct PaperTitle: View {
@@ -39,9 +60,7 @@ struct DashLabel: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("–")
-                .foregroundStyle(Theme.secondary)
-                .accessibilityHidden(true)
+            DashMark()
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .foregroundStyle(Theme.ink)

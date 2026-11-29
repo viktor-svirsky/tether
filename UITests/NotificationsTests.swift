@@ -24,7 +24,7 @@ final class NotificationsTests: TetherUITestCase {
 
     /// Back from the Notifications page to Settings.
     private func back() {
-        app.navigationBars["Notifications"].buttons.element(boundBy: 0).tap()
+        goBack(to: "Settings")
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5), "back on Settings")
     }
 
@@ -160,11 +160,14 @@ final class NotificationsTests: TetherUITestCase {
 
     /// The real notification center: the question on screen (Allow, the first time on this simulator),
     /// then leaving the screen shows the notice as a banner.
-    func testAskedOnScreenThenLeavingTheScreenPostsANotice() {
+    func testAskedOnScreenThenLeavingTheScreenPostsANotice() throws {
         launch(.notifying)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         waitUntilNotificationsAreAllowed(springboard)
         XCUIDevice.shared.press(.home)
+        if onIPhoneDuo, !app.wait(for: .runningBackground, timeout: 20), app.state == .runningForeground {
+            throw XCTSkip("the iPhone Duo simulator's Home button leaves Tether on screen")
+        }
         let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "iPad connected")).firstMatch
         // Usually a few seconds. Under the full suite, iOS can take 9 s to move Tether to the background,
         // then up to 10 s more in the notification's own steps (its Intelligence step times out at 10 s).

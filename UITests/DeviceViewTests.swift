@@ -36,7 +36,7 @@ final class DeviceViewTests: TetherUITestCase {
         XCTAssertEqual(reveal(element("device.limitFooter")).label,
                        "Counts data both ways. When iPad reaches it, Tether pauses iPad until the count resets. You can resume it sooner.")
         try audit(only: "device.")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(to: "Tether")
         openDevice("Windows PC")
         XCTAssertEqual(reveal(element("device.thisMonth")).label, "Not used this month", "no limit, no meter, no 0 bytes")
         XCTAssertEqual(reveal(element("device.limitFooter")).label,
@@ -138,7 +138,8 @@ final class DeviceViewTests: TetherUITestCase {
         // Frames read in one scroll position: a List drops rows far off screen, so each is checked
         // only while it's there.
         let remove = reveal(element("device.remove"))
-        XCTAssertLessThan(row.frame.maxY, remove.frame.minY, "above Remove")
+        // The two rows touch: Rename ends where Remove starts.
+        XCTAssertLessThanOrEqual(row.frame.maxY, remove.frame.minY, "above Remove")
         let limit = app.buttons["device.limit"].firstMatch
         if limit.exists { XCTAssertGreaterThan(row.frame.minY, limit.frame.maxY, "under the data") }
         let pause = element("device.pause")
@@ -204,7 +205,7 @@ final class DeviceViewTests: TetherUITestCase {
         XCTAssertTrue(pc.label.contains("Its config points at an old address. Give it a new config."), pc.label)
         XCTAssertFalse(element("device.iPad").label.contains("old address"), element("device.iPad").label)
         openDevice("Windows PC")
-        let warning = staticText("device.oldAddress") // the warning icon carries the identifier too
+        let warning = staticText("device.oldAddress")
         XCTAssertTrue(warning.waitForExistence(timeout: 5))
         XCTAssertEqual(warning.label, "Its config points at an old address of this iPhone, so it can't connect.")
         XCTAssertEqual(reveal(element("device.newConfig")).label, Copy.giveNewConfig)
@@ -273,12 +274,12 @@ final class DeviceViewTests: TetherUITestCase {
         alert.buttons["Cancel"].tap()
         waitUntilGone(alert)
         XCTAssertTrue(reveal(element("device.thisMonth")).label.contains("of 10 GB"), "the limit stays")
-        XCTAssertEqual(staticText("device.status").label, "Connected")
+        // At the top of the screen, which a small one like the iPhone Duo's scrolled away for the limit.
+        XCTAssertEqual(reveal(staticText("device.status")).label, "Connected")
         pickLimit("5 GB")
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["Set the limit and pause it"].tap()
-        let status = staticText("device.status")
-        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        let status = reveal(staticText("device.status"))
         let paused = expectation(for: NSPredicate(format: "label == 'Paused at its limit'"), evaluatedWith: status)
         XCTAssertEqual(XCTWaiter().wait(for: [paused], timeout: 10), .completed, status.label)
         XCTAssertTrue(reveal(element("device.thisMonth")).label.contains("of 5 GB"))
@@ -311,7 +312,7 @@ final class DeviceViewTests: TetherUITestCase {
         launch(.qrCodeUnsaved)
         openDevice("Windows PC")
         rename("Windows PC", to: "Work PC")
-        let problem = staticText("device.problem") // the warning icon carries the identifier too
+        let problem = staticText("device.problem")
         XCTAssertTrue(problem.waitForExistence(timeout: 5))
         XCTAssertEqual(problem.label, "The new name couldn't be saved.")
         // The title shows the saved name. The bar's identifier keeps what was typed, so the test reads the title itself.
@@ -338,7 +339,7 @@ final class DeviceViewTests: TetherUITestCase {
 
     func testLockedKeysShowTheProblemAndNoQRCode() {
         launch(.wireGuardLocked)
-        let banner = staticText("wireguard.problem") // the warning icon carries the identifier too
+        let banner = staticText("wireguard.problem")
         XCTAssertTrue(reveal(banner).exists)
         XCTAssertEqual(banner.label, lockedText)
         XCTAssertEqual(label(of: "status.title"), "Tether can't read its keys yet")

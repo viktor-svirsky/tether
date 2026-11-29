@@ -41,6 +41,10 @@ class TetherUITestCase: XCTestCase {
         return app
     }
 
+    /// The iPhone Duo simulator (model iPhone19,4, iOS 27.1). It doesn't turn, Home Screen included,
+    /// and the Home button leaves the app on screen.
+    var onIPhoneDuo: Bool { ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4" }
+
     // MARK: finding
 
     /// Any element with this accessibility identifier, whatever its type.
@@ -250,10 +254,16 @@ class TetherUITestCase: XCTestCase {
         XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5), "\(name)'s screen did not open")
     }
 
-    func goBack(to title: String) {
-        let back = app.navigationBars.buttons[title]
+    /// Back to the screen named `title`, through the back button. That's on the navigation bar, named
+    /// after the screen it goes back to. On iOS 27.1 the iPhone Duo floats it beside the screen
+    /// instead, outside the bar, named only by its identifier BackButton, and the bar's one button is
+    /// then the title. That fallback waits for BackButton to go, so it's only for going back to a
+    /// screen without a back button: Home, or the first screen of a sheet.
+    func goBack(to title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let inBar = app.navigationBars.buttons[title]
+        let back = inBar.exists ? inBar : app.buttons["BackButton"]
         back.tap()
-        waitUntilGone(back)
+        waitUntilGone(back, file: file, line: line)
     }
 
     // MARK: accessibility audit
@@ -267,13 +277,15 @@ class TetherUITestCase: XCTestCase {
     /// Let through, and listed in the test report (an attachment on the test): "Contrast nearly passed",
     /// iOS's own secondary text colour on the grouped background (section headers, footers, footnotes).
     /// It passes for large text only, and it is the system's colour, not ours. Only plain texts without an
-    /// identifier qualify, plus the elements named in `systemStyled`, each checked to use only system styling.
-    /// Any other element, an issue with no element, and every full contrast failure still fail the test.
+    /// identifier qualify, plus the elements named in `checkedColours` and the system's Done and Cancel.
+    /// Any other element and an issue with no element still fail the test, and so does a full contrast
+    /// failure, except for a text or button whose pixels read at 4.5:1 (see the closure).
     ///
     /// `types` defaults to everything but Dynamic Type and clipped text. Contrast reads the pixels, so it is only right for what
     /// is fully on screen: a contrast issue on an element that isn't fully inside the window (a row under the home
     /// indicator, say) is let through and listed. After scrolling, use `structuralAudit` for the rest.
-    /// `underSheet`: a half-height sheet leaves the screen behind it visible and dimmed. Its text is hidden
+    /// `underSheet`: a half-height sheet, or any sheet on a short screen like the iPhone Duo's, leaves the
+    /// screen behind it visible and dimmed. Its text is hidden
     /// from VoiceOver on purpose while the sheet is open, and the audit reports it as "Potentially
     /// inaccessible text" with no element. Only that exact case is let through.
     ///
@@ -309,20 +321,25 @@ class TetherUITestCase: XCTestCase {
                 let element = issue.element
                 if let prefix, !(element?.identifier.hasPrefix(prefix) ?? false) { return true }
                 let systemText = element?.elementType == .staticText && element?.identifier.isEmpty == true
-                let systemStyled = Self.systemStyled.contains(element?.identifier ?? "")
-                    || (element?.elementType == .button && Self.systemButtons.contains(element?.label ?? ""))
+                let checked = Self.checkedColours.contains(element?.identifier ?? "") || self.isSystemButton(element)
                 let offScreen = issue.auditType == .contrast
                     && element.map { !self.app.windows.firstMatch.frame.contains($0.frame) || self.underBar($0) || self.underKeyboard($0) } ?? false
                 // Before iOS 26 the bar turns see-through grey once content scrolls under it, and its system
                 // Done or Cancel in the system tint misses the audit there. It's Apple's button on Apple's bar.
-                let systemBarButton = issue.auditType == .contrast && element?.elementType == .button
-                    && Self.systemButtons.contains(element?.label ?? "")
+                let systemBarButton = issue.auditType == .contrast && self.isSystemButton(element)
                     && self.app.navigationBars.firstMatch.frame.contains(element?.frame ?? .null)
-                let known = (issue.compactDescription == "Contrast nearly passed" && (systemText || systemStyled))
+                // The audit on iOS 26.5 and 27 fails some ink texts on paper that read at 17:1, like Rename,
+                // a section header and the scan line under the QR code. A text or button there is measured
+                // again from the screen's pixels, and let through only if it reads at 4.5:1.
+                let remeasured = issue.auditType == .contrast && !offScreen
+                    && [.staticText, .button].contains(element?.elementType)
+                let measured = remeasured ? element.map { self.textContrast(of: $0, whole: true) } : nil
+                let known = (issue.compactDescription == "Contrast nearly passed" && (systemText || checked))
                     || (underSheet && issue.compactDescription == "Potentially inaccessible text" && element == nil)
-                    || offScreen || systemBarButton
+                    || offScreen || systemBarButton || (measured ?? 0) >= 4.5
                 if known {
-                    allowed.append("\(issue.compactDescription): \(element?.label ?? "(no element)")")
+                    let ratio = measured.map { String(format: ", measured %.1f:1", $0) } ?? ""
+                    allowed.append("\(issue.compactDescription): \(element?.label ?? "(no element)")\(ratio)")
                 } else {
                     // The failure itself names no element, so the log does.
                     print("Audit issue: \(issue.compactDescription), id \(element?.identifier ?? "-"), label \(element?.label ?? "(no element)")")
@@ -350,14 +367,16 @@ class TetherUITestCase: XCTestCase {
     }
 
     /// The contrast between a filled control's text and its fill, read from the screen's pixels, as
-    /// WCAG computes it. Only the middle of the control counts, inside its rounded ends: the commonest
-    /// colour there is the fill, and the colour furthest from it that covers at least 1% is the text.
-    func textContrast(of element: XCUIElement) -> Double {
+    /// WCAG computes it. Only the middle of the control counts, inside its rounded ends, or with `whole`
+    /// all of it: the commonest colour there is the fill, and the colour furthest from it that covers at
+    /// least 1% is the text. The dot grid's dots each cover less.
+    func textContrast(of element: XCUIElement, whole: Bool = false) -> Double {
         guard let image = XCUIScreen.main.screenshot().image.cgImage else { return 0 }
         let scale = CGFloat(image.width) / app.windows.firstMatch.frame.width
         let f = element.frame
-        let middle = CGRect(x: (f.minX + f.width * 0.25) * scale, y: (f.minY + f.height * 0.25) * scale,
-                            width: f.width * 0.5 * scale, height: f.height * 0.5 * scale).integral
+        let inset = whole ? 0 : 0.25
+        let middle = CGRect(x: (f.minX + f.width * inset) * scale, y: (f.minY + f.height * inset) * scale,
+                            width: f.width * (1 - 2 * inset) * scale, height: f.height * (1 - 2 * inset) * scale).integral
         guard let crop = image.cropping(to: middle) else { return 0 }
         let w = crop.width, h = crop.height
         var px = [UInt8](repeating: 0, count: w * h * 4)
@@ -389,8 +408,14 @@ class TetherUITestCase: XCTestCase {
 
     /// Toolbar buttons, drawn by the system in its own tint.
     static let systemButtons: Set<String> = ["Cancel", "Done"]
-    /// Tether's elements that use only `.secondary` text, the plain button tint or the system's red for a destructive button.
-    static let systemStyled: Set<String> = ["device.remove", "add.hint", "add.airdrop", "add.router", "notices.footer", "sharing.footer", "data.footer", "vpn.footer", "settings.logFooter", "add.proxy.result", "proxy.off"]
+    /// The system's own Done or Cancel. Tether's buttons have identifiers, like add.done, so they are judged as usual.
+    private func isSystemButton(_ element: XCUIElement?) -> Bool {
+        guard let element, element.elementType == .button, Self.systemButtons.contains(element.label) else { return false }
+        return element.identifier.isEmpty || element.identifier == element.label
+    }
+    /// Tether's elements whose colours are checked elsewhere: add.hint uses the system's `.secondary`, and
+    /// the rest `Theme.secondary` or `Theme.danger`, whose contrast PaletteTests checks on every background.
+    static let checkedColours: Set<String> = ["device.remove", "add.hint", "add.airdrop", "add.router", "notices.footer", "sharing.footer", "data.footer", "vpn.footer", "settings.logFooter", "add.proxy.result", "proxy.off"]
 
     /// The audit without contrast, for a screen that is scrolled (see `audit`).
     var structuralAudit: XCUIAccessibilityAuditType {

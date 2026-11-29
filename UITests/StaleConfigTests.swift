@@ -21,7 +21,8 @@ final class StaleConfigTests: TetherUITestCase {
             assertNowhere(text(containing: "This ticks off by itself"))
             // Back to the top: scrolled down to the warning, the first line sits under the sheet header.
             reveal(element("add.install"))
-            try audit()
+            // On a short screen like the iPhone Duo's, the main screen shows above the sheet.
+            try audit(underSheet: true)
             app.terminate()
         }
     }

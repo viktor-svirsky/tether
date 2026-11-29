@@ -45,7 +45,7 @@ final class SettingsResetDayTests: TetherUITestCase {
         let meter = reveal(element("device.thisMonth")).label
         XCTAssertTrue(meter.contains("3.12 GB of 10 GB since Oct 1") && meter.contains("Resets on November 15"), meter)
         XCTAssertFalse(meter.contains("since Oct 15"), meter)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(to: "Tether")
         openSettings()
         XCTAssertTrue(says(app.buttons["sharing.resetDay"].firstMatch, "15th"), "kept after closing: \(menu.label)")
     }
@@ -75,10 +75,11 @@ final class SettingsResetDayTests: TetherUITestCase {
         let lastPeriod = reveal(element("device.lastMonth")).label
         XCTAssertTrue(lastPeriod.contains("Sep 15 to Oct 14") && !lastPeriod.contains("Last month"), lastPeriod)
         add(screenshot("device-day-15"))
-        let footer = reveal(element("device.limitFooter")).label
-        XCTAssertTrue(footer.contains("until the count resets on November 15"), footer)
+        // The card says when it resets, so the footer doesn't say it again (L7).
+        XCTAssertEqual(reveal(element("device.limitFooter")).label,
+                       "Counts data both ways. When iPad reaches it, Tether pauses iPad until the count resets. You can resume it sooner.")
         try audit(only: "device.")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(to: "Tether")
         openDevice("Windows PC")
         XCTAssertEqual(reveal(element("device.thisMonth")).label, "Nothing used since Oct 15")
     }
@@ -93,7 +94,7 @@ final class SettingsResetDayTests: TetherUITestCase {
         XCTAssertTrue(reveal(element("device.lastMonth"), maxSwipes: 30).label.contains("Sep 15 to Oct 14"))
         reveal(element("device.thisMonth"), maxSwipes: 30)
         add(screenshot("device-day-15-large-text"))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(to: "Tether")
         // At this size the gear's row scrolls away with the list.
         reveal(element("settings.open"), maxSwipes: 30).tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))

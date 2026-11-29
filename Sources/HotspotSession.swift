@@ -819,8 +819,6 @@ final class HotspotSession {
         keepAlive.stop()
     }
 
-    var wireGuardNeedsReset: Bool { devices.needsReset }
-
     /// Gives up on saved keys this version can't read: a new server key and no devices.
     func resetWireGuard() {
         pageHandler.forget()

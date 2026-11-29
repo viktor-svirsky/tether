@@ -92,8 +92,9 @@ extension View {
         modifier(LiveCard())
     }
 
-    /// The small spaced-out label in capitals, like TETHER on top of a screen. VoiceOver and the
-    /// UI tests still read the words as written, since only the display is upper case.
+    /// The small spaced-out label in capitals, like TETHER on top of a screen. On iOS 27 the capitals
+    /// reach the text's accessibility label too. A text VoiceOver should read as written needs an
+    /// element of its own with the words as its label, like Home's TETHER.
     func monoCaps() -> some View {
         font(.system(.caption, design: .monospaced))
             .tracking(2)

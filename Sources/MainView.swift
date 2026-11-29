@@ -53,7 +53,8 @@ struct MainView: View {
                     HStack {
                         Text("Tether")
                             .monoCaps()
-                            // As written, whatever the capitals on screen do to the label.
+                            // iOS 27 puts the capitals in a text's label too. Read as written.
+                            .accessibilityElement(children: .ignore)
                             .accessibilityLabel("Tether")
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
@@ -230,7 +231,7 @@ struct HomeDeviceRow: View {
 
     private var nameText: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text("– ").foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            DashMark(space: true)
             Text(name).foregroundStyle(status == .connected ? Theme.ink : Theme.secondary)
         }
     }

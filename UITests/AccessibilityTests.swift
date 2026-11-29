@@ -110,7 +110,8 @@ final class AccessibilityTests: TetherUITestCase {
             XCTAssertTrue(reveal(element("add.open")).isHittable)
             try audit(only: "add.")
             openAddDevice()
-            try audit()
+            // On a short screen like the iPhone Duo's, the main screen shows above the sheet.
+            try audit(underSheet: true)
             app.segmentedControls.buttons["Computer or router"].tap()
             XCTAssertTrue(reveal(element("add.share")).isHittable)
             try audit(only: "add.")
@@ -153,7 +154,7 @@ final class AccessibilityTests: TetherUITestCase {
 
     func testQRCodeProblemPassesTheStructuralAudit() throws {
         launch(.qrCodeUnsaved)
-        reveal(staticText("add.problem")) // the warning icon carries the identifier too
+        reveal(staticText("add.problem"))
         try audit(types: structuralAudit)
     }
 

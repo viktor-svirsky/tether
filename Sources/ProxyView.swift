@@ -12,8 +12,9 @@ struct ProxyView: View {
     @State private var copied: Date?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The room under the list for the Copied capsule, grown with the text like the capsule.
-    @ScaledMetric(relativeTo: .subheadline) private var copiedRoom: CGFloat = 64
+    /// The Copied capsule's line of text, which grows with the text size. The room under the list
+    /// for the capsule is that line plus its padding, 44 points, which stays the same.
+    @ScaledMetric(relativeTo: .subheadline) private var copiedLine: CGFloat = 20
 
     /// Off once turned off from here, until the screen goes.
     private var proxy: WireGuardSetup.Proxy { model.proxy ?? WireGuardSetup.Proxy(on: false) }
@@ -111,7 +112,7 @@ struct ProxyView: View {
         // Closer than a grouped list's gaps, like the board's rows.
         .listSectionSpacing(12)
         // Room under Turn off, so the Copied capsule does not cover it (L4).
-        .contentMargins(.bottom, copiedRoom, for: .scrollContent)
+        .contentMargins(.bottom, 44 + copiedLine, for: .scrollContent)
         .animation(PaperMotion.change(reduceMotion: reduceMotion), value: rows(servers: servers.count))
         .copiedToast($copied, id: "proxy.copied")
         .navigationTitle(ProxyStatus.name)

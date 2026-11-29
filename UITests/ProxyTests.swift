@@ -32,7 +32,7 @@ final class ProxyTests: TetherUITestCase {
         // Yes opens the WireGuard steps, and Back comes back to the question.
         element("add.way.wireGuard").tap()
         XCTAssertEqual(label(of: "add.step1"), "Step 1 of 4, Join this iPhone's hotspot")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(to: "Add a device")
         XCTAssertTrue(element("add.question").waitForExistence(timeout: 5))
         assertNowhere(element("proxy.row"), message: "nothing turned the proxy on")
     }
@@ -128,7 +128,8 @@ final class ProxyTests: TetherUITestCase {
         for appearance in [XCUIDevice.Appearance.light, .dark] {
             XCUIDevice.shared.appearance = appearance
             launch(.addDeviceProxy, screen: "add.proxy.step1")
-            try audit()
+            // On a short screen like the iPhone Duo's, the main screen shows above the sheet.
+            try audit(underSheet: true)
             reveal(element("add.proxy.where5"))
             try audit(only: "add.")
             app.terminate()
@@ -208,6 +209,27 @@ final class ProxyTests: TetherUITestCase {
         XCTAssertEqual(copied.label, Copy.copied)
     }
 
+    /// A second copy while Copied shows starts its time again: it stays past the first copy's end.
+    func testASecondCopyStartsCopiedsTimeAgain() {
+        launch(.proxy, arguments: ["-copiedToast.shownFor", "10"])
+        openProxy()
+        let button = reveal(element("proxy.server.copy"))
+        let tapped = Date()
+        button.tap()
+        let copied = element("proxy.copied")
+        XCTAssertTrue(copied.waitForExistence(timeout: 5))
+        // It showed by now, so the first copy's 10 s end by shown + 10, and not before tapped + 10.
+        let shown = Date()
+        Thread.sleep(until: shown.addingTimeInterval(4))
+        let again = Date()
+        button.tap()
+        XCTAssertLessThan(Date().timeIntervalSince(tapped), 10, "copied again while it still showed")
+        Thread.sleep(until: shown.addingTimeInterval(12))
+        XCTAssertTrue(copied.exists, "still there after the first copy's time")
+        XCTAssertLessThan(Date().timeIntervalSince(again), 10, "read before the second copy's time ran out")
+        waitUntilGone(copied, timeout: 15)
+    }
+
     /// Pause, then how long from its menu, as for a device (M4).
     private func pause(for length: String) {
         let pause = reveal(element("proxy.pause"))
@@ -280,7 +302,8 @@ final class ProxyTests: TetherUITestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         XCTAssertTrue(alert.staticTexts["With a 50 MB limit it pauses now, until the count resets on November 1."].exists)
         alert.buttons["Set the limit and pause it"].tap()
-        let paused = expectation(for: NSPredicate(format: "label == 'Status, Paused at its limit'"), evaluatedWith: element("proxy.status"))
+        // At the top of the screen, which a small one like the iPhone Duo's scrolled away for the limit.
+        let paused = expectation(for: NSPredicate(format: "label == 'Status, Paused at its limit'"), evaluatedWith: reveal(element("proxy.status")))
         XCTAssertEqual(XCTWaiter().wait(for: [paused], timeout: 10), .completed, label(of: "proxy.status"))
         XCTAssertTrue(reveal(element("proxy.resume")).exists)
     }

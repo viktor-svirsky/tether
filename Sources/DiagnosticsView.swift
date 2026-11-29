@@ -8,8 +8,9 @@ struct DiagnosticsView: View {
     @ObservedObject var model: Model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copied: Date?
-    /// The room under the list for the Copied capsule, grown with the text like the capsule.
-    @ScaledMetric(relativeTo: .subheadline) private var copiedRoom: CGFloat = 72
+    /// The Copied capsule's line of text, which grows with the text size. The room under the list
+    /// for the capsule is that line plus its padding, 52 points, which stays the same.
+    @ScaledMetric(relativeTo: .subheadline) private var copiedLine: CGFloat = 20
 
     var body: some View {
         // The counters change at most once a second, here. Each value animates only when it changed.
@@ -47,7 +48,7 @@ struct DiagnosticsView: View {
             .listSectionSpacing(.compact)
             .paperList()
             // Room under the last row, so "Copied" doesn't cover it.
-            .contentMargins(.bottom, copiedRoom, for: .scrollContent)
+            .contentMargins(.bottom, 52 + copiedLine, for: .scrollContent)
         }
         .copiedToast($copied, id: "diagnostics.copied")
         .paperNavigationBar("Diagnostics")

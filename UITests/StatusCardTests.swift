@@ -113,8 +113,10 @@ final class StatusCardTests: TetherUITestCase {
             XCTAssertTrue(reveal(element(id)).exists, id)
         }
         assertNowhere(element("notes.more"))
-        XCTAssertLessThan(element("battery.low").frame.maxY, element("stale.warning").frame.minY, "warnings in one order")
-        XCTAssertLessThan(element("app.expiry").frame.maxY, element("note.lastStop").frame.minY, "notes after warnings")
+        // Each pair read in one scroll position: a List drops rows far off screen, like the battery
+        // warning once the last note is revealed.
+        XCTAssertLessThan(reveal(element("battery.low")).frame.maxY, element("stale.warning").frame.minY, "warnings in one order")
+        XCTAssertLessThan(reveal(element("app.expiry")).frame.maxY, element("note.lastStop").frame.minY, "notes after warnings")
     }
 
     /// Tether offers notifications on Home instead of iOS asking by itself (M7). Not now hides it
