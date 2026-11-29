@@ -239,7 +239,7 @@ struct WireGuardSetup: Codable, Equatable {
         }
         // Not at the address the old config had: the server still carries what it counted there
         // until that address leaves its list, and a new device would start with those bytes. On a
-        // full subnet there's none until it has left, see `HotspotSession.claimReady`.
+        // full subnet there's none until it has left, see `HotspotSession.wireGuardPeersChanged`.
         ready = newReady(skipping: freed)
         return true
     }
