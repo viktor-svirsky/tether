@@ -102,7 +102,9 @@ final class NotificationsTests: TetherUITestCase {
 
     func testTheTitleIsNotAButton() {
         launch(.sharing)
-        app.staticTexts["Tether"].firstMatch.tap()
+        let name = staticText("home.name")
+        XCTAssertEqual(name.label, "Tether", "read as written, not in capitals")
+        name.tap()
         XCTAssertFalse(app.navigationBars["Settings"].waitForExistence(timeout: 2), "a tap on the title opened Settings")
     }
 

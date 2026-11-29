@@ -111,7 +111,7 @@ final class AccessibilityTests: TetherUITestCase {
             try audit(only: "add.")
             openAddDevice()
             // On a short screen like the iPhone Duo's, the main screen shows above the sheet.
-            try audit(underSheet: true)
+            try audit(underSheet: onIPhoneDuo)
             app.segmentedControls.buttons["Computer or router"].tap()
             XCTAssertTrue(reveal(element("add.share")).isHittable)
             try audit(only: "add.")

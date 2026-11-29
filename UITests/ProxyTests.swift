@@ -129,7 +129,7 @@ final class ProxyTests: TetherUITestCase {
             XCUIDevice.shared.appearance = appearance
             launch(.addDeviceProxy, screen: "add.proxy.step1")
             // On a short screen like the iPhone Duo's, the main screen shows above the sheet.
-            try audit(underSheet: true)
+            try audit(underSheet: onIPhoneDuo)
             reveal(element("add.proxy.where5"))
             try audit(only: "add.")
             app.terminate()
@@ -211,23 +211,24 @@ final class ProxyTests: TetherUITestCase {
 
     /// A second copy while Copied shows starts its time again: it stays past the first copy's end.
     func testASecondCopyStartsCopiedsTimeAgain() {
-        launch(.proxy, arguments: ["-copiedToast.shownFor", "10"])
+        launch(.proxy, arguments: ["-copiedToast.shownFor", "20"])
         openProxy()
         let button = reveal(element("proxy.server.copy"))
         let tapped = Date()
         button.tap()
         let copied = element("proxy.copied")
         XCTAssertTrue(copied.waitForExistence(timeout: 5))
-        // It showed by now, so the first copy's 10 s end by shown + 10, and not before tapped + 10.
+        // It showed by now, so the first copy's 20 s end by shown + 20, and not before tapped + 20.
         let shown = Date()
-        Thread.sleep(until: shown.addingTimeInterval(4))
+        Thread.sleep(until: shown.addingTimeInterval(8))
         let again = Date()
         button.tap()
-        XCTAssertLessThan(Date().timeIntervalSince(tapped), 10, "copied again while it still showed")
-        Thread.sleep(until: shown.addingTimeInterval(12))
+        XCTAssertLessThan(Date().timeIntervalSince(tapped), 20, "copied again while it still showed")
+        // 4 s after the first copy's end, and 4 s before the second's.
+        Thread.sleep(until: shown.addingTimeInterval(24))
         XCTAssertTrue(copied.exists, "still there after the first copy's time")
-        XCTAssertLessThan(Date().timeIntervalSince(again), 10, "read before the second copy's time ran out")
-        waitUntilGone(copied, timeout: 15)
+        XCTAssertLessThan(Date().timeIntervalSince(again), 20, "read before the second copy's time ran out")
+        waitUntilGone(copied, timeout: 25)
     }
 
     /// Pause, then how long from its menu, as for a device (M4).

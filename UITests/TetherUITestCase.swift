@@ -71,7 +71,7 @@ class TetherUITestCase: XCTestCase {
         }
     }
 
-    /// The static text with this identifier. For a Label (icon and text) the icon carries the identifier too.
+    /// The static text with this identifier.
     func staticText(_ id: String) -> XCUIElement {
         app.staticTexts.matching(identifier: id).firstMatch
     }
@@ -255,13 +255,13 @@ class TetherUITestCase: XCTestCase {
     }
 
     /// Back to the screen named `title`, through the back button. That's on the navigation bar, named
-    /// after the screen it goes back to. On iOS 27.1 the iPhone Duo floats it beside the screen
+    /// after the screen it goes back to. On the iPhone Duo (iOS 27.1) it floats beside the screen
     /// instead, outside the bar, named only by its identifier BackButton, and the bar's one button is
     /// then the title. That fallback waits for BackButton to go, so it's only for going back to a
     /// screen without a back button: Home, or the first screen of a sheet.
     func goBack(to title: String, file: StaticString = #filePath, line: UInt = #line) {
         let inBar = app.navigationBars.buttons[title]
-        let back = inBar.exists ? inBar : app.buttons["BackButton"]
+        let back = onIPhoneDuo && !inBar.exists ? app.buttons["BackButton"] : inBar
         back.tap()
         waitUntilGone(back, file: file, line: line)
     }
@@ -279,7 +279,7 @@ class TetherUITestCase: XCTestCase {
     /// It passes for large text only, and it is the system's colour, not ours. Only plain texts without an
     /// identifier qualify, plus the elements named in `checkedColours` and the system's Done and Cancel.
     /// Any other element and an issue with no element still fail the test, and so does a full contrast
-    /// failure, except for a text or button whose pixels read at 4.5:1 (see the closure).
+    /// failure, except for an element whose every colour reads at 4.5:1 in the pixels (see the closure).
     ///
     /// `types` defaults to everything but Dynamic Type and clipped text. Contrast reads the pixels, so it is only right for what
     /// is fully on screen: a contrast issue on an element that isn't fully inside the window (a row under the home
@@ -328,12 +328,12 @@ class TetherUITestCase: XCTestCase {
                 // Done or Cancel in the system tint misses the audit there. It's Apple's button on Apple's bar.
                 let systemBarButton = issue.auditType == .contrast && self.isSystemButton(element)
                     && self.app.navigationBars.firstMatch.frame.contains(element?.frame ?? .null)
-                // The audit on iOS 26.5 and 27 fails some ink texts on paper that read at 17:1, like Rename,
-                // a section header and the scan line under the QR code. A text or button there is measured
-                // again from the screen's pixels, and let through only if it reads at 4.5:1.
+                // The audit on iOS 26.5 and 27 fails some ink texts on paper that read at 17:1, like the Rename
+                // button, a section header, a step and the scan line under the QR code. Such an element is
+                // measured again from the screen's pixels, and let through only if every colour in it that
+                // stands apart from its background reads at 4.5:1: a faint line next to ink still fails.
                 let remeasured = issue.auditType == .contrast && !offScreen
-                    && [.staticText, .button].contains(element?.elementType)
-                let measured = remeasured ? element.map { self.textContrast(of: $0, whole: true) } : nil
+                let measured = remeasured ? element.flatMap { self.weakestTextContrast(of: $0) } : nil
                 let known = (issue.compactDescription == "Contrast nearly passed" && (systemText || checked))
                     || (underSheet && issue.compactDescription == "Potentially inaccessible text" && element == nil)
                     || offScreen || systemBarButton || (measured ?? 0) >= 4.5
@@ -367,17 +367,32 @@ class TetherUITestCase: XCTestCase {
     }
 
     /// The contrast between a filled control's text and its fill, read from the screen's pixels, as
-    /// WCAG computes it. Only the middle of the control counts, inside its rounded ends, or with `whole`
-    /// all of it: the commonest colour there is the fill, and the colour furthest from it that covers at
-    /// least 1% is the text. The dot grid's dots each cover less.
-    func textContrast(of element: XCUIElement, whole: Bool = false) -> Double {
-        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return 0 }
+    /// WCAG computes it. Only the middle of the control counts, inside its rounded ends: the commonest
+    /// colour there is the fill, and the colour furthest from it that covers at least 1% is the text.
+    func textContrast(of element: XCUIElement) -> Double {
+        guard let (counts, total) = colourCounts(of: element, inset: 0.25),
+              let fill = counts.max(by: { $0.value < $1.value })?.key else { return 0 }
+        return counts.filter { $0.value >= total / 100 }.keys.map { Self.contrast($0, fill) }.max() ?? 1
+    }
+
+    /// The weakest contrast of a text's own colours with its background, read from the screen's pixels
+    /// over the whole element. The commonest colour is the background, and each colour that covers at
+    /// least 1% and stands apart from it (1.5:1, which shadows and the dot grid's dots don't reach) is
+    /// the text's. Nil when no colour stands apart.
+    func weakestTextContrast(of element: XCUIElement) -> Double? {
+        guard let (counts, total) = colourCounts(of: element, inset: 0),
+              let fill = counts.max(by: { $0.value < $1.value })?.key else { return nil }
+        return counts.filter { $0.value >= total / 100 }.keys.map { Self.contrast($0, fill) }.filter { $0 >= 1.5 }.min()
+    }
+
+    /// How many pixels of each colour the element shows, inside `inset` (a fraction of its size) from each edge.
+    private func colourCounts(of element: XCUIElement, inset: CGFloat) -> (counts: [UInt32: Int], total: Int)? {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return nil }
         let scale = CGFloat(image.width) / app.windows.firstMatch.frame.width
         let f = element.frame
-        let inset = whole ? 0 : 0.25
         let middle = CGRect(x: (f.minX + f.width * inset) * scale, y: (f.minY + f.height * inset) * scale,
                             width: f.width * (1 - 2 * inset) * scale, height: f.height * (1 - 2 * inset) * scale).integral
-        guard let crop = image.cropping(to: middle) else { return 0 }
+        guard let crop = image.cropping(to: middle) else { return nil }
         let w = crop.width, h = crop.height
         var px = [UInt8](repeating: 0, count: w * h * 4)
         let drawn: Void? = px.withUnsafeMutableBytes { bytes in
@@ -385,11 +400,16 @@ class TetherUITestCase: XCTestCase {
                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
                 .draw(crop, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
-        guard drawn != nil else { return 0 }
+        guard drawn != nil else { return nil }
         var counts: [UInt32: Int] = [:]
         for i in stride(from: 0, to: px.count, by: 4) {
             counts[UInt32(px[i]) << 16 | UInt32(px[i + 1]) << 8 | UInt32(px[i + 2]), default: 0] += 1
         }
+        return (counts, w * h)
+    }
+
+    /// WCAG's contrast ratio of two colours as 0xRRGGBB.
+    private static func contrast(_ a: UInt32, _ b: UInt32) -> Double {
         func luminance(_ c: UInt32) -> Double {
             func channel(_ v: UInt32) -> Double {
                 let s = Double(v & 0xFF) / 255
@@ -397,13 +417,8 @@ class TetherUITestCase: XCTestCase {
             }
             return 0.2126 * channel(c >> 16) + 0.7152 * channel(c >> 8) + 0.0722 * channel(c)
         }
-        guard let fill = counts.max(by: { $0.value < $1.value })?.key else { return 0 }
-        let fillL = luminance(fill)
-        let enough = w * h / 100
-        return counts.filter { $0.value >= enough }.keys.map { c in
-            let l = luminance(c)
-            return (max(l, fillL) + 0.05) / (min(l, fillL) + 0.05)
-        }.max() ?? 1
+        let la = luminance(a), lb = luminance(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
     }
 
     /// Toolbar buttons, drawn by the system in its own tint.
@@ -413,9 +428,8 @@ class TetherUITestCase: XCTestCase {
         guard let element, element.elementType == .button, Self.systemButtons.contains(element.label) else { return false }
         return element.identifier.isEmpty || element.identifier == element.label
     }
-    /// Tether's elements whose colours are checked elsewhere: add.hint uses the system's `.secondary`, and
-    /// the rest `Theme.secondary` or `Theme.danger`, whose contrast PaletteTests checks on every background.
-    static let checkedColours: Set<String> = ["device.remove", "add.hint", "add.airdrop", "add.router", "notices.footer", "sharing.footer", "data.footer", "vpn.footer", "settings.logFooter", "add.proxy.result", "proxy.off"]
+    /// Tether's elements in `Theme.secondary` or `Theme.danger`, whose contrast PaletteTests checks on every background.
+    static let checkedColours: Set<String> = ["device.remove", "add.airdrop", "add.router", "notices.footer", "sharing.footer", "data.footer", "vpn.footer", "settings.logFooter", "add.proxy.result", "proxy.off"]
 
     /// The audit without contrast, for a screen that is scrolled (see `audit`).
     var structuralAudit: XCUIAccessibilityAuditType {

@@ -22,7 +22,7 @@ final class StaleConfigTests: TetherUITestCase {
             // Back to the top: scrolled down to the warning, the first line sits under the sheet header.
             reveal(element("add.install"))
             // On a short screen like the iPhone Duo's, the main screen shows above the sheet.
-            try audit(underSheet: true)
+            try audit(underSheet: onIPhoneDuo)
             app.terminate()
         }
     }

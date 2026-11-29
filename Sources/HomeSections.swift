@@ -16,7 +16,7 @@ struct AddDeviceSection: View {
                     if first {
                         Text("An iPad, a laptop or a travel router. It takes a minute.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.secondary)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 20)

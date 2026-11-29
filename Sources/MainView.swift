@@ -57,6 +57,7 @@ struct MainView: View {
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel("Tether")
                             .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("home.name")
                         Spacer()
                         Button { showSettings = true } label: {
                             Image(systemName: "ellipsis")

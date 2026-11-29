@@ -30,7 +30,7 @@ struct DeviceScreenTitle: View {
 }
 
 /// A problem on one of these screens. Problems use words, not a second colour, so the icon is ink.
-/// Same shape as `WarningLabel`, which the other screens still use: the icon carries the identifier too.
+/// Same shape as `WarningLabel`, which the other screens still use.
 struct InkWarningLabel: View {
     let text: String
     init(_ text: String) { self.text = text }

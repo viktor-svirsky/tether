@@ -1,26 +1,56 @@
+import CoreText
 import SwiftUI
+import UIKit
 
 // The paper and ink pieces Settings, Diagnostics and the device and proxy screens share (#349).
 // They could move into Theme.swift once the other screens settle on the same ones.
 
-/// The dash in front of a row's title, drawn as a line the size and place of SF Pro's "–". As a
-/// Text it stayed in the accessibility tree on iOS 27 despite `accessibilityHidden`: a switch put
-/// it in its label ("–, Only share through a VPN"), and the contrast audit judged the thin line as
-/// text. `space` adds the width of the space that followed it in "– iPad".
+/// The dash in front of a row's title, drawn as a line the size and place of the body font's "–",
+/// at the text size and with Bold Text as set. As a Text it stayed in the accessibility tree on iOS 27
+/// despite `accessibilityHidden`: a switch put it in its label ("–, Only share through a VPN"), and
+/// the contrast audit judged the thin line as text. `space` adds the space that followed it in "– iPad".
 struct DashMark: View {
     var space = false
-    /// The body text size, as Dynamic Type scales it. The measures are fractions of it, taken from
-    /// the "–" at 17 points: 8.7 wide in a 9.7 advance, 1.5 thick, its middle 4.7 above the baseline.
-    @ScaledMetric(relativeTo: .body) private var em: CGFloat = 17
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.legibilityWeight) private var weight
 
     var body: some View {
+        let dash = Dash(size: size, bold: weight == .bold)
         Rectangle()
             .fill(Theme.secondary)
-            .frame(width: em * 0.51, height: em * 0.088)
-            .frame(width: em * 0.57, alignment: .center)
-            .padding(.trailing, space ? em * 0.25 : 0)
-            .alignmentGuide(.firstTextBaseline) { $0[.bottom] + em * 0.23 }
+            .frame(width: dash.glyph.width, height: dash.glyph.height)
+            .padding(.leading, dash.glyph.minX)
+            .frame(width: dash.advance + (space ? dash.space : 0), alignment: .leading)
+            // The baseline is the line's bottom plus its height above it.
+            .alignmentGuide(.firstTextBaseline) { $0[.bottom] + dash.glyph.minY }
             .accessibilityHidden(true)
+    }
+
+    /// The "–" of the body font, read from the font: where its line sits from the baseline, and the
+    /// advances of it and of a space.
+    private struct Dash {
+        let glyph: CGRect
+        let advance: CGFloat
+        let space: CGFloat
+
+        init(size: DynamicTypeSize, bold: Bool) {
+            let traits = UITraitCollection {
+                $0.preferredContentSizeCategory = UIContentSizeCategory(size)
+                $0.legibilityWeight = bold ? .bold : .regular
+            }
+            let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits) as CTFont
+            func measure(_ character: String) -> (CGRect, CGFloat) {
+                var unit = Array(character.utf16), glyph = CGGlyph(), rect = CGRect.zero, advance = CGSize.zero
+                CTFontGetGlyphsForCharacters(font, &unit, &glyph, 1)
+                CTFontGetBoundingRectsForGlyphs(font, .horizontal, &glyph, &rect, 1)
+                CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &advance, 1)
+                return (rect, advance.width)
+            }
+            let dash = measure("–")
+            glyph = dash.0
+            advance = dash.1
+            space = measure(" ").1
+        }
     }
 }
 

@@ -25,7 +25,7 @@ final class LocalNetworkWarningTests: TetherUITestCase {
             XCTAssertEqual(reveal(element("add.localNetwork.open")).label, "Turn on in iOS Settings")
             assertNowhere(text(containing: "This ticks off by itself"), message: "it won't, until Local Network is on")
             // On a short screen like the iPhone Duo's, the main screen shows above the sheet.
-            try audit(underSheet: true)
+            try audit(underSheet: onIPhoneDuo)
             app.terminate()
         }
     }

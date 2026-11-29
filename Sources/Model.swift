@@ -26,7 +26,7 @@
 //   LocalNetworkIntro.swift  no check before the first launch's screen about it, Foundation only;
 //     LocalNetworkIntroView.swift is that screen
 //   Notices.swift       what to tell in a notification and when, and asking for permission, Foundation only
-//   SettingsView.swift  the Settings sheet behind the gear, and the system's notification center;
+//   SettingsView.swift  the Settings sheet behind the ⋯ button, and the system's notification center;
 //     NotificationsView.swift is its Notifications screen
 //   LogFile.swift       the log Settings shares, as a file
 //   CopiedToast.swift   "Copied" for a moment after a copy, on every screen that copies

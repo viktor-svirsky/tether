@@ -1,7 +1,7 @@
 import SwiftUI
 import UserNotifications
 
-/// The Settings sheet, opened with the gear on the main screen: when sharing stops while idle or at
+/// The Settings sheet, opened with the ⋯ button on the main screen: when sharing stops while idle or at
 /// low battery, the day the data counts reset, Only share through a VPN, the DNS server Tether asks
 /// for the devices and whether they reach the iPhone's own networks, the way to the notification
 /// switches (`NotificationsView`), the ways to wake Tether without opening it, the log to share for a
