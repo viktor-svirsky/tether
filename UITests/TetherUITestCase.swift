@@ -42,7 +42,8 @@ class TetherUITestCase: XCTestCase {
     }
 
     /// The iPhone Duo simulator (model iPhone19,4, iOS 27.1). It doesn't turn, Home Screen included,
-    /// and the Home button leaves the app on screen.
+    /// and the Home button leaves the app on screen. Simulators only: SIMULATOR_MODEL_IDENTIFIER isn't
+    /// set on a device, so there this is always false.
     var onIPhoneDuo: Bool { ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4" }
 
     // MARK: finding
@@ -71,7 +72,7 @@ class TetherUITestCase: XCTestCase {
         }
     }
 
-    /// The static text with this identifier.
+    /// The static text with this identifier. A `WarningLabel`'s icon carries the identifier too.
     func staticText(_ id: String) -> XCUIElement {
         app.staticTexts.matching(identifier: id).firstMatch
     }
@@ -242,7 +243,7 @@ class TetherUITestCase: XCTestCase {
         XCTAssertTrue(element("add.question").waitForExistence(timeout: 5), "the sheet did not open", file: file, line: line)
     }
 
-    /// From the main screen to the Settings sheet, through the gear.
+    /// From the main screen to the Settings sheet, through the ⋯ button.
     func openSettings(file: StaticString = #filePath, line: UInt = #line) {
         element("settings.open").tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5), "the Settings sheet did not open", file: file, line: line)
@@ -330,8 +331,8 @@ class TetherUITestCase: XCTestCase {
                     && self.app.navigationBars.firstMatch.frame.contains(element?.frame ?? .null)
                 // The audit on iOS 26.5 and 27 fails some ink texts on paper that read at 17:1, like the Rename
                 // button, a section header, a step and the scan line under the QR code. Such an element is
-                // measured again from the screen's pixels, and let through only if every colour in it that
-                // stands apart from its background reads at 4.5:1: a faint line next to ink still fails.
+                // measured again from the screen's pixels, and let through only if every colour its text is
+                // drawn in reads at 4.5:1, see `ContrastReading.weakestText`: a faint word next to ink still fails.
                 let remeasured = issue.auditType == .contrast && !offScreen
                 let measured = remeasured ? element.flatMap { self.weakestTextContrast(of: $0) } : nil
                 let known = (issue.compactDescription == "Contrast nearly passed" && (systemText || checked))
@@ -370,55 +371,29 @@ class TetherUITestCase: XCTestCase {
     /// WCAG computes it. Only the middle of the control counts, inside its rounded ends: the commonest
     /// colour there is the fill, and the colour furthest from it that covers at least 1% is the text.
     func textContrast(of element: XCUIElement) -> Double {
-        guard let (counts, total) = colourCounts(of: element, inset: 0.25),
-              let fill = counts.max(by: { $0.value < $1.value })?.key else { return 0 }
-        return counts.filter { $0.value >= total / 100 }.keys.map { Self.contrast($0, fill) }.max() ?? 1
+        guard let px = pixels(of: element, inset: 0.25) else { return 0 }
+        var counts: [UInt32: Int] = [:]
+        for c in px.colours { counts[c, default: 0] += 1 }
+        guard let fill = counts.max(by: { $0.value < $1.value })?.key else { return 0 }
+        return counts.filter { $0.value >= px.colours.count / 100 }.keys.map { ContrastReading.contrast($0, fill) }.max() ?? 1
     }
 
-    /// The weakest contrast of a text's own colours with its background, read from the screen's pixels
-    /// over the whole element. The commonest colour is the background, and each colour that covers at
-    /// least 1% and stands apart from it (1.5:1, which shadows and the dot grid's dots don't reach) is
-    /// the text's. Nil when no colour stands apart.
+    /// The weakest contrast of the colours an element's text is drawn in, from the screen's pixels over
+    /// the whole element, see `ContrastReading.weakestText`.
     func weakestTextContrast(of element: XCUIElement) -> Double? {
-        guard let (counts, total) = colourCounts(of: element, inset: 0),
-              let fill = counts.max(by: { $0.value < $1.value })?.key else { return nil }
-        return counts.filter { $0.value >= total / 100 }.keys.map { Self.contrast($0, fill) }.filter { $0 >= 1.5 }.min()
+        guard let px = pixels(of: element, inset: 0) else { return nil }
+        return ContrastReading.weakestText(px.colours, width: px.width, height: px.height)
     }
 
-    /// How many pixels of each colour the element shows, inside `inset` (a fraction of its size) from each edge.
-    private func colourCounts(of element: XCUIElement, inset: CGFloat) -> (counts: [UInt32: Int], total: Int)? {
+    /// The element's pixels on the screen, inside `inset` (a fraction of its size) from each edge.
+    private func pixels(of element: XCUIElement, inset: CGFloat) -> (colours: [UInt32], width: Int, height: Int)? {
         guard let image = XCUIScreen.main.screenshot().image.cgImage else { return nil }
         let scale = CGFloat(image.width) / app.windows.firstMatch.frame.width
         let f = element.frame
         let middle = CGRect(x: (f.minX + f.width * inset) * scale, y: (f.minY + f.height * inset) * scale,
                             width: f.width * (1 - 2 * inset) * scale, height: f.height * (1 - 2 * inset) * scale).integral
-        guard let crop = image.cropping(to: middle) else { return nil }
-        let w = crop.width, h = crop.height
-        var px = [UInt8](repeating: 0, count: w * h * 4)
-        let drawn: Void? = px.withUnsafeMutableBytes { bytes in
-            CGContext(data: bytes.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
-                .draw(crop, in: CGRect(x: 0, y: 0, width: w, height: h))
-        }
-        guard drawn != nil else { return nil }
-        var counts: [UInt32: Int] = [:]
-        for i in stride(from: 0, to: px.count, by: 4) {
-            counts[UInt32(px[i]) << 16 | UInt32(px[i + 1]) << 8 | UInt32(px[i + 2]), default: 0] += 1
-        }
-        return (counts, w * h)
-    }
-
-    /// WCAG's contrast ratio of two colours as 0xRRGGBB.
-    private static func contrast(_ a: UInt32, _ b: UInt32) -> Double {
-        func luminance(_ c: UInt32) -> Double {
-            func channel(_ v: UInt32) -> Double {
-                let s = Double(v & 0xFF) / 255
-                return s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4)
-            }
-            return 0.2126 * channel(c >> 16) + 0.7152 * channel(c >> 8) + 0.0722 * channel(c)
-        }
-        let la = luminance(a), lb = luminance(b)
-        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+        guard let crop = image.cropping(to: middle), let colours = ContrastReading.pixels(crop) else { return nil }
+        return (colours, crop.width, crop.height)
     }
 
     /// Toolbar buttons, drawn by the system in its own tint.

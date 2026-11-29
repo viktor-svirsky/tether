@@ -95,7 +95,7 @@ final class SettingsResetDayTests: TetherUITestCase {
         reveal(element("device.thisMonth"), maxSwipes: 30)
         add(screenshot("device-day-15-large-text"))
         goBack(to: "Tether")
-        // At this size the gear's row scrolls away with the list.
+        // At this size the ⋯ button's row scrolls away with the list.
         reveal(element("settings.open"), maxSwipes: 30).tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         let menu = reveal(app.buttons["sharing.resetDay"].firstMatch, maxSwipes: 30)

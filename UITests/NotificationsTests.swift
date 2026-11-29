@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Settings sheet behind the gear: its Notifications page (M6), the When to stop menus and About,
+/// The Settings sheet behind the ⋯ button: its Notifications page (M6), the When to stop menus and About,
 /// and one notice posted in the background. Its Help section is in SettingsHelpTests.
 /// When to post is covered by the unit tests (NotifierTests), since a demo launch connects no device.
 final class NotificationsTests: TetherUITestCase {
@@ -183,7 +183,7 @@ final class NotificationsTests: TetherUITestCase {
     /// the notification center waited, the one Tether makes in the background too. Its notice posted
     /// only after the test had given up (#116).
     private func waitUntilNotificationsAreAllowed(_ springboard: XCUIApplication, timeout: TimeInterval = 180) {
-        // The question can come up at any moment after launch and cover the gear. A tap it blocks
+        // The question can come up at any moment after launch and cover the ⋯ button. A tap it blocks
         // runs this first, so it's answered on the way to Settings too, not only in the loop below.
         let monitor = addUIInterruptionMonitor(withDescription: "notification permission") { alert in
             let allow = alert.buttons["Allow"]
@@ -237,7 +237,7 @@ final class NotificationsTests: TetherUITestCase {
         }
     }
 
-    /// The title, the gear and the status card, the top of the restyled main screen, in both appearances.
+    /// The title, the ⋯ button and the status card, the top of the restyled main screen, in both appearances.
     func testTheTopOfTheMainScreenPassesTheAccessibilityAuditInBothAppearances() throws {
         for appearance in [XCUIDevice.Appearance.light, .dark] {
             XCUIDevice.shared.appearance = appearance

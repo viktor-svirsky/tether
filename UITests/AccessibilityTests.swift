@@ -154,7 +154,7 @@ final class AccessibilityTests: TetherUITestCase {
 
     func testQRCodeProblemPassesTheStructuralAudit() throws {
         launch(.qrCodeUnsaved)
-        reveal(staticText("add.problem"))
+        reveal(staticText("add.problem")) // the warning icon carries the identifier too
         try audit(types: structuralAudit)
     }
 

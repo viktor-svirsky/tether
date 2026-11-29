@@ -314,7 +314,7 @@ final class AddDeviceTests: TetherUITestCase {
         waitUntilStill(field)
         field.typeText("Living room")
         element("add.done").tap()
-        let problem = staticText("add.nameProblem")
+        let problem = staticText("add.nameProblem") // the warning icon carries the identifier too
         XCTAssertTrue(problem.waitForExistence(timeout: 5))
         XCTAssertEqual(problem.label, "The new name couldn't be saved.")
         XCTAssertTrue(element("add.step1").exists, "the sheet stays open")
