@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Chat on Discord
+    url: https://discord.gg/c9DVf9bjSE
+    about: Ask a quick question, get help setting up, or see what others run Tether on.
   - name: A question, or help setting up
     url: https://github.com/viktor-svirsky/tether/discussions/categories/q-a
     about: How to install or connect a device, or whether Tether works on your carrier. Something broken goes in a bug report.
