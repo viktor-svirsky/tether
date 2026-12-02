@@ -9,24 +9,6 @@ enum BackupHelp {
     static let text = "The file has the key every device connects with. Anyone with the file and its passphrase can pose as this Tether to your devices, so keep it private. Tether can't recover a lost passphrase."
 }
 
-/// Where a backup waits for the share sheet: its own folder in the temporary directory, readable only
-/// while the iPhone is unlocked, and deleted when the Back up sheet closes and at each launch.
-enum BackupExport {
-    private static var folder: URL { FileManager.default.temporaryDirectory.appendingPathComponent("TetherBackup", isDirectory: true) }
-
-    static func write(_ file: Data, named name: String) throws -> URL {
-        remove()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent(name)
-        try file.write(to: url, options: [.atomic, .completeFileProtection])
-        return url
-    }
-
-    static func remove() {
-        try? FileManager.default.removeItem(at: folder)
-    }
-}
-
 /// The Back up sheet: the passphrase twice, then the file to save or share.
 struct BackupSheet: View {
     @ObservedObject var model: Model
@@ -124,16 +106,18 @@ struct BackupSheet: View {
             return
         }
         let typed = passphrase
+        let job = BackupExport.start()
         working = true
         problem = nil
         Task {
             let file = await Task.detached { () -> Data? in
                 guard let file = try? Backup.seal(document, passphrase: typed),
-                      (try? Backup.open(file, passphrase: typed)) == document else { return nil }
+                      Backup.readsBack(file, as: document, passphrase: typed) else { return nil }
                 return file
             }.value
+            guard BackupExport.job == job else { return } // the sheet closed, or another Back up started
             working = false
-            guard let file, let url = try? BackupExport.write(file, named: Backup.fileName(made: document.made, calendar: .current)) else {
+            guard let file, let url = try? BackupExport.write(file, named: Backup.fileName(made: document.made, calendar: .current), job: job) else {
                 problem = Backup.Failure.couldNotMake.text
                 return
             }

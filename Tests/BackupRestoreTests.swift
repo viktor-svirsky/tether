@@ -228,6 +228,44 @@ final class BackupRestoreTests: XCTestCase {
         XCTAssertEqual(session.proxy?.limit, 7)
     }
 
+    /// Resumed over its 1 GB limit, the iPad comes back with the same limit and stays resumed. Back
+    /// with 1.5 GB, a new limit, the resume doesn't hold for it and the next round pauses the iPad.
+    func testARestoredLimitThatDiffersEndsAResumeOverTheOldOne() throws {
+        let (ipad, _) = try sharing()
+        XCTAssertTrue(session.setLimit(ipad.id, 1_000_000_000))
+        server.peerTraffic = ["10.7.0.2": gigabytes(2)]
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.first { $0.id == ipad.id }?.paused, .atLimit)
+        session.resumeWireGuardDevice(ipad.id)
+        XCTAssertTrue(session.overLimit(ipad.id))
+        var backup = try XCTUnwrap(session.backupSetup)
+        XCTAssertTrue(session.restoreWireGuard(backup))
+        XCTAssertTrue(session.overLimit(ipad.id), "the same limit")
+        backup.limitPeer(ipad.id, 1_500_000_000)
+        XCTAssertTrue(session.restoreWireGuard(backup))
+        XCTAssertFalse(session.overLimit(ipad.id))
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.first { $0.id == ipad.id }?.paused, .atLimit)
+    }
+
+    /// The same for the proxy, under this iPhone's id.
+    func testARestoredProxyLimitThatDiffersEndsAResumeOverTheOldOne() throws {
+        _ = try sharing()
+        XCTAssertTrue(session.setProxy(on: true))
+        let id = try XCTUnwrap(session.proxy?.id)
+        XCTAssertTrue(session.setLimit(id, 1_000_000_000))
+        server.proxyTraffic = gigabytes(2)
+        session.sampleTraffic()
+        XCTAssertEqual(session.proxy?.paused, .atLimit)
+        session.resumeWireGuardDevice(id)
+        XCTAssertTrue(session.overLimit(id))
+        var (backup, _) = try otherBackup()
+        backup.turnProxy(on: true)
+        backup.limitPeer(try XCTUnwrap(backup.proxy?.id), 1_500_000_000)
+        XCTAssertTrue(session.restoreWireGuard(backup))
+        XCTAssertFalse(session.overLimit(id))
+    }
+
     /// A backup without a proxy leaves this iPhone's, off, so its count isn't counted again under a new id later.
     func testABackupWithoutAProxyTurnsThisOneOff() throws {
         _ = try sharing()

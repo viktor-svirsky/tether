@@ -246,6 +246,15 @@ enum Backup {
         return backup
     }
 
+    /// True when `file` opens to `backup` as JSON gives it back. A timed pause ends at seconds since
+    /// 1970, which can come back a hair off: that's still the same backup.
+    static func readsBack(_ file: Data, as backup: TetherBackup, passphrase: String, kdf: KDF = pbkdf2) -> Bool {
+        guard let opened = try? open(file, passphrase: passphrase, kdf: kdf),
+              let json = try? encoder.encode(backup),
+              let expected = try? decoder.decode(TetherBackup.self, from: json) else { return false }
+        return opened == expected
+    }
+
     /// What `file` holds, decrypted. The header is read first, in plaintext, so a file from a newer
     /// Tether or one asking for absurd rounds is refused before any key is derived.
     static func plaintext(of file: Data, passphrase: String, kdf: KDF) throws -> Data {
@@ -351,5 +360,36 @@ enum Backup {
         let list = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
         let stop = names.count == 1 ? "isn't in it and stops connecting." : "aren't in it and stop connecting."
         return "\(start) \(list) \(stop) \(end)"
+    }
+}
+
+/// Where a backup waits for the share sheet: its own folder in the temporary directory, readable only
+/// while the iPhone is unlocked, and deleted when the Back up sheet closes and at each launch. Each
+/// Back up is a job: closing the sheet or starting another ends it, and an ended job writes nothing,
+/// so a slow one can't replace the file another sheet offers.
+@MainActor
+enum BackupExport {
+    private static var folder: URL { FileManager.default.temporaryDirectory.appendingPathComponent("TetherBackup", isDirectory: true) }
+    private(set) static var job: UUID?
+
+    static func start() -> UUID {
+        let id = UUID()
+        job = id
+        return id
+    }
+
+    /// The file's URL, or nil when `job` ended before it got here.
+    static func write(_ file: Data, named name: String, job: UUID) throws -> URL? {
+        guard job == self.job else { return nil }
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
+        try file.write(to: url, options: [.atomic, .completeFileProtection])
+        return url
+    }
+
+    static func remove() {
+        job = nil
+        try? FileManager.default.removeItem(at: folder)
     }
 }

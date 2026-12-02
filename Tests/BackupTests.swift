@@ -84,6 +84,38 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(opened.made, made)
     }
 
+    /// A pause for a set time ends at a fraction of a second, which comes back from the file a hair
+    /// off. The check after sealing still takes it as the same backup.
+    func testABackupWithATimedPauseOfAnyFractionReadsBack() throws {
+        let kdf = CountingKDF()
+        for step in 0..<20 {
+            var setup = try setup()
+            let ipad = setup.peers[0].id
+            setup.pausePeer(ipad, nil)
+            setup.pausePeer(ipad, .until(Date().addingTimeInterval(3600.1 + Double(step) * 0.013)))
+            let backup = document(setup)
+            let file = try sealed(backup, kdf: kdf)
+            XCTAssertTrue(Backup.readsBack(file, as: backup, passphrase: passphrase, kdf: kdf.derive), "step \(step)")
+            setup.limitPeer(ipad, 1)
+            XCTAssertFalse(Backup.readsBack(file, as: document(setup), passphrase: passphrase, kdf: kdf.derive))
+            XCTAssertFalse(Backup.readsBack(file, as: backup, passphrase: "wrong passphrase", kdf: kdf.derive))
+        }
+    }
+
+    /// A Back up closed, or started again, before its file is written writes nothing, so it can't
+    /// replace the file another Back up offers.
+    func testAnEndedBackupJobWritesNothing() throws {
+        let first = BackupExport.start()
+        let second = BackupExport.start()
+        XCTAssertNil(try BackupExport.write(Data("first".utf8), named: "a.tetherbackup", job: first))
+        let url = try XCTUnwrap(try BackupExport.write(Data("second".utf8), named: "b.tetherbackup", job: second))
+        XCTAssertEqual(try Data(contentsOf: url), Data("second".utf8))
+        BackupExport.remove()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertNil(try BackupExport.write(Data("second".utf8), named: "b.tetherbackup", job: second), "the sheet closed")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
     /// The real KDF writes its round count into the header, at least 600,000.
     func testTheFileSaysItsRoundsAndTheyAreAtLeast600k() throws {
         XCTAssertGreaterThanOrEqual(Backup.rounds, 600_000)

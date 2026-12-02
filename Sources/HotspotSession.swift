@@ -865,11 +865,17 @@ final class HotspotSession {
             if let backup = next.proxy { here = WireGuardSetup.Proxy(id: here.id, on: backup.on, paused: backup.paused, limit: backup.limit) } else { here.on = false }
             next.proxy = here
         }
+        let before = devices.setup
         do {
             try devices.restore(next)
         } catch {
             log("WireGuard: the backup couldn't be saved, nothing changed: \(error)")
             return false
+        }
+        // As with setLimit: a resume or a notice for the old limit doesn't hold for a new one.
+        for id in devices.setup.peers.map(\.id) + [devices.setup.proxy?.id].compactMap({ $0 })
+        where devices.setup.limit(of: id) != before.limit(of: id) {
+            monthlyUsage.clearMarks(id)
         }
         server.stop()
         tunnelsUp = []
