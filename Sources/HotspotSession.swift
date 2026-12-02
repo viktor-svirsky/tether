@@ -843,11 +843,6 @@ final class HotspotSession {
     /// placeholder whose keys no device uses.
     var backupSetup: WireGuardSetup? { devices.loaded ? devices.setup : nil }
 
-    /// Whether a backup can replace the setup: once the saved one is read, or when it can't be at all,
-    /// as Start over can. With a locked Keychain the setup is a placeholder, and a restore would
-    /// overwrite one nobody has seen.
-    var canRestore: Bool { devices.loaded || devices.needsReset }
-
     /// Replaces the WireGuard setup with a backup's (#372), and the settings through `settings`, all
     /// at once on the main actor, so no read in between writes hosts into the restored devices by
     /// address. Saved first: when it can't be, nothing changes and a running server goes on. Then what
@@ -855,10 +850,12 @@ final class HotspotSession {
     /// (a restored device at an address another device used would start with those, and could pause at
     /// its limit), and starts once with the backup's key. The devices in the backup connect again by
     /// themselves. The ready device is new, and isn't let in until Add a device opens. The proxy keeps
-    /// this iPhone's id, so its count here goes on. False when nothing was restored.
+    /// this iPhone's id, so its count here goes on. Only over a setup that was read: with a locked
+    /// Keychain the setup is a placeholder, and one this version can't decode a newer Tether may read.
+    /// False when nothing was restored.
     @discardableResult
     func restoreWireGuard(_ restored: WireGuardSetup, settings: () -> Void = {}) -> Bool {
-        guard canRestore else { return false }
+        guard devices.loaded else { return false }
         // Stopped too: a stopped server still reports what it carried, and that's dropped below.
         countUsage(server.snapshot())
         var next = restored

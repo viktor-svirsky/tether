@@ -37,6 +37,7 @@ struct SettingsView: View {
     @State private var backingUp = false
     @State private var picking = false
     @State private var restoring: RestoreFile?
+    @State private var demoRestoreOpened = false
     /// The Notifications row's value. The switches are saved where `Notifier` reads them, which
     /// SwiftUI doesn't watch, so it's read again when their page closes and when iOS's answer changes.
     @State private var noticeSummary: String
@@ -99,6 +100,13 @@ struct SettingsView: View {
                 if case let .success(url) = picked { restoring = RestoreFile.read(url) }
             }
             .sheet(item: $restoring, onDismiss: readNoticeSummary) { RestoreSheet(model: model, file: $0) }
+        }
+        // The restore demos open on the Restore sheet, once Settings is up.
+        .task {
+            guard !demoRestoreOpened, let file = model.opensRestore else { return }
+            demoRestoreOpened = true
+            try? await Task.sleep(for: .milliseconds(600))
+            restoring = file
         }
         // Settings may have changed it while Tether was away.
         .task { await model.refreshNoticePermission() }
@@ -301,16 +309,18 @@ struct SettingsView: View {
         Section {
             helpText(BackupHelp.text, id: "backup.footer")
             Button { backingUp = true } label: {
-                DashLabel("Back up", note: "Your devices' keys and these settings, locked with a passphrase.")
+                // Without the keys there's nothing to back up or to compare a backup with.
+                DashLabel("Back up", note: model.keysReadable ? "Your devices' keys and these settings, locked with a passphrase."
+                    : "Not while Tether can't read its keys.")
             }
             .foregroundStyle(Theme.ink)
+            .disabled(!model.keysReadable)
             .accessibilityIdentifier("backup.make")
             Button { picking = true } label: {
                 DashLabel("Restore from a backup")
             }
             .foregroundStyle(Theme.ink)
-            // Not while the saved setup can't be read: there'd be nothing to compare with.
-            .disabled(!model.canRestore)
+            .disabled(!model.keysReadable)
             .accessibilityIdentifier("backup.restore")
         } header: {
             header("Backup", help: "backup.footer", info: "backup")

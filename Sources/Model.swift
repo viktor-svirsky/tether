@@ -206,7 +206,11 @@ final class Model: ObservableObject {
     /// Set in a demo launch (`-TetherDemo`, see DemoMode.swift). Nothing real runs then.
     private var demo: DemoState?
     /// The `notificationsScreen` demo opens on the Settings sheet.
-    var opensSettings: Bool { demo?.scenario == .notificationsScreen }
+    var opensSettings: Bool { [.notificationsScreen, .restoreBackup, .restoreBackupNewer].contains(demo?.scenario) }
+    /// The restore demos open Settings' Restore sheet on their backup (#372).
+    var opensRestore: RestoreFile? {
+        demo?.backupFile().map { RestoreFile(name: Backup.fileName(made: DemoScenario.now, calendar: .current), contents: .success($0)) }
+    }
     /// The `replaceDevice` demo opens Add a device to give the Windows PC a new config (M1).
     var addDeviceReplaces: WireGuardSetup.Peer.ID? {
         demo?.scenario == .replaceDevice ? wireGuardPeers.first { $0.name == "Windows PC" }?.id : nil
@@ -235,6 +239,7 @@ final class Model: ObservableObject {
     }
     #else
     var opensSettings: Bool { false }
+    var opensRestore: RestoreFile? { nil }
     var addDeviceReplaces: WireGuardSetup.Peer.ID? { nil }
     var opensAddDevice: Bool { false }
     var addDeviceOpensOn: AddDeviceWay? { nil }
@@ -655,9 +660,9 @@ final class Model: ObservableObject {
         Self.append("backup made, \(devices) devices")
     }
 
-    /// Settings restores only over a setup that was read. One this version can't read is slice 2's,
-    /// on the WireGuard problem card with Start over's warning (#372).
-    var canRestore: Bool { session.backupSetup != nil }
+    /// Back up and Restore need the saved setup read: not while the Keychain is locked, nor when this
+    /// version can't decode it, which a newer Tether may (#372).
+    var keysReadable: Bool { session.backupSetup != nil }
 
     /// See `HotspotSession.restoreWireGuard`. The settings are written where Settings reads them.
     func restore(_ backup: TetherBackup) -> Bool {

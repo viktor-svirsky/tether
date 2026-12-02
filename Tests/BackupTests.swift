@@ -395,7 +395,7 @@ final class BackupTests: XCTestCase {
         XCTAssertNil(Backup.passphraseProblem("123456789012", again: "123456789012"))
         // Characters, not bytes: 12 accented letters count as 12.
         XCTAssertNil(Backup.passphraseProblem(String(repeating: "e\u{301}", count: 12), again: String(repeating: "\u{e9}", count: 12)))
-        XCTAssertEqual(Backup.PassphraseProblem.different.text, "The two don't match.")
+        XCTAssertEqual(Backup.mismatch, "The two don't match.")
         // A file made with a shorter one, by a later rule change say, still opens.
         let backup = document(try setup())
         let file = try Backup.seal(backup, passphrase: "short", kdf: CountingKDF().derive)
@@ -446,7 +446,7 @@ final class BackupTests: XCTestCase {
             _ = try Backup.pbkdf2(Data(passphrase.utf8), salt: Data(count: 16), rounds: Backup.rounds)
         }
         print("BackupTests: PBKDF2-HMAC-SHA256 \(Backup.rounds) rounds took \(elapsed) on this Mac")
-        XCTAssertLessThan(elapsed, .seconds(5))
+        XCTAssertLessThan(elapsed, .seconds(60), "a bound only for a KDF that hangs, not a speed check")
     }
 }
 

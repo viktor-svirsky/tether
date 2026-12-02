@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Settings > Backup (#372): Back up makes a file of the devices' keys and the settings, locked with a
 /// passphrase, and Restore from a backup puts one back. The file and its crypto are in Backup.swift.
@@ -63,7 +64,7 @@ struct BackupSheet: View {
             PassphraseField(title: "Passphrase", text: $passphrase, id: "backup.passphrase")
             PassphraseField(title: "Again", text: $again, id: "backup.again")
             if rule == .different {
-                Text(Backup.PassphraseProblem.different.text)
+                Text(Backup.mismatch)
                     .font(.subheadline)
                     .foregroundStyle(Theme.ink)
                     .accessibilityIdentifier("backup.mismatch")
@@ -104,7 +105,7 @@ struct BackupSheet: View {
             Text(Backup.contents(devices: devices))
                 .foregroundStyle(Theme.secondary)
                 .accessibilityIdentifier("backup.contents")
-            ShareLink(item: url) { Text("Save or share the file") }
+            ShareLink(item: BackupFile(url: url), preview: SharePreview(url.lastPathComponent)) { Text("Save or share the file") }
                 .buttonStyle(InkCapsuleButtonStyle())
                 .accessibilityIdentifier("backup.share")
             Text("Keep it private. Anyone with the file and the passphrase can pose as Tether.")
@@ -141,6 +142,16 @@ struct BackupSheet: View {
             model.backupMade(devices: document.devices.count)
             made = (url, document.devices.count)
         }
+    }
+}
+
+/// The backup as the share sheet takes it: a copy of the file, like `LogFile`, so the sheet's own
+/// copy stays when the Back up sheet closes and deletes ours.
+struct BackupFile: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .data) { SentTransferredFile($0.url, allowAccessingOriginalFile: false) }
     }
 }
 
@@ -239,6 +250,8 @@ struct RestoreSheet: View {
 
     @ViewBuilder private func preview(_ backup: TetherBackup) -> some View {
         let missing = backup.missing(from: currentSetup)
+        // As restore saves them: names cleaned up. It opened, so it restores.
+        let restored = (try? backup.setup()) ?? WireGuardSetup(serverPrivateKey: Data(), peers: [])
         Section {
             Text("Made on \(backup.made.formatted(date: .abbreviated, time: .omitted)) by Tether \(backup.app)")
                 .foregroundStyle(Theme.ink)
@@ -246,19 +259,26 @@ struct RestoreSheet: View {
         }
         .paperRow()
         Section {
-            ForEach(backup.devices, id: \.id) { device in
-                row(device.name, value: [device.pause.map { _ in "Paused" }, device.limit.map { "Limit \(Format.bytes($0))" }]
+            ForEach(restored.peers) { device in
+                row(device.name, value: [device.paused.map { _ in "Paused" }, device.limit.map { "Limit \(Format.bytes($0))" }]
                     .compactMap { $0 }.joined(separator: ", "))
+                    .accessibilityIdentifier("restore.device.\(device.name)")
             }
-            if let proxy = backup.proxy { row("Proxy", value: proxy.on ? "On" : "Off") }
-            if backup.settings != nil { row("Settings", value: "") }
+            if let proxy = restored.proxy {
+                row(ProxyStatus.name, value: proxy.on ? "On" : "Off").accessibilityIdentifier("restore.proxy")
+            }
+            if backup.settings != nil { row("Settings", value: "").accessibilityIdentifier("restore.settings") }
         } header: {
             PaperHeader(title: "In the backup")
         }
         .paperRow()
         if !missing.isEmpty {
             Section {
-                ForEach(missing) { DashLabel($0.name, note: "Stops connecting after the restore.") }
+                ForEach(missing) {
+                    DashLabel($0.name, note: "Stops connecting after the restore.")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("restore.missing.\($0.name)")
+                }
             } header: {
                 PaperHeader(title: "Not in the backup")
             }

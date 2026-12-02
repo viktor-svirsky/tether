@@ -135,6 +135,8 @@ These need another person or a game account, so they aren't scripted.
 | Page says connected | Open `http://172.20.10.1` on the iPad with its tunnel on, then turn the tunnel off and the proxy off and open it again a minute later | First "This device is connected to Tether.", then "This device isn't connected to Tether." with how to turn its tunnel on |
 | Proxy, device already on it | With the iPad loading pages through the proxy, open Add a device > No, use the proxy, and keep loading pages on the iPad | Step 3 stays Waiting. A second device that loads a page through the proxy ticks it |
 | Proxy limit | Give the proxy a limit just above what it used this month, then load pages until it passes it, with Tether in the background | A notification says Proxy paused at its limit and that it works again on the reset day. The Proxy row says Paused, and pages stop as with Pause |
+| Backup and restore | With the iPad connected, Settings > Back up, save the file to Files. Remove the iPad in Tether, then Settings > Restore from a backup with that file and its passphrase | The preview lists the iPad. After Restore the iPad connects again within a minute without being added, and the share sheet kept the file even after the Back up sheet closed |
+| Restore on another install | Install Tether signed with another certificate (new keys), then restore the same file there | The iPad connects to it without being added. Time how long Make the backup and Open take on the iPhone: that's the KDF's speed there |
 
 ## Releases
 

@@ -254,21 +254,19 @@ final class BackupRestoreTests: XCTestCase {
     /// screen is a placeholder, and a restore would overwrite one nobody can see.
     func testARestoreIsRefusedWhileTheSetupCantBeRead() throws {
         makeSession(locked: true)
-        XCTAssertFalse(session.canRestore)
         XCTAssertNil(session.backupSetup)
         XCTAssertFalse(session.restoreWireGuard(try otherBackup().setup))
         XCTAssertNil(secrets.data)
     }
 
-    /// A setup this version can't read: a backup gets past it, like Start over.
-    func testARestoreGetsPastAnUnreadableSetup() throws {
-        makeSession(raw: Data("not a setup".utf8))
+    /// Nor over a setup this version can't read: a newer Tether may read it, so only Start over, with
+    /// its warning, replaces it.
+    func testARestoreIsRefusedOverAnUnreadableSetup() throws {
+        let unreadable = Data("not a setup".utf8)
+        makeSession(raw: unreadable)
         XCTAssertTrue(devices.needsReset)
-        XCTAssertTrue(session.canRestore)
-        let (backup, mac) = try otherBackup()
-        XCTAssertTrue(session.restoreWireGuard(backup))
-        XCTAssertTrue(devices.loaded)
-        XCTAssertNil(session.wireGuardProblem)
-        XCTAssertEqual(session.wireGuardPeers.map(\.id), [mac.id])
+        XCTAssertNil(session.backupSetup)
+        XCTAssertFalse(session.restoreWireGuard(try otherBackup().setup))
+        XCTAssertEqual(secrets.data, unreadable)
     }
 }

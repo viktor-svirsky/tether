@@ -311,17 +311,12 @@ enum Backup {
 
     // MARK: The passphrase
 
+    /// The sheet's rule line covers the first two. Only `different` gets its own line, `mismatch`.
     enum PassphraseProblem: Equatable {
         case tooShort, notAgain, different
-
-        var text: String {
-            switch self {
-            case .tooShort: "At least \(Backup.minimumPassphrase) characters."
-            case .notAgain: "Type it again below."
-            case .different: "The two don't match."
-            }
-        }
     }
+
+    static let mismatch = "The two don't match."
 
     /// Why a backup can't be made with what's typed yet, nil when it can. Characters, not bytes.
     static func passphraseProblem(_ passphrase: String, again: String) -> PassphraseProblem? {
