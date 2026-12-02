@@ -315,6 +315,27 @@ func TestADeviceThatDoesntAnswerPingsGetsItsTCPRoundTrip(t *testing.T) {
 	}
 }
 
+// A series that sent nothing, its device paused before the first ping, stores no result: the screen
+// would say the device answered none of 0 pings. The last real result stays.
+func TestASeriesThatSentNothingStoresNoResult(t *testing.T) {
+	s, c := setup(t)
+	shaken(t, s, c)
+	device := netip.MustParseAddr("10.7.0.2")
+	if err := s.Probe(device, 2, 10*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	first := probed(t, s, "10.7.0.2")
+	if err := s.SetPeers([]Peer{{PublicKey: s.keyOf(device), Address: device, Paused: true}}); err != nil {
+		t.Fatal(err)
+	}
+	// As if the pause came between Probe's check and the first ping.
+	run := s.probes.begin(device, 3, 10*time.Millisecond)
+	s.runProbe(device, run, 10*time.Millisecond)
+	if p := s.statsMessage().Probes; len(p) != 1 || p[0] != first {
+		t.Fatalf("results %+v, want only the first series' %+v", p, first)
+	}
+}
+
 // The TCP round trip reads only the device's own connections.
 func TestTheTCPRoundTripIsTheDevicesOwn(t *testing.T) {
 	s, a, _ := setupTwo(t)

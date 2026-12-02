@@ -100,6 +100,16 @@ final class DeviceViewTests: TetherUITestCase {
         assertNowhere(element("device.link.ping"), element("device.lastHandshake"), message: "not connected: no link section")
     }
 
+    /// A device that answers no ping says No reply, and that some devices don't answer pings (#378).
+    func testADeviceThatDoesntAnswerPingsSaysNoReply() {
+        launch(.linkNoReply)
+        openDevice("iPad")
+        XCTAssertTrue(reveal(element("device.link.ping")).label.contains("No reply"))
+        assertNowhere(element("device.link.jitter"), element("device.link.lost"), message: "nothing to say with no reply")
+        let footer = reveal(element("device.linkFooter")).label
+        XCTAssertTrue(footer.hasPrefix("iPad didn't answer 20 pings at") && footer.contains("Some devices don't answer pings"), footer)
+    }
+
     /// Without a limit, this month is a big number with down and up under it (#73).
     func testWithoutALimitThisMonthIsABigNumberWithDownAndUp() {
         launch(.sharing)

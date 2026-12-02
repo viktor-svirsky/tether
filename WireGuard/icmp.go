@@ -71,9 +71,10 @@ type echoRequest struct {
 	m        header.ICMPv4
 }
 
-// handlePing takes a device's echo request from gVisor. It runs on wireguard-go's receive
-// goroutine, so it never blocks: the request waits for sendPings, or is dropped when too many do.
-// Every echo request is taken, so gVisor never answers one itself.
+// handlePing takes a device's echo request from gVisor, and a device's reply to the server's own
+// ping, see probe.go. It runs on wireguard-go's receive goroutine, so it never blocks: the request
+// waits for sendPings, or is dropped when too many do. Every echo request is taken, so gVisor never
+// answers one itself.
 func (s *Server) handlePing(id stack.TransportEndpointID, pkt *stack.PacketBuffer) bool {
 	if pkt.NetworkProtocolNumber != header.IPv4ProtocolNumber {
 		return false

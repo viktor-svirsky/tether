@@ -328,6 +328,29 @@ func TestOnlyEchoRequestsAreTakenFromTheStack(t *testing.T) {
 			t.Errorf("%s taken as an echo request", name)
 		}
 	}
+	// A device's reply to the server's own address is taken only for a series of the server's own
+	// pings to it, by the series' identifier (#378).
+	toServer := stack.TransportEndpointID{LocalAddress: tcpip.AddrFrom4([4]byte{10, 7, 0, 1}), RemoteAddress: tcpip.AddrFrom4([4]byte{10, 7, 0, 2})}
+	reply := func(ident uint16) *stack.PacketBuffer {
+		m := header.ICMPv4(make([]byte, header.ICMPv4MinimumSize+1))
+		m.SetType(header.ICMPv4EchoReply)
+		m.SetIdent(ident)
+		pkt := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: buffer.MakeWithData(m)})
+		pkt.NetworkProtocolNumber = header.IPv4ProtocolNumber
+		pkt.TransportHeader().Consume(header.ICMPv4MinimumSize)
+		t.Cleanup(pkt.DecRef)
+		return pkt
+	}
+	if s.handlePing(toServer, reply(1)) {
+		t.Error("a reply to the server taken with no series running")
+	}
+	run := s.probes.begin(netip.MustParseAddr("10.7.0.2"), 1, time.Second)
+	if s.handlePing(toServer, reply(run.series.ident+1)) {
+		t.Error("a reply with another identifier taken for the series")
+	}
+	if !s.handlePing(toServer, reply(run.series.ident)) {
+		t.Error("the series' own reply wasn't taken")
+	}
 }
 
 // A reply to a big ping goes back as fragments that fit the tunnel, like a big UDP reply.

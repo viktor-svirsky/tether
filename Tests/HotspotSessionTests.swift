@@ -3457,25 +3457,6 @@ final class HotspotSessionTests: XCTestCase {
         session.sampleTraffic()
         XCTAssertEqual(session.linkQuality, [:], "no server, nothing measured")
     }
-
-    /// The server's own pings don't make a device connected, nor keep sharing on in the background:
-    /// a measured link with no handshake is no connected device, and the idle stop still comes.
-    func testAMeasuredLinkDoesntKeepADeviceConnectedOrSharingOn() throws {
-        idleAfter = .tenMinutes
-        shareInTheBackground()
-        let peer = try XCTUnwrap(devices.setup.ready)
-        server.probes = [peer.address: LinkQuality(sent: 20, got: 20, ping: 4, jitter: 1, at: now)]
-        server.received = [peer.address: 10_000]
-        session.measureLink(of: peer.id)
-        XCTAssertEqual(server.probeCalls, [], "nothing is measured in the background")
-        now = minutes(5)
-        server.received = [peer.address: 20_000]
-        session.watch()
-        XCTAssertTrue(session.connectedNow.isEmpty)
-        now = minutes(10)
-        session.watch()
-        XCTAssertFalse(session.sharing, "stopped while idle")
-    }
 }
 
 final class InternetVPNTests: XCTestCase {

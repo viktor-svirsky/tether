@@ -1,10 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"net/netip"
 	"slices"
-	"sort"
 	"sync"
 	"time"
 
@@ -62,9 +62,6 @@ func newProbeSeries(ident uint16, count int, wait time.Duration) *probeSeries {
 }
 
 func (p *probeSeries) send(seq int, at time.Time) { p.sent[seq] = at }
-
-// unsend forgets a ping that couldn't go out.
-func (p *probeSeries) unsend(seq int) { p.sent[seq] = time.Time{} }
 
 // reply takes the reply to seq that came at. False for a sequence not sent, a duplicate, or a reply
 // after the wait.
@@ -225,21 +222,27 @@ func (s *Server) runProbe(target netip.Addr, run *probeRun, every time.Duration)
 		if seq > 0 && !wait(tick.C) {
 			return
 		}
-		p.mu.Lock()
-		run.series.send(seq, time.Now())
-		p.mu.Unlock()
-		if !s.sendProbe(target, run.series.ident, uint16(seq)) {
-			p.mu.Lock()
-			run.series.unsend(seq)
-			p.mu.Unlock()
+		if !s.sendProbe(target, run, seq) {
 			break // paused or removed: what went out counts
 		}
+	}
+	p.mu.Lock()
+	r := run.series.result()
+	p.mu.Unlock()
+	if r.Sent == 0 {
+		// Paused or removed before the first ping: nothing to say, and the last result stays.
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.running[target] == run {
+			delete(p.running, target)
+		}
+		return
 	}
 	if !wait(time.After(run.series.wait)) {
 		return
 	}
 	p.mu.Lock()
-	r := run.series.result()
+	r = run.series.result()
 	p.mu.Unlock()
 	if r.Got == 0 {
 		rtt, rttVar := s.tcpRoundTrip(target)
@@ -254,15 +257,19 @@ func (s *Server) runProbe(target netip.Addr, run *probeRun, every time.Duration)
 	}
 }
 
-// sendProbe sends one ping of a series to the device at dst, from the server's own tunnel address.
-// False once the device is paused or gone, or the server is closing.
-func (s *Server) sendProbe(dst netip.Addr, ident, seq uint16) bool {
-	packets := echoPacket(header.ICMPv4Echo, dnsAddr.Addr(), dst, ident, seq, make([]byte, probeData), s.nextID())
+// sendProbe sends ping seq of a series to the device at dst, from the server's own tunnel address.
+// False once the device is paused or gone, or the server is closing. The time is taken right before
+// the ping goes into the tunnel, so building it doesn't count in the round trip.
+func (s *Server) sendProbe(dst netip.Addr, run *probeRun, seq int) bool {
+	packets := echoPacket(header.ICMPv4Echo, dnsAddr.Addr(), dst, run.series.ident, uint16(seq), make([]byte, probeData), s.nextID())
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.ownerLocked(dst) != dst {
 		return false
 	}
+	s.probes.mu.Lock() // after s.mu, as everywhere
+	run.series.send(seq, time.Now())
+	s.probes.mu.Unlock()
 	for _, p := range packets {
 		s.tun.inject(p)
 	}
@@ -270,7 +277,9 @@ func (s *Server) sendProbe(dst netip.Addr, ident, seq uint16) bool {
 }
 
 // tcpRoundTrip is gVisor's smoothed round trip and its variation on the device's open TCP
-// connections, the middle connection's. Zero with none, or before one had data acknowledged.
+// connections, the smallest connection's. A quiet connection's round trip reads high: the device
+// delays its ACK for data that comes alone, up to 200 ms, and that wait goes into the average. The
+// smallest is the one closest to the link itself. Zero with none, or before one had data acknowledged.
 func (s *Server) tcpRoundTrip(device netip.Addr) (rtt, rttVar time.Duration) {
 	want := tcpip.AddrFrom4(device.As4())
 	var infos []tcpip.TCPInfoOption
@@ -292,8 +301,7 @@ func (s *Server) tcpRoundTrip(device netip.Addr) (rtt, rttVar time.Duration) {
 	if len(infos) == 0 {
 		return 0, 0
 	}
-	sort.Slice(infos, func(i, j int) bool { return infos[i].RTT < infos[j].RTT })
-	m := infos[len(infos)/2]
+	m := slices.MinFunc(infos, func(a, b tcpip.TCPInfoOption) int { return cmp.Compare(a.RTT, b.RTT) })
 	return m.RTT, m.RTTVar
 }
 
