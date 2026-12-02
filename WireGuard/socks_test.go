@@ -876,3 +876,29 @@ func TestASlowFailedLookupIsKeptFromWhenItEnds(t *testing.T) {
 		t.Fatalf("looked the name up %d times, want once", n)
 	}
 }
+
+// The handshake time covers an HTTP client's first byte and its headers together: one that sends
+// its first byte late and then nothing more is closed when the handshake time runs out, not a
+// whole handshake time after its first byte.
+func TestTheFirstByteCountsAgainstTheHTTPHandshake(t *testing.T) {
+	s := proxyReady(t)
+	s.mu.Lock()
+	s.proxy.handshake = time.Second
+	s.mu.Unlock()
+	s.SetProxy(true, false)
+	proxy := proxyListening(t, s)
+	conn, err := net.Dial("tcp", proxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	start := time.Now()
+	time.Sleep(800 * time.Millisecond)
+	io.WriteString(conn, "G") // and nothing more
+	if !ended(conn, bufio.NewReader(conn)) {
+		t.Fatal("still connected")
+	}
+	if took := time.Since(start); took > 1500*time.Millisecond {
+		t.Fatalf("closed after %v, want about the 1 s handshake time", took)
+	}
+}

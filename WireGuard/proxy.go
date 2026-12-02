@@ -551,6 +551,14 @@ func (s *Server) wakeProxy(closed bool) {
 	if r == nil {
 		return
 	}
+	if closed { // the associations' sockets too, before a listener lets new ones in
+		s.mu.Lock()
+		assocs := slices.Collect(maps.Keys(s.proxy.assocs))
+		s.mu.Unlock()
+		for _, a := range assocs {
+			a.Close()
+		}
+	}
 	for _, k := range r.socks {
 		want := s.proxyWant(k.v6)
 		var old net.Listener
@@ -572,14 +580,6 @@ func (s *Server) wakeProxy(closed bool) {
 		select {
 		case k.wake <- struct{}{}:
 		default:
-		}
-	}
-	if closed { // the associations' sockets too
-		s.mu.Lock()
-		assocs := slices.Collect(maps.Keys(s.proxy.assocs))
-		s.mu.Unlock()
-		for _, a := range assocs {
-			a.Close()
 		}
 	}
 }
@@ -656,6 +656,7 @@ func (r *proxyRun) sniff(c *proxyConn, l *proxyListener) {
 		r.serveSocks(c, deadline)
 	case b[0] >= 'A' && b[0] <= 'Z':
 		c.first = b[:]
+		c.headersBy.Store(&deadline)
 		select {
 		case l.http <- c:
 		case <-l.closed:
@@ -742,6 +743,24 @@ type proxyConn struct {
 	keptConn
 	first []byte
 	from  netip.Addr // the client, see markServed
+	// headersBy is when the handshake time that began with sniff runs out, zero once the HTTP
+	// server read the first request's headers. See SetReadDeadline.
+	headersBy atomic.Pointer[time.Time]
+}
+
+// SetReadDeadline keeps the HTTP server's wait for the first request's headers inside the
+// handshake time sniff started, so a client that sends its first byte late can't hold its slot
+// for a second handshake time. The server sets a deadline for the headers, then none once it has
+// them: that clears the limit, and the connection's later requests get the server's own times.
+func (c *proxyConn) SetReadDeadline(t time.Time) error {
+	if by := c.headersBy.Load(); by != nil {
+		if t.IsZero() {
+			c.headersBy.Store(nil)
+		} else if t.After(*by) {
+			t = *by
+		}
+	}
+	return c.Conn.SetReadDeadline(t)
 }
 
 func (c *proxyConn) Read(b []byte) (int, error) {
