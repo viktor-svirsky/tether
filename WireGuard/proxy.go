@@ -1036,7 +1036,7 @@ func (s *Server) lookupName(ctx context.Context, host string) ([]netip.Addr, err
 	answered := make(chan answer, len(queries))
 	for i, q := range queries {
 		go func() {
-			a, err := s.resolveCtx(ctx, q)
+			a, err := s.resolveCtx(ctx, q, nil)
 			answered <- answer{i, addressesIn(a), err}
 		}()
 	}
@@ -1118,19 +1118,26 @@ func (s *Server) releaseDial(from netip.Addr) {
 // resolveCtx is resolve over TCP, given up on when ctx ends. The lookup itself runs on until its
 // own timeout, holding its slot of maxLookups, so a client that closes and asks again can't pile
 // them up. Pausing the proxy ends it, as it ends the proxy's connections, and a paused proxy
-// looks nothing up. Close waits for it, like a device's.
-func (s *Server) resolveCtx(ctx context.Context, query []byte) ([]byte, error) {
+// looks nothing up. Close waits for it, like a device's. ended, when set, runs once the lookup
+// itself is over, or at once when it never starts.
+func (s *Server) resolveCtx(ctx context.Context, query []byte, ended func()) ([]byte, error) {
+	if ended == nil {
+		ended = func() {}
+	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
+		ended()
 		return nil, net.ErrClosed
 	}
 	if s.proxy.paused {
 		s.mu.Unlock()
+		ended()
 		return nil, errRefused
 	}
 	if s.proxy.lookups >= s.proxy.maxLookups {
 		s.mu.Unlock()
+		ended()
 		return nil, errTooManyLookups
 	}
 	s.proxy.lookups++
@@ -1141,6 +1148,7 @@ func (s *Server) resolveCtx(ctx context.Context, query []byte) ([]byte, error) {
 	answered := make(chan []byte, 1)
 	go func() {
 		defer s.looking.Done()
+		defer ended()
 		defer s.releaseLookup()
 		defer end.done()
 		defer untrack()

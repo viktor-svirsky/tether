@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -803,5 +805,74 @@ func TestAFloodPastTheQueueIsDropped(t *testing.T) {
 		if got == "after" {
 			break
 		}
+	}
+}
+
+// An association that closes while its name lookup still waits on a slow DNS server keeps its
+// place under the UDP share until the lookup really ends: opening and closing associations again
+// can't take every lookup the proxy has, which CONNECT and plain requests need too.
+func TestAClosedAssociationsLookupStillCountsUntilItEnds(t *testing.T) {
+	s := proxyReady(t)
+	s.mu.Lock()
+	s.proxy.maxLookups = 2 // so UDP's share is 1
+	s.mu.Unlock()
+	s.SetProxy(true, false)
+	proxy := proxyListening(t, s)
+	d := newNamesDoH(t, map[string][]string{"slow.example": {remote}})
+	d.held.Store(true)
+	viaNames(s, d)
+	echo := port(udpEcho(t))
+	for i := range 3 {
+		control, c, relay := association(t, proxy)
+		sendVia(c, relay, "slow.example:"+echo, "x")
+		if i == 0 && !waitFor(5*time.Second, func() bool { return d.asked.Load() > 0 }) {
+			t.Fatal("the name was never looked up")
+		}
+		time.Sleep(100 * time.Millisecond)
+		control.Close()
+		if !waitFor(5*time.Second, func() bool { return s.assocsLeft() == 0 }) {
+			t.Fatal("the association didn't end")
+		}
+	}
+	s.mu.Lock()
+	lookups := s.proxy.lookups
+	s.mu.Unlock()
+	if lookups > 1 {
+		t.Fatalf("%d lookups out for closed associations, past UDP's share of 1", lookups)
+	}
+}
+
+// A lookup that fails slowly is still left alone for socksNameFailed after it ends, not from when
+// it started: otherwise every datagram to that name would wait out another slow lookup.
+func TestASlowFailedLookupIsKeptFromWhenItEnds(t *testing.T) {
+	priv, _ := keyPair(t)
+	s, err := startWithClock([]netip.Addr{loopback}, 0, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	var asked atomic.Int32
+	s.mu.Lock()
+	viaLoopback(s)
+	s.proxy.at = netip.MustParseAddrPort("127.0.0.1:0")
+	s.proxy.clients = netip.MustParsePrefix("127.0.0.0/8")
+	s.proxy.systemLookup = func(context.Context, string) ([]netip.Addr, error) {
+		n := asked.Add(1)
+		clockOf(s).ahead(time.Duration(n) * (socksNameFailed + time.Second)) // the lookup took longer than that
+		return nil, errors.New("no answer")
+	}
+	s.mu.Unlock()
+	s.SetProxy(true, false)
+	proxy := proxyListening(t, s)
+	_, c, relay := association(t, proxy)
+	echo := udpEcho(t)
+	for i := range 2 {
+		sendVia(c, relay, "slow.example:"+port(echo), "lost")
+		if !echoVia(c, relay, echo, fmt.Sprint("marker ", i)) {
+			t.Fatal("no echo")
+		}
+	}
+	if n := asked.Load(); n != 1 {
+		t.Fatalf("looked the name up %d times, want once", n)
 	}
 }

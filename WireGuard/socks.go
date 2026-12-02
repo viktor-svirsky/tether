@@ -436,20 +436,19 @@ func (a *socksAssoc) target(host string) (netip.Addr, bool) {
 		return addr, addr.Is4()
 	}
 	s := a.r.s
-	now := s.now()
 	a.mu.Lock()
 	named, ok := a.names[host]
 	a.mu.Unlock()
-	if ok && now.Before(named.until) {
+	if ok && s.now().Before(named.until) {
 		return named.addr, named.addr.IsValid()
 	}
 	if !s.takeSocksLookup() {
 		return netip.Addr{}, false
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, a.r.handshake)
-	addr, err := a.r.lookup4(ctx, host)
+	addr, err := a.r.lookup4(ctx, host, s.releaseSocksLookup)
 	cancel()
-	s.releaseSocksLookup()
+	now := s.now() // the lookup may have taken a while
 	named = socksNamed{addr, now.Add(socksNameFor)}
 	if err != nil {
 		named = socksNamed{until: now.Add(socksNameFailed)}
@@ -464,31 +463,37 @@ func (a *socksAssoc) target(host string) (netip.Addr, bool) {
 }
 
 // lookup4 is a name's first IPv4 address, as lookup finds it, but with Tether's DNS asked for A
-// only: one lookup slot, and no AAAA left running after it.
-func (r *proxyRun) lookup4(ctx context.Context, host string) (netip.Addr, error) {
+// only: one lookup slot, and no AAAA left running after it. ended runs once the lookup itself is
+// over, which with Tether's DNS can be after ctx ended, see resolveCtx.
+func (r *proxyRun) lookup4(ctx context.Context, host string, ended func()) (netip.Addr, error) {
 	var addrs []netip.Addr
 	if r.s.upstream.Load().set() {
 		name, err := dnsmessage.NewName(strings.TrimSuffix(host, ".") + ".")
 		if err != nil {
+			ended()
 			return netip.Addr{}, err
 		}
 		b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: uint16(rand.Uint32()), RecursionDesired: true})
 		b.StartQuestions()
 		if err := b.Question(dnsmessage.Question{Name: name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}); err != nil {
+			ended()
 			return netip.Addr{}, err
 		}
 		q, err := b.Finish()
 		if err != nil {
+			ended()
 			return netip.Addr{}, err
 		}
-		m, err := r.s.resolveCtx(ctx, q)
+		m, err := r.s.resolveCtx(ctx, q, ended)
 		if err != nil {
 			return netip.Addr{}, err
 		}
 		addrs = addressesIn(m)
 	} else {
 		var err error
-		if addrs, err = r.lookup(ctx, host); err != nil {
+		addrs, err = r.lookup(ctx, host) // the iPhone's resolver ends with ctx
+		ended()
+		if err != nil {
 			return netip.Addr{}, err
 		}
 	}

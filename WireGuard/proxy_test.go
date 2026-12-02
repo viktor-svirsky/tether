@@ -1789,7 +1789,7 @@ func TestPausingTheProxyEndsItsPendingLookups(t *testing.T) {
 	viaPlain(s, first, second)
 	done := make(chan []byte, 1)
 	go func() {
-		a, _ := s.resolveCtx(context.Background(), lookupFor(t, 91, "example.com.", 0))
+		a, _ := s.resolveCtx(context.Background(), lookupFor(t, 91, "example.com.", 0), nil)
 		done <- a
 	}()
 	first.waitAsked(t)
@@ -1802,7 +1802,7 @@ func TestPausingTheProxyEndsItsPendingLookups(t *testing.T) {
 	if left := s.proxyFlowsLeft(); left != 0 {
 		t.Fatalf("%d of the proxy's lookups kept while paused", left)
 	}
-	if _, err := s.resolveCtx(context.Background(), lookupFor(t, 92, "example.com.", 0)); !errors.Is(err, errRefused) {
+	if _, err := s.resolveCtx(context.Background(), lookupFor(t, 92, "example.com.", 0), nil); !errors.Is(err, errRefused) {
 		t.Fatalf("a paused proxy's new lookup: %v, want it refused", err)
 	}
 	first.noneAsked(t)
