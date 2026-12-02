@@ -146,4 +146,23 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(said(date(2025, 12, 30, 9, 12)), "December 30, 2025 at 9:12 AM")
         XCTAssertEqual(said(date(2026, 10, 17, 16), locale: Locale(identifier: "en_GB")), "Today at 16:00", "the clock the region uses")
     }
+
+    /// Under a millisecond is said as such, not "0 ms".
+    func testMillisecondsRound() {
+        XCTAssertEqual(Format.milliseconds(0.3), "Under 1 ms")
+        XCTAssertEqual(Format.milliseconds(0.5), "1 ms")
+        XCTAssertEqual(Format.milliseconds(38.4), "38 ms")
+        XCTAssertEqual(Format.milliseconds(1234), "1234 ms")
+    }
+
+    /// The handshake's age in whole minutes, so the screen needn't tick.
+    func testTheHandshakeAgeIsInWholeMinutes() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(Format.handshakeAge(now.addingTimeInterval(-30), now: now), "Just now")
+        XCTAssertEqual(Format.handshakeAge(now.addingTimeInterval(5), now: now), "Just now", "a clock a little behind the server's")
+        XCTAssertEqual(Format.handshakeAge(now.addingTimeInterval(-60), now: now), "1 min ago")
+        XCTAssertEqual(Format.handshakeAge(now.addingTimeInterval(-179), now: now), "2 min ago")
+        XCTAssertEqual(Format.handshakeAge(now.addingTimeInterval(-59 * 60), now: now), "59 min ago")
+        XCTAssertEqual(Format.handshakeAge(now.addingTimeInterval(-3600), now: now), "Over an hour ago")
+    }
 }

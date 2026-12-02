@@ -101,4 +101,21 @@ enum Format {
         }
         return "\(day) at \(date.formatted(style.hour().minute()))"
     }
+
+    /// A round trip on a device's screen (#378): "4 ms", or "Under 1 ms" rather than "0 ms".
+    static func milliseconds(_ ms: Double) -> String {
+        ms < 0.5 ? "Under 1 ms" : "\(Int(ms.rounded())) ms"
+    }
+
+    /// How long ago a device's last handshake was (#378): "Just now", "2 min ago", or "Over an hour
+    /// ago". Whole minutes, so the screen needn't tick to stay right: it's redrawn when the handshake
+    /// changes, every 2 minutes or so while the device is connected.
+    static func handshakeAge(_ date: Date, now: Date) -> String {
+        let minutes = Int(now.timeIntervalSince(date) / 60)
+        switch minutes {
+        case ..<1: return "Just now"
+        case ..<60: return "\(minutes) min ago"
+        default: return "Over an hour ago"
+        }
+    }
 }

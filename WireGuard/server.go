@@ -129,6 +129,8 @@ type Server struct {
 	nat64 nat64
 	// pings are the devices' echo requests waiting for their replies, see icmp.go.
 	pings pinger
+	// probes are the server's own pings to the devices, see probe.go.
+	probes probes
 	// ctx ends with Close, and the dials still being made end with it.
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -396,6 +398,8 @@ func (s *Server) close() {
 	s.closed = true
 	s.mu.Unlock()
 	s.cancel()
+	// The server's own pings, see probe.go, end with the context.
+	s.probes.done.Wait()
 	s.stopProxy() // after cancel, which ends its dials and NAT64 lookups, so it doesn't wait them out
 	s.dev.Close() // closes the tun too
 	s.stack.Close()

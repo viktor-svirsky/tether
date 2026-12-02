@@ -81,7 +81,16 @@ func (s *Server) handlePing(id stack.TransportEndpointID, pkt *stack.PacketBuffe
 	v := stack.PayloadSince(pkt.TransportHeader())
 	defer v.Release()
 	m := header.ICMPv4(v.AsSlice())
-	if len(m) < header.ICMPv4MinimumSize || m.Type() != header.ICMPv4Echo {
+	if len(m) < header.ICMPv4MinimumSize {
+		return false
+	}
+	src, dst := netip.AddrFrom4(id.RemoteAddress.As4()), netip.AddrFrom4(id.LocalAddress.As4())
+	// A device's reply to the server's own ping, see probe.go. Any other reply is left to gVisor,
+	// which drops it.
+	if m.Type() == header.ICMPv4EchoReply && dst == dnsAddr.Addr() {
+		return s.probes.reply(src, m.Ident(), m.Sequence(), time.Now())
+	}
+	if m.Type() != header.ICMPv4Echo {
 		return false
 	}
 	// The ping socket can't send more (Darwin's net.inet.raw.maxdgram), and the queue would hold
@@ -89,7 +98,6 @@ func (s *Server) handlePing(id stack.TransportEndpointID, pkt *stack.PacketBuffe
 	if m.Code() != 0 || len(m) > maxEcho {
 		return true
 	}
-	src, dst := netip.AddrFrom4(id.RemoteAddress.As4()), netip.AddrFrom4(id.LocalAddress.As4())
 	if dst == dnsAddr.Addr() {
 		s.answerPing(src, dst, m)
 		return true
@@ -316,8 +324,13 @@ func (p *pinger) removeLocked(id uint16, w waitingPing) {
 
 // echoReply builds the IPv4 packets of an echo reply from src to the device at dst.
 func echoReply(src, dst netip.Addr, id, seq uint16, data []byte, ipID uint16) [][]byte {
+	return echoPacket(header.ICMPv4EchoReply, src, dst, id, seq, data, ipID)
+}
+
+// echoPacket builds the IPv4 packets of an echo request or reply from src to the device at dst.
+func echoPacket(typ header.ICMPv4Type, src, dst netip.Addr, id, seq uint16, data []byte, ipID uint16) [][]byte {
 	m := header.ICMPv4(make([]byte, header.ICMPv4MinimumSize+len(data)))
-	m.SetType(header.ICMPv4EchoReply)
+	m.SetType(typ)
 	m.SetIdent(id)
 	m.SetSequence(seq)
 	copy(m.Payload(), data)

@@ -307,6 +307,10 @@ struct DemoState {
         // The Windows PC last connected two hours ago, so its screen says when.
         server.handshakes = ["10.7.0.3": clock.now.addingTimeInterval(-2 * 3600)]
         if connected.contains("10.7.0.2") { server.handshakes["10.7.0.2"] = clock.now.addingTimeInterval(-30) }
+        // The iPad's link to this iPhone, measured a minute ago, for its screen (#378).
+        if connected.contains("10.7.0.2") {
+            server.probes = ["10.7.0.2": LinkQuality(sent: 20, got: 20, ping: 4, jitter: 1, at: clock.now.addingTimeInterval(-60))]
+        }
         if [.staleConfig, .manyWarnings].contains(scenario) { server.stale = StaleConfig(kind: .device, at: clock.now) }
         // `limits`: the iPad at 95% of its 10 GB, the Windows PC at its 5 GB, the Pixel over its 1 GB.
         if scenario == .limits {

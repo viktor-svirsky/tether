@@ -3383,6 +3383,99 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(session.upSpeed, 0)
         XCTAssertEqual(session.downSpeed, 0)
     }
+
+    // MARK: The link to this iPhone (#378)
+
+    /// A connected device, as one that scanned the code: its id and tunnel address.
+    private func connectedDevice() throws -> WireGuardSetup.Ready {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        let scanned = try XCTUnwrap(session.wireGuardReady)
+        server.connected = [scanned.address]
+        session.sampleTraffic()
+        return scanned
+    }
+
+    /// A device's link is measured from its screen only while Tether is on screen, sharing, and the
+    /// device is connected: not before it connects, not paused, not kept out without a VPN, and not
+    /// in the background. Leaving the screen ends a running series.
+    func testALinkIsMeasuredOnlyOnScreenWhileItsDeviceIsConnected() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        let scanned = try XCTUnwrap(session.wireGuardReady)
+        session.measureLink(of: scanned.id)
+        XCTAssertEqual(server.probeCalls, [], "not connected yet")
+        server.connected = [scanned.address]
+        session.sampleTraffic()
+        session.measureLink(of: scanned.id)
+        XCTAssertEqual(server.probeCalls, [scanned.address])
+        session.pauseWireGuardDevice(scanned.id)
+        session.sampleTraffic()
+        session.measureLink(of: scanned.id)
+        XCTAssertEqual(server.probeCalls.count, 1, "paused, with its tunnel up")
+        session.resumeWireGuardDevice(scanned.id)
+        session.sampleTraffic()
+        onlyThroughVPN = true
+        session.checkVPN()
+        session.measureLink(of: scanned.id)
+        XCTAssertEqual(server.probeCalls.count, 1, "kept out without a VPN")
+        onlyThroughVPN = false
+        session.checkVPN()
+        session.measureLink(of: scanned.id)
+        XCTAssertEqual(server.probeCalls.count, 2)
+        XCTAssertEqual(server.probeStops, 0)
+        session.leftScreen()
+        XCTAssertEqual(server.probeStops, 1, "a running series ends off screen")
+        session.measureLink(of: scanned.id)
+        XCTAssertEqual(server.probeCalls.count, 2, "nothing is measured off screen")
+    }
+
+    /// The link is published when its result changes, and an unchanged read publishes nothing (#166).
+    /// With the hotspot gone it goes.
+    func testTheLinkIsPublishedOnlyWhenItChanges() throws {
+        let ipad = try connectedDevice()
+        XCTAssertEqual(session.linkQuality, [:])
+        server.probes = [ipad.address: LinkQuality(measuring: true)]
+        session.sampleTraffic()
+        XCTAssertEqual(session.linkQuality[ipad.address], LinkQuality(measuring: true))
+        var changes = 0
+        session.willChange = { changes += 1 }
+        now = now.addingTimeInterval(1)
+        session.sampleTraffic()
+        XCTAssertEqual(changes, 0, "the same result")
+        let done = LinkQuality(sent: 20, got: 20, ping: 4, jitter: 1, at: now)
+        server.probes = [ipad.address: done]
+        session.sampleTraffic()
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(session.linkQuality[ipad.address], done)
+        address = nil
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        XCTAssertEqual(session.linkQuality, [:], "no server, nothing measured")
+    }
+
+    /// The server's own pings don't make a device connected, nor keep sharing on in the background:
+    /// a measured link with no handshake is no connected device, and the idle stop still comes.
+    func testAMeasuredLinkDoesntKeepADeviceConnectedOrSharingOn() throws {
+        idleAfter = .tenMinutes
+        shareInTheBackground()
+        let peer = try XCTUnwrap(devices.setup.ready)
+        server.probes = [peer.address: LinkQuality(sent: 20, got: 20, ping: 4, jitter: 1, at: now)]
+        server.received = [peer.address: 10_000]
+        session.measureLink(of: peer.id)
+        XCTAssertEqual(server.probeCalls, [], "nothing is measured in the background")
+        now = minutes(5)
+        server.received = [peer.address: 20_000]
+        session.watch()
+        XCTAssertTrue(session.connectedNow.isEmpty)
+        now = minutes(10)
+        session.watch()
+        XCTAssertFalse(session.sharing, "stopped while idle")
+    }
 }
 
 final class InternetVPNTests: XCTestCase {

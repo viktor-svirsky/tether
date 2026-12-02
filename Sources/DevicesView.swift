@@ -128,6 +128,7 @@ struct DeviceView: View {
                              pause: { model.pauseWireGuardDevice(peer.id, for: $0) },
                              resume: { model.resumeWireGuardDevice(peer.id) })
                 usageSection
+                if status == .connected { linkSection }
                 Section {
                     // A row anyone finds, since the title's menu is easy to miss (#173).
                     Button {
@@ -164,6 +165,10 @@ struct DeviceView: View {
             .onChange(of: problem) { _, problem in
                 if problem != nil { withAnimation(PaperMotion.change(reduceMotion: reduceMotion)) { proxy.scrollTo("problem", anchor: .top) } }
             }
+        }
+        // Once when the screen shows, or when the device connects while it does (#378).
+        .task(id: status == .connected) {
+            if status == .connected { model.measureLink(of: peer.id) }
         }
         .navigationTitle(Binding(get: { current.name }, set: { model.renameWireGuardDevice(peer.id, to: $0) }))
         .navigationBarTitleDisplayMode(.inline)
@@ -214,6 +219,43 @@ extension DeviceView {
                  : "Counts data both ways. When \(current.name) reaches it, Tether pauses \(current.name) until the count resets. You can resume it sooner.")
                 .foregroundStyle(Theme.secondary)
                 .accessibilityIdentifier("device.limitFooter")
+        }
+        .paperRow()
+    }
+}
+
+extension DeviceView {
+    /// Its link to this iPhone (#378): ping, jitter and loss over the hotspot as last measured, and its
+    /// last handshake, in whole minutes so the screen doesn't tick. Only while it's connected.
+    private var linkSection: some View {
+        let link = model.linkQuality[current.address] ?? LinkQuality()
+        return Section {
+            ForEach(link.rows, id: \.id) { row in
+                LabeledContent { Text(row.value).foregroundStyle(Theme.secondary) } label: { DashLabel(row.label) }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("device.link.\(row.id)")
+            }
+            if let handshake = model.wireGuardPeerStats[current.address]?.lastHandshake {
+                LabeledContent {
+                    Text(Format.handshakeAge(handshake, now: model.clockNow)).foregroundStyle(Theme.secondary)
+                } label: { DashLabel("Last handshake") }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("device.lastHandshake")
+            }
+            if !link.measuring {
+                Button { model.measureLink(of: peer.id) } label: {
+                    Text(link.at == nil ? "Measure" : "Measure again").underline().foregroundStyle(Theme.ink)
+                }
+                .accessibilityIdentifier("device.measureLink")
+            }
+        } header: {
+            PaperHeader(title: "Link to this iPhone")
+        } footer: {
+            if let footer = link.footer(name: current.name) {
+                Text(footer)
+                    .foregroundStyle(Theme.secondary)
+                    .accessibilityIdentifier("device.linkFooter")
+            }
         }
         .paperRow()
     }

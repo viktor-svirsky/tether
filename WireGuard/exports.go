@@ -196,6 +196,27 @@ func TetherWGLog() (result *C.char) {
 	return C.CString(js)
 }
 
+// TetherWGProbe pings the device at target, count times, everyMs apart, to measure its link to this
+// iPhone (#378). The result comes in the stats. Returns nil, or an error message.
+//
+//export TetherWGProbe
+func TetherWGProbe(target *C.char, count, everyMs C.int) (result *C.char) {
+	defer survive(&result)
+	if target == nil {
+		return C.CString("no address")
+	}
+	return cerr(probe(C.GoString(target), int(count), int(everyMs)))
+}
+
+// TetherWGStopProbes ends the running series, when Tether leaves the screen.
+//
+//export TetherWGStopProbes
+func TetherWGStopProbes() {
+	// A panic that leaves here would end the whole app, see survive. There's no error to return.
+	defer func() { _ = recover() }()
+	stopProbes()
+}
+
 //export TetherWGFree
 func TetherWGFree(p *C.char) { C.free(unsafe.Pointer(p)) }
 

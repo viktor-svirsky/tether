@@ -129,7 +129,7 @@ final class FakeServer: WireGuardServing {
         }
         return ServerSnapshot(totals: totals, peers: peers, proxy: proxy, stale: running ? stale : nil,
                               recentStale: running ? earlierStale + [stale].compactMap(\.self) : [],
-                              diagnostics: running ? runDiagnostics : ServerDiagnostics())
+                              diagnostics: running ? runDiagnostics : ServerDiagnostics(), probes: running ? probes : [:])
     }
 
     private var runDiagnostics: ServerDiagnostics {
@@ -139,6 +139,22 @@ final class FakeServer: WireGuardServing {
     }
 
     func freeMemory() {}
+
+    /// Each device's link, reported only while running, as Go's results go with it (#378).
+    var probes: [String: LinkQuality] = [:]
+    /// The addresses each `probe` asked to measure, and how many times the running ones were ended.
+    private(set) var probeCalls: [String] = []
+    private(set) var probeStops = 0
+
+    func probe(_ address: String) {
+        guard running else { return }
+        probeCalls.append(address)
+    }
+
+    func stopProbes() {
+        guard running else { return }
+        probeStops += 1
+    }
 }
 
 @MainActor

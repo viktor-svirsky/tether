@@ -78,6 +78,28 @@ final class DeviceViewTests: TetherUITestCase {
         assertNowhere(element("device.connectsFrom"), message: "only while connected")
     }
 
+    /// Its link to this iPhone (#378), measured when the screen shows: the demo's iPad answered 20 of
+    /// 20 pings at 4 ms a minute before the demo's 6 PM, with its last handshake 30 s before it. A
+    /// device that isn't connected has no such section.
+    func testAConnectedDeviceShowsItsLinkToThisIPhone() throws {
+        launch(.sharing)
+        openDevice("iPad")
+        let ping = reveal(element("device.link.ping")).label
+        XCTAssertTrue(sectionHeader("Link to this iPhone").exists)
+        XCTAssertTrue(ping.contains("Ping") && ping.contains("4 ms"), ping)
+        XCTAssertTrue(reveal(element("device.link.jitter")).label.contains("1 ms"))
+        XCTAssertTrue(reveal(element("device.link.lost")).label.contains("0 of 20"))
+        let handshake = reveal(element("device.lastHandshake")).label
+        XCTAssertTrue(handshake.contains("Last handshake") && handshake.contains("Just now"), handshake)
+        let footer = reveal(element("device.linkFooter")).label
+        XCTAssertTrue(footer.hasPrefix("20 pings over the hotspot at") && footer.contains("5:59"), footer)
+        XCTAssertTrue(reveal(app.buttons["device.measureLink"].firstMatch).exists)
+        try audit(only: "device.")
+        goBack(to: "Tether")
+        openDevice("Windows PC")
+        assertNowhere(element("device.link.ping"), element("device.lastHandshake"), message: "not connected: no link section")
+    }
+
     /// Without a limit, this month is a big number with down and up under it (#73).
     func testWithoutALimitThisMonthIsABigNumberWithDownAndUp() {
         launch(.sharing)

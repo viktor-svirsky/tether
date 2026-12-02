@@ -97,6 +97,21 @@ final class WireGuardServer {
         if let message = take(error) { log("WireGuard: the config page can't be opened to the devices: \(message)") }
     }
 
+    /// Pings the device at `address` through its tunnel to measure its link to this iPhone (#378). The
+    /// result comes in the snapshot. Go refuses a device that isn't connected, which is logged.
+    func probe(_ address: String) {
+        guard running else { return }
+        let error = address.withCString {
+            TetherWGProbe(UnsafeMutablePointer(mutating: $0), Int32(LinkQuality.count), Int32(LinkQuality.everyMs))
+        }
+        if let message = take(error) { log("WireGuard: a device's link can't be measured: \(message)") }
+    }
+
+    /// Ends the running series, when Tether leaves the screen. The last results stay.
+    func stopProbes() {
+        if running { TetherWGStopProbes() }
+    }
+
     /// Gives memory Go's GC has freed back to iOS, on a memory warning.
     func freeMemory() {
         if running { TetherWGFreeMemory() }
@@ -110,7 +125,7 @@ final class WireGuardServer {
         var proxy = run.proxy
         proxy.traffic = carriedProxy.apply(to: run.proxy.traffic)
         return ServerSnapshot(totals: carried.apply(to: run.totals), peers: carriedDevices.apply(to: run.peers), proxy: proxy,
-                              stale: run.stale, recentStale: run.recentStale, diagnostics: run.diagnostics)
+                              stale: run.stale, recentStale: run.recentStale, diagnostics: run.diagnostics, probes: run.probes)
     }
 
     /// This run's stats. Stats it can't read leave the last counters it read, so a stop still carries
@@ -191,6 +206,8 @@ final class WireGuardServer {
             let proxy: Proxy?
             /// Missing from a server before the Diagnostics screen (#256).
             let diag: ServerDiagnostics?
+            /// Missing from a server before the link to this iPhone (#378).
+            let probes: [Probe]?
 
             struct Peer: Decodable {
                 let address: String
@@ -211,6 +228,19 @@ final class WireGuardServer {
                 let served: [String]
                 let up: UInt64
                 let down: UInt64
+            }
+
+            /// probeResult in WireGuard/probe.go.
+            struct Probe: Decodable {
+                let address: String
+                let measuring: Bool
+                let sent: Int
+                let got: Int
+                let pingMs: Double
+                let jitterMs: Double
+                let tcpMs: Double
+                let tcpVarMs: Double
+                let at: Int64 // Unix seconds, 0 before a series ended
             }
 
             struct Stale: Decodable {
@@ -249,9 +279,15 @@ final class WireGuardServer {
             let proxy = m.proxy.map {
                 ProxyStats(addresses: $0.addresses ?? [], cantListen: $0.cantListen ?? false, paused: $0.paused, open: $0.open, served: Set($0.served), traffic: TrafficTotals(bytesUp: $0.up, bytesDown: $0.down))
             } ?? ProxyStats()
+            var probes: [String: LinkQuality] = [:]
+            for p in m.probes ?? [] {
+                probes[p.address] = LinkQuality(measuring: p.measuring, sent: p.sent, got: p.got, ping: p.pingMs, jitter: p.jitterMs,
+                                                tcpPing: p.tcpMs, tcpJitter: p.tcpVarMs,
+                                                at: p.at > 0 ? Date(timeIntervalSince1970: TimeInterval(p.at)) : nil)
+            }
             return ServerSnapshot(totals: TrafficTotals(bytesUp: m.up, bytesDown: m.down), peers: peers, proxy: proxy,
                                   stale: m.stale.flatMap(stale), recentStale: (m.recent ?? []).compactMap(stale),
-                                  diagnostics: m.diag ?? ServerDiagnostics())
+                                  diagnostics: m.diag ?? ServerDiagnostics(), probes: probes)
         }
     }
 }
