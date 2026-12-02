@@ -37,7 +37,9 @@ struct SettingsView: View {
     @State private var backingUp = false
     @State private var picking = false
     @State private var restoring: RestoreFile?
+    #if DEBUG
     @State private var demoRestoreOpened = false
+    #endif
     /// The Notifications row's value. The switches are saved where `Notifier` reads them, which
     /// SwiftUI doesn't watch, so it's read again when their page closes and when iOS's answer changes.
     @State private var noticeSummary: String
@@ -101,6 +103,7 @@ struct SettingsView: View {
             }
             .sheet(item: $restoring, onDismiss: readNoticeSummary) { RestoreSheet(model: model, file: $0) }
         }
+        #if DEBUG
         // The restore demos open on the Restore sheet, once Settings is up.
         .task {
             guard !demoRestoreOpened, let file = model.opensRestore else { return }
@@ -108,6 +111,7 @@ struct SettingsView: View {
             try? await Task.sleep(for: .milliseconds(600))
             restoring = file
         }
+        #endif
         // Settings may have changed it while Tether was away.
         .task { await model.refreshNoticePermission() }
         .onChange(of: model.noticePermission) { readNoticeSummary() }

@@ -205,7 +205,7 @@ final class Model: ObservableObject {
     #if DEBUG
     /// Set in a demo launch (`-TetherDemo`, see DemoMode.swift). Nothing real runs then.
     private var demo: DemoState?
-    /// The `notificationsScreen` demo opens on the Settings sheet.
+    /// The `notificationsScreen` and restore demos open on the Settings sheet.
     var opensSettings: Bool { [.notificationsScreen, .restoreBackup, .restoreBackupNewer].contains(demo?.scenario) }
     /// The restore demos open Settings' Restore sheet on their backup (#372).
     var opensRestore: RestoreFile? {
@@ -239,7 +239,6 @@ final class Model: ObservableObject {
     }
     #else
     var opensSettings: Bool { false }
-    var opensRestore: RestoreFile? { nil }
     var addDeviceReplaces: WireGuardSetup.Peer.ID? { nil }
     var opensAddDevice: Bool { false }
     var addDeviceOpensOn: AddDeviceWay? { nil }

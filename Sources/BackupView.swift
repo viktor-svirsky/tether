@@ -250,8 +250,8 @@ struct RestoreSheet: View {
 
     @ViewBuilder private func preview(_ backup: TetherBackup) -> some View {
         let missing = backup.missing(from: currentSetup)
-        // As restore saves them: names cleaned up. It opened, so it restores.
-        let restored = (try? backup.setup()) ?? WireGuardSetup(serverPrivateKey: Data(), peers: [])
+        // As restore saves them: names cleaned up. Open checked it restores, so nothing's lost to try?.
+        let restored = try? backup.setup()
         Section {
             Text("Made on \(backup.made.formatted(date: .abbreviated, time: .omitted)) by Tether \(backup.app)")
                 .foregroundStyle(Theme.ink)
@@ -259,12 +259,12 @@ struct RestoreSheet: View {
         }
         .paperRow()
         Section {
-            ForEach(restored.peers) { device in
+            ForEach(restored?.peers ?? []) { device in
                 row(device.name, value: [device.paused.map { _ in "Paused" }, device.limit.map { "Limit \(Format.bytes($0))" }]
                     .compactMap { $0 }.joined(separator: ", "))
                     .accessibilityIdentifier("restore.device.\(device.name)")
             }
-            if let proxy = restored.proxy {
+            if let proxy = restored?.proxy {
                 row(ProxyStatus.name, value: proxy.on ? "On" : "Off").accessibilityIdentifier("restore.proxy")
             }
             if backup.settings != nil { row("Settings", value: "").accessibilityIdentifier("restore.settings") }

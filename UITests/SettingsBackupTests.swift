@@ -1,8 +1,8 @@
 import XCTest
 
-/// Settings > Backup (#372): its two rows and their help, and the Back up sheet's passphrase rule.
-/// The file, its encryption and the restore are covered by the unit tests (BackupTests,
-/// BackupRestoreTests). The Restore sheet starts from Files, which a UI test can't drive.
+/// Settings > Backup (#372): its two rows and their help, the rows off while the keys can't be read,
+/// and the Back up sheet's passphrase rule. The Restore sheet is in RestoreBackupTests, and the file
+/// and its encryption in the unit tests (BackupTests, BackupRestoreTests).
 final class SettingsBackupTests: TetherUITestCase {
     static let help = "The file has the key every device connects with. Anyone with the file and its passphrase can pose as this Tether to your devices, so keep it private. Tether can't recover a lost passphrase."
 
@@ -33,6 +33,16 @@ final class SettingsBackupTests: TetherUITestCase {
         XCTAssertLessThan(make.frame.maxY, restore.frame.minY + 1, "Back up is above Restore")
         XCTAssertTrue(sectionHeader("Backup").exists)
         XCTAssertEqual(showHelp("backup", "backup.footer").label, Self.help)
+    }
+
+    /// With the Keychain locked there's nothing to back up or compare a backup with: both rows are off.
+    func testBothRowsAreOffWhileTetherCantReadItsKeys() {
+        launch(.wireGuardLocked)
+        openSettings()
+        let make = reveal(element("backup.make"))
+        XCTAssertTrue(make.label.contains("Not while Tether can't read its keys."), make.label)
+        XCTAssertFalse(make.isEnabled, "Back up")
+        XCTAssertFalse(reveal(element("backup.restore")).isEnabled, "Restore from a backup")
     }
 
     /// Make the backup waits for 12 characters typed the same twice, then gives the file to share.
