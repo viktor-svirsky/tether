@@ -839,6 +839,63 @@ final class HotspotSession {
         if running, let boundHost { startWireGuard(on: boundHost) }
     }
 
+    /// The setup a backup is made of (#372). Nil until the saved one is read: before that it's a
+    /// placeholder whose keys no device uses.
+    var backupSetup: WireGuardSetup? { devices.loaded ? devices.setup : nil }
+
+    /// Whether a backup can replace the setup: once the saved one is read, or when it can't be at all,
+    /// as Start over can. With a locked Keychain the setup is a placeholder, and a restore would
+    /// overwrite one nobody has seen.
+    var canRestore: Bool { devices.loaded || devices.needsReset }
+
+    /// Replaces the WireGuard setup with a backup's (#372), and the settings through `settings`, all
+    /// at once on the main actor, so no read in between writes hosts into the restored devices by
+    /// address. Saved first: when it can't be, nothing changes and a running server goes on. Then what
+    /// the old run used is counted, the server stops once, drops the bytes it carried for each address
+    /// (a restored device at an address another device used would start with those, and could pause at
+    /// its limit), and starts once with the backup's key. The devices in the backup connect again by
+    /// themselves. The ready device is new, and isn't let in until Add a device opens. The proxy keeps
+    /// this iPhone's id, so its count here goes on. False when nothing was restored.
+    @discardableResult
+    func restoreWireGuard(_ restored: WireGuardSetup, settings: () -> Void = {}) -> Bool {
+        guard canRestore else { return false }
+        // Stopped too: a stopped server still reports what it carried, and that's dropped below.
+        countUsage(server.snapshot())
+        var next = restored
+        // The server's proxy counter has no id: under a new one it would all count again. A backup
+        // without a proxy leaves this one, off.
+        if devices.loaded, var here = devices.setup.proxy {
+            if let backup = next.proxy { here = WireGuardSetup.Proxy(id: here.id, on: backup.on, paused: backup.paused, limit: backup.limit) } else { here.on = false }
+            next.proxy = here
+        }
+        do {
+            try devices.restore(next)
+        } catch {
+            log("WireGuard: the backup couldn't be saved, nothing changed: \(error)")
+            return false
+        }
+        server.stop()
+        tunnelsUp = []
+        watchedConnected = []
+        if !wireGuardConnected.isEmpty { wireGuardConnected = [] }
+        // Stopped, the server keeps what it carried only for the addresses it's given: none.
+        try? server.setPeers(WireGuardSetup(serverPrivateKey: Data(), peers: []), dns: dns(), blockLocal: blockLocal())
+        for peer in devices.setup.peers { monthlyUsage.newCounters(peer.id) }
+        usageUnsaved = true
+        settings()
+        followResetDay()
+        checkVPN() // before the start, so Only share through a VPN keeps everyone out without one
+        pageHandler.forget()
+        addWindow = AddWindow()
+        replacing = nil
+        readyLetIn = false
+        publishSetup()
+        showSetupProblem()
+        log("WireGuard setup restored from a backup, \(devices.setup.peers.count) devices")
+        if running, let boundHost { startWireGuard(on: boundHost) }
+        return true
+    }
+
     /// Only the name Tether shows changes. The tunnel already imported keeps its own name.
     func renameWireGuardDevice(_ id: WireGuardSetup.Peer.ID, to name: String) {
         let renamed = devices.rename(id, to: name)

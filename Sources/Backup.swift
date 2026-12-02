@@ -1,0 +1,360 @@
+import CommonCrypto
+import CryptoKit
+import Foundation
+import Security
+
+/// What a backup file holds (#372), inside the encryption: the server's key and the devices it lets
+/// in, the proxy, and the settings. Its own type, not `WireGuardSetup`, so the file stays readable
+/// when the saved setup changes. A field added later is optional and older versions ignore it, so
+/// `format` only goes up when an older Tether couldn't restore the file right.
+/// Never the ready device: a photographed code from before mustn't work again. Never this iPhone's
+/// counts, carrier address or last stop. Foundation only, so `swift test` covers it.
+struct TetherBackup: Codable, Equatable {
+    static let currentFormat = 1
+
+    var format = TetherBackup.currentFormat
+    var made: Date
+    /// The Tether that made it, "1.15.0 (812)".
+    var app: String
+    var serverPrivateKey: Data
+    var devices: [Device]
+    var proxy: Proxy?
+    /// Nil leaves the settings here as they are.
+    var settings: Settings?
+
+    struct Device: Codable, Equatable {
+        var id: UUID
+        var name: String
+        var publicKey: Data
+        var address: String
+        var host: String?
+        var pause: WireGuardSetup.Pause?
+        var limit: UInt64?
+    }
+
+    struct Proxy: Codable, Equatable {
+        var id: UUID
+        var on: Bool
+        var pause: WireGuardSetup.Pause?
+        var limit: UInt64?
+    }
+
+    /// The choices in Settings, each saved back under its own key. A missing one is left alone.
+    struct Settings: Codable, Equatable {
+        var idleStopAfter: Int?
+        var lowBatteryStop: Int?
+        var onlyThroughVPN: Bool?
+        var resetDay: Int?
+        var dns: String?
+        var dnsOther: String?
+        var dnsControlD: String?
+        var localNetworks: Bool?
+        /// By `NoticeKind` raw value.
+        var notify: [String: Bool]?
+    }
+
+    init(setup: WireGuardSetup, settings: Settings?, made: Date, app: String) {
+        self.made = made
+        self.app = app
+        serverPrivateKey = setup.serverPrivateKey
+        devices = setup.peers.map {
+            Device(id: $0.id, name: $0.name, publicKey: $0.publicKey, address: $0.address, host: $0.host, pause: $0.paused, limit: $0.limit)
+        }
+        proxy = setup.proxy.map { Proxy(id: $0.id, on: $0.on, pause: $0.paused, limit: $0.limit) }
+        self.settings = settings
+    }
+
+    /// The setup it restores, without a ready device, once every value makes sense: the keys are
+    /// keys, the addresses are the devices' own and taken once, and so are the ids, the proxy's
+    /// included, since they key the counts. Names are cleaned up as a typed one is.
+    func setup() throws -> WireGuardSetup {
+        guard format >= 1,
+              serverPrivateKey.count == 32,
+              (try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: serverPrivateKey)) != nil,
+              devices.count <= 253 else { throw Backup.Failure.unreadable }
+        let serverPublicKey = WireGuardSetup.publicKey(of: serverPrivateKey)
+        let addresses = Set((2...254).map { WireGuardSetup.subnet + String($0) })
+        var ids = Set(proxy.map { [$0.id] } ?? [])
+        var used = Set<String>()
+        var keys = Set<Data>()
+        let peers = try devices.map { device in
+            guard device.publicKey.count == 32, device.publicKey != serverPublicKey,
+                  addresses.contains(device.address),
+                  (device.host?.count ?? 0) <= 255,
+                  ids.insert(device.id).inserted, used.insert(device.address).inserted, keys.insert(device.publicKey).inserted
+            else { throw Backup.Failure.unreadable }
+            let printable = String(String.UnicodeScalarView(device.name.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
+            let name = DeviceName.saved(printable)
+            return WireGuardSetup.Peer(id: device.id, name: name.isEmpty ? "Device" : name, publicKey: device.publicKey,
+                                       address: device.address, host: device.host, paused: device.pause, limit: device.limit)
+        }
+        return WireGuardSetup(serverPrivateKey: serverPrivateKey, peers: peers,
+                              proxy: proxy.map { WireGuardSetup.Proxy(id: $0.id, on: $0.on, paused: $0.pause, limit: $0.limit) })
+    }
+
+    /// The devices in `here` that aren't in the backup, by public key: they stop connecting after a restore.
+    func missing(from here: WireGuardSetup) -> [WireGuardSetup.Peer] {
+        let kept = Set(devices.map(\.publicKey))
+        return here.peers.filter { !kept.contains($0.publicKey) }
+    }
+}
+
+/// On the main actor, like Settings, which writes the same keys.
+@MainActor
+extension TetherBackup.Settings {
+    /// What Settings has now.
+    init(from defaults: UserDefaults) {
+        idleStopAfter = IdleStop.After.saved(in: defaults).rawValue
+        lowBatteryStop = LowBatteryStop.Level.saved(in: defaults).rawValue
+        onlyThroughVPN = defaults.bool(forKey: HotspotSession.onlyThroughVPNKey)
+        resetDay = ResetDay.saved(in: defaults).day
+        dns = DNSChoice.saved(in: defaults).rawValue
+        dnsOther = defaults.string(forKey: DNSChoice.otherKey) ?? ""
+        dnsControlD = defaults.string(forKey: DNSChoice.controlDKey) ?? ""
+        localNetworks = LocalNetworks.allowed(in: defaults)
+        notify = Dictionary(uniqueKeysWithValues: NoticeKind.allCases.map { ($0.rawValue, $0.isOn(in: defaults)) })
+    }
+
+    /// Saves each one the file has. A value this version doesn't know becomes what reading it would
+    /// give anyway, the default, and a notification kind it doesn't know is left out.
+    func apply(to defaults: UserDefaults) {
+        if let idleStopAfter { defaults.set((IdleStop.After(rawValue: idleStopAfter) ?? .default).rawValue, forKey: IdleStop.After.key) }
+        if let lowBatteryStop {
+            defaults.set((LowBatteryStop.Level(rawValue: lowBatteryStop) ?? .default).rawValue, forKey: LowBatteryStop.Level.key)
+        }
+        if let onlyThroughVPN { defaults.set(onlyThroughVPN, forKey: HotspotSession.onlyThroughVPNKey) }
+        if let resetDay { defaults.set((ResetDay(resetDay) ?? .default).day, forKey: ResetDay.key) }
+        if let dns { defaults.set((DNSChoice(rawValue: dns) ?? .default).rawValue, forKey: DNSChoice.key) }
+        if let dnsOther { defaults.set(dnsOther, forKey: DNSChoice.otherKey) }
+        if let dnsControlD { defaults.set(dnsControlD, forKey: DNSChoice.controlDKey) }
+        if let localNetworks { defaults.set(localNetworks, forKey: LocalNetworks.key) }
+        for (raw, on) in notify ?? [:] {
+            guard let kind = NoticeKind(rawValue: raw) else { continue }
+            defaults.set(on, forKey: kind.key)
+        }
+    }
+}
+
+/// The backup file: a plain header, then the JSON of `TetherBackup` sealed with AES-256-GCM under a
+/// key from the passphrase (PBKDF2-HMAC-SHA256). The header is authenticated with it, so a changed
+/// round count, salt or version can't open either.
+///
+///     offset  size  field
+///     0       8     "TETHERBK"
+///     8       1     container version, 1
+///     9       1     key derivation, 1 = PBKDF2-HMAC-SHA256
+///     10      4     rounds, big-endian
+///     14      16    salt
+///     30      12    nonce, then the ciphertext, then the 16-byte tag
+///
+/// Neither the passphrase, the key nor what's inside ever goes to the log.
+enum Backup {
+    static let fileExtension = "tetherbackup"
+    /// OWASP's figure for PBKDF2-HMAC-SHA256. The same on every iPhone, so an old slow one doesn't make weaker files.
+    static let rounds: UInt32 = 600_000
+    /// What a file may ask for: fewer is no protection, more could freeze Tether for minutes.
+    static let acceptedRounds: ClosedRange<UInt32> = 100_000...10_000_000
+    static let minimumPassphrase = 12
+    /// 253 devices make well under 100 KB.
+    static let maxSize = 1_000_000
+
+    private static let magic = Data("TETHERBK".utf8)
+    private static let version: UInt8 = 1
+    private static let pbkdf2ID: UInt8 = 1
+    private static let headerSize = 30
+    /// The header, the nonce and the tag, with nothing sealed.
+    private static let smallest = headerSize + 12 + 16
+
+    enum Failure: Error, Equatable {
+        case notABackup, cannotOpen, newer, unreadable, tooBig, couldNotRead, couldNotMake, couldNotSave
+
+        /// One line, shown where it happened.
+        var text: String {
+            switch self {
+            case .notABackup: "This isn't a Tether backup."
+            // AES-GCM can't tell a wrong passphrase from a changed byte, so this doesn't pretend to.
+            case .cannotOpen: "Tether can't open this backup. Check the passphrase. If it's right, the file is damaged."
+            case .newer: "This backup is from a newer Tether. Update Tether, then restore it."
+            // It opened, so the passphrase was right.
+            case .unreadable: "Tether can't read this backup. It may come from another app or a broken Tether."
+            case .tooBig: "The backup is too big to be a Tether backup."
+            // Files couldn't hand it over: not downloaded from iCloud yet, say.
+            case .couldNotRead: "Tether couldn't read the file. Try again."
+            case .couldNotMake: "The backup couldn't be made. Try again."
+            case .couldNotSave: "The backup couldn't be saved. Nothing changed."
+            }
+        }
+    }
+
+    struct KDFFailure: Error {
+        let status: Int32
+    }
+
+    /// The passphrase, salt and round count to a 32-byte key. Tests pass a quick one.
+    typealias KDF = (_ passphrase: Data, _ salt: Data, _ rounds: UInt32) throws -> Data
+
+    static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return encoder
+    }()
+
+    private static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }()
+
+    // MARK: Sealing and opening
+
+    /// The file for `backup`. Slow on purpose, so off the main thread.
+    static func seal(_ backup: TetherBackup, passphrase: String, rounds: UInt32 = Backup.rounds, kdf: KDF = pbkdf2,
+                     random: (Int) throws -> Data = randomBytes) throws -> Data {
+        let plaintext: Data
+        do { plaintext = try encoder.encode(backup) } catch { throw Failure.couldNotMake }
+        return try seal(plaintext: plaintext, passphrase: passphrase, rounds: rounds, kdf: kdf, random: random)
+    }
+
+    static func seal(plaintext: Data, passphrase: String, rounds: UInt32, kdf: KDF, random: (Int) throws -> Data) throws -> Data {
+        guard acceptedRounds.contains(rounds) else { throw Failure.couldNotMake }
+        do {
+            let salt = try random(16)
+            guard salt.count == 16 else { throw Failure.couldNotMake }
+            var header = magic
+            header.append(contentsOf: [version, pbkdf2ID])
+            header.append(contentsOf: withUnsafeBytes(of: rounds.bigEndian) { Array($0) })
+            header.append(salt)
+            let key = try kdf(bytes(of: passphrase), salt, rounds)
+            // No nonce passed: CryptoKit picks a random one.
+            let box = try AES.GCM.seal(plaintext, using: SymmetricKey(data: key), authenticating: header)
+            guard let sealed = box.combined else { throw Failure.couldNotMake }
+            return header + sealed
+        } catch {
+            throw Failure.couldNotMake
+        }
+    }
+
+    /// The backup in `file`, checked to restore. Slow on purpose, so off the main thread. Any
+    /// passphrase is tried: the 12-character rule is only for making one.
+    static func open(_ file: Data, passphrase: String, kdf: KDF = pbkdf2) throws -> TetherBackup {
+        let plaintext = try plaintext(of: file, passphrase: passphrase, kdf: kdf)
+        struct Format: Decodable { var format: Int }
+        guard let format = try? decoder.decode(Format.self, from: plaintext) else { throw Failure.unreadable }
+        guard format.format <= TetherBackup.currentFormat else { throw Failure.newer }
+        guard let backup = try? decoder.decode(TetherBackup.self, from: plaintext) else { throw Failure.unreadable }
+        _ = try backup.setup()
+        return backup
+    }
+
+    /// What `file` holds, decrypted. The header is read first, in plaintext, so a file from a newer
+    /// Tether or one asking for absurd rounds is refused before any key is derived.
+    static func plaintext(of file: Data, passphrase: String, kdf: KDF) throws -> Data {
+        let file = Data(file) // indices from 0
+        guard file.count >= smallest, file.prefix(magic.count) == magic else { throw Failure.notABackup }
+        let fileVersion = file[8]
+        let kdfID = file[9]
+        guard fileVersion <= version, kdfID <= pbkdf2ID else { throw Failure.newer }
+        let rounds = file[10..<14].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+        guard fileVersion > 0, kdfID > 0, acceptedRounds.contains(rounds) else { throw Failure.cannotOpen }
+        let header = file.prefix(headerSize)
+        guard let key = try? kdf(bytes(of: passphrase), file[14..<headerSize], rounds),
+              let box = try? AES.GCM.SealedBox(combined: file.suffix(from: headerSize)),
+              let plaintext = try? AES.GCM.open(box, using: SymmetricKey(data: key), authenticating: header) else {
+            throw Failure.cannotOpen
+        }
+        return plaintext
+    }
+
+    /// The same passphrase typed with é as one character or two gives the same key.
+    private static func bytes(of passphrase: String) -> Data {
+        Data(passphrase.precomposedStringWithCanonicalMapping.utf8)
+    }
+
+    /// PBKDF2-HMAC-SHA256 from CommonCrypto, 32 bytes. Its status is checked: ignored, a failure
+    /// would leave an all-zero key.
+    static func pbkdf2(_ passphrase: Data, salt: Data, rounds: UInt32) throws -> Data {
+        var key = Data(count: 32)
+        let status = key.withUnsafeMutableBytes { out in
+            passphrase.withUnsafeBytes { password in
+                salt.withUnsafeBytes { salt in
+                    CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2),
+                                         password.baseAddress?.assumingMemoryBound(to: CChar.self), password.count,
+                                         salt.baseAddress?.assumingMemoryBound(to: UInt8.self), salt.count,
+                                         CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), rounds,
+                                         out.baseAddress?.assumingMemoryBound(to: UInt8.self), 32)
+                }
+            }
+        }
+        guard status == kCCSuccess else { throw KDFFailure(status: status) }
+        return key
+    }
+
+    /// From the system's generator. A failure throws: there's no weaker fallback.
+    static func randomBytes(_ count: Int) throws -> Data {
+        var bytes = Data(count: count)
+        let status = bytes.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, count, $0.baseAddress!) }
+        guard status == errSecSuccess else { throw Failure.couldNotMake }
+        return bytes
+    }
+
+    /// The file at `url`, refused before it's read when it's too big to be one.
+    static func read(_ url: URL) throws -> Data {
+        // From the file system each time: a URL keeps the resource values it read before.
+        let size: Int
+        let data: Data
+        do { size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int ?? 0 } catch { throw Failure.couldNotRead }
+        guard size <= maxSize else { throw Failure.tooBig }
+        do { data = try Data(contentsOf: url) } catch { throw Failure.couldNotRead }
+        guard data.count <= maxSize else { throw Failure.tooBig }
+        return data
+    }
+
+    // MARK: The passphrase
+
+    enum PassphraseProblem: Equatable {
+        case tooShort, notAgain, different
+
+        var text: String {
+            switch self {
+            case .tooShort: "At least \(Backup.minimumPassphrase) characters."
+            case .notAgain: "Type it again below."
+            case .different: "The two don't match."
+            }
+        }
+    }
+
+    /// Why a backup can't be made with what's typed yet, nil when it can. Characters, not bytes.
+    static func passphraseProblem(_ passphrase: String, again: String) -> PassphraseProblem? {
+        let typed = passphrase.precomposedStringWithCanonicalMapping
+        if typed.count < minimumPassphrase { return .tooShort }
+        if again.isEmpty { return .notAgain }
+        return typed == again.precomposedStringWithCanonicalMapping ? nil : .different
+    }
+
+    // MARK: The words
+
+    /// "Tether backup 2026-12-02.tetherbackup", on the local date.
+    static func fileName(made: Date, calendar: Calendar) -> String {
+        let day = calendar.dateComponents([.year, .month, .day], from: made)
+        return String(format: "Tether backup %04d-%02d-%02d.%@", day.year ?? 0, day.month ?? 0, day.day ?? 0, fileExtension)
+    }
+
+    /// What the file holds, under Backup ready.
+    static func contents(devices: Int) -> String {
+        switch devices {
+        case 0: "Your settings, and no devices."
+        case 1: "1 device and your settings."
+        default: "\(devices) devices and your settings."
+        }
+    }
+
+    /// The restore's confirmation, naming the devices here that stop connecting.
+    static func confirmation(missing names: [String]) -> String {
+        let start = "Tether uses the backup's keys and settings."
+        let end = "Connected devices drop and connect again by themselves."
+        guard let last = names.last else { return "\(start) \(end)" }
+        let list = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
+        let stop = names.count == 1 ? "isn't in it and stops connecting." : "aren't in it and stop connecting."
+        return "\(start) \(list) \(stop) \(end)"
+    }
+}

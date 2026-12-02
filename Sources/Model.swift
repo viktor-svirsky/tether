@@ -29,6 +29,8 @@
 //   SettingsView.swift  the Settings sheet behind the ⋯ button, and the system's notification center;
 //     NotificationsView.swift is its Notifications screen
 //   LogFile.swift       the log Settings shares, as a file
+//   Backup.swift        the encrypted backup file of the devices' keys and the settings, Foundation only;
+//     BackupView.swift has Settings' Back up and Restore sheets
 //   CopiedToast.swift   "Copied" for a moment after a copy, on every screen that copies
 //   DebugLog.swift      the log Settings shares, kept in a file, Foundation only
 //   LogRedaction.swift  what each line of that log leaves out, Foundation only
@@ -242,6 +244,7 @@ final class Model: ObservableObject {
 
     init() {
         Self.append("Tether \(Self.version) launched")
+        BackupExport.remove() // a backup left from the last run, see BackupSheet
         #if DEBUG
         let demo = DemoState.fromLaunchArguments()
         let secrets: SecretStore = demo?.secrets() ?? KeychainSecrets()
@@ -637,6 +640,30 @@ final class Model: ObservableObject {
 
     func resetWireGuard() {
         session.resetWireGuard()
+    }
+
+    /// What a backup made now holds (#372), nil while the saved setup can't be read.
+    func backupDocument() -> TetherBackup? {
+        session.backupSetup.map {
+            TetherBackup(setup: $0, settings: TetherBackup.Settings(from: settingsDefaults),
+                         made: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)), app: Self.version)
+        }
+    }
+
+    /// The count only: never names or keys (#162).
+    func backupMade(devices: Int) {
+        Self.append("backup made, \(devices) devices")
+    }
+
+    /// Settings restores only over a setup that was read. One this version can't read is slice 2's,
+    /// on the WireGuard problem card with Start over's warning (#372).
+    var canRestore: Bool { session.backupSetup != nil }
+
+    /// See `HotspotSession.restoreWireGuard`. The settings are written where Settings reads them.
+    func restore(_ backup: TetherBackup) -> Bool {
+        guard let setup = try? backup.setup() else { return false }
+        let defaults = settingsDefaults
+        return session.restoreWireGuard(setup) { backup.settings?.apply(to: defaults) }
     }
 
     func renameWireGuardDevice(_ id: WireGuardSetup.Peer.ID, to name: String) {
