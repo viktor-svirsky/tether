@@ -54,7 +54,7 @@ const (
 
 	// maxSocksUDP caps the proxy's UDP associations, for all its clients, and maxSocksUDPPerClient
 	// one client's. Each holds two UDP sockets, about 140 KB with their buffers, so 9 MB at the cap,
-	// plus what waits in its queue while sending is slow, as with a device's cone.
+	// plus up to socksQueueBytes waiting to be sent: 25 MB at the cap.
 	maxSocksUDP          = 64
 	maxSocksUDPPerClient = maxSocksUDP / 2
 	// socksNames is how many looked-up names an association keeps, for socksNameFor each: a name
@@ -64,6 +64,9 @@ const (
 	// socksNameFailed is how long a name that found no IPv4 address is left alone, so a tracker's
 	// datagrams to a name whose lookup fails don't each hold up the association's others.
 	socksNameFailed = 5 * time.Second
+	// socksQueueBytes caps the datagrams an association holds while the iPhone can't send them as
+	// fast as the client sends, like a socket's buffer. Past it they're dropped, as UDP can be.
+	socksQueueBytes = 256 << 10
 )
 
 // socksRequest is what a client asks for: CONNECT or UDP ASSOCIATE, and where.
@@ -324,7 +327,7 @@ func (r *proxyRun) newAssoc(c *proxyConn, local netip.Addr, port uint16) (*socks
 		a.client = netip.AddrPortFrom(c.from, port)
 	}
 	a.ctx, a.cancel = context.WithCancel(r.ctx)
-	k := &cone{conn: out, out: make(chan outgoing, 256), done: make(chan struct{}), lock: &s.mu, deliver: a.deliver}
+	k := &cone{conn: out, out: make(chan outgoing, 256), done: make(chan struct{}), lock: &s.mu, deliver: a.deliver, maxQueued: socksQueueBytes}
 	k.last.Store(s.now().UnixNano())
 	a.cone = k
 	s.mu.Lock()
@@ -411,9 +414,15 @@ func (a *socksAssoc) fromClient() {
 		if !ok || !s.leaves(dst) {
 			continue
 		}
+		size := int64(len(payload))
+		if a.cone.queued.Add(size) > socksQueueBytes {
+			a.cone.queued.Add(-size) // full, which is what a slow link does to UDP anyway
+			continue
+		}
 		select {
 		case a.cone.out <- outgoing{netip.AddrPortFrom(dst, port), bytes.Clone(payload)}:
-		default: // the queue is full, which is what a slow link does to UDP anyway
+		default:
+			a.cone.queued.Add(-size)
 		}
 	}
 }

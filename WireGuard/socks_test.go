@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -743,4 +744,64 @@ func FuzzSocksUDPHeader(f *testing.F) {
 			}
 		}
 	})
+}
+
+// A client that sends faster than the iPhone can pass datagrams on fills its association's queue
+// only up to socksQueueBytes, and the rest is dropped: a flood can't grow the app's memory.
+func TestAFloodPastTheQueueIsDropped(t *testing.T) {
+	s, proxy := proxyOn(t)
+	hold := make(chan struct{})
+	var sends atomic.Int32
+	s.mu.Lock()
+	send := s.sendTo
+	s.sendTo = func(c *net.UDPConn, payload []byte, to netip.AddrPort) error {
+		if sends.Add(1) == 1 {
+			<-hold // the first send stalls, as on a slow link
+		}
+		return send(c, payload, to)
+	}
+	s.mu.Unlock()
+	defer func() {
+		select {
+		case <-hold:
+		default:
+			close(hold)
+		}
+	}()
+	_, c, relay := association(t, proxy)
+	s.mu.Lock()
+	var a *socksAssoc
+	for a = range s.proxy.assocs {
+	}
+	s.mu.Unlock()
+	echo := udpEcho(t)
+	payload := string(bytes.Repeat([]byte("f"), 4000))
+	for range 300 { // 1.2 MB, past the byte cap long before the queue runs out of places
+		sendVia(c, relay, echo, payload)
+	}
+	if !waitFor(5*time.Second, func() bool { return a.cone.queued.Load() > socksQueueBytes-8000 }) {
+		t.Fatalf("the queue holds %d bytes, never near its %d", a.cone.queued.Load(), socksQueueBytes)
+	}
+	time.Sleep(200 * time.Millisecond) // the rest of the flood arrives meanwhile
+	if n := a.cone.queued.Load(); n > socksQueueBytes {
+		t.Fatalf("the queue holds %d bytes, past its %d", n, socksQueueBytes)
+	}
+	close(hold)
+	if !waitFor(5*time.Second, func() bool { return a.cone.queued.Load() == 0 }) {
+		t.Fatalf("%d bytes still queued after the link came back", a.cone.queued.Load())
+	}
+	if n := int(sends.Load()); n > socksQueueBytes/4000+2 {
+		t.Fatalf("sent %d datagrams of 4000 bytes, want at most the queue's worth", n)
+	}
+	// The flood's own echoes come back first.
+	sendVia(c, relay, echo, "after")
+	for {
+		_, got, ok := recvVia(c, fetchTimeout())
+		if !ok {
+			t.Fatal("no echo after the flood")
+		}
+		if got == "after" {
+			break
+		}
+	}
 }

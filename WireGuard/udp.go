@@ -49,6 +49,10 @@ type cone struct {
 	once    sync.Once
 	// deliver, when set, takes the replies instead of a device: a SOCKS5 client's, see socks.go.
 	deliver func(src netip.AddrPort, payload []byte)
+	// queued is the payload bytes waiting in out, kept only while maxQueued is set: a SOCKS5
+	// client's datagrams can be 64 KB each, so its queue has a byte cap too, see socksQueueBytes.
+	queued    atomic.Int64
+	maxQueued int64
 	// lock is the server's s.mu. Close takes it, and so does handing a reply to the device, so
 	// once Close returns no reply of this cone's can reach a device that gets its address later.
 	lock *sync.Mutex
@@ -190,6 +194,9 @@ func (s *Server) send(c *cone) {
 		case o = <-c.out:
 		case <-c.done:
 			return
+		}
+		if c.maxQueued > 0 {
+			c.queued.Add(-int64(len(o.payload)))
 		}
 		if s.blocks(o.dst.Addr()) {
 			continue // queued before Block turned on
