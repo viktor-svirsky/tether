@@ -195,6 +195,18 @@ func (s *Server) Probe(target netip.Addr, count int, every time.Duration) error 
 	return nil
 }
 
+// forget drops the device's result and ends its series, when its address goes to another key or
+// none. Called with s.mu held, as probes.mu comes after it.
+func (p *probes) forget(device netip.Addr) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if run := p.running[device]; run != nil {
+		close(run.stop)
+		delete(p.running, device)
+	}
+	delete(p.last, device)
+}
+
 // StopProbes ends the running series, when Tether leaves the screen. The last results stay.
 func (s *Server) StopProbes() {
 	s.probes.mu.Lock()
@@ -315,18 +327,13 @@ func smallestRoundTrip(infos []tcpip.TCPInfoOption) (rtt, rttVar time.Duration) 
 	return m.RTT, m.RTTVar
 }
 
-// probeResults are the devices' results for statsMessage, in address order, with a result for a
-// device no longer let in dropped. Called with s.mu held.
+// probeResults are the devices' results for statsMessage, in address order. A device no longer let
+// in has none, see forget. Called with s.mu held.
 func (s *Server) probeResultsLocked(addresses []string) []probeResult {
 	p := &s.probes
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	out := []probeResult{}
-	for device := range p.last {
-		if _, ok := s.keys[device]; !ok {
-			delete(p.last, device)
-		}
-	}
 	for _, a := range addresses {
 		device := netip.MustParseAddr(a)
 		r, done := p.last[device]

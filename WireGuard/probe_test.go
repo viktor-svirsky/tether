@@ -353,6 +353,31 @@ func TestNoPingGoesOutAfterStopProbes(t *testing.T) {
 	}
 }
 
+// A tunnel address given to another key doesn't show the old device's link: its result is gone, and
+// a series still running for it ends.
+func TestANewDeviceAtAnAddressDoesntGetTheOldOnesLink(t *testing.T) {
+	s, c := setup(t)
+	shaken(t, s, c)
+	device := netip.MustParseAddr("10.7.0.2")
+	if err := s.Probe(device, 2, 10*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	probed(t, s, "10.7.0.2")
+	run := s.probes.begin(device, 3, time.Second)
+	_, pub := keyPair(t)
+	if err := s.SetPeers([]Peer{{PublicKey: pub, Address: device}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := s.statsMessage().Probes; len(p) != 0 {
+		t.Fatalf("results %+v for the new device", p)
+	}
+	select {
+	case <-run.stop:
+	default:
+		t.Fatal("the old device's series still runs")
+	}
+}
+
 // The TCP round trip reads only the device's own connections.
 // With two connections, the quiet one's delayed ACKs read high: the fallback is the smaller.
 func TestTheTCPRoundTripIsTheSmallestConnections(t *testing.T) {
