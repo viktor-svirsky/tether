@@ -856,8 +856,6 @@ final class HotspotSession {
     @discardableResult
     func restoreWireGuard(_ restored: WireGuardSetup, settings: () -> Void = {}) -> Bool {
         guard devices.loaded else { return false }
-        // Stopped too: a stopped server still reports what it carried, and that's dropped below.
-        countUsage(server.snapshot())
         var next = restored
         // The server's proxy counter has no id: under a new one it would all count again. A backup
         // without a proxy leaves this one, off.
@@ -878,6 +876,9 @@ final class HotspotSession {
             monthlyUsage.clearMarks(id)
         }
         server.stop()
+        // Its last counters, by the addresses before the restore, as stopSharing counts them: the
+        // devices kept using data while the backup was saved, and setPeers below drops them.
+        recordUsage(server.snapshot(), setup: before)
         tunnelsUp = []
         watchedConnected = []
         if !wireGuardConnected.isEmpty { wireGuardConnected = [] }
@@ -1472,9 +1473,17 @@ final class HotspotSession {
     /// Adds what each device's counters grew by to this month, the proxy's too, and saves at most once
     /// a minute. A crash loses up to that minute, never counts anything twice.
     private func countUsage(_ snap: ServerSnapshot) {
+        recordUsage(snap, setup: devices.setup)
+        checkLimits()
+        if usageSavedAt.map({ now().timeIntervalSince($0) >= 60 }) ?? true { saveUsage() }
+    }
+
+    /// Adds what the counters grew by, with `setup` mapping the snapshot's addresses to devices: the
+    /// one the server ran with.
+    private func recordUsage(_ snap: ServerSnapshot, setup: WireGuardSetup) {
         var ids: [String: WireGuardSetup.Peer.ID] = [:]
-        for peer in devices.setup.peers { ids[peer.address] = peer.id }
-        if let ready = devices.setup.ready { ids[ready.address] = ready.id }
+        for peer in setup.peers { ids[peer.address] = peer.id }
+        if let ready = setup.ready { ids[ready.address] = ready.id }
         var counts: [WireGuardSetup.Peer.ID: TrafficTotals] = [:]
         var handshakes: [WireGuardSetup.Peer.ID: Date] = [:]
         for (address, stats) in snap.peers {
@@ -1482,15 +1491,13 @@ final class HotspotSession {
             counts[id] = stats.traffic
             handshakes[id] = stats.lastHandshake
         }
-        if let proxy = devices.setup.proxy { counts[proxy.id] = snap.proxy.traffic }
-        let paused = Set(devices.setup.peers.filter { $0.paused != nil }.map(\.id))
+        if let proxy = setup.proxy { counts[proxy.id] = snap.proxy.traffic }
+        let paused = Set(setup.peers.filter { $0.paused != nil }.map(\.id))
         followResetDay()
         let before = monthlyUsage
         let now = self.now()
         monthlyUsage.record(counts, handshakes: handshakes, paused: paused, at: now, calendar: calendar)
         if monthlyUsage != before { usageUnsaved = true }
-        checkLimits()
-        if usageSavedAt.map({ now.timeIntervalSince($0) >= 60 }) ?? true { saveUsage() }
     }
 
     /// Each device's limit against what it used this month, after every read: at 90% it's told once,

@@ -277,6 +277,18 @@ final class BackupRestoreTests: XCTestCase {
         XCTAssertEqual(server.lastSetup?.proxy?.on, false)
     }
 
+    /// The iPad goes on using data while the backup is saved: the server's last counters, read after
+    /// it stops, still count for it.
+    func testWhatADeviceUsesWhileTheRestoreIsSavedIsCounted() throws {
+        let (ipad, _) = try sharing()
+        server.peerTraffic = ["10.7.0.2": gigabytes(1)]
+        session.sampleTraffic()
+        let backup = try XCTUnwrap(session.backupSetup)
+        secrets.whileSaving = { [unowned self] in server.peerTraffic = ["10.7.0.2": gigabytes(3)] }
+        XCTAssertTrue(session.restoreWireGuard(backup))
+        XCTAssertEqual(session.usage(of: ipad.id).thisMonth, gigabytes(3))
+    }
+
     /// Stopped, what the server still carries is counted before it's dropped.
     func testARestoreWhileStoppedCountsWhatTheServerCarried() throws {
         let (ipad, _) = try sharing()

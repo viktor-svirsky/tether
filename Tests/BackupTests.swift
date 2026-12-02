@@ -105,6 +105,11 @@ final class BackupTests: XCTestCase {
     /// A Back up closed, or started again, before its file is written writes nothing, so it can't
     /// replace the file another Back up offers.
     func testAnEndedBackupJobWritesNothing() throws {
+        let probe = FileManager.default.temporaryDirectory.appendingPathComponent("BackupTests.probe")
+        defer { try? FileManager.default.removeItem(at: probe) }
+        do { try Data().write(to: probe, options: [.atomic, .completeFileProtection]) } catch {
+            throw XCTSkip("The Mac is locked: a file only readable while unlocked can't be written")
+        }
         let first = BackupExport.start()
         let second = BackupExport.start()
         XCTAssertNil(try BackupExport.write(Data("first".utf8), named: "a.tetherbackup", job: first))
