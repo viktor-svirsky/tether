@@ -18,6 +18,16 @@ final class SettingsHelpTests: TetherUITestCase {
         XCTAssertTrue(sectionHeader("Help").exists)
     }
 
+    /// Questions go to the Discord (#97), under the source link.
+    func testHelpLinksTheDiscordUnderTheSourceLink() {
+        launch(.sharing)
+        openSettings()
+        let help = reveal(element("settings.help"))
+        let discord = reveal(element("settings.discord"))
+        XCTAssertTrue(discord.label.contains("Chat on Discord"), discord.label)
+        XCTAssertLessThan(help.frame.maxY, discord.frame.minY + 1, "Chat on Discord is under Help and source code")
+    }
+
     /// Start without opening Tether shows the three ways, and how long each keeps Tether awake.
     func testStartWithoutOpeningTetherShowsTheWays() {
         launch(.sharing)
