@@ -39,7 +39,7 @@ enum DemoScenario: String, CaseIterable {
     case notifying
     /// Like `sharing`, opened on the Settings sheet with notifications allowed, for the
     /// screenshot.
-    case notificationsScreen
+    case settingsScreen
     /// Like `sharing`, but iOS blocks Tether's replies: Local Network is off for Tether.
     case localNetworkDenied
     /// Like `sharing`, and a device keeps trying to connect with a config that no longer works.
@@ -177,7 +177,7 @@ struct DemoState {
     func secrets() -> SecretStore {
         let secrets = InMemorySecrets()
         switch scenario {
-        case .sharing, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .notificationsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
+        case .sharing, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice:
             var setup = WireGuardSetup.new()
@@ -228,7 +228,7 @@ struct DemoState {
         switch scenario {
         case .notifying: nil
         case .notificationsOff: DemoNoticeCenter(.denied)
-        case .notificationsScreen: DemoNoticeCenter(.allowed)
+        case .settingsScreen: DemoNoticeCenter(.allowed)
         default: DemoNoticeCenter(.notAsked)
         }
     }
@@ -237,7 +237,7 @@ struct DemoState {
     /// session shows the iPad paused instead. In `limits` the Pixel's is up too.
     var connected: Set<String> {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
-        return ([.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .notificationsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
+        return ([.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
 

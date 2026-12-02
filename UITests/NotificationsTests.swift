@@ -10,10 +10,10 @@ final class NotificationsTests: TetherUITestCase {
         app.switches["notices.\(kind)"].firstMatch
     }
 
-    /// From Settings to the Notifications page. `notificationsScreen` opens on Settings by itself.
+    /// From Settings to the Notifications page. `settingsScreen` opens on Settings by itself.
     private func openNotifications(_ scenario: Scenario, file: StaticString = #filePath, line: UInt = #line) {
         launch(scenario)
-        if scenario == .notificationsScreen {
+        if scenario == .settingsScreen {
             XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5), file: file, line: line)
         } else {
             openSettings(file: file, line: line)
@@ -31,7 +31,7 @@ final class NotificationsTests: TetherUITestCase {
     /// Allowed: the row counts the switches, and the page has one for each kind, all on, with no
     /// permission rows above them.
     func testTheNotificationsRowCountsTheSwitchesAndOpensThem() {
-        launch(.notificationsScreen)
+        launch(.settingsScreen)
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         XCTAssertEqual(reveal(element("settings.notifications")).label, "Notifications, 8 on")
         element("settings.notifications").tap()
@@ -112,7 +112,7 @@ final class NotificationsTests: TetherUITestCase {
 
     /// Off stays off after the sheet closes, and the row counts one fewer.
     func testASwitchTurnedOffStaysOff() {
-        openNotifications(.notificationsScreen)
+        openNotifications(.settingsScreen)
         flip(reveal(toggle("connected")))
         XCTAssertEqual(value(of: toggle("connected")), "0")
         back()
@@ -219,10 +219,10 @@ final class NotificationsTests: TetherUITestCase {
         for appearance in [XCUIDevice.Appearance.light, .dark] {
             XCUIDevice.shared.appearance = appearance
             for (scenario, id) in [(Scenario.askNotifications, "notices.allow"), (.notificationsOff, "notices.denied"),
-                                   (.notificationsScreen, "notices.connected")] {
+                                   (.settingsScreen, "notices.connected")] {
                 openNotifications(scenario)
                 XCTAssertTrue(element(id).exists, id)
-                if scenario == .notificationsScreen {
+                if scenario == .settingsScreen {
                     try audit()
                 } else {
                     // The switches are dimmed until iOS allows them, and inactive controls are
@@ -250,7 +250,7 @@ final class NotificationsTests: TetherUITestCase {
 
     /// The screenshot's scenario opens on the Settings sheet, with every notification on.
     func testTheScreenshotScenarioOpensOnTheSettingsSheet() {
-        launch(.notificationsScreen)
+        launch(.settingsScreen)
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         XCTAssertEqual(reveal(element("settings.notifications")).label, "Notifications, 8 on")
     }
