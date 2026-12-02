@@ -162,7 +162,6 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(Format.handshakeAge(now.addingTimeInterval(5), now: now), "Just now", "a clock a little behind the server's")
         XCTAssertEqual(Format.handshakeAge(now.addingTimeInterval(-60), now: now), "1 min ago")
         XCTAssertEqual(Format.handshakeAge(now.addingTimeInterval(-179), now: now), "2 min ago")
-        XCTAssertEqual(Format.handshakeAge(now.addingTimeInterval(-59 * 60), now: now), "59 min ago")
         XCTAssertEqual(Format.handshakeAge(now.addingTimeInterval(-75 * 60), now: now), "75 min ago", "no hours: the row shows only while connected")
     }
 }

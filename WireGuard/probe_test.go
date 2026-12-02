@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 )
@@ -337,6 +338,20 @@ func TestASeriesThatSentNothingStoresNoResult(t *testing.T) {
 }
 
 // The TCP round trip reads only the device's own connections.
+// With two connections, the quiet one's delayed ACKs read high: the fallback is the smaller.
+func TestTheTCPRoundTripIsTheSmallestConnections(t *testing.T) {
+	busy := tcpip.TCPInfoOption{RTT: 4 * time.Millisecond, RTTVar: time.Millisecond}
+	quiet := tcpip.TCPInfoOption{RTT: 200 * time.Millisecond, RTTVar: 50 * time.Millisecond}
+	for _, infos := range [][]tcpip.TCPInfoOption{{busy, quiet}, {quiet, busy}} {
+		if rtt, rttVar := smallestRoundTrip(infos); rtt != busy.RTT || rttVar != busy.RTTVar {
+			t.Errorf("%v %v from %+v, want the busy connection's %v %v", rtt, rttVar, infos, busy.RTT, busy.RTTVar)
+		}
+	}
+	if rtt, rttVar := smallestRoundTrip(nil); rtt != 0 || rttVar != 0 {
+		t.Errorf("%v %v with no connection", rtt, rttVar)
+	}
+}
+
 func TestTheTCPRoundTripIsTheDevicesOwn(t *testing.T) {
 	s, a, _ := setupTwo(t)
 	dev, far := connectPair(t, a)

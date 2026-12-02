@@ -301,7 +301,7 @@ func TestAReplyFromAnotherHostIsntTaken(t *testing.T) {
 }
 
 // gVisor hands the handler every ICMP packet it put back together, and keeps what isn't taken.
-func TestOnlyEchoRequestsAreTakenFromTheStack(t *testing.T) {
+func TestOnlyEchoRequestsAndProbeRepliesAreTakenFromTheStack(t *testing.T) {
 	s, _ := setup(t)
 	id := stack.TransportEndpointID{LocalAddress: tcpip.AddrFrom4([4]byte{198, 51, 100, 7}), RemoteAddress: tcpip.AddrFrom4([4]byte{10, 7, 0, 2})}
 	packet := func(typ header.ICMPv4Type, code header.ICMPv4Code, proto tcpip.NetworkProtocolNumber) *stack.PacketBuffer {

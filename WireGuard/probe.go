@@ -218,6 +218,7 @@ func (s *Server) runProbe(target netip.Addr, run *probeRun, every time.Duration)
 		}
 		return false
 	}
+	sent := 0
 	for seq := range len(run.series.sent) {
 		if seq > 0 && !wait(tick.C) {
 			return
@@ -225,11 +226,9 @@ func (s *Server) runProbe(target netip.Addr, run *probeRun, every time.Duration)
 		if !s.sendProbe(target, run, seq) {
 			break // paused or removed: what went out counts
 		}
+		sent++
 	}
-	p.mu.Lock()
-	r := run.series.result()
-	p.mu.Unlock()
-	if r.Sent == 0 {
+	if sent == 0 {
 		// Paused or removed before the first ping: nothing to say, and the last result stays.
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -242,7 +241,7 @@ func (s *Server) runProbe(target netip.Addr, run *probeRun, every time.Duration)
 		return
 	}
 	p.mu.Lock()
-	r = run.series.result()
+	r := run.series.result()
 	p.mu.Unlock()
 	if r.Got == 0 {
 		rtt, rttVar := s.tcpRoundTrip(target)
@@ -298,6 +297,12 @@ func (s *Server) tcpRoundTrip(device netip.Addr) (rtt, rttVar time.Duration) {
 		}
 		infos = append(infos, info)
 	}
+	return smallestRoundTrip(infos)
+}
+
+// smallestRoundTrip is the round trip and variation of the connection with the smallest, see
+// tcpRoundTrip. Zero with none.
+func smallestRoundTrip(infos []tcpip.TCPInfoOption) (rtt, rttVar time.Duration) {
 	if len(infos) == 0 {
 		return 0, 0
 	}
