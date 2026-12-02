@@ -298,6 +298,11 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(try Backup.read(url).count, Backup.maxSize)
     }
 
+    /// A file whose size says nothing, endless here, is read only to past the cap.
+    func testAnEndlessFileIsReadOnlyPastTheCap() {
+        assertFails(.tooBig) { _ = try Backup.read(URL(fileURLWithPath: "/dev/zero")) }
+    }
+
     // MARK: Validation
 
     private func json(_ setup: WireGuardSetup, change: (inout [String: Any]) -> Void) throws -> TetherBackup {
@@ -334,7 +339,7 @@ final class BackupTests: XCTestCase {
         ]
         XCTAssertEqual(otherKey.count, 32)
         for (name, change) in changes {
-            XCTAssertThrowsError(try json(setup, change: change).setup(), name) { error in
+            XCTAssertThrowsError(try json(setup, change: change), name) { error in
                 XCTAssertEqual(error as? Backup.Failure, .unreadable, name)
             }
         }
@@ -353,7 +358,7 @@ final class BackupTests: XCTestCase {
                 copy["publicKey"] = Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
                 devices.append(copy)
                 json["devices"] = devices
-            }.setup()
+            }
         }
     }
 
@@ -455,13 +460,13 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(Backup.contents(devices: 1), "1 device and your settings.")
         XCTAssertEqual(Backup.contents(devices: 3), "3 devices and your settings.")
         XCTAssertEqual(Backup.confirmation(missing: []),
-                       "Tether uses the backup's keys and settings. Connected devices drop and connect again by themselves.")
+                       "Tether uses the backup's keys and settings. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
         XCTAssertEqual(Backup.confirmation(missing: ["Pixel"]),
-                       "Tether uses the backup's keys and settings. Pixel isn't in it and stops connecting. Connected devices drop and connect again by themselves.")
+                       "Tether uses the backup's keys and settings. Pixel isn't in it and stops connecting. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
         XCTAssertEqual(Backup.confirmation(missing: ["Pixel", "iPad"]),
-                       "Tether uses the backup's keys and settings. Pixel and iPad aren't in it and stop connecting. Connected devices drop and connect again by themselves.")
+                       "Tether uses the backup's keys and settings. Pixel and iPad aren't in it and stop connecting. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
         XCTAssertEqual(Backup.confirmation(missing: ["A", "B", "C"]),
-                       "Tether uses the backup's keys and settings. A, B and C aren't in it and stop connecting. Connected devices drop and connect again by themselves.")
+                       "Tether uses the backup's keys and settings. A, B and C aren't in it and stop connecting. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
     }
 
     /// The devices here that aren't in the backup, by public key: they stop connecting.

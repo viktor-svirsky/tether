@@ -306,14 +306,16 @@ enum Backup {
         return bytes
     }
 
-    /// The file at `url`, refused before it's read when it's too big to be one.
+    /// The file at `url`, read only to one byte past `maxSize`: a file that has it is too big to be one.
     static func read(_ url: URL) throws -> Data {
-        // From the file system each time: a URL keeps the resource values it read before.
-        let size: Int
         let data: Data
-        do { size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int ?? 0 } catch { throw Failure.couldNotRead }
-        guard size <= maxSize else { throw Failure.tooBig }
-        do { data = try Data(contentsOf: url) } catch { throw Failure.couldNotRead }
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            data = try handle.read(upToCount: maxSize + 1) ?? Data()
+        } catch {
+            throw Failure.couldNotRead
+        }
         guard data.count <= maxSize else { throw Failure.tooBig }
         return data
     }
@@ -355,7 +357,7 @@ enum Backup {
     /// The restore's confirmation, naming the devices here that stop connecting.
     static func confirmation(missing names: [String]) -> String {
         let start = "Tether uses the backup's keys and settings."
-        let end = "Connected devices drop and connect again by themselves."
+        let end = "Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so."
         guard let last = names.last else { return "\(start) \(end)" }
         let list = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
         let stop = names.count == 1 ? "isn't in it and stops connecting." : "aren't in it and stop connecting."

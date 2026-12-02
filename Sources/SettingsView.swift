@@ -99,7 +99,10 @@ struct SettingsView: View {
             .sheet(isPresented: $backingUp) { BackupSheet(model: model) }
             // Any file: the first bytes say whether it's a backup.
             .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in
-                if case let .success(url) = picked { restoring = RestoreFile.read(url) }
+                switch picked {
+                case let .success(url): restoring = RestoreFile.read(url)
+                case .failure: restoring = RestoreFile(name: "", contents: .failure(.couldNotRead)) // a cancel doesn't come here
+                }
             }
             .sheet(item: $restoring, onDismiss: readNoticeSummary) { RestoreSheet(model: model, file: $0) }
         }

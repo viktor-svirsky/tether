@@ -43,8 +43,11 @@ struct BackupSheet: View {
 
     @ViewBuilder private var form: some View {
         Section {
+            // Fixed while the file is made: it's locked with what was typed when Back up was tapped.
             PassphraseField(title: "Passphrase", text: $passphrase, id: "backup.passphrase")
+                .disabled(working)
             PassphraseField(title: "Again", text: $again, id: "backup.again")
+                .disabled(working)
             if rule == .different {
                 Text(Backup.mismatch)
                     .font(.subheadline)
@@ -139,7 +142,8 @@ struct BackupFile: Transferable {
     }
 }
 
-/// A backup file picked in Files, read in full or refused, before the Restore sheet opens.
+/// A backup file picked in Files, read in full or refused, before the Restore sheet opens. No name
+/// when the picker itself failed.
 struct RestoreFile: Identifiable {
     let id = UUID()
     let name: String
@@ -173,10 +177,12 @@ struct RestoreSheet: View {
         NavigationStack {
             List {
                 PaperTitle("Restore")
-                Text(file.name)
-                    .foregroundStyle(Theme.secondary)
-                    .accessibilityIdentifier("restore.file")
-                    .paperRow()
+                if !file.name.isEmpty {
+                    Text(file.name)
+                        .foregroundStyle(Theme.secondary)
+                        .accessibilityIdentifier("restore.file")
+                        .paperRow()
+                }
                 switch file.contents {
                 case let .failure(failure): line(failure.text, id: "restore.problem").paperRow()
                 case let .success(data):
