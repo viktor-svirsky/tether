@@ -224,7 +224,7 @@ func (s *Server) runProbe(target netip.Addr, run *probeRun, every time.Duration)
 			return
 		}
 		if !s.sendProbe(target, run, seq) {
-			break // paused or removed: what went out counts
+			break // paused, removed or stopped: what went out counts
 		}
 		sent++
 	}
@@ -257,8 +257,10 @@ func (s *Server) runProbe(target netip.Addr, run *probeRun, every time.Duration)
 }
 
 // sendProbe sends ping seq of a series to the device at dst, from the server's own tunnel address.
-// False once the device is paused or gone, or the server is closing. The time is taken right before
-// the ping goes into the tunnel, so building it doesn't count in the round trip.
+// False once the device is paused or gone, the series stopped, or the server is closing. The time
+// is taken right before the ping goes into the tunnel, so building it doesn't count in the round
+// trip. probes.mu is held through the injection, so once StopProbes returns no ping of a stopped
+// series goes out.
 func (s *Server) sendProbe(dst netip.Addr, run *probeRun, seq int) bool {
 	packets := echoPacket(header.ICMPv4Echo, dnsAddr.Addr(), dst, run.series.ident, uint16(seq), make([]byte, probeData), s.nextID())
 	s.mu.Lock()
@@ -267,10 +269,13 @@ func (s *Server) sendProbe(dst netip.Addr, run *probeRun, seq int) bool {
 		return false
 	}
 	s.probes.mu.Lock() // after s.mu, as everywhere
+	defer s.probes.mu.Unlock()
+	if s.probes.running[dst] != run {
+		return false
+	}
 	run.series.send(seq, time.Now())
-	s.probes.mu.Unlock()
 	for _, p := range packets {
-		s.tun.inject(p)
+		s.tun.inject(p) // never blocks or locks: a full queue drops
 	}
 	return true
 }

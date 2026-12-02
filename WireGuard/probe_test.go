@@ -337,6 +337,22 @@ func TestASeriesThatSentNothingStoresNoResult(t *testing.T) {
 	}
 }
 
+// Once StopProbes returns, no ping of a stopped series goes out, the first included: Tether has
+// left the screen (#385).
+func TestNoPingGoesOutAfterStopProbes(t *testing.T) {
+	s, c := setup(t)
+	shaken(t, s, c)
+	device := netip.MustParseAddr("10.7.0.2")
+	run := s.probes.begin(device, 3, 10*time.Millisecond)
+	s.StopProbes()
+	s.runProbe(device, run, 10*time.Millisecond)
+	s.probes.mu.Lock()
+	defer s.probes.mu.Unlock()
+	if r := run.series.result(); r.Sent != 0 {
+		t.Fatalf("%d pings sent after the series was stopped", r.Sent)
+	}
+}
+
 // The TCP round trip reads only the device's own connections.
 // With two connections, the quiet one's delayed ACKs read high: the fallback is the smaller.
 func TestTheTCPRoundTripIsTheSmallestConnections(t *testing.T) {
