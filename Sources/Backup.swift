@@ -155,7 +155,7 @@ enum Backup {
     /// What a file may ask for: fewer is no protection, more could freeze Tether for minutes.
     static let acceptedRounds: ClosedRange<UInt32> = 100_000...10_000_000
     static let minimumPassphrase = 12
-    /// 253 devices make well under 100 KB.
+    /// The most Restore reads, and Back up makes. 253 devices with plain names make well under 100 KB.
     static let maxSize = 1_000_000
 
     private static let magic = Data("TETHERBK".utf8)
@@ -166,7 +166,7 @@ enum Backup {
     private static let smallest = headerSize + 12 + 16
 
     enum Failure: Error, Equatable {
-        case notABackup, cannotOpen, newer, unreadable, tooBig, couldNotRead, couldNotMake, couldNotSave
+        case notABackup, cannotOpen, newer, unreadable, tooBig, tooBigToRestore, couldNotRead, couldNotMake, couldNotSave
 
         /// One line, shown where it happened.
         var text: String {
@@ -178,6 +178,9 @@ enum Backup {
             // It opened, so the passphrase was right.
             case .unreadable: "Tether can't read this backup. It may come from another app or a broken Tether."
             case .tooBig: "The backup is too big to be a Tether backup."
+            // A name is cut to 40 characters, but one character can carry any number of accents, and a
+            // DNS address typed in Settings has no limit.
+            case .tooBigToRestore: "This backup would be too big to restore. Shorten long device names or DNS addresses, then try again."
             // Files couldn't hand it over: not downloaded from iCloud yet, say.
             case .couldNotRead: "Tether couldn't read the file. Try again."
             case .couldNotMake: "The backup couldn't be made. Try again."
@@ -212,6 +215,9 @@ enum Backup {
                      random: (Int) throws -> Data = randomBytes) throws -> Data {
         let plaintext: Data
         do { plaintext = try encoder.encode(backup) } catch { throw Failure.couldNotMake }
+        // Restore refuses a file over the cap, so one that big would be no backup at all. Sealing adds
+        // exactly the header, the nonce and the tag, so this is known before the slow key derivation.
+        guard smallest + plaintext.count <= maxSize else { throw Failure.tooBigToRestore }
         return try seal(plaintext: plaintext, passphrase: passphrase, rounds: rounds, kdf: kdf, random: random)
     }
 

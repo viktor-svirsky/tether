@@ -298,6 +298,17 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(try Backup.read(url).count, Backup.maxSize)
     }
 
+    /// A name is cut to 40 characters, but one character can carry any number of accents: a backup
+    /// over the cap Restore reads isn't made, since it could never be restored.
+    func testABackupTooBigToRestoreIsntMade() throws {
+        var backup = document(try setup())
+        backup.devices[0].name = "e" + String(repeating: "\u{301}", count: Backup.maxSize / 2)
+        XCTAssertEqual(backup.devices[0].name.count, 1)
+        let kdf = CountingKDF()
+        assertFails(.tooBigToRestore) { _ = try Backup.seal(backup, passphrase: passphrase, kdf: kdf.derive) }
+        XCTAssertEqual(kdf.calls, 0, "refused before the slow key derivation")
+    }
+
     /// A file whose size says nothing, endless here, is read only to past the cap.
     func testAnEndlessFileIsReadOnlyPastTheCap() {
         assertFails(.tooBig) { _ = try Backup.read(URL(fileURLWithPath: "/dev/zero")) }
@@ -449,6 +460,7 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(Backup.Failure.newer.text, "This backup is from a newer Tether. Update Tether, then restore it.")
         XCTAssertEqual(Backup.Failure.unreadable.text, "Tether can't read this backup. It may come from another app or a broken Tether.")
         XCTAssertEqual(Backup.Failure.tooBig.text, "The backup is too big to be a Tether backup.")
+        XCTAssertEqual(Backup.Failure.tooBigToRestore.text, "This backup would be too big to restore. Shorten long device names or DNS addresses, then try again.")
         XCTAssertEqual(Backup.Failure.couldNotRead.text, "Tether couldn't read the file. Try again.")
         XCTAssertEqual(Backup.Failure.couldNotMake.text, "The backup couldn't be made. Try again.")
         XCTAssertEqual(Backup.Failure.couldNotSave.text, "The backup couldn't be saved. Nothing changed.")

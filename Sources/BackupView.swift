@@ -113,14 +113,24 @@ struct BackupSheet: View {
         working = true
         problem = nil
         Task {
-            let file = await Task.detached { () -> Data? in
-                guard let file = try? Backup.seal(document, passphrase: typed),
-                      Backup.readsBack(file, as: document, passphrase: typed) else { return nil }
-                return file
+            let sealed = await Task.detached { () -> Result<Data, Backup.Failure> in
+                do {
+                    let file = try Backup.seal(document, passphrase: typed)
+                    return Backup.readsBack(file, as: document, passphrase: typed) ? .success(file) : .failure(.couldNotMake)
+                } catch {
+                    return .failure(error as? Backup.Failure ?? .couldNotMake)
+                }
             }.value
             guard BackupExport.job == job else { return } // the sheet closed, or another Back up started
             working = false
-            guard let file, let url = try? BackupExport.write(file, named: Backup.fileName(made: document.made, calendar: .current), job: job) else {
+            let file: Data
+            switch sealed {
+            case .success(let made): file = made
+            case .failure(let failure):
+                problem = failure.text
+                return
+            }
+            guard let url = try? BackupExport.write(file, named: Backup.fileName(made: document.made, calendar: .current), job: job) else {
                 problem = Backup.Failure.couldNotMake.text
                 return
             }
