@@ -111,7 +111,7 @@ struct ConfigPageHandler {
         if mac { lastMacDownload = (client, now, response) } else { lastDownload = (client, now, response) }
     }
 
-    /// That config mustn't be handed out again: the hotspot went, the keys started over, or a device was removed.
+    /// That config mustn't be handed out again: the hotspot went, the keys started over, a device was removed, or Add a device opened.
     mutating func forget() {
         lastDownload = nil
         lastMacDownload = nil
