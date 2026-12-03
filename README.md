@@ -1,26 +1,37 @@
-# Tether
+<p align="center">
+  <img src="Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="120" alt="Tether icon">
+</p>
 
-[![CI](https://github.com/viktor-svirsky/tether/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/viktor-svirsky/tether/actions/workflows/ci.yml)
-[![Coverage](https://codecov.io/gh/viktor-svirsky/tether/graph/badge.svg)](https://codecov.io/gh/viktor-svirsky/tether)
-[![CodeRabbit reviews](https://img.shields.io/coderabbit/prs/github/viktor-svirsky/tether?label=CodeRabbit%20reviews)](https://coderabbit.ai)
-[![Latest release](https://img.shields.io/github/v/release/viktor-svirsky/tether)](https://github.com/viktor-svirsky/tether/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/viktor-svirsky/tether/Tether.ipa?displayAssetName=false&label=IPA%20downloads)](https://github.com/viktor-svirsky/tether/releases)
-[![Add to SideStore or AltStore](https://img.shields.io/badge/SideStore%20%7C%20AltStore-add%20source-0069b8)](https://viktor-svirsky.github.io/tether/add/)
-![iOS 26+](https://img.shields.io/badge/iOS-26%2B-blue)
-[![License: MIT](https://img.shields.io/github/license/viktor-svirsky/tether)](LICENSE)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/viktor-svirsky/tether/badge)](https://scorecard.dev/viewer/?uri=github.com/viktor-svirsky/tether)
-[![Website](https://img.shields.io/badge/website-viktor--svirsky.github.io%2Ftether-0069b8)](https://viktor-svirsky.github.io/tether/)
-[![Discord](https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/c9DVf9bjSE)
+<h1 align="center">Tether</h1>
 
-<img src="Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="96" alt="Tether icon">
+<p align="center"><b>Use your iPhone's data on any device, as the iPhone's own traffic instead of hotspot traffic.</b></p>
 
-**Use your iPhone's data on any device, as the iPhone's own traffic instead of hotspot traffic.**
+<p align="center">
+  <a href="https://github.com/viktor-svirsky/tether/releases/latest"><img src="https://img.shields.io/github/v/release/viktor-svirsky/tether?label=Latest%20release" alt="Latest release"></a>
+  <a href="https://github.com/viktor-svirsky/tether/releases"><img src="https://img.shields.io/github/downloads/viktor-svirsky/tether/Tether.ipa?displayAssetName=false&label=IPA%20downloads" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/iOS-26%2B-blue" alt="iOS 26+">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/viktor-svirsky/tether" alt="License: MIT"></a>
+</p>
+
+<p align="center">
+  <a href="#install"><b>Install</b></a> · <a href="#how-it-works"><b>How it works</b></a> · <a href="#faq"><b>FAQ</b></a> · <a href="docs/GUIDE.md"><b>Guide</b></a> · <a href="https://viktor-svirsky.github.io/tether/"><b>Website</b></a> · <a href="https://discord.gg/c9DVf9bjSE"><b>Discord</b></a>
+</p>
 
 Lots of plans give the iPhone plenty of data, then cap, slow down or block Personal Hotspot. Tether makes every connection again on the iPhone itself, so your laptop's traffic counts as the phone's own. Windows, Mac, Linux, Android, iPad or a travel router: if it runs WireGuard, it works. A TV or a console with a proxy setting can use Tether's proxy instead, for its browser and most apps. Games, calls and apps that skip the proxy still count as hotspot data.
 
 ![How Tether works: a laptop runs out of hotspot data, then connects to Tether over WireGuard and its traffic counts as the iPhone's own.](docs/tether.gif)
 
-<img src="docs/sharing.png" width="260" alt="Tether sharing with an iPad and a Windows PC"> <img src="docs/add-device.png" width="260" alt="Tether's Add a device sheet with a QR code"> <img src="docs/settings.png" width="260" alt="Tether's Settings sheet: when to stop sharing, the data count reset day and the VPN rule">
+| <img src="docs/sharing.png" width="240" alt="Tether sharing with an iPad and a Windows PC"> | <img src="docs/add-device.png" width="240" alt="Tether's Add a device sheet with a QR code"> | <img src="docs/settings.png" width="240" alt="Tether's Settings sheet: when to stop sharing, the data count reset day and the VPN rule"> |
+| :---: | :---: | :---: |
+| **Sharing with an iPad and a PC** | **Add a device, with its QR code** | **Settings** |
+
+## Features
+
+| **Phone traffic, not hotspot traffic**<br>Your device's WireGuard client hands its traffic to Tether, and Tether makes each connection again from the iPhone. Calls, games, streaming and SSH all work. | **Any WireGuard device**<br>Windows, Mac, Linux, Android, iPad, iPhone or a travel router. A router joins as one device, and every device behind it shares through it. |
+| :--- | :--- |
+| **A proxy for the rest**<br>A TV, a console or a work laptop that can't install WireGuard can use Tether's HTTP proxy for its browser and most apps. | **One key per device**<br>Remove a device and only that one is locked out. Pause it for 30 minutes, an hour, until tomorrow or until you resume it. |
+| **Data per device, with limits**<br>See what each device used this month and last month. Set a monthly limit: Tether tells you at 90% and pauses the device at the limit. The month can start on your plan's billing day. | **Widgets, Live Activity and Control Center**<br>See sharing and connected devices on the Home Screen, the Lock Screen and in the Dynamic Island, and start or stop Tether from a widget or Control Center. |
+| **Shortcuts and Siri**<br>Five actions: Start Tether, Is Tether Sharing?, List, Pause and Resume a device. One "Hotspot" shortcut can turn on the hotspot and Tether together. | **Your VPN covers your devices**<br>If the iPhone runs a VPN, shared traffic goes through it too. Only share through a VPN keeps your devices out while the VPN is down. |
 
 ## How it works
 
@@ -69,7 +80,36 @@ A game console, TV or streaming stick can't run WireGuard. A travel router with 
 
 The [guide](docs/GUIDE.md) has everything else: DNS, data limits, notifications, Shortcuts and how Tether works inside.
 
+## FAQ
+
+**Is it free?**
+Yes. Free and open source under the MIT license.
+
+**Does each device need an app?**
+A device needs a WireGuard client, which is free for almost everything. A device that can't install one can use the proxy, for its browser and most apps.
+
+**Does it need a jailbreak or a VPN entitlement?**
+No. Tether is a normal app with a WireGuard server inside it, and it never changes the iPhone's VPN settings. That's also why a free Apple ID can install it.
+
+**Why does it play silent audio?**
+That keeps iOS from suspending it while you share. It mixes with your music, and it stops after 10 minutes with no device on the hotspot.
+
+**Why isn't it in the App Store?**
+Apple doesn't allow the silent audio trick, so you install it with SideStore or AltStore.
+
+## Privacy
+
+- Tether only listens on the hotspot, never on other Wi-Fi networks. WireGuard only lets in devices you added.
+- There's no account, no analytics and nothing in the cloud.
+- Tether itself talks only to the DNS server you pick (Cloudflare's 1.1.1.1 unless you change it).
+- The log you can share leaves out your keys and full addresses.
+
 ## For developers
+
+[![CI](https://github.com/viktor-svirsky/tether/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/viktor-svirsky/tether/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/viktor-svirsky/tether/graph/badge.svg)](https://codecov.io/gh/viktor-svirsky/tether)
+[![CodeRabbit reviews](https://img.shields.io/coderabbit/prs/github/viktor-svirsky/tether?label=CodeRabbit%20reviews)](https://coderabbit.ai)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/viktor-svirsky/tether/badge)](https://scorecard.dev/viewer/?uri=github.com/viktor-svirsky/tether)
 
 Run `swift test` (after `scripts/build-wireguard.sh` or `xcodegen generate`, since the tests link the WireGuard server) and `go -C WireGuard test ./...`. Both run on a Mac, no device needed. The file map is at the top of `Sources/Model.swift`, [TESTING.md](TESTING.md) covers the UI tests, and [RELEASING.md](RELEASING.md) covers releases.
 
