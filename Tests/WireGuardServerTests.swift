@@ -223,6 +223,10 @@ final class WireGuardServerTests: XCTestCase {
                                                             replyError: "to 172.20.10.4:51820: sendto: no route to host", packetsIn: 31,
                                                             disallowed: 0, tcpTried: 4, tcpFailed: 1, udpFailed: 0, nat64: "64:ff9b::/96",
                                                             lastError: "TCP to 1.1.1.1:443: dial tcp 1.1.1.1:443: connect: connection refused"))
+
+        // The iPad's link to this iPhone (#378).
+        XCTAssertEqual(stats.probes, ["10.7.0.2": LinkQuality(sent: 20, got: 19, ping: 4.2, jitter: 1.1,
+                                                              at: Date(timeIntervalSince1970: 1_793_718_040))])
     }
 
     /// Junk handshakes reach the Diagnostics screen through the C API as UDP in and rejected
@@ -497,6 +501,25 @@ final class WireGuardServerTests: XCTestCase {
         server.setPage(["not an address"])
         XCTAssertEqual(logged.count, 1)
         XCTAssertTrue(logged.first?.contains("page address") == true, "\(logged)")
+    }
+
+    /// A device's link is measured through the C API (#378), and Go's traffic tests cover the pings.
+    /// What Go refuses, an address no device has or one that isn't an address, is logged. A stopped
+    /// server has nothing to measure or stop.
+    func testAProbeReachesGoAndARefusalIsLogged() throws {
+        var logged: [String] = []
+        server = WireGuardServer(log: { logged.append($0) })
+        server.probe("10.7.0.2")
+        server.stopProbes()
+        XCTAssertEqual(logged, [], "stopped: nothing to tell")
+        try start()
+        server.probe("10.7.0.2")
+        server.probe("iPad")
+        XCTAssertEqual(logged.count, 2)
+        XCTAssertTrue(logged.first?.contains("not a device") == true, "\(logged)")
+        XCTAssertTrue(logged.last?.contains("isn't an IPv4 address") == true, "\(logged)")
+        server.stopProbes()
+        XCTAssertEqual(server.snapshot().probes, [:])
     }
 
     func testFreeingMemoryIsSafeStoppedOrRunning() throws {

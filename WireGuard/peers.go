@@ -238,6 +238,7 @@ func (s *Server) apply(want map[[32]byte]netip.Addr, router netip.Addr) error {
 			delete(s.shaken, addr)
 			if want[key] != addr {
 				delete(s.traffic, addr) // what it used isn't the next one's
+				s.probes.forget(addr)   // nor its link
 			}
 			for c := range s.flows[addr] {
 				closing = append(closing, c)

@@ -17,6 +17,7 @@
 //   AddDeviceSheet.swift the steps to add a device, with the QR code for it
 //   AddDeviceProgress.swift  how far adding a device has got, for the sheet, Foundation only
 //   DeviceStatus.swift  what a device's row and screen say: connected, not, or paused, Foundation only
+//   LinkQuality.swift   a device's link to this iPhone, as measured, and what its screen says of it, Foundation only
 //   ConfigPage.swift    the page on the hotspot that hands out the next device's config, Foundation only
 //   ConfigPageHandler.swift  what the page answers to each request, Foundation only
 //   ConfigPageServer.swift  serves that page on the hotspot address
@@ -70,6 +71,8 @@ final class Model: ObservableObject {
     var wireGuardConnected: Set<String> { session.wireGuardConnected }
     var wireGuardPeers: [WireGuardSetup.Peer] { session.wireGuardPeers }
     var wireGuardPeerStats: [String: PeerStats] { session.wireGuardPeerStats }
+    /// Each device's link to this iPhone (#378), see `HotspotSession.linkQuality`.
+    var linkQuality: [String: LinkQuality] { session.linkQuality }
     var wireGuardReady: WireGuardSetup.Ready? { session.wireGuardReady }
     var wireGuardReadyProblem: String? { session.wireGuardReadyProblem }
     var wireGuardDeviceProblem: HotspotSession.DeviceProblem? { session.wireGuardDeviceProblem }
@@ -697,6 +700,9 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.connectsFrom(of:)`.
     func connectsFrom(of id: WireGuardSetup.Peer.ID) -> String? { session.connectsFrom(of: id) }
+
+    /// See `HotspotSession.measureLink(of:)`.
+    func measureLink(of id: WireGuardSetup.Peer.ID) { session.measureLink(of: id) }
 
     /// See `HotspotSession.setLimit`.
     func setLimit(_ id: WireGuardSetup.Peer.ID, _ limit: UInt64?) { session.setLimit(id, limit) }

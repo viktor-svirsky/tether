@@ -101,4 +101,19 @@ enum Format {
         }
         return "\(day) at \(date.formatted(style.hour().minute()))"
     }
+
+    /// A round trip on a device's screen (#378): "4 ms", or "Under 1 ms" rather than "0 ms".
+    static func milliseconds(_ ms: Double) -> String {
+        ms < 0.5 ? "Under 1 ms" : "\(Int(ms.rounded())) ms"
+    }
+
+    /// How long ago a device's last handshake was (#378): "Just now" or "2 min ago". Whole minutes,
+    /// with no timer: the clock isn't published, so the text moves only when something the screen
+    /// watches changes, like the handshake itself every 2 minutes or so while the device sends. A
+    /// silent device's row can keep an older age until then. Only shown while it's connected, which
+    /// a handshake under 3 minutes old means, so there are no hours.
+    static func handshakeAge(_ date: Date, now: Date) -> String {
+        let minutes = Int(now.timeIntervalSince(date) / 60)
+        return minutes < 1 ? "Just now" : "\(minutes) min ago"
+    }
 }

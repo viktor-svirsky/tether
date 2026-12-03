@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // configJSON is a configMessage with these keys and addresses, as WireGuardServer.swift sends it.
@@ -150,6 +151,11 @@ func TestStatsMatchTheFixtureSwiftReads(t *testing.T) {
 	fetchAndShake(t, s, a, tcpServer(t, 1000))
 	// A stale config too, so the keys of one in the recent list show.
 	knockTwice(s, "172.20.10.9:51820", s.now())
+	// A finished series, so the keys of a probe result show.
+	if err := s.Probe(netip.MustParseAddr("10.7.0.2"), 1, 10*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	probed(t, s, "10.7.0.2")
 	exported(t, s)
 	js, ok := statsJSON()
 	if !ok {
@@ -198,6 +204,26 @@ func keys(t *testing.T, js []byte) string {
 	walk("", doc)
 	sort.Strings(paths)
 	return strings.Join(paths, " ")
+}
+
+// probe refuses what Swift should never send before the server sees it, and says when no server runs.
+func TestProbeRefusesABadTargetOrCount(t *testing.T) {
+	for what, args := range map[string]struct {
+		target       string
+		count, every int
+	}{
+		"not an address":   {"iPad", 20, 200},
+		"IPv6":             {"fd00::2", 20, 200},
+		"no pings":         {"10.7.0.2", 0, 200},
+		"too many pings":   {"10.7.0.2", 51, 200},
+		"too close":        {"10.7.0.2", 20, 99},
+		"no server to ask": {"10.7.0.2", 20, 200},
+	} {
+		if err := probe(args.target, args.count, args.every); err == nil {
+			t.Errorf("%s: not refused", what)
+		}
+	}
+	stopProbes() // with no server, nothing to stop
 }
 
 func TestRecoveredSaysWhatPanicked(t *testing.T) {

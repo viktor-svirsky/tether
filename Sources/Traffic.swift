@@ -189,6 +189,8 @@ struct ServerSnapshot: Equatable {
     var recentStale: [StaleConfig] = []
     /// For the Diagnostics screen in Settings (#256).
     var diagnostics = ServerDiagnostics()
+    /// Each device's link to this iPhone, by tunnel address, see `LinkQuality` (#378).
+    var probes: [String: LinkQuality] = [:]
 
     var connected: Set<String> { Set(peers.filter(\.value.connected).keys) }
 }

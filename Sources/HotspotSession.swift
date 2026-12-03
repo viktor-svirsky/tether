@@ -20,6 +20,11 @@ protocol WireGuardServing: AnyObject {
     /// connected, only while running.
     func snapshot() -> ServerSnapshot
     func freeMemory()
+    /// Measures the link of the device at `address` to this iPhone (#378). The result comes in the
+    /// snapshot. While one runs on that device, another does nothing.
+    func probe(_ address: String)
+    /// Ends the running measurements. The last results stay.
+    func stopProbes()
 }
 
 extension WireGuardServer: WireGuardServing {}
@@ -95,6 +100,9 @@ final class HotspotSession {
     private(set) var wireGuardConnected: Set<String> = [] { willSet { willChange() } }
     /// Each device's numbers by tunnel address, read with the speeds. With the hotspot off, what they used.
     private(set) var wireGuardPeerStats: [String: PeerStats] = [:] { willSet { willChange() } }
+    /// Each device's link to this iPhone as last measured, by tunnel address, read with every sample
+    /// on screen, see `measureLink` (#378).
+    private(set) var linkQuality: [String: LinkQuality] = [:] { willSet { willChange() } }
     /// The last config that knocked but no longer works, read with every sample, see `showsStaleConfig`.
     private(set) var staleConfig: StaleConfig? { willSet { willChange() } }
     /// Sharing stopped after a time with no device connected, from a widget, or at low battery, until
@@ -579,6 +587,7 @@ final class HotspotSession {
         speedHistory.reset()
         deviceSpeed.reset()
         forgetNeighbors()
+        server.stopProbes() // nobody sees them now
         watchedConnected = wireGuardConnected // not a list from an earlier time away, until the next round reads
     }
 
@@ -1265,6 +1274,7 @@ final class HotspotSession {
             if snap.peers != wireGuardPeerStats { wireGuardPeerStats = snap.peers }
             publishProxyStats(snap.proxy)
             if staleConfig != nil { staleConfig = nil }
+            if !linkQuality.isEmpty { linkQuality = [:] }
             checkLimits()
             return
         }
@@ -1348,6 +1358,7 @@ final class HotspotSession {
             publishConnected()
             if snap.peers != wireGuardPeerStats { wireGuardPeerStats = snap.peers }
             if snap.stale != staleConfig { staleConfig = snap.stale }
+            if snap.probes != linkQuality { linkQuality = snap.probes }
         } else {
             watchedConnected = unpaused(snap.connected)
         }
@@ -1413,6 +1424,15 @@ final class HotspotSession {
     func connectsFrom(of id: WireGuardSetup.Peer.ID) -> String? {
         guard let peer = devices.setup.peers.first(where: { $0.id == id }), wireGuardConnected.contains(peer.address) else { return nil }
         return PeerStats.address(wireGuardPeerStats[peer.address]?.endpoint)
+    }
+
+    /// Measures a device's link to this iPhone (#378), when its screen shows and on Measure again. Only
+    /// on screen while sharing, and only a connected device: nothing goes toward a paused, kept out
+    /// or gone device's tunnel. `leftScreen` ends a running one.
+    func measureLink(of id: WireGuardSetup.Peer.ID) {
+        guard sharing, sceneActive, !blockedWithoutVPN, let peer = devices.setup.peers.first(where: { $0.id == id }),
+              wireGuardConnected.contains(peer.address) else { return }
+        server.probe(peer.address)
     }
 
     /// Adds what each device's counters grew by to this month, the proxy's too, and saves at most once
