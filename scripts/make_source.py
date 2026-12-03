@@ -56,7 +56,7 @@ def source(ipa, tag, date, repo=DEFAULT_REPO):
                     "Questions: https://discord.gg/c9DVf9bjSE"
                 ),
                 "iconURL": f"{raw}/Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
-                "screenshots": [f"{raw}/docs/{name}.png" for name in ("sharing", "add-device", "notifications")],
+                "screenshots": [f"{raw}/docs/{name}.png" for name in ("sharing", "add-device", "settings")],
                 "category": "utilities",
                 # The IPA's only entitlement is the app group the widgets read Tether's state through,
                 # see build-ipa.sh. The signing app adds its own.

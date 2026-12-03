@@ -89,7 +89,7 @@ class MakeSourceTests(unittest.TestCase):
         app = self.app()
         raw = "https://raw.githubusercontent.com/viktor-svirsky/tether/v1.2.0"
         self.assertEqual(app["iconURL"], f"{raw}/Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png")
-        self.assertEqual(app["screenshots"], [f"{raw}/docs/sharing.png", f"{raw}/docs/add-device.png", f"{raw}/docs/notifications.png"])
+        self.assertEqual(app["screenshots"], [f"{raw}/docs/sharing.png", f"{raw}/docs/add-device.png", f"{raw}/docs/settings.png"])
 
     # People reading SideStore's page see where to ask (#97).
     def test_the_description_links_the_discord(self):

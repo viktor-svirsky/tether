@@ -209,8 +209,8 @@ final class Model: ObservableObject {
     #if DEBUG
     /// Set in a demo launch (`-TetherDemo`, see DemoMode.swift). Nothing real runs then.
     private var demo: DemoState?
-    /// The `notificationsScreen` and restore demos open on the Settings sheet.
-    var opensSettings: Bool { [.notificationsScreen, .restoreBackup, .restoreBackupNewer].contains(demo?.scenario) }
+    /// The `settingsScreen` and restore demos open on the Settings sheet.
+    var opensSettings: Bool { [.settingsScreen, .restoreBackup, .restoreBackupNewer].contains(demo?.scenario) }
     /// The restore demos open Settings' Restore sheet on their backup (#372).
     var opensRestore: RestoreFile? {
         demo?.backupFile().map { RestoreFile(name: Backup.fileName(made: DemoScenario.now, calendar: .current), contents: .success($0)) }
