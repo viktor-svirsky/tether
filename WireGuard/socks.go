@@ -366,13 +366,14 @@ func (a *socksAssoc) Close() error {
 		a.cancel()
 		a.relay.Close()
 		a.cone.Close()
-		a.control.Close()
 		a.untrack()
 		s := a.r.s
 		s.mu.Lock()
 		delete(s.proxy.assocs, a)
 		release(s.proxy.assocsBy, a.from)
 		s.mu.Unlock()
+		// Last, so a client that sees it end and asks again doesn't find this one still counted (#393).
+		a.control.Close()
 	})
 	return nil
 }
