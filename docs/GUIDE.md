@@ -89,6 +89,8 @@ A TV, a game console, a work laptop or any device that can't install apps can us
 
 Browsers and most apps use the proxy, and that traffic leaves from the iPhone like a WireGuard device's. Games, calls, pings and apps that ignore the system's proxy still go out as hotspot traffic, which the carrier can see and count. For those, use WireGuard on that device.
 
+The same server and port also work as a SOCKS5 proxy, with no login, for an app that has a SOCKS5 setting of its own. SOCKS5 can carry UDP too, but only from apps that send it there themselves, like qBittorrent and other torrent clients. Browsers and the system's proxy settings (a Mac's SOCKS proxy included) send TCP only, so games and calls gain nothing. UDP through SOCKS5 works on the proxy's IPv4 address only, and to IPv4 addresses.
+
 The proxy has one row under Devices, Proxy, for all the devices on it together, with how many connections are open and what they used this month. Its screen has the server and the port again, Pause (for a set time or until you resume it, like a device), its speed over the last 30 seconds while it lets its devices through, a data limit that works like a device's, and Turn off the proxy. Its data counts into the month like a device's. While it's paused, a plain http page on a device shows "Tether paused this proxy. Resume it in Tether on the iPhone.", and an https page shows the browser's own connection error. There's no password: any device on the hotspot can use it, and the hotspot's own password keeps others out. If the proxy can't listen, its screen says Not listening, and Tether tries again by itself. With Stop sharing when idle on, the proxy counts as in use while data goes through it, or while it is paused for a set time. A connection a device holds open with nothing going through doesn't count, so a device that sits idle for the set time lets Tether stop.
 
 ## Start it from Shortcuts
@@ -158,7 +160,7 @@ or router
 
 Inside, Tether runs a WireGuard server on UDP port 51820, on the hotspot address `172.20.10.1`, and also on the iPhone's IPv6 address on a carrier that gives the iPhone IPv6 only. Each device connects with its WireGuard client, and everything goes through, calls and games included. WireGuard's own code decrypts the traffic and a small TCP/IP stack inside Tether ([gVisor](https://gvisor.dev)) makes each connection again from the iPhone. UDP behaves like a full-cone NAT, so calls and games can connect directly. No VPN entitlement or network extension is needed on the iPhone.
 
-With the proxy on, Tether also runs an HTTP proxy on TCP port 8118, on `172.20.10.1`, and on the iPhone's IPv6 address on a carrier that gives the iPhone IPv6 only. It takes CONNECT for https and plain http requests, and makes those connections from the iPhone too. UDP and apps that ignore the proxy setting don't go through it.
+With the proxy on, Tether also runs an HTTP proxy on TCP port 8118, on `172.20.10.1`, and on the iPhone's IPv6 address on a carrier that gives the iPhone IPv6 only. It takes CONNECT for https and plain http requests, and makes those connections from the iPhone too. The same port speaks SOCKS5 (RFC 1928, no login): CONNECT, and UDP ASSOCIATE on IPv4, whose datagrams leave through one iPhone socket per association, as a WireGuard device's do. UDP from apps that don't speak SOCKS5 themselves, and apps that ignore the proxy setting, don't go through it.
 
 ## Source files
 

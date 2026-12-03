@@ -3,8 +3,10 @@ package main
 // An HTTP proxy for devices without WireGuard (#78). A device on the hotspot sets 172.20.10.1:8118
 // as the proxy in its Wi-Fi settings, and the proxy makes each of its connections again from the
 // iPhone, so to the carrier it's iPhone traffic, as a tunnel device's is. It takes CONNECT for
-// HTTPS and plain http:// requests, which covers browsers and most apps. UDP, pings and apps that
-// ignore the system proxy still go out as hotspot traffic, so WireGuard stays the whole-device way.
+// HTTPS and plain http:// requests, which covers browsers and most apps. The same port speaks
+// SOCKS5 too, see socks.go, which carries UDP for the few apps that send it there themselves. Other
+// UDP, pings and apps that ignore the system proxy still go out as hotspot traffic, so WireGuard
+// stays the whole-device way.
 //
 // There's no password: the proxy fields of Android, Windows and PlayStation have no login, so one
 // would lock most devices out. Only the hotspot's clients are served, and the hotspot has its own
@@ -78,27 +80,25 @@ var proxyFlows = netip.Addr{}
 // errRefused is a destination no device may reach, which the client gets as 403.
 var errRefused = errors.New("Tether doesn't let devices reach that address")
 
-// errNotHTTP ends a connection whose first byte can't start an HTTP request: a SOCKS greeting or a
-// TLS hello is closed at once instead of waiting out proxyHandshake.
-var errNotHTTP = errors.New("not HTTP")
-
 // proxy is the server's HTTP proxy. Its state is under s.mu.
 type proxy struct {
 	// Read when the proxy turns on, and at and port6 each time it listens. Tests swap them, under s.mu.
-	at                netip.AddrPort // where it listens on IPv4. Invalid is the hotspot's address on proxyPort
-	port6             uint16         // its port on the hotspot's IPv6 address
-	clients           netip.Prefix   // whom it serves on IPv4. On IPv6 it's the hotspot's network, see hotspotNet6
-	systemLookup      func(ctx context.Context, host string) ([]netip.Addr, error)
-	retry             time.Duration
-	goneCheck         time.Duration
-	queued            func(net.Conn) int // what a connection still has to send, see drain
-	maxConns          int
-	handshake         time.Duration
-	maxLookups        int // the proxy's name lookups at once, for all its devices, like a device's maxLookups
-	maxDials          int // plain requests' dials at once, for all its devices, like a device's maxDials
-	maxDialsPerClient int // one device's share of maxDials, like maxPerClient
-	maxPerClient      int
-	listen            func(ctx context.Context, address string) (net.Listener, error)
+	at                 netip.AddrPort // where it listens on IPv4. Invalid is the hotspot's address on proxyPort
+	port6              uint16         // its port on the hotspot's IPv6 address
+	clients            netip.Prefix   // whom it serves on IPv4. On IPv6 it's the hotspot's network, see hotspotNet6
+	systemLookup       func(ctx context.Context, host string) ([]netip.Addr, error)
+	retry              time.Duration
+	goneCheck          time.Duration
+	queued             func(net.Conn) int // what a connection still has to send, see drain
+	maxConns           int
+	handshake          time.Duration
+	maxLookups         int // the proxy's name lookups at once, for all its devices, like a device's maxLookups
+	maxDials           int // plain requests' dials at once, for all its devices, like a device's maxDials
+	maxDialsPerClient  int // one device's share of maxDials, like maxPerClient
+	maxPerClient       int
+	maxAssocs          int // SOCKS5 UDP associations, for all its devices, see maxSocksUDP
+	maxAssocsPerClient int
+	listen             func(ctx context.Context, address string) (net.Listener, error)
 
 	// counts is the proxy's bytes, the same ones the totals count.
 	counts traffic
@@ -111,6 +111,11 @@ type proxy struct {
 	dials     int                // plain requests' dials still running, also ones whose client gave up
 	dialsBy   map[netip.Addr]int // each client's, see maxDialsPerClient
 	refusedAt time.Time          // when a refusal was last logged, so a busy client can't fill the log
+	// The SOCKS5 UDP associations, each client's count, and the lookups their datagrams' names
+	// take, see socks.go.
+	assocs       map[*socksAssoc]struct{}
+	assocsBy     map[netip.Addr]int
+	socksLookups int
 
 	// served is when the far end last answered each client, see markServed.
 	served map[netip.Addr]time.Time
@@ -123,18 +128,22 @@ func newProxy() *proxy {
 		systemLookup: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		},
-		retry:             proxyRetry,
-		goneCheck:         proxyGoneCheck,
-		queued:            sendQueue,
-		maxConns:          maxProxyConns,
-		maxPerClient:      maxProxyPerClient,
-		maxLookups:        maxLookups,
-		maxDials:          maxDials,
-		maxDialsPerClient: maxDials / 2,
-		handshake:         proxyHandshake,
-		openBy:            map[netip.Addr]int{},
-		served:            map[netip.Addr]time.Time{},
-		dialsBy:           map[netip.Addr]int{},
+		retry:              proxyRetry,
+		goneCheck:          proxyGoneCheck,
+		queued:             sendQueue,
+		maxConns:           maxProxyConns,
+		maxPerClient:       maxProxyPerClient,
+		maxLookups:         maxLookups,
+		maxDials:           maxDials,
+		maxDialsPerClient:  maxDials / 2,
+		handshake:          proxyHandshake,
+		maxAssocs:          maxSocksUDP,
+		maxAssocsPerClient: maxSocksUDPPerClient,
+		openBy:             map[netip.Addr]int{},
+		assocs:             map[*socksAssoc]struct{}{},
+		assocsBy:           map[netip.Addr]int{},
+		served:             map[netip.Addr]time.Time{},
+		dialsBy:            map[netip.Addr]int{},
 		listen: func(ctx context.Context, address string) (net.Listener, error) {
 			// The keepalive of a tunnel device's side, see Start: a device that leaves the hotspot
 			// never closes its connections.
@@ -158,6 +167,7 @@ type proxyRun struct {
 	retry        time.Duration
 	goneCheck    time.Duration
 	queued       func(net.Conn) int
+	handshake    time.Duration
 	socks        [2]*proxySocket // IPv4's, then IPv6's
 	// Under s.mu.
 	stopped  bool
@@ -320,7 +330,7 @@ func (s *Server) stopProxy() {
 // newProxyRun makes a run. Runs with s.mu held.
 func (s *Server) newProxyRun() *proxyRun {
 	p := s.proxy
-	r := &proxyRun{s: s, p: p, systemLookup: p.systemLookup, listen: p.listen, retry: p.retry, goneCheck: p.goneCheck, queued: p.queued}
+	r := &proxyRun{s: s, p: p, systemLookup: p.systemLookup, listen: p.listen, retry: p.retry, goneCheck: p.goneCheck, queued: p.queued, handshake: p.handshake}
 	for i := range r.socks {
 		r.socks[i] = &proxySocket{r: r, v6: i == 1, done: make(chan struct{}), wake: make(chan struct{}, 1)}
 	}
@@ -471,7 +481,10 @@ func (k *proxySocket) serve() {
 				}
 			}
 			k.working = false
-			err = r.srv.Serve(&proxyListener{ln, k})
+			l := &proxyListener{Listener: ln, k: k, http: make(chan *proxyConn), errs: make(chan error), closed: make(chan struct{}), ran: make(chan struct{})}
+			go l.run()
+			err = r.srv.Serve(l)
+			<-l.ran // Serve closed l, and run is done with working and down
 			s.mu.Lock()
 			k.ln = nil
 			moved := k.moving
@@ -538,6 +551,14 @@ func (s *Server) wakeProxy(closed bool) {
 	if r == nil {
 		return
 	}
+	if closed { // the associations' sockets too, before a listener lets new ones in
+		s.mu.Lock()
+		assocs := slices.Collect(maps.Keys(s.proxy.assocs))
+		s.mu.Unlock()
+		for _, a := range assocs {
+			a.Close()
+		}
+	}
 	for _, k := range r.socks {
 		want := s.proxyWant(k.v6)
 		var old net.Listener
@@ -563,22 +584,86 @@ func (s *Server) wakeProxy(closed bool) {
 	}
 }
 
-// proxyListener lets in only what admit does.
+// proxyListener lets in only what admit does, and gives the HTTP server only HTTP clients: run
+// accepts, and each client's first byte is read on a goroutine of its own, see sniff, so a slow one
+// holds up nobody else.
 type proxyListener struct {
 	net.Listener
-	k *proxySocket
+	k         *proxySocket
+	http      chan *proxyConn // clients whose first byte starts an HTTP request
+	errs      chan error      // Accept's errors, for Serve, which decides whether it goes on
+	closed    chan struct{}   // closed by Close
+	closeOnce sync.Once
+	ran       chan struct{} // closed when run returns
 }
 
 func (l *proxyListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.http:
+		return c, nil
+	case err := <-l.errs:
+		return nil, err
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *proxyListener) Close() error {
+	l.closeOnce.Do(func() { close(l.closed) })
+	return l.Listener.Close()
+}
+
+// run accepts clients until l is closed. A failed Accept goes to Serve, which waits before it asks
+// again or stops, so run accepts again only once Serve asked.
+func (l *proxyListener) run() {
+	defer close(l.ran)
 	for {
 		c, err := l.Listener.Accept()
 		if err != nil {
-			return nil, err
+			select {
+			case l.errs <- err:
+				continue
+			case <-l.closed:
+				return
+			}
 		}
 		l.k.accepted()
 		if pc, ok := l.k.r.admit(c, l.k); ok {
-			return pc, nil
+			go l.k.r.sniff(pc, l)
 		}
+	}
+}
+
+// sniff reads a client's first byte, within the handshake time: 5 starts a SOCKS5 greeting, and a
+// capital an HTTP request, since every method starts with one. Anything else, a TLS hello say, is
+// closed at once instead of waiting out the handshake time.
+func (r *proxyRun) sniff(c *proxyConn, l *proxyListener) {
+	if !r.enter() {
+		c.Close()
+		return
+	}
+	defer r.handlers.Done()
+	deadline := time.Now().Add(r.handshake)
+	c.SetReadDeadline(deadline) // the HTTP server sets its own once it reads
+	var b [1]byte
+	if _, err := io.ReadFull(c.Conn, b[:]); err != nil {
+		c.Close()
+		return
+	}
+	switch {
+	case b[0] == socksVersion:
+		c.SetDeadline(deadline)
+		r.serveSocks(c, deadline)
+	case b[0] >= 'A' && b[0] <= 'Z':
+		c.first = b[:]
+		c.headersBy.Store(&deadline)
+		select {
+		case l.http <- c:
+		case <-l.closed:
+			c.Close()
+		}
+	default:
+		c.Close()
 	}
 }
 
@@ -653,23 +738,38 @@ func (c *keptConn) CloseWrite() error {
 	return nil
 }
 
-// proxyConn is a client's connection. Its first byte must be able to start a request, see
-// errNotHTTP.
+// proxyConn is a client's connection. Read gives first, which sniff read, before the rest.
 type proxyConn struct {
 	keptConn
-	read bool
-	from netip.Addr // the client, see markServed
+	first []byte
+	from  netip.Addr // the client, see markServed
+	// headersBy is when the handshake time that began with sniff runs out, zero once the HTTP
+	// server read the first request's headers. See SetReadDeadline.
+	headersBy atomic.Pointer[time.Time]
+}
+
+// SetReadDeadline keeps the HTTP server's wait for the first request's headers inside the
+// handshake time sniff started, so a client that sends its first byte late can't hold its slot
+// for a second handshake time. The server sets a deadline for the headers, then none once it has
+// them: that clears the limit, and the connection's later requests get the server's own times.
+func (c *proxyConn) SetReadDeadline(t time.Time) error {
+	if by := c.headersBy.Load(); by != nil {
+		if t.IsZero() {
+			c.headersBy.Store(nil)
+		} else if t.After(*by) {
+			t = *by
+		}
+	}
+	return c.Conn.SetReadDeadline(t)
 }
 
 func (c *proxyConn) Read(b []byte) (int, error) {
-	n, err := c.Conn.Read(b)
-	if !c.read && n > 0 {
-		c.read = true
-		if b[0] < 'A' || b[0] > 'Z' { // every method starts with a capital
-			return 0, errNotHTTP
-		}
+	if len(c.first) > 0 && len(b) > 0 {
+		n := copy(b, c.first)
+		c.first = c.first[n:]
+		return n, nil
 	}
-	return n, err
+	return c.Conn.Read(b)
 }
 
 // outConn is the iPhone's side of a proxy connection. counts, when set, counts what it moves: a
@@ -955,7 +1055,7 @@ func (s *Server) lookupName(ctx context.Context, host string) ([]netip.Addr, err
 	answered := make(chan answer, len(queries))
 	for i, q := range queries {
 		go func() {
-			a, err := s.resolveCtx(ctx, q)
+			a, err := s.resolveCtx(ctx, q, nil)
 			answered <- answer{i, addressesIn(a), err}
 		}()
 	}
@@ -1037,19 +1137,26 @@ func (s *Server) releaseDial(from netip.Addr) {
 // resolveCtx is resolve over TCP, given up on when ctx ends. The lookup itself runs on until its
 // own timeout, holding its slot of maxLookups, so a client that closes and asks again can't pile
 // them up. Pausing the proxy ends it, as it ends the proxy's connections, and a paused proxy
-// looks nothing up. Close waits for it, like a device's.
-func (s *Server) resolveCtx(ctx context.Context, query []byte) ([]byte, error) {
+// looks nothing up. Close waits for it, like a device's. ended, when set, runs once the lookup
+// itself is over, or at once when it never starts.
+func (s *Server) resolveCtx(ctx context.Context, query []byte, ended func()) ([]byte, error) {
+	if ended == nil {
+		ended = func() {}
+	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
+		ended()
 		return nil, net.ErrClosed
 	}
 	if s.proxy.paused {
 		s.mu.Unlock()
+		ended()
 		return nil, errRefused
 	}
 	if s.proxy.lookups >= s.proxy.maxLookups {
 		s.mu.Unlock()
+		ended()
 		return nil, errTooManyLookups
 	}
 	s.proxy.lookups++
@@ -1060,6 +1167,7 @@ func (s *Server) resolveCtx(ctx context.Context, query []byte) ([]byte, error) {
 	answered := make(chan []byte, 1)
 	go func() {
 		defer s.looking.Done()
+		defer ended()
 		defer s.releaseLookup()
 		defer end.done()
 		defer untrack()

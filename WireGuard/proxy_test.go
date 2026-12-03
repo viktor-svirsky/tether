@@ -295,10 +295,11 @@ func TestAnOriginFormRequestIsABadRequest(t *testing.T) {
 	}
 }
 
-// Anything that isn't HTTP, a SOCKS greeting or a TLS hello say, gets no tunnel and is closed.
+// Anything that isn't HTTP or SOCKS5, a SOCKS4 request or a TLS hello say, gets no tunnel and is
+// closed.
 func TestGarbageFirstBytesAreRefused(t *testing.T) {
 	_, proxy := proxyOn(t)
-	for _, first := range []string{"\x05\x01\x00", "\x16\x03\x01\x00\x05hello\r\n\r\n", "\r\n\r\n", "CONNECT\r\n\r\n", "CONNECT :443 HTTP/1.1\r\n\r\n", "CONNECT example.com HTTP/1.1\r\nHost: example.com\r\n\r\n"} {
+	for _, first := range []string{"\x04\x01\x00\x50\x01\x02\x03\x04\x00", "\x16\x03\x01\x00\x05hello\r\n\r\n", "\r\n\r\n", "CONNECT\r\n\r\n", "CONNECT :443 HTTP/1.1\r\n\r\n", "CONNECT example.com HTTP/1.1\r\nHost: example.com\r\n\r\n"} {
 		conn, err := net.Dial("tcp", proxy)
 		if err != nil {
 			t.Fatal(err)
@@ -1788,7 +1789,7 @@ func TestPausingTheProxyEndsItsPendingLookups(t *testing.T) {
 	viaPlain(s, first, second)
 	done := make(chan []byte, 1)
 	go func() {
-		a, _ := s.resolveCtx(context.Background(), lookupFor(t, 91, "example.com.", 0))
+		a, _ := s.resolveCtx(context.Background(), lookupFor(t, 91, "example.com.", 0), nil)
 		done <- a
 	}()
 	first.waitAsked(t)
@@ -1801,7 +1802,7 @@ func TestPausingTheProxyEndsItsPendingLookups(t *testing.T) {
 	if left := s.proxyFlowsLeft(); left != 0 {
 		t.Fatalf("%d of the proxy's lookups kept while paused", left)
 	}
-	if _, err := s.resolveCtx(context.Background(), lookupFor(t, 92, "example.com.", 0)); !errors.Is(err, errRefused) {
+	if _, err := s.resolveCtx(context.Background(), lookupFor(t, 92, "example.com.", 0), nil); !errors.Is(err, errRefused) {
 		t.Fatalf("a paused proxy's new lookup: %v, want it refused", err)
 	}
 	first.noneAsked(t)

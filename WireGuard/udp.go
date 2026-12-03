@@ -47,6 +47,12 @@ type cone struct {
 	// dnsOnly holds while every packet has gone to port 53. Such a cone idles out after dnsIdle.
 	dnsOnly atomic.Bool
 	once    sync.Once
+	// deliver, when set, takes the replies instead of a device: a SOCKS5 client's, see socks.go.
+	deliver func(src netip.AddrPort, payload []byte)
+	// queued is the payload bytes waiting in out, kept only while maxQueued is set: a SOCKS5
+	// client's datagrams can be 64 KB each, so its queue has a byte cap too, see socksQueueBytes.
+	queued    atomic.Int64
+	maxQueued int64
 	// lock is the server's s.mu. Close takes it, and so does handing a reply to the device, so
 	// once Close returns no reply of this cone's can reach a device that gets its address later.
 	lock *sync.Mutex
@@ -189,6 +195,9 @@ func (s *Server) send(c *cone) {
 		case <-c.done:
 			return
 		}
+		if c.maxQueued > 0 {
+			c.queued.Add(-int64(len(o.payload)))
+		}
 		if s.blocks(o.dst.Addr()) {
 			continue // queued before Block turned on
 		}
@@ -279,6 +288,13 @@ func (s *Server) reply(c *cone, conn *net.UDPConn, buf []byte) error {
 		return nil
 	}
 	s.count(c.traffic, false, n)
+	if c.deliver != nil {
+		if c.closed() {
+			return net.ErrClosed
+		}
+		c.deliver(src, buf[:n]) // not under s.mu: the client's socket may make it wait
+		return nil
+	}
 	packets := replyPackets(src, c.device, buf[:n], s.nextID())
 	s.mu.Lock()
 	defer s.mu.Unlock()
