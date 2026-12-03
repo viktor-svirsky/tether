@@ -50,3 +50,78 @@ struct TrafficSampler {
         new >= old ? Double(new - old) * 8 / seconds : 0
     }
 }
+
+/// The speed graph on one device's screen (#382): that device's speeds over the last 30 seconds,
+/// read with the main graph's, every second on screen. Only while its screen is open, and only while
+/// it's connected: a device that isn't, or a screen that closed, starts from nothing again.
+/// Not observed itself: only `history` publishes, and only the device's graph watches it (#166).
+@MainActor
+final class DeviceSpeed {
+    let history = SpeedHistory()
+    /// The device or proxy whose screen is open.
+    private(set) var watched: WireGuardSetup.Peer.ID?
+    /// Its screens open: the old one can go after a new one for the same device came.
+    private var screens = 0
+    private var sampler = TrafficSampler()
+
+    /// Its screen opened. Another device's graph goes.
+    func watch(_ id: WireGuardSetup.Peer.ID) {
+        guard watched != id else { return screens += 1 }
+        watched = id
+        screens = 1
+        reset()
+    }
+
+    /// Its screen closed. Only if it's still the one open: the old screen can go after the new one came.
+    func stopWatching(_ id: WireGuardSetup.Peer.ID) {
+        guard watched == id else { return }
+        screens -= 1
+        guard screens == 0 else { return }
+        watched = nil
+        reset()
+    }
+
+    /// Its counts at this second, nil while it isn't connected, which empties the graph.
+    func read(_ traffic: TrafficTotals?, at now: Date) {
+        guard watched != nil, let traffic else { return reset() }
+        guard let speeds = sampler.sample(traffic, at: now) else { return }
+        history.append(SpeedSample(at: now, up: speeds.up, down: speeds.down))
+    }
+
+    func reset() {
+        sampler.reset()
+        history.reset()
+    }
+
+#if DEBUG
+    /// A demo's graph, read as if its screen had been open, with no screen open: the first of its
+    /// screens to close empties it.
+    func readAsIfOpen(_ id: WireGuardSetup.Peer.ID) {
+        watched = id
+        screens = 0
+        reset()
+    }
+#endif
+}
+
+extension HotspotSession {
+    /// The open screen's device's counts in a read, while it shows as connected: for a device, the
+    /// way its screen says Connected, for the proxy while it's open to its devices. Nil otherwise.
+    func watchedTraffic(_ snap: ServerSnapshot) -> TrafficTotals? {
+        guard let id = deviceSpeed.watched else { return nil }
+        if let proxy, proxy.id == id {
+            let status = ProxyStatus(proxy, stats: proxyStats, hotspotOn: running, keptOut: blockedWithoutVPN)
+            return proxy.on && status.letsThrough ? snap.proxy.traffic : nil
+        }
+        guard let peer = wireGuardPeers.first(where: { $0.id == id }),
+              DeviceStatus(peer, connected: wireGuardConnected, keptOut: blockedWithoutVPN) == .connected else { return nil }
+        return snap.peers[peer.address]?.traffic
+    }
+}
+
+extension ProxyStatus {
+    /// Its devices' traffic gets through, so its screen shows its speed (#382).
+    var letsThrough: Bool {
+        if case .open = state { true } else { false }
+    }
+}

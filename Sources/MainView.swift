@@ -294,6 +294,9 @@ struct SpeedHistoryGraph: View {
     @ObservedObject var history: SpeedHistory
     /// A sheet covers Home: the line steps instead of moving, as nobody sees it.
     var covered = false
+    /// The peak and "30 s" under it. A device's screen says its peak on the line above (#382).
+    var showsFooter = true
+    var identifier = "traffic.history"
     /// Off while another screen is pushed over Home.
     @State private var onScreen = false
     private var samples: [SpeedSample] { history.samples }
@@ -339,21 +342,23 @@ struct SpeedHistoryGraph: View {
             }
             .frame(height: height)
             // Side by side, or one under the other at the accessibility sizes, where the peak would break.
-            footer {
-                Text("Peak \(Format.speed(SpeedLine.peak(samples)))")
-                    .contentTransition(.numericText())
-                    .animation(moving ? .easeOut(duration: Self.ease) : nil, value: SpeedLine.peak(samples))
-                if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
-                Text("30 s")
+            if showsFooter {
+                footer {
+                    Text("Peak \(Format.speed(SpeedLine.peak(samples)))")
+                        .contentTransition(.numericText())
+                        .animation(moving ? .easeOut(duration: Self.ease) : nil, value: SpeedLine.peak(samples))
+                    if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
+                    Text("30 s")
+                }
+                .monoCaps()
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .monoCaps()
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Speed history, last 30 seconds")
         .accessibilityValue(samples.isEmpty ? "Waiting for traffic samples" :
             "Peak download \(Format.speed(samples.map(\.down).max() ?? 0)), peak upload \(Format.speed(samples.map(\.up).max() ?? 0))")
-        .accessibilityIdentifier("traffic.history")
+        .accessibilityIdentifier(identifier)
         .onAppear {
             onScreen = true
             frame = SpeedLine.Step(from: nil, to: samples).frame

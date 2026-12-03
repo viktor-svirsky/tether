@@ -127,6 +127,8 @@ struct DeviceView: View {
                              footer: "Pause stops it from connecting for a while, or until you resume it.",
                              pause: { model.pauseWireGuardDevice(peer.id, for: $0) },
                              resume: { model.resumeWireGuardDevice(peer.id) })
+                // Under Pause, so Pause and Resume stay in the same spot when it goes.
+                DeviceSpeedSection(history: model.deviceSpeed.history, shown: status == .connected, covered: givingNewConfig, identifier: "device.speedHistory")
                 usageSection
                 Section {
                     // A row anyone finds, since the title's menu is easy to miss (#173).
@@ -181,6 +183,7 @@ struct DeviceView: View {
         .modifier(SelectsAllOnEdit(pending: $selectsName))
         // Closing it any way leaves this device as it was, unless its new config was claimed.
         .sheet(isPresented: $givingNewConfig) { AddDeviceSheet(model: model, replacing: peer.id) }
+        .watchesSpeed(model.deviceSpeed, of: peer.id)
     }
 }
 

@@ -328,13 +328,28 @@ struct DemoState {
         if scenario == .addDeviceProxyWorking { server.proxyOpen = 1 }
         if scenario == .proxyIPv6 { server.proxyAddresses = ["\(Hotspot.host):8118", "[\(ipv6)]:8118"] }
         // A full graph in screenshots, ending at the same clock and current speeds as before.
-        clock.now = clock.now.addingTimeInterval(-29)
-        session.sampleTraffic()
-        for second in 1...30 {
-            clock.now = clock.now.addingTimeInterval(1)
+        let seconds = (1...30).map { second in
             let downFactor = second == 30 ? 1 : 0.25 + 0.75 * pow(sin(Double(second) * .pi / 10), 2)
             let upFactor = second == 30 ? 1 : 0.2 + 0.8 * pow(cos(Double(second) * .pi / 8), 2)
-            server.totals += TrafficTotals(bytesUp: UInt64(upSpeed * upFactor / 8), bytesDown: UInt64(downSpeed * downFactor / 8))
+            return TrafficTotals(bytesUp: UInt64(upSpeed * upFactor / 8), bytesDown: UInt64(downSpeed * downFactor / 8))
+        }
+        // The connected iPad carries all of it, so its screen has a full graph too (#382), as if it had
+        // been open. Its count starts lower by as much, so its month ends where the screens expect.
+        let ipad = session.wireGuardPeers.first { $0.address == "10.7.0.2" && connected.contains($0.address) }
+        if let ipad, var used = server.peerTraffic[ipad.address] {
+            for second in seconds {
+                used.bytesUp -= second.bytesUp
+                used.bytesDown -= second.bytesDown
+            }
+            server.peerTraffic[ipad.address] = used
+            session.deviceSpeed.readAsIfOpen(ipad.id)
+        }
+        clock.now = clock.now.addingTimeInterval(-29)
+        session.sampleTraffic()
+        for second in seconds {
+            clock.now = clock.now.addingTimeInterval(1)
+            server.totals += second
+            if let ipad { server.peerTraffic[ipad.address]? += second }
             session.sampleTraffic()
         }
         // The first read paused the Windows PC and the Pixel at their limits. The Pixel is resumed over it.
