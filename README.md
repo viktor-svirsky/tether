@@ -89,7 +89,7 @@ Yes. Free and open source under the MIT license.
 A device needs a WireGuard client, which is free for almost everything. A device that can't install one can use the proxy, for its browser and most apps.
 
 **Does it need a jailbreak or a VPN entitlement?**
-No. Tether is a normal app with a WireGuard server inside it, and it never changes the iPhone's VPN settings. That's also why a free Apple ID can install it.
+No. Tether is a normal app with a WireGuard server inside it, and it never changes the iPhone's VPN settings.
 
 **Why does it play silent audio?**
 That keeps iOS from suspending it while you share. It mixes with your music, and it stops after 10 minutes with no device on the hotspot.
@@ -99,7 +99,7 @@ Apple doesn't allow the silent audio trick, so you install it with SideStore or 
 
 ## Privacy
 
-- Tether only listens on the hotspot, never on other Wi-Fi networks. WireGuard only lets in devices you added.
+- Tether only listens on the hotspot, never on other Wi-Fi networks. WireGuard only lets in devices you added. The proxy has no password, so while it's on, any device on the hotspot can use it.
 - There's no account, no analytics and nothing in the cloud.
 - Tether itself talks only to the DNS server you pick (Cloudflare's 1.1.1.1 unless you change it).
 - The log you can share leaves out your keys and full addresses.
