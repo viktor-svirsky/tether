@@ -203,8 +203,8 @@ final class Model: ObservableObject {
     #if DEBUG
     /// Set in a demo launch (`-TetherDemo`, see DemoMode.swift). Nothing real runs then.
     private var demo: DemoState?
-    /// The `notificationsScreen` demo opens on the Settings sheet.
-    var opensSettings: Bool { demo?.scenario == .notificationsScreen }
+    /// The `settingsScreen` demo opens on the Settings sheet.
+    var opensSettings: Bool { demo?.scenario == .settingsScreen }
     /// The `replaceDevice` demo opens Add a device to give the Windows PC a new config (M1).
     var addDeviceReplaces: WireGuardSetup.Peer.ID? {
         demo?.scenario == .replaceDevice ? wireGuardPeers.first { $0.name == "Windows PC" }?.id : nil
