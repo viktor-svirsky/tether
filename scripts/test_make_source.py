@@ -91,6 +91,10 @@ class MakeSourceTests(unittest.TestCase):
         self.assertEqual(app["iconURL"], f"{raw}/Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png")
         self.assertEqual(app["screenshots"], [f"{raw}/docs/sharing.png", f"{raw}/docs/add-device.png", f"{raw}/docs/notifications.png"])
 
+    # People reading SideStore's page see where to ask (#97).
+    def test_the_description_links_the_discord(self):
+        self.assertIn("https://discord.gg/c9DVf9bjSE", self.app()["localizedDescription"])
+
     # AltStore refuses an app whose permissions don't match the IPA, so every usage description is listed,
     # and the app group build-ipa.sh signs in.
     def test_the_privacy_keys_are_every_usage_description(self):

@@ -52,7 +52,8 @@ def source(ipa, tag, date, repo=DEFAULT_REPO):
                     "Tether runs a WireGuard server on your iPhone's Personal Hotspot. Your laptop "
                     "(Windows, Mac or Linux), Android phone, iPad or travel router connects to it with a WireGuard client, and Tether makes every connection "
                     "again from the iPhone, so the traffic counts as the phone's own. "
-                    f"Setup and caveats: {repo_url}#readme"
+                    f"Setup and caveats: {repo_url}#readme. "
+                    "Questions: https://discord.gg/c9DVf9bjSE"
                 ),
                 "iconURL": f"{raw}/Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
                 "screenshots": [f"{raw}/docs/{name}.png" for name in ("sharing", "add-device", "notifications")],

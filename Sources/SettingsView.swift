@@ -311,6 +311,10 @@ struct SettingsView: View {
                 DashLabel("Help and source code")
             }
             .accessibilityIdentifier("settings.help")
+            Link(destination: URL(string: "https://discord.gg/c9DVf9bjSE")!) {
+                DashLabel("Chat on Discord")
+            }
+            .accessibilityIdentifier("settings.discord")
         } header: {
             header("Help", help: "settings.logFooter", info: "help")
         }
