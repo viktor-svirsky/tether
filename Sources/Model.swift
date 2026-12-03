@@ -4,7 +4,7 @@
 //   HotspotSession.swift  the hotspot lifecycle Model runs, Foundation only
 //   Interfaces.swift    the hotspot address, the carrier and the VPN probe, Foundation only
 //   AddWindow.swift     when the code behind Add a device works, by the clock, Foundation only
-//   TrafficSampler.swift  the speeds from two reads of the counters, Foundation only
+//   TrafficSampler.swift  the speeds from two reads of the counters, for Home and a device's screen, Foundation only
 //   Traffic.swift       the server's byte counters, Foundation only
 //   Format.swift        bytes and speeds as text
 //   MainView.swift      MainView (the main screen), StatusCard, and the speeds
@@ -66,6 +66,7 @@ final class Model: ObservableObject {
     var downSpeed: Double { session.downSpeed }
     var upSpeed: Double { session.upSpeed }
     var speedHistory: SpeedHistory { session.speedHistory }
+    var deviceSpeed: DeviceSpeed { session.deviceSpeed }
     var wireGuardConnected: Set<String> { session.wireGuardConnected }
     var wireGuardPeers: [WireGuardSetup.Peer] { session.wireGuardPeers }
     var wireGuardPeerStats: [String: PeerStats] { session.wireGuardPeerStats }

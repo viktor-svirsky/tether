@@ -168,6 +168,8 @@ final class ProxyTests: TetherUITestCase {
         launch(.proxy)
         openProxy()
         XCTAssertEqual(label(of: "proxy.status"), "Status, 2 connections open")
+        // Its speed (#382), empty in a demo, which reads no speeds while its screen is open.
+        XCTAssertEqual(reveal(element("proxy.speedHistory")).value as? String, "Waiting for traffic samples")
         let pause = reveal(element("proxy.pause"))
         XCTAssertEqual(pause.label, "Pause")
         XCTAssertGreaterThan(pause.frame.minY, element("proxy.status").frame.maxY, "under the status")
@@ -252,7 +254,7 @@ final class ProxyTests: TetherUITestCase {
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
         XCTAssertEqual(resume.label, "Resume")
         XCTAssertEqual(resume.frame.minY, place, accuracy: 30, "the same spot")
-        assertNowhere(element("proxy.pause"), app.staticTexts[Copy.proxyPauseFooter])
+        assertNowhere(element("proxy.pause"), app.staticTexts[Copy.proxyPauseFooter], element("proxy.speedHistory"))
         goBack(to: "Tether")
         XCTAssertTrue(reveal(element("proxy.row")).label.contains("Paused"))
     }

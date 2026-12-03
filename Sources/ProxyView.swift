@@ -84,6 +84,7 @@ struct ProxyView: View {
             PauseSection(paused: proxy.paused != nil, id: "proxy", footer: Copy.proxyPauseFooter,
                          pause: { model.pauseWireGuardDevice(proxy.id, for: $0) },
                          resume: { model.resumeWireGuardDevice(proxy.id) })
+            DeviceSpeedSection(history: model.deviceSpeed.history, shown: model.proxyOn && status.letsThrough, identifier: "proxy.speedHistory")
             usageSection
             Section {
                 serverRow(servers[0], label: "Server", copyLabel: "Copy the server", id: "proxy.server")
@@ -124,6 +125,7 @@ struct ProxyView: View {
         .contentMargins(.bottom, 52 + copiedLine, for: .scrollContent)
         .animation(PaperMotion.change(reduceMotion: reduceMotion), value: rows(servers: servers.count))
         .copiedToast($copied, id: "proxy.copied")
+        .watchesSpeed(model.deviceSpeed, of: proxy.id)
         .navigationTitle(ProxyStatus.name)
         .navigationBarTitleDisplayMode(.inline)
         .dataLimitQuestions($limitQuestions, limitChoice)

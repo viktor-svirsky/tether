@@ -21,6 +21,23 @@ final class DeviceViewTests: TetherUITestCase {
         XCTAssertEqual(reveal(staticText("device.connectsFrom")).label, "Connects from 172.20.10.2")
     }
 
+    /// A connected device's own speed over the last 30 seconds, the main screen's graph (#382). The
+    /// demo's iPad carries all of the demo's traffic, so its speeds and peak are the main screen's.
+    func testAConnectedDeviceShowsItsOwnSpeedGraph() {
+        launch(.sharing)
+        openDevice("iPad")
+        XCTAssertEqual(reveal(element("device.speedHistory.download")).label, "Download 3.2 Mbit/s")
+        XCTAssertEqual(element("device.speedHistory.upload").label, "Upload 400 kbit/s")
+        let graph = reveal(element("device.speedHistory"))
+        XCTAssertEqual(graph.label, "Speed history, last 30 seconds")
+        XCTAssertEqual(graph.value as? String, "Peak download 3.2 Mbit/s, peak upload 400 kbit/s")
+        // Closing the screen empties it, and a demo has no sampler to read it again.
+        goBack(to: "Tether")
+        openDevice("iPad")
+        XCTAssertEqual(reveal(element("device.speedHistory")).value as? String, "Waiting for traffic samples")
+        XCTAssertEqual(reveal(element("device.speedHistory.download")).label, "Download 0 bit/s")
+    }
+
     /// What a device used this month and last, through Tether (#75), with down and up under it (#73).
     /// The demo's iPad used 3.12 GB of its 10 GB limit, and the Windows PC has no limit and used nothing.
     func testADeviceShowsItsDataThisMonthAndLast() throws {
@@ -75,7 +92,7 @@ final class DeviceViewTests: TetherUITestCase {
         XCTAssertEqual(staticText("device.notConnectedHint").label, Copy.notConnectedHint)
         let last = reveal(element("device.lastConnected")).label
         XCTAssertTrue(last.contains("Last connected") && last.contains("Today at 4:00"), last)
-        assertNowhere(element("device.connectsFrom"), message: "only while connected")
+        assertNowhere(element("device.connectsFrom"), element("device.speedHistory"), message: "only while connected")
     }
 
     /// Without a limit, this month is a big number with down and up under it (#73).
@@ -96,7 +113,7 @@ final class DeviceViewTests: TetherUITestCase {
         openDevice("iPad")
         XCTAssertEqual(staticText("device.status").label, "Paused")
         assertNowhere(element("device.lastConnected"), element("device.notConnectedHint"))
-        assertNowhere(element("device.connectsFrom"), message: "its tunnel is up, but it isn't connected")
+        assertNowhere(element("device.connectsFrom"), element("device.speedHistory"), message: "its tunnel is up, but it isn't connected")
     }
 
     func testBackReturnsToTheMainScreen() {
