@@ -1,0 +1,511 @@
+import CryptoKit
+import XCTest
+@testable import TetherCore
+
+/// The backup file (#372): the document inside, the encryption around it, the settings it carries,
+/// and the words the sheets show. Restoring it into the session is in BackupRestoreTests.
+@MainActor
+final class BackupTests: XCTestCase {
+    private let passphrase = "correct horse battery"
+    private let made = Date(timeIntervalSince1970: 1_800_000_000)
+    private let defaults: UserDefaults = {
+        let defaults = UserDefaults(suiteName: "BackupTests")!
+        defaults.removePersistentDomain(forName: "BackupTests")
+        return defaults
+    }()
+
+    override func setUp() {
+        super.setUp()
+        defaults.removePersistentDomain(forName: "BackupTests")
+    }
+
+    /// A quick stand-in for PBKDF2 that ignores the rounds, so only the header's authentication can
+    /// catch a changed round count. Counts its calls.
+    private final class CountingKDF {
+        var calls = 0
+        var fails = false
+        func derive(_ passphrase: Data, _ salt: Data, _ rounds: UInt32) throws -> Data {
+            calls += 1
+            if fails { throw Backup.KDFFailure(status: -1) }
+            return Data(SHA256.hash(data: passphrase + salt))
+        }
+    }
+
+    /// Two devices, the iPad paused until a time and the Mac with a limit, and the proxy on and paused.
+    private func setup() throws -> WireGuardSetup {
+        var setup = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(setup.addPeer(name: "iPad", host: "172.20.10.1"))
+        let mac = try XCTUnwrap(setup.addPeer(name: "MacBook", host: "2001:db8::1"))
+        setup.pausePeer(ipad.id, .until(made.addingTimeInterval(3600)))
+        setup.limitPeer(mac.id, 20_000_000_000)
+        setup.turnProxy(on: true)
+        setup.pausePeer(try XCTUnwrap(setup.proxy?.id), .byYou)
+        setup.prepareReady()
+        return setup
+    }
+
+    /// Every setting changed from its default.
+    private var settings: TetherBackup.Settings {
+        TetherBackup.Settings(idleStopAfter: 1800, lowBatteryStop: 20, onlyThroughVPN: true, resetDay: 15,
+                              dns: DNSChoice.other.rawValue, dnsOther: "9.9.9.10", dnsControlD: "abc123", localNetworks: true,
+                              notify: Dictionary(uniqueKeysWithValues: NoticeKind.allCases.map { ($0.rawValue, false) }))
+    }
+
+    private func document(_ setup: WireGuardSetup, settings: TetherBackup.Settings? = nil) -> TetherBackup {
+        TetherBackup(setup: setup, settings: settings, made: made, app: "1.15.0 (812)")
+    }
+
+    private func sealed(_ backup: TetherBackup, passphrase: String? = nil, kdf: CountingKDF = CountingKDF()) throws -> Data {
+        try Backup.seal(backup, passphrase: passphrase ?? self.passphrase, kdf: kdf.derive)
+    }
+
+    private func assertFails(_ expected: Backup.Failure, _ body: () throws -> Void, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try body(), file: file, line: line) { error in
+            XCTAssertEqual(error as? Backup.Failure, expected, file: file, line: line)
+        }
+    }
+
+    // MARK: Round trip
+
+    /// Sealed with the real PBKDF2 and opened again: the same devices, proxy and settings come back.
+    func testARoundTripGivesBackTheDevicesTheProxyAndTheSettings() throws {
+        let setup = try setup()
+        let backup = document(setup, settings: settings)
+        let file = try Backup.seal(backup, passphrase: passphrase)
+        let opened = try Backup.open(file, passphrase: passphrase)
+        XCTAssertEqual(opened, backup)
+        let restored = try opened.setup()
+        XCTAssertEqual(restored.serverPrivateKey, setup.serverPrivateKey)
+        XCTAssertEqual(restored.peers, setup.peers)
+        XCTAssertEqual(restored.proxy, setup.proxy)
+        XCTAssertNil(restored.ready)
+        XCTAssertEqual(opened.settings, settings)
+        XCTAssertEqual(opened.app, "1.15.0 (812)")
+        XCTAssertEqual(opened.made, made)
+    }
+
+    /// A pause for a set time ends at a fraction of a second, which comes back from the file a hair
+    /// off. The check after sealing still takes it as the same backup.
+    func testABackupWithATimedPauseOfAnyFractionReadsBack() throws {
+        let kdf = CountingKDF()
+        for step in 0..<20 {
+            var setup = try setup()
+            let ipad = setup.peers[0].id
+            setup.pausePeer(ipad, nil)
+            setup.pausePeer(ipad, .until(Date().addingTimeInterval(3600.1 + Double(step) * 0.013)))
+            let backup = document(setup)
+            let file = try sealed(backup, kdf: kdf)
+            XCTAssertTrue(Backup.readsBack(file, as: backup, passphrase: passphrase, kdf: kdf.derive), "step \(step)")
+            setup.limitPeer(ipad, 1)
+            XCTAssertFalse(Backup.readsBack(file, as: document(setup), passphrase: passphrase, kdf: kdf.derive))
+            XCTAssertFalse(Backup.readsBack(file, as: backup, passphrase: "wrong passphrase", kdf: kdf.derive))
+        }
+    }
+
+    /// A Back up closed, or started again, before its file is written writes nothing, so it can't
+    /// replace the file another Back up offers.
+    func testAnEndedBackupJobWritesNothing() throws {
+        let probe = FileManager.default.temporaryDirectory.appendingPathComponent("BackupTests.probe")
+        defer { try? FileManager.default.removeItem(at: probe) }
+        do { try Data().write(to: probe, options: [.atomic, .completeFileProtection]) } catch {
+            throw XCTSkip("The Mac is locked: a file only readable while unlocked can't be written")
+        }
+        let first = BackupExport.start()
+        let second = BackupExport.start()
+        XCTAssertNil(try BackupExport.write(Data("first".utf8), named: "a.tetherbackup", job: first))
+        let url = try XCTUnwrap(try BackupExport.write(Data("second".utf8), named: "b.tetherbackup", job: second))
+        XCTAssertEqual(try Data(contentsOf: url), Data("second".utf8))
+        BackupExport.remove()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertNil(try BackupExport.write(Data("second".utf8), named: "b.tetherbackup", job: second), "the sheet closed")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    /// The real KDF writes its round count into the header, at least 600,000.
+    func testTheFileSaysItsRoundsAndTheyAreAtLeast600k() throws {
+        XCTAssertGreaterThanOrEqual(Backup.rounds, 600_000)
+        let file = try Backup.seal(document(try setup()), passphrase: passphrase)
+        XCTAssertEqual(file.prefix(8), Data("TETHERBK".utf8))
+        XCTAssertEqual(file[8], 1, "container version")
+        XCTAssertEqual(file[9], 1, "PBKDF2-HMAC-SHA256")
+        XCTAssertEqual(file[10..<14].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }, Backup.rounds)
+    }
+
+    /// The ready device and its private key stay out of the file: the only private key is the server's.
+    func testTheFileHoldsNoReadyDeviceNorAnyDevicePrivateKey() throws {
+        let setup = try setup()
+        let ready = try XCTUnwrap(setup.ready)
+        let file = try sealed(document(setup))
+        let plaintext = try Backup.plaintext(of: file, passphrase: passphrase, kdf: CountingKDF().derive)
+        // JSON writes a slash in base64 as \/.
+        let json = try XCTUnwrap(String(data: plaintext, encoding: .utf8)).replacingOccurrences(of: "\\/", with: "/")
+        XCTAssertFalse(json.contains(ready.privateKey.base64EncodedString()))
+        XCTAssertFalse(json.contains(ready.publicKey.base64EncodedString()))
+        XCTAssertFalse(json.contains("privateKey\""), "only serverPrivateKey: \(json)")
+        XCTAssertTrue(json.contains(setup.serverPrivateKey.base64EncodedString()))
+    }
+
+    func testTwoSealsOfTheSameBackupDifferInSaltAndNonce() throws {
+        let backup = document(try setup())
+        let a = try sealed(backup)
+        let b = try sealed(backup)
+        XCTAssertNotEqual(a[14..<30], b[14..<30], "salt")
+        XCTAssertNotEqual(a[30..<42], b[30..<42], "nonce")
+    }
+
+    /// "café" typed with é as one code point opens a file sealed with it as e and a combining accent.
+    func testThePassphraseIsNormalizedBeforeTheKey() throws {
+        let decomposed = "cafe\u{301} cafe\u{301} cafe\u{301}"
+        let composed = "caf\u{e9} caf\u{e9} caf\u{e9}"
+        XCTAssertNotEqual(Array(decomposed.utf8), Array(composed.utf8))
+        let backup = document(try setup())
+        let file = try Backup.seal(backup, passphrase: decomposed)
+        XCTAssertEqual(try Backup.open(file, passphrase: composed), backup)
+    }
+
+    // MARK: What can't be opened
+
+    func testAWrongPassphraseCantOpenIt() throws {
+        let file = try sealed(document(try setup()))
+        assertFails(.cannotOpen) { _ = try Backup.open(file, passphrase: "another passphrase", kdf: CountingKDF().derive) }
+    }
+
+    /// One changed byte anywhere, the header's salt and rounds included, gives the same error as a
+    /// wrong passphrase: AES-GCM can't tell them apart.
+    func testOneChangedByteAnywhereCantBeOpened() throws {
+        let file = try sealed(document(try setup()))
+        let places: [(name: String, offset: Int)] = [("salt", 20), ("nonce", 35), ("ciphertext", 60), ("tag", file.count - 1),
+                                                     ("rounds", 13)]
+        for place in places {
+            var changed = file
+            changed[place.offset] ^= 0x01
+            assertFails(.cannotOpen) { _ = try Backup.open(changed, passphrase: passphrase, kdf: CountingKDF().derive) }
+        }
+    }
+
+    /// The rounds are authenticated with the header: another count inside the accepted range fails,
+    /// even with a KDF that ignores it.
+    func testTheRoundsAreBoundToTheHeader() throws {
+        var file = try sealed(document(try setup()))
+        file.replaceSubrange(10..<14, with: [0x00, 0x0F, 0x42, 0x40]) // 1,000,000
+        assertFails(.cannotOpen) { _ = try Backup.open(file, passphrase: passphrase, kdf: CountingKDF().derive) }
+    }
+
+    func testNotABackupWhenEmptyWrongMagicOrShorterThan58Bytes() throws {
+        let kdf = CountingKDF()
+        assertFails(.notABackup) { _ = try Backup.open(Data(), passphrase: passphrase, kdf: kdf.derive) }
+        var wrong = try sealed(document(try setup()))
+        wrong[0] = UInt8(ascii: "X")
+        assertFails(.notABackup) { _ = try Backup.open(wrong, passphrase: passphrase, kdf: kdf.derive) }
+        let file = try sealed(document(try setup()))
+        for length in 30...57 {
+            assertFails(.notABackup) { _ = try Backup.open(file.prefix(length), passphrase: passphrase, kdf: kdf.derive) }
+        }
+        XCTAssertEqual(kdf.calls, 0)
+    }
+
+    /// A container version or KDF from a newer Tether is refused before any key is derived.
+    func testANewerContainerOrKDFSaysUpdateWithoutDerivingAKey() throws {
+        let file = try sealed(document(try setup()))
+        for offset in [8, 9] {
+            var newer = file
+            newer[offset] = 2
+            let kdf = CountingKDF()
+            assertFails(.newer) { _ = try Backup.open(newer, passphrase: passphrase, kdf: kdf.derive) }
+            XCTAssertEqual(kdf.calls, 0)
+        }
+    }
+
+    /// Version 0, KDF 0 and rounds outside 100,000 to 10,000,000 are damage, refused before deriving,
+    /// so a crafted file can't freeze the app.
+    func testZeroVersionsAndRoundsOutOfBoundsAreRefusedWithoutDeriving() throws {
+        let file = try sealed(document(try setup()))
+        var cases: [Data] = []
+        for offset in [8, 9] {
+            var zero = file
+            zero[offset] = 0
+            cases.append(zero)
+        }
+        for rounds: UInt32 in [99_999, 10_000_001, 0] {
+            var changed = file
+            changed.replaceSubrange(10..<14, with: withUnsafeBytes(of: rounds.bigEndian) { Data($0) })
+            cases.append(changed)
+        }
+        for damaged in cases {
+            let kdf = CountingKDF()
+            assertFails(.cannotOpen) { _ = try Backup.open(damaged, passphrase: passphrase, kdf: kdf.derive) }
+            XCTAssertEqual(kdf.calls, 0)
+        }
+    }
+
+    /// Rounds below the floor aren't written either.
+    func testSealingRefusesRoundsOutsideTheBounds() throws {
+        let backup = document(try setup())
+        assertFails(.couldNotMake) { _ = try Backup.seal(backup, passphrase: passphrase, rounds: 99_999, kdf: CountingKDF().derive) }
+    }
+
+    /// A KDF that fails throws, and nothing is sealed or opened with a key it didn't make.
+    func testAFailingKDFThrows() throws {
+        let kdf = CountingKDF()
+        kdf.fails = true
+        assertFails(.couldNotMake) { _ = try Backup.seal(document(try setup()), passphrase: passphrase, kdf: kdf.derive) }
+        let file = try sealed(document(try setup()))
+        assertFails(.cannotOpen) { _ = try Backup.open(file, passphrase: passphrase, kdf: kdf.derive) }
+        XCTAssertThrowsError(try Backup.pbkdf2(Data("x".utf8), salt: Data(count: 16), rounds: 0))
+    }
+
+    /// Random bytes that can't be had stop the backup, with no fallback.
+    func testNoRandomBytesNoBackup() throws {
+        struct NoRandom: Error {}
+        assertFails(.couldNotMake) {
+            _ = try Backup.seal(document(try setup()), passphrase: passphrase, kdf: CountingKDF().derive, random: { _ in throw NoRandom() })
+        }
+    }
+
+    /// A file that opens proves the passphrase right, so bad contents say so, not "check the passphrase".
+    func testAFileThatOpensButIsntJSONIsUnreadable() throws {
+        let kdf = CountingKDF()
+        let file = try Backup.seal(plaintext: Data("not json".utf8), passphrase: passphrase, rounds: Backup.rounds, kdf: kdf.derive, random: Backup.randomBytes)
+        assertFails(.unreadable) { _ = try Backup.open(file, passphrase: passphrase, kdf: kdf.derive) }
+    }
+
+    func testAnInnerFormatFromANewerTetherSaysUpdate() throws {
+        let kdf = CountingKDF()
+        var backup = document(try setup())
+        backup.format = 2
+        let file = try sealed(backup, kdf: kdf)
+        assertFails(.newer) { _ = try Backup.open(file, passphrase: passphrase, kdf: kdf.derive) }
+    }
+
+    /// A newer minor version's extra fields are ignored and the file restores.
+    func testUnknownFieldsAreIgnored() throws {
+        let kdf = CountingKDF()
+        let setup = try setup()
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Backup.encoder.encode(document(setup))) as? [String: Any])
+        json["somethingNew"] = ["a": 1]
+        let file = try Backup.seal(plaintext: JSONSerialization.data(withJSONObject: json), passphrase: passphrase,
+                                   rounds: Backup.rounds, kdf: kdf.derive, random: Backup.randomBytes)
+        XCTAssertEqual(try Backup.open(file, passphrase: passphrase, kdf: kdf.derive).setup().peers, setup.peers)
+    }
+
+    func testAFileOver1MBIsRefusedBeforeItIsRead() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("BackupTests-big.tetherbackup")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(count: Backup.maxSize + 1).write(to: url)
+        assertFails(.tooBig) { _ = try Backup.read(url) }
+        assertFails(.couldNotRead) { _ = try Backup.read(url.appendingPathExtension("gone")) }
+        try Data(count: Backup.maxSize).write(to: url)
+        XCTAssertEqual(try Backup.read(url).count, Backup.maxSize)
+    }
+
+    /// A name is cut to 40 characters, but one character can carry any number of accents: a backup
+    /// over the cap Restore reads isn't made, since it could never be restored.
+    func testABackupTooBigToRestoreIsntMade() throws {
+        var backup = document(try setup())
+        backup.devices[0].name = "e" + String(repeating: "\u{301}", count: Backup.maxSize / 2)
+        XCTAssertEqual(backup.devices[0].name.count, 1)
+        let kdf = CountingKDF()
+        assertFails(.tooBigToRestore) { _ = try Backup.seal(backup, passphrase: passphrase, kdf: kdf.derive) }
+        XCTAssertEqual(kdf.calls, 0, "refused before the slow key derivation")
+    }
+
+    /// A file whose size says nothing, endless here, is read only to past the cap.
+    func testAnEndlessFileIsReadOnlyPastTheCap() {
+        assertFails(.tooBig) { _ = try Backup.read(URL(fileURLWithPath: "/dev/zero")) }
+    }
+
+    // MARK: Validation
+
+    private func json(_ setup: WireGuardSetup, change: (inout [String: Any]) -> Void) throws -> TetherBackup {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Backup.encoder.encode(document(setup))) as? [String: Any])
+        change(&json)
+        let file = try Backup.seal(plaintext: JSONSerialization.data(withJSONObject: json), passphrase: passphrase,
+                                   rounds: Backup.rounds, kdf: CountingKDF().derive, random: Backup.randomBytes)
+        return try Backup.open(file, passphrase: passphrase, kdf: CountingKDF().derive)
+    }
+
+    func testMissingFieldsAreUnreadable() throws {
+        let setup = try setup()
+        assertFails(.unreadable) { _ = try json(setup) { $0["serverPrivateKey"] = nil } }
+        assertFails(.unreadable) { _ = try json(setup) { setDevice(&$0, 0, "publicKey", nil) } }
+    }
+
+    func testBadValuesAreRefused() throws {
+        let setup = try setup()
+        let otherKey = Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation
+        let changes: [(String, (inout [String: Any]) -> Void)] = [
+            ("31-byte server key", { $0["serverPrivateKey"] = Data(count: 31).base64EncodedString() }),
+            ("31-byte device key", { setDevice(&$0, 0, "publicKey", Data(count: 31).base64EncodedString()) }),
+            ("the server's own public key", { setDevice(&$0, 0, "publicKey", setup.serverPublicKey.base64EncodedString()) }),
+            ("address 10.7.0.1", { setDevice(&$0, 0, "address", "10.7.0.1") }),
+            ("address 10.7.0.255", { setDevice(&$0, 0, "address", "10.7.0.255") }),
+            ("address 10.7.1.2", { setDevice(&$0, 0, "address", "10.7.1.2") }),
+            ("address 10.7.0.02", { setDevice(&$0, 0, "address", "10.7.0.02") }),
+            ("duplicate address", { setDevice(&$0, 1, "address", setup.peers[0].address) }),
+            ("duplicate key", { setDevice(&$0, 1, "publicKey", setup.peers[0].publicKey.base64EncodedString()) }),
+            ("duplicate id", { setDevice(&$0, 1, "id", setup.peers[0].id.uuidString) }),
+            ("the proxy's id on a device", { setDevice(&$0, 1, "id", setup.proxy!.id.uuidString) }),
+            ("a host past 255 characters", { setDevice(&$0, 0, "host", String(repeating: "a", count: 256)) }),
+            ("a format below 1", { $0["format"] = 0 }),
+        ]
+        XCTAssertEqual(otherKey.count, 32)
+        for (name, change) in changes {
+            XCTAssertThrowsError(try json(setup, change: change), name) { error in
+                XCTAssertEqual(error as? Backup.Failure, .unreadable, name)
+            }
+        }
+    }
+
+    func testAtMost253Devices() throws {
+        var setup = WireGuardSetup.new()
+        for i in 0..<253 { XCTAssertNotNil(setup.addPeer(name: "D\(i)")) }
+        XCTAssertEqual(try document(setup).setup().peers.count, 253)
+        // A 254th device, with its own id and key, on an address taken: refused, whichever rule catches it.
+        assertFails(.unreadable) {
+            _ = try json(setup) { json in
+                var devices = json["devices"] as! [[String: Any]]
+                var copy = devices[0]
+                copy["id"] = UUID().uuidString
+                copy["publicKey"] = Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
+                devices.append(copy)
+                json["devices"] = devices
+            }
+        }
+    }
+
+    /// A long name is cut to 40, control characters go, and an empty name becomes Device.
+    func testNamesAreCleanedUp() throws {
+        let setup = try setup()
+        let opened = try json(setup) {
+            setDevice(&$0, 0, "name", String(repeating: "x", count: 60))
+            setDevice(&$0, 1, "name", "Mac\u{0}\u{7}Book\n")
+        }
+        let peers = try opened.setup().peers
+        XCTAssertEqual(peers[0].name, String(repeating: "x", count: 40))
+        XCTAssertEqual(peers[1].name, "MacBook")
+        let empty = try json(setup) { setDevice(&$0, 0, "name", " \u{1} ") }
+        XCTAssertEqual(try empty.setup().peers[0].name, "Device")
+    }
+
+    // MARK: Settings
+
+    func testEverySettingIsReadAndWrittenBack() throws {
+        settings.apply(to: defaults)
+        XCTAssertEqual(IdleStop.After.saved(in: defaults), .thirtyMinutes)
+        XCTAssertEqual(LowBatteryStop.Level.saved(in: defaults), .twenty)
+        XCTAssertTrue(defaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        XCTAssertEqual(ResetDay.saved(in: defaults).day, 15)
+        XCTAssertEqual(DNSChoice.saved(in: defaults), .other)
+        XCTAssertEqual(defaults.string(forKey: DNSChoice.otherKey), "9.9.9.10")
+        XCTAssertEqual(defaults.string(forKey: DNSChoice.controlDKey), "abc123")
+        XCTAssertTrue(LocalNetworks.allowed(in: defaults))
+        for kind in NoticeKind.allCases { XCTAssertFalse(kind.isOn(in: defaults), kind.rawValue) }
+        XCTAssertEqual(TetherBackup.Settings(from: defaults), settings)
+    }
+
+    /// Unknown values fall back the way each setting already reads one.
+    func testUnknownValuesFallBack() {
+        defaults.set(DNSChoice.quad9.rawValue, forKey: DNSChoice.key)
+        defaults.set(LowBatteryStop.Level.ten.rawValue, forKey: LowBatteryStop.Level.key)
+        TetherBackup.Settings(idleStopAfter: 42, lowBatteryStop: 15, resetDay: 40, dns: "somethingNew").apply(to: defaults)
+        XCTAssertEqual(DNSChoice.saved(in: defaults), .cloudflare)
+        XCTAssertEqual(IdleStop.After.saved(in: defaults), .never)
+        XCTAssertEqual(LowBatteryStop.Level.saved(in: defaults), .never)
+        XCTAssertEqual(ResetDay.saved(in: defaults), .default)
+    }
+
+    /// A missing setting, or a notification kind the file doesn't list, is left as it is.
+    func testWhatTheFileLeavesOutStays() {
+        defaults.set(true, forKey: HotspotSession.onlyThroughVPNKey)
+        defaults.set(false, forKey: NoticeKind.limit.key)
+        defaults.set(IdleStop.After.oneHour.rawValue, forKey: IdleStop.After.key)
+        TetherBackup.Settings(notify: [NoticeKind.connected.rawValue: false, "aKindFromLater": false]).apply(to: defaults)
+        XCTAssertTrue(defaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        XCTAssertEqual(IdleStop.After.saved(in: defaults), .oneHour)
+        XCTAssertFalse(NoticeKind.limit.isOn(in: defaults))
+        XCTAssertFalse(NoticeKind.connected.isOn(in: defaults))
+        XCTAssertTrue(NoticeKind.disconnected.isOn(in: defaults))
+        XCTAssertNil(defaults.object(forKey: "notify.aKindFromLater"))
+    }
+
+    /// Nothing that belongs to this iPhone goes in: the carrier address, the counts, the last stop.
+    func testOnlyTheChoicesAreRead() throws {
+        defaults.set("2001:db8::5", forKey: "hotspot.ipv6Address")
+        defaults.set(Data("counts".utf8), forKey: "usage.monthly")
+        let json = try XCTUnwrap(String(data: Backup.encoder.encode(TetherBackup.Settings(from: defaults)), encoding: .utf8))
+        XCTAssertFalse(json.contains("2001:db8::5"))
+        XCTAssertFalse(json.contains("monthly"))
+        XCTAssertFalse(json.contains("lastStop"))
+    }
+
+    // MARK: The passphrase and the words
+
+    /// 12 characters at least, typed twice, only for making a backup.
+    func testThePassphraseRule() throws {
+        XCTAssertEqual(Backup.passphraseProblem("12345678901", again: "12345678901"), .tooShort)
+        XCTAssertEqual(Backup.passphraseProblem("123456789012", again: "123456789013"), .different)
+        XCTAssertEqual(Backup.passphraseProblem("123456789012", again: ""), .notAgain)
+        XCTAssertNil(Backup.passphraseProblem("123456789012", again: "123456789012"))
+        // Characters, not bytes: 12 accented letters count as 12.
+        XCTAssertNil(Backup.passphraseProblem(String(repeating: "e\u{301}", count: 12), again: String(repeating: "\u{e9}", count: 12)))
+        // A file made with a shorter one, by a later rule change say, still opens.
+        let backup = document(try setup())
+        let file = try Backup.seal(backup, passphrase: "short", kdf: CountingKDF().derive)
+        XCTAssertEqual(try Backup.open(file, passphrase: "short", kdf: CountingKDF().derive), backup)
+    }
+
+    func testTheWords() {
+        XCTAssertEqual(Backup.Failure.notABackup.text, "This isn't a Tether backup.")
+        XCTAssertEqual(Backup.Failure.cannotOpen.text, "Tether can't open this backup. Check the passphrase. If it's right, the file is damaged.")
+        XCTAssertEqual(Backup.Failure.newer.text, "This backup is from a newer Tether. Update Tether, then restore it.")
+        XCTAssertEqual(Backup.Failure.unreadable.text, "Tether can't read this backup. It may come from another app or a broken Tether.")
+        XCTAssertEqual(Backup.Failure.tooBig.text, "The backup is too big to be a Tether backup.")
+        XCTAssertEqual(Backup.Failure.tooBigToRestore.text, "This backup would be too big to restore. Shorten long device names or DNS addresses, then try again.")
+        XCTAssertEqual(Backup.Failure.couldNotRead.text, "Tether couldn't read the file. Try again.")
+        XCTAssertEqual(Backup.Failure.couldNotMake.text, "The backup couldn't be made. Try again.")
+        XCTAssertEqual(Backup.Failure.couldNotSave.text, "The backup couldn't be saved. Nothing changed.")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 23, minute: 30))!
+        XCTAssertEqual(Backup.fileName(made: day, calendar: calendar), "Tether backup 2026-12-02.tetherbackup")
+        XCTAssertEqual(Backup.contents(devices: 0), "Your settings, and no devices.")
+        XCTAssertEqual(Backup.contents(devices: 1), "1 device and your settings.")
+        XCTAssertEqual(Backup.contents(devices: 3), "3 devices and your settings.")
+        XCTAssertEqual(Backup.confirmation(missing: []),
+                       "Tether uses the backup's keys and settings. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
+        XCTAssertEqual(Backup.confirmation(missing: ["Pixel"]),
+                       "Tether uses the backup's keys and settings. Pixel isn't in it and stops connecting. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
+        XCTAssertEqual(Backup.confirmation(missing: ["Pixel", "iPad"]),
+                       "Tether uses the backup's keys and settings. Pixel and iPad aren't in it and stop connecting. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
+        XCTAssertEqual(Backup.confirmation(missing: ["A", "B", "C"]),
+                       "Tether uses the backup's keys and settings. A, B and C aren't in it and stop connecting. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
+    }
+
+    /// The devices here that aren't in the backup, by public key: they stop connecting.
+    func testTheDevicesNotInTheBackupAreFoundByKey() throws {
+        var here = try setup()
+        let backup = document(here)
+        let pixel = try XCTUnwrap(here.addPeer(name: "Pixel"))
+        XCTAssertEqual(backup.missing(from: here).map(\.id), [pixel.id])
+        XCTAssertEqual(document(WireGuardSetup.new()).missing(from: here).count, 3)
+    }
+
+    // MARK: Time
+
+    /// How long the real key derivation takes on this Mac, for the log. Not the iPhone's time.
+    func testPBKDF2TimeOnThisMac() throws {
+        let clock = ContinuousClock()
+        let elapsed = try clock.measure {
+            _ = try Backup.pbkdf2(Data(passphrase.utf8), salt: Data(count: 16), rounds: Backup.rounds)
+        }
+        print("BackupTests: PBKDF2-HMAC-SHA256 \(Backup.rounds) rounds took \(elapsed) on this Mac")
+        XCTAssertLessThan(elapsed, .seconds(60), "a bound only for a KDF that hangs, not a speed check")
+    }
+}
+
+/// Changes one field of one device in a backup's JSON.
+private func setDevice(_ json: inout [String: Any], _ index: Int, _ key: String, _ value: Any?) {
+    var devices = json["devices"] as! [[String: Any]]
+    devices[index][key] = value
+    json["devices"] = devices
+}

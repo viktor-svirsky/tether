@@ -30,6 +30,8 @@
 //   SettingsView.swift  the Settings sheet behind the ⋯ button, and the system's notification center;
 //     NotificationsView.swift is its Notifications screen
 //   LogFile.swift       the log Settings shares, as a file
+//   Backup.swift        the encrypted backup file of the devices' keys and the settings, Foundation only;
+//     BackupView.swift has Settings' Back up and Restore sheets
 //   CopiedToast.swift   "Copied" for a moment after a copy, on every screen that copies
 //   DebugLog.swift      the log Settings shares, kept in a file, Foundation only
 //   LogRedaction.swift  what each line of that log leaves out, Foundation only
@@ -207,8 +209,12 @@ final class Model: ObservableObject {
     #if DEBUG
     /// Set in a demo launch (`-TetherDemo`, see DemoMode.swift). Nothing real runs then.
     private var demo: DemoState?
-    /// The `notificationsScreen` demo opens on the Settings sheet.
-    var opensSettings: Bool { demo?.scenario == .notificationsScreen }
+    /// The `notificationsScreen` and restore demos open on the Settings sheet.
+    var opensSettings: Bool { [.notificationsScreen, .restoreBackup, .restoreBackupNewer].contains(demo?.scenario) }
+    /// The restore demos open Settings' Restore sheet on their backup (#372).
+    var opensRestore: RestoreFile? {
+        demo?.backupFile().map { RestoreFile(name: Backup.fileName(made: DemoScenario.now, calendar: .current), contents: .success($0)) }
+    }
     /// The `replaceDevice` demo opens Add a device to give the Windows PC a new config (M1).
     var addDeviceReplaces: WireGuardSetup.Peer.ID? {
         demo?.scenario == .replaceDevice ? wireGuardPeers.first { $0.name == "Windows PC" }?.id : nil
@@ -246,6 +252,7 @@ final class Model: ObservableObject {
 
     init() {
         Self.append("Tether \(Self.version) launched")
+        BackupExport.remove() // a backup left from the last run, see BackupSheet
         #if DEBUG
         let demo = DemoState.fromLaunchArguments()
         let secrets: SecretStore = demo?.secrets() ?? KeychainSecrets()
@@ -641,6 +648,30 @@ final class Model: ObservableObject {
 
     func resetWireGuard() {
         session.resetWireGuard()
+    }
+
+    /// What a backup made now holds (#372), nil while the saved setup can't be read.
+    func backupDocument() -> TetherBackup? {
+        session.backupSetup.map {
+            TetherBackup(setup: $0, settings: TetherBackup.Settings(from: settingsDefaults),
+                         made: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)), app: Self.version)
+        }
+    }
+
+    /// The count only: never names or keys (#162).
+    func backupMade(devices: Int) {
+        Self.append("backup made, \(devices) devices")
+    }
+
+    /// Back up and Restore need the saved setup read: not while the Keychain is locked, nor when this
+    /// version can't decode it, which a newer Tether may (#372).
+    var keysReadable: Bool { session.backupSetup != nil }
+
+    /// See `HotspotSession.restoreWireGuard`. The settings are written where Settings reads them.
+    func restore(_ backup: TetherBackup) -> Bool {
+        guard let setup = try? backup.setup() else { return false }
+        let defaults = settingsDefaults
+        return session.restoreWireGuard(setup) { backup.settings?.apply(to: defaults) }
     }
 
     func renameWireGuardDevice(_ id: WireGuardSetup.Peer.ID, to name: String) {

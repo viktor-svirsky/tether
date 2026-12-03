@@ -104,6 +104,12 @@ enum DemoScenario: String, CaseIterable {
     case replaceDevice
     /// Like `sharing`, but the iPad answered none of its 20 pings and has no connection open (#378).
     case linkNoReply
+    /// Like `sharing`, opened on Settings' Restore sheet (#372) with a backup made at launch elsewhere:
+    /// another server key, the iPad with its own key, a MacBook whose saved name restore cleans up, the
+    /// proxy on, and the 15th as the reset day. Its passphrase is `DemoState.backupPassphrase`.
+    case restoreBackup
+    /// Like `restoreBackup`, with a backup whose container is from a newer Tether.
+    case restoreBackupNewer
 
     static let argument = "-TetherDemo"
 
@@ -181,7 +187,8 @@ struct DemoState {
         switch scenario {
         case .sharing, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .notificationsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
-             .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply:
+             .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
+             .restoreBackup, .restoreBackupNewer:
             var setup = WireGuardSetup.new()
             let ipad = setup.addPeer(name: "iPad")
             if scenario == .paused, let ipad { setup.pausePeer(ipad.id, .byYou) }
@@ -240,7 +247,8 @@ struct DemoState {
     var connected: Set<String> {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
         return ([.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .notificationsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
-                 .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
+                 .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
+                 .restoreBackup, .restoreBackupNewer] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
 
     /// The demos with the proxy on.
@@ -273,6 +281,21 @@ struct DemoState {
     }
 
     var localNetworkDenied: Bool { scenario == .localNetworkDenied }
+
+    static let backupPassphrase = "demo backup passphrase"
+
+    /// The backup the restore demos open, sealed at launch, nil for the others.
+    func backupFile() -> Data? {
+        guard [.restoreBackup, .restoreBackupNewer].contains(scenario) else { return nil }
+        var other = WireGuardSetup.new()
+        _ = other.addPeer(name: "iPad")
+        _ = other.addPeer(name: "MacBook\u{7}") // saved by another app or a bug: restore drops the bell
+        other.turnProxy(on: true)
+        let backup = TetherBackup(setup: other, settings: TetherBackup.Settings(resetDay: 15), made: DemoScenario.now, app: "1.15.0 (812)")
+        guard var file = try? Backup.seal(backup, passphrase: Self.backupPassphrase) else { return nil }
+        if scenario == .restoreBackupNewer { file[8] = 2 } // the container version
+        return file
+    }
 
     var showsLocalNetworkIntro: Bool { scenario == .localNetworkIntro }
 

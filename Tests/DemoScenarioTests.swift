@@ -13,7 +13,7 @@ final class DemoScenarioTests: XCTestCase {
                                                     .notificationsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig,
                                                     .notUsingTether, .vpnIPv4Only, .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
-                                                    .askNotifications, .replaceDevice, .linkNoReply]
+                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer]
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
                                               .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceConnects]
 
@@ -225,5 +225,24 @@ final class DemoScenarioTests: XCTestCase {
         log.append("from a demo")
         XCTAssertTrue(log.export(header: "").contains("from a demo"))
         XCTAssertTrue(DemoState(.sharing).debugLog().export(header: "").hasSuffix("Nothing logged yet.\n"))
+    }
+
+    /// The restore demos open a backup made at launch elsewhere (#372): the iPad and a MacBook whose
+    /// name restore cleans up, the proxy, and the 15th as the reset day. The newer one is refused.
+    func testTheRestoreDemosCarryABackup() throws {
+        let file = try XCTUnwrap(DemoState(.restoreBackup).backupFile())
+        let backup = try Backup.open(file, passphrase: DemoState.backupPassphrase)
+        XCTAssertEqual(try backup.setup().peers.map(\.name), ["iPad", "MacBook"])
+        XCTAssertEqual(backup.proxy?.on, true)
+        XCTAssertEqual(backup.settings?.resetDay, 15)
+        let here = DemoState(.restoreBackup).makeSession()
+        XCTAssertNotEqual(backup.serverPrivateKey, here.backupSetup?.serverPrivateKey)
+        let newer = try XCTUnwrap(DemoState(.restoreBackupNewer).backupFile())
+        XCTAssertThrowsError(try Backup.open(newer, passphrase: DemoState.backupPassphrase)) { error in
+            XCTAssertEqual(error as? Backup.Failure, .newer)
+        }
+        for scenario in DemoScenario.allCases where ![.restoreBackup, .restoreBackupNewer].contains(scenario) {
+            XCTAssertNil(DemoState(scenario).backupFile(), "\(scenario)")
+        }
     }
 }

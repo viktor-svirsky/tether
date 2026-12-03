@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import UserNotifications
 
 /// The Settings sheet, opened with the ⋯ button on the main screen: when sharing stops while idle or at
@@ -32,6 +33,13 @@ struct SettingsView: View {
     @State private var showNotifications = false
     /// Help > Start without opening Tether is open.
     @State private var wakeShown = false
+    /// Backup (#372): the Back up sheet, the file picker, and the file picked to restore.
+    @State private var backingUp = false
+    @State private var picking = false
+    @State private var restoring: RestoreFile?
+    #if DEBUG
+    @State private var demoRestoreOpened = false
+    #endif
     /// The Notifications row's value. The switches are saved where `Notifier` reads them, which
     /// SwiftUI doesn't watch, so it's read again when their page closes and when iOS's answer changes.
     @State private var noticeSummary: String
@@ -58,6 +66,7 @@ struct SettingsView: View {
                 vpn
                 yourDevices
                 notifications
+                backup
                 help
                 about
             }
@@ -87,7 +96,25 @@ struct SettingsView: View {
             }
             .navigationDestination(isPresented: $showDiagnostics) { DiagnosticsView(model: model) }
             .navigationDestination(isPresented: $showNotifications) { NotificationsView(model: model) }
+            .sheet(isPresented: $backingUp) { BackupSheet(model: model) }
+            // Any file: the first bytes say whether it's a backup.
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in
+                switch picked {
+                case let .success(url): restoring = RestoreFile.read(url)
+                case .failure: restoring = RestoreFile(name: "", contents: .failure(.couldNotRead)) // a cancel doesn't come here
+                }
+            }
+            .sheet(item: $restoring, onDismiss: readNoticeSummary) { RestoreSheet(model: model, file: $0) }
         }
+        #if DEBUG
+        // The restore demos open on the Restore sheet, once Settings is up.
+        .task {
+            guard !demoRestoreOpened, let file = model.opensRestore else { return }
+            demoRestoreOpened = true
+            try? await Task.sleep(for: .milliseconds(600))
+            restoring = file
+        }
+        #endif
         // Settings may have changed it while Tether was away.
         .task { await model.refreshNoticePermission() }
         .onChange(of: model.noticePermission) { readNoticeSummary() }
@@ -281,6 +308,29 @@ struct SettingsView: View {
             .foregroundStyle(Theme.ink)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("settings.notifications")
+        }
+        .paperRow()
+    }
+
+    private var backup: some View {
+        Section {
+            helpText(BackupHelp.text, id: "backup.footer")
+            Button { backingUp = true } label: {
+                // Without the keys there's nothing to back up or to compare a backup with.
+                DashLabel("Back up", note: model.keysReadable ? "Your devices' keys and these settings, locked with a passphrase."
+                    : "Not while Tether can't read its keys.")
+            }
+            .foregroundStyle(Theme.ink)
+            .disabled(!model.keysReadable)
+            .accessibilityIdentifier("backup.make")
+            Button { picking = true } label: {
+                DashLabel("Restore from a backup")
+            }
+            .foregroundStyle(Theme.ink)
+            .disabled(!model.keysReadable)
+            .accessibilityIdentifier("backup.restore")
+        } header: {
+            header("Backup", help: "backup.footer", info: "backup")
         }
         .paperRow()
     }

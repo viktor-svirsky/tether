@@ -19,7 +19,7 @@ struct WireGuardSetup: Codable, Equatable {
     static let port: UInt16 = 51820
     /// The same as MTU in WireGuard/server.go.
     static let mtu = 1420
-    private static let subnet = "10.7.0."
+    static let subnet = "10.7.0."
 
     /// A device as the server knows it. No private key: the device has its own copy, and the
     /// server only needs the public one. Older versions saved one here, and decoding drops it.
@@ -483,6 +483,18 @@ final class WireGuardDevices {
         fresh.prepareReady()
         do { try secrets.save(JSONEncoder().encode(fresh)) } catch { throw Unsaved(reason: error) }
         setup = fresh
+        loadError = nil
+        readyError = nil
+    }
+
+    /// A backup's setup in place of this one (#372), with a new ready device, used only once it's
+    /// saved, like `startAfresh`. Throws `Unsaved` and changes nothing when it can't be.
+    func restore(_ restored: WireGuardSetup) throws {
+        var next = restored
+        next.ready = nil
+        next.prepareReady()
+        do { try secrets.save(JSONEncoder().encode(next)) } catch { throw Unsaved(reason: error) }
+        setup = next
         loadError = nil
         readyError = nil
     }

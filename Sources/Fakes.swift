@@ -54,6 +54,8 @@ final class FakeServer: WireGuardServing {
     private var listening: [String] = []
     /// The addresses of each start, comma-separated.
     private(set) var starts: [String] = []
+    /// How many times a running server was stopped, not counting the stop inside each start.
+    private(set) var stops = 0
     var lastSetup: WireGuardSetup? { setups.last }
     /// Every setup a start or change gave it, in order.
     private(set) var setups: [WireGuardSetup] = []
@@ -81,6 +83,7 @@ final class FakeServer: WireGuardServing {
     }
 
     func stop() {
+        if running { stops += 1 }
         running = false
         page = []
     }
@@ -102,7 +105,12 @@ final class FakeServer: WireGuardServing {
     }
 
     func setPeers(_ setup: WireGuardSetup, dns: DNSChoice.Upstream, blockLocal: Bool) throws {
-        guard running else { return }
+        // Stopped, the real server drops what it carried for the addresses it no longer lets in.
+        guard running else {
+            let kept = Set(setup.serverPeers.map(\.address))
+            peerTraffic = peerTraffic.filter { kept.contains($0.key) }
+            return
+        }
         if let refusedAddress, setup.serverPeers.contains(where: { $0.address == refusedAddress }) { throw Refused() }
         setups.append(setup)
         lastDNS = dns

@@ -4,7 +4,7 @@ import XCTest
 /// Their fixed values are described there.
 enum Scenario: String {
     case waiting, localNetworkIntro, wireGuardLockedWaiting, noDevices, sharing, wireGuardLocked, wireGuardNeedsReset, wireGuardUnsaved, qrCodeUnsaved, expiring, notificationsOff, notifying, notificationsScreen, addDeviceScreen, addDeviceComputer, addDeviceComputerIPv6, addDeviceWaiting, addDeviceDone, addDeviceDoneUnsaved, localNetworkDenied, staleConfig, oldAddress, nameNotAnswered, paused, notUsingTether, vpnIPv4Only, proxy, proxyIPv6, addDeviceProxy, addDeviceProxyWorking, addDeviceConnects,
-         vpnBlocked, stoppedIdle, stoppedBattery, limits, manyWarnings, addDeviceProxyOff, askNotifications, replaceDevice, linkNoReply
+         vpnBlocked, stoppedIdle, stoppedBattery, limits, manyWarnings, addDeviceProxyOff, askNotifications, replaceDevice, linkNoReply, restoreBackup, restoreBackupNewer
 }
 
 /// Base class for the screen tests: launching, finding things by identifier, scrolling a List.
@@ -110,7 +110,9 @@ class TetherUITestCase: XCTestCase {
     @discardableResult
     func reveal(_ element: XCUIElement, maxSwipes: Int = 14, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let window = app.windows.firstMatch.frame
-        let top: CGFloat = 110, bottom = window.maxY - 50
+        // With the keyboard up, what it covers can't be tapped: the screen ends at its top.
+        let keyboard = app.keyboards.firstMatch
+        let top: CGFloat = 110, bottom = keyboard.exists ? keyboard.frame.minY - 8 : window.maxY - 50
         let page = (bottom - top) * 0.8
         func inPlace() -> Bool {
             element.exists && element.isHittable && element.frame.minY >= top && element.frame.maxY <= bottom
@@ -150,8 +152,11 @@ class TetherUITestCase: XCTestCase {
         // had no QR code to scroll to. At least 8 points from the screen's edge, where a
         // drag on a full-width list didn't scroll it.
         let x = max(list.frame.minX + 2, 8) - list.frame.minX
-        let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: distance > 0 ? 0.8 : 0.2))
-            .withOffset(CGVector(dx: x, dy: 0))
+        // Above the keyboard when it's up: a drag that starts on a key moves nothing.
+        let keyboard = app.keyboards.firstMatch
+        let bottom = keyboard.exists ? min(list.frame.maxY, keyboard.frame.minY) : list.frame.maxY
+        let y = distance > 0 ? (bottom - list.frame.minY) * 0.8 : list.frame.height * 0.2
+        let start = list.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)),
                     withVelocity: .slow, thenHoldForDuration: 0.2)
     }
