@@ -318,7 +318,7 @@ struct DemoState {
                                      battery: { _ in lowBattery ? LowBatteryStop.Battery(percent: 15, charging: false) : .unknown },
                                      dns: { DNSChoice.upstream(in: UserDefaults(suiteName: Self.settingsSuite)!) },
                                      blockLocal: { !LocalNetworks.allowed(in: UserDefaults(suiteName: Self.settingsSuite)!) },
-                                     noteDefaults: settings, now: { clock.now }, resetDay: { ResetDay.saved(in: UserDefaults(suiteName: Self.settingsSuite)!) },
+                                     noteDefaults: settings, settingsDefaults: settings, now: { clock.now }, resetDay: { ResetDay.saved(in: UserDefaults(suiteName: Self.settingsSuite)!) },
                                      // A demo never has a VPN, so the switch in Settings keeps its devices out.
                                      internetVPN: { [scenario] in Interfaces.Reading(onlyFamily: scenario == .vpnIPv4Only ? .ipv4 : nil) },
                                      onlyThroughVPN: { UserDefaults(suiteName: Self.settingsSuite)!.bool(forKey: HotspotSession.onlyThroughVPNKey) },
