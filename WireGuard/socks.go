@@ -360,7 +360,7 @@ func (r *proxyRun) newAssoc(c *proxyConn, local netip.Addr, port uint16) (*socks
 	return a, 0
 }
 
-// Close ends the association: its sockets, its control connection, and its place under the caps.
+// Close ends the association: its sockets, its place under the caps, then its control connection.
 func (a *socksAssoc) Close() error {
 	a.once.Do(func() {
 		a.cancel()
