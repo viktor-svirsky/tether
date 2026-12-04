@@ -1,0 +1,36 @@
+# Dependabot sends Go bumps to one release branch, named in main's dependabot.yml (#147). A release
+# branch started without repointing it leaves them on a branch that never ships again, so this fails
+# until it names the newest one. It's not part of CI, so it never holds up a release.
+name: Dependabot target
+
+on:
+  push:
+    branches: [main, "release-*"]
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+# Nothing by default: each job asks for what it needs.
+permissions: {}
+
+jobs:
+  check:
+    if: ${{ !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # Dependabot reads only main's copy; a release branch's own copy is older
+          persist-credentials: false # nothing here pushes, and the token shouldn't sit in .git/config
+          sparse-checkout: |
+            .github
+            scripts
+      - name: Go bumps go to the newest release branch
+        run: scripts/dependabot-target.sh
