@@ -152,6 +152,7 @@ jobs:
           scripts/test-which-release.sh
           scripts/test-release-notes.sh
           scripts/test-never-started.sh
+          scripts/test-dependabot-target.sh
       # The whole xcodebuild log goes to a file, kept when the build fails. The job's log shows its
       # errors and its end.
       - name: Build the app
