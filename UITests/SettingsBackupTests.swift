@@ -96,6 +96,7 @@ final class SettingsBackupTests: TetherUITestCase {
         type("twelve chars", into: "backup.passphrase")
         type("twelve chars", into: "backup.again")
         reveal(element("backup.create"), maxSwipes: 30).tap()
-        XCTAssertTrue(reveal(element("backup.ready"), maxSwipes: 30).exists)
+        // The words: on iOS 26.5 the checkmark carries the id too, comes first, and isn't hittable there.
+        XCTAssertEqual(reveal(app.staticTexts["backup.ready"], maxSwipes: 30).label, "Backup ready")
     }
 }
