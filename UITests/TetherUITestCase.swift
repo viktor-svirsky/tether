@@ -318,9 +318,14 @@ class TetherUITestCase: XCTestCase {
         keyboardFrame.map { element.frame.intersects($0) } ?? false
     }
 
-    /// Where the keyboard is, or nil when it's down. In one read: between `exists` and `frame` a closing keyboard can go, and
-    /// `frame` then fails the test ("No matches found for … Keyboard" in `testBackUpAtALargeTextSize`, iOS 26.5 runner).
-    var keyboardFrame: CGRect? { try? app.keyboards.firstMatch.snapshot().frame }
+    /// Where the keyboard is, or nil when it's down. From `snapshot()`, which throws when a closing keyboard has gone since `exists`;
+    /// `frame` fails the test instead ("No matches found for … Keyboard" in `testBackUpAtALargeTextSize`, iOS 26.5 runner).
+    /// `exists` first: `snapshot()` retries for 2 s when there's no keyboard, and alone it made the suite run 35% longer, past the job's 4 hours.
+    var keyboardFrame: CGRect? {
+        let keyboard = app.keyboards.firstMatch
+        guard keyboard.exists else { return nil }
+        return try? keyboard.snapshot().frame
+    }
 
     func audit(types: XCUIAccessibilityAuditType = XCUIAccessibilityAuditType.all.subtracting([.dynamicType, .textClipped]),
                underSheet: Bool = false, only prefix: String? = nil, file: StaticString = #filePath, line: UInt = #line) throws {
