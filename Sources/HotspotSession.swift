@@ -187,6 +187,9 @@ final class HotspotSession {
 
     /// This session's clock, for what the screens say about it, like until when a pause lasts (#312).
     var clockNow: Date { now() }
+    /// The day of `clockNow`, set by the sampler, so a screen worded by the day, like "Paused until
+    /// tomorrow, 6:00 AM", is told at midnight when nothing else changes (#367).
+    private var clockDay: Date? { willSet { willChange() } }
     /// mDNS for the iPhone's name on IPv6, see `HostName`. Nil gives the devices the address itself.
     private let hostName: HostNamePublishing?
     /// What the cellular data has, like "pdp_ip0: IPv6, data line: LTE", read for the log when the
@@ -1322,6 +1325,8 @@ final class HotspotSession {
     func sampleTraffic() {
         followAddWindow()
         let now = self.now()
+        let day = calendar.startOfDay(for: now)
+        if day != clockDay { clockDay = day }
         guard running else {
             // A new session starts with zero speeds and nobody connected.
             sampler.reset()
