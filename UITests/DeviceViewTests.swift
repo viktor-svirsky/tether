@@ -102,6 +102,9 @@ final class DeviceViewTests: TetherUITestCase {
         launch(.sharing)
         openDevice("iPad")
         let ping = reveal(element("device.link.ping")).label
+        // Audited with the link section in view, not at the end of the screen: there, with the speed graph's row
+        // scrolled away above, the audit on iOS 27.1 never finished, every run (#391). Without the graph it did.
+        try audit(only: "device.")
         XCTAssertTrue(sectionHeader("Link to this iPhone").exists)
         XCTAssertTrue(ping.contains("Ping") && ping.contains("4 ms"), ping)
         XCTAssertTrue(reveal(element("device.link.jitter")).label.contains("1 ms"))
@@ -111,7 +114,6 @@ final class DeviceViewTests: TetherUITestCase {
         let footer = reveal(element("device.linkFooter")).label
         XCTAssertTrue(footer.hasPrefix("20 pings over the hotspot at") && footer.contains("5:59"), footer)
         XCTAssertTrue(reveal(app.buttons["device.measureLink"].firstMatch).exists)
-        try audit(only: "device.")
         goBack(to: "Tether")
         openDevice("Windows PC")
         assertNowhere(element("device.link.ping"), element("device.lastHandshake"), message: "not connected: no link section")
