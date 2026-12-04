@@ -187,6 +187,33 @@ final class TimedPauseTests: XCTestCase {
         XCTAssertNil(devices.setup.proxy?.paused)
     }
 
+    /// Left on screen across midnight with nothing else changing, as for an idle proxy (#367): the
+    /// sampler tells the screen once, at midnight, so "tomorrow" becomes today's wording. Not every second.
+    func testItsWordsChangeAtMidnightWithNothingElseChanging() throws {
+        _ = try iPad()
+        XCTAssertTrue(session.setProxy(on: true))
+        let id = try XCTUnwrap(devices.setup.proxy?.id)
+        now = at(23, 59)
+        session.pauseWireGuardDevice(id, for: .untilTomorrow)
+        let status = ProxyStatus(try XCTUnwrap(devices.setup.proxy), stats: ProxyStats(), hotspotOn: true, keptOut: false)
+        session.sampleTraffic()
+        var changes = 0
+        session.willChange = { changes += 1 }
+        for second in 1...59 {
+            now = at(23, 59).addingTimeInterval(Double(second))
+            session.sampleTraffic()
+        }
+        XCTAssertEqual(changes, 0, "no redraw each second")
+        XCTAssertEqual(plain(status.label(now: session.clockNow, calendar: calendar, locale: locale)), "Paused until tomorrow, 6:00 AM")
+        now = at(0, 0, day: 11)
+        session.sampleTraffic()
+        XCTAssertEqual(changes, 1, "the screen hears of midnight")
+        XCTAssertEqual(plain(status.label(now: session.clockNow, calendar: calendar, locale: locale)), "Paused until 6:00 AM")
+        now = at(0, 0, day: 11).addingTimeInterval(1)
+        session.sampleTraffic()
+        XCTAssertEqual(changes, 1, "and only once")
+    }
+
     /// Opening Add a device's proxy steps resumes a pause by you, and a timed one is one too.
     func testTurningTheProxyOnAgainResumesATimedPause() throws {
         _ = try iPad()
