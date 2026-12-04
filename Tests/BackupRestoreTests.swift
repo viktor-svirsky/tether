@@ -3,7 +3,8 @@ import XCTest
 
 /// Restoring a backup (#372) into the saved setup and the running session, with the fakes: the server
 /// stops once and starts once with the backup's key, the old run's counts don't leak into the
-/// restored devices, and a restore that can't be saved changes nothing. The file itself is in BackupTests.
+/// restored devices, and a restore that can't be saved changes nothing. A restore cut off after the
+/// Keychain write is finished at the next launch (#388). The file itself is in BackupTests.
 @MainActor
 final class BackupRestoreTests: XCTestCase {
     private let hotspot = "172.20.10.1"
@@ -13,8 +14,9 @@ final class BackupRestoreTests: XCTestCase {
     private var session: HotspotSession!
     private var address: String?
     private var vpn: String?
-    private var onlyThroughVPN = false
+    private var sceneActive = true
     private var now = Date(timeIntervalSince1970: 1_800_000_000)
+    private var calendar = Calendar.autoupdatingCurrent
     private var log: [String] = []
     private let usageDefaults: UserDefaults = {
         let defaults = UserDefaults(suiteName: "BackupRestoreTests.usage")!
@@ -22,23 +24,39 @@ final class BackupRestoreTests: XCTestCase {
         return defaults
     }()
 
+    /// Where Settings saves, read by the session as the app's is.
+    private let settingsDefaults: UserDefaults = {
+        let defaults = UserDefaults(suiteName: "BackupRestoreTests.settings")!
+        defaults.removePersistentDomain(forName: "BackupRestoreTests.settings")
+        return defaults
+    }()
+
     override func setUp() {
         super.setUp()
         usageDefaults.removePersistentDomain(forName: "BackupRestoreTests.usage")
+        settingsDefaults.removePersistentDomain(forName: "BackupRestoreTests.settings")
     }
 
     /// `saved` is what the Keychain holds at launch, `raw` bytes in its place.
     private func makeSession(saved: WireGuardSetup? = nil, raw: Data? = nil, locked: Bool = false) {
-        server = FakeServer()
         secrets = FlakySecrets()
         secrets.failing = locked
         secrets.data = raw ?? saved.flatMap { try? JSONEncoder().encode($0) }
+        launch()
+    }
+
+    /// A launch over what the Keychain and the defaults hold now, as after a crash.
+    private func launch() {
+        server = FakeServer()
         devices = WireGuardDevices(secrets: secrets)
-        session = HotspotSession(devices: devices, server: server, keepAlive: FakeSound(), page: FakePage(), sceneActive: true,
-                                 hotspotAddress: { [unowned self] in address }, usageDefaults: usageDefaults,
-                                 now: { [unowned self] in now },
+        let settings = settingsDefaults
+        session = HotspotSession(devices: devices, server: server, keepAlive: FakeSound(), page: FakePage(), sceneActive: sceneActive,
+                                 hotspotAddress: { [unowned self] in address },
+                                 dns: { DNSChoice.upstream(in: settings) }, blockLocal: { !LocalNetworks.allowed(in: settings) },
+                                 usageDefaults: usageDefaults, settingsDefaults: settings, calendar: calendar,
+                                 now: { [unowned self] in now }, resetDay: { ResetDay.saved(in: settings) },
                                  internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn) },
-                                 onlyThroughVPN: { [unowned self] in onlyThroughVPN },
+                                 onlyThroughVPN: { settings.bool(forKey: HotspotSession.onlyThroughVPNKey) },
                                  log: { [unowned self] in log.append($0) })
     }
 
@@ -66,6 +84,16 @@ final class BackupRestoreTests: XCTestCase {
 
     private func gigabytes(_ n: UInt64) -> TrafficTotals { TrafficTotals(bytesUp: 0, bytesDown: n * 1_000_000_000) }
 
+    /// A backup's settings with Only share through a VPN on, the local networks kept out, and Quad9.
+    private func vpnOnly() -> TetherBackup.Settings {
+        TetherBackup.Settings(onlyThroughVPN: true, dns: DNSChoice.quad9.rawValue, localNetworks: false)
+    }
+
+    /// What the Keychain holds now.
+    private func stored() throws -> WireGuardSetup {
+        try JSONDecoder().decode(WireGuardSetup.self, from: try XCTUnwrap(secrets.data))
+    }
+
     // MARK: WireGuardDevices
 
     /// The backup's devices with a new ready device at a free address, saved before it's used.
@@ -84,6 +112,25 @@ final class BackupRestoreTests: XCTestCase {
         XCTAssertFalse(backup.peers.map(\.address).contains(ready.address))
         let stored = try JSONDecoder().decode(WireGuardSetup.self, from: try XCTUnwrap(saved.data))
         XCTAssertEqual(stored, devices.setup)
+    }
+
+    /// A record this version can't decode, here one without `clearMarks`, is dropped, not the setup
+    /// with it: the devices stay, and nothing asks to start over.
+    func testARecordThatCantBeReadIsDroppedNotTheSetup() throws {
+        var here = WireGuardSetup.new()
+        _ = try XCTUnwrap(here.addPeer(name: "iPad"))
+        here.pendingRestore = WireGuardSetup.PendingRestore(restoredAt: now, settings: vpnOnly(), clearMarks: [UUID()])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(here)) as? [String: Any])
+        var record = try XCTUnwrap(json["pendingRestore"] as? [String: Any])
+        record["clearMarks"] = nil
+        json["pendingRestore"] = record
+        let saved = InMemorySecrets()
+        saved.data = try JSONSerialization.data(withJSONObject: json)
+        let devices = WireGuardDevices(secrets: saved)
+        XCTAssertTrue(devices.loaded)
+        XCTAssertFalse(devices.needsReset)
+        XCTAssertEqual(devices.setup.peers, here.peers)
+        XCTAssertNil(devices.setup.pendingRestore)
     }
 
     func testARestoreThatCantBeSavedChangesNothing() throws {
@@ -177,10 +224,13 @@ final class BackupRestoreTests: XCTestCase {
         _ = try sharing()
         let oldKey = devices.setup.serverPrivateKey
         let starts = server.starts.count
+        settingsDefaults.set(true, forKey: LocalNetworks.key)
+        let settingsBefore = settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings")
         secrets.savesFail = true
-        var applied = false
-        XCTAssertFalse(session.restoreWireGuard(try otherBackup().setup) { applied = true })
-        XCTAssertFalse(applied, "the settings stay too")
+        XCTAssertFalse(session.restoreWireGuard(try otherBackup().setup, settings: vpnOnly()))
+        XCTAssertEqual(settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings") as NSDictionary?,
+                       settingsBefore as NSDictionary?, "the settings stay too")
+        XCTAssertNil(devices.setup.pendingRestore)
         XCTAssertTrue(server.running)
         XCTAssertEqual(server.stops, 0)
         XCTAssertEqual(server.starts.count, starts)
@@ -192,7 +242,7 @@ final class BackupRestoreTests: XCTestCase {
     /// everyone paused.
     func testARestoreThatTurnsOnOnlyThroughAVPNStartsWithEveryonePaused() throws {
         _ = try sharing()
-        XCTAssertTrue(session.restoreWireGuard(try otherBackup().setup) { self.onlyThroughVPN = true })
+        XCTAssertTrue(session.restoreWireGuard(try otherBackup().setup, settings: vpnOnly()))
         XCTAssertTrue(session.blockedWithoutVPN)
         XCTAssertEqual(server.lastSetup?.peers.map(\.paused), [.byYou])
     }
@@ -318,5 +368,392 @@ final class BackupRestoreTests: XCTestCase {
         XCTAssertNil(session.backupSetup)
         XCTAssertFalse(session.restoreWireGuard(try otherBackup().setup))
         XCTAssertEqual(secrets.data, unreadable)
+    }
+
+    // MARK: A restore cut off (#388)
+
+    /// The record is saved with the setup, in one write, and goes only when it's cleared.
+    func testTheRecordIsSavedWithTheSetupAndClearedOnItsOwn() throws {
+        let saved = InMemorySecrets()
+        let devices = WireGuardDevices(secrets: saved)
+        let pending = WireGuardSetup.PendingRestore(restoredAt: now, settings: vpnOnly(), clearMarks: [UUID()])
+        let backup = try otherBackup().setup
+        try devices.restore(backup, pending: pending)
+        var stored = try JSONDecoder().decode(WireGuardSetup.self, from: try XCTUnwrap(saved.data))
+        XCTAssertEqual(stored.pendingRestore, pending)
+        XCTAssertEqual(stored.peers, backup.peers)
+        XCTAssertTrue(devices.rename(backup.peers[0].id, to: "Mac"))
+        stored = try JSONDecoder().decode(WireGuardSetup.self, from: try XCTUnwrap(saved.data))
+        XCTAssertEqual(stored.pendingRestore, pending, "a later save keeps it")
+        XCTAssertTrue(devices.clearPendingRestore())
+        stored = try JSONDecoder().decode(WireGuardSetup.self, from: try XCTUnwrap(saved.data))
+        XCTAssertNil(stored.pendingRestore)
+        XCTAssertEqual(stored.peers.map(\.name), ["Mac"])
+        XCTAssertFalse(devices.clearPendingRestore(), "nothing to clear")
+    }
+
+    /// The record keeps the settings as they'd be saved: an unknown choice as the default, an unknown
+    /// notification kind left out.
+    func testTheRecordKeepsTheSettingsAsTheydBeSaved() throws {
+        _ = try sharing()
+        let settings = TetherBackup.Settings(dns: "fromANewerTether", notify: ["closed": false, "fromANewerTether": true])
+        XCTAssertTrue(session.restoreWireGuard(try otherBackup().setup, settings: settings))
+        let pending = try XCTUnwrap(try stored().pendingRestore)
+        XCTAssertEqual(pending.settings?.dns, DNSChoice.default.rawValue)
+        XCTAssertEqual(pending.settings?.notify, ["closed": false])
+    }
+
+    /// The iPad was resumed over its 1 GB limit. A backup gives it 1.5 GB and turns on Only share
+    /// through a VPN, keeps the local networks out and picks Quad9. Tether stops right after the
+    /// Keychain write, before UserDefaults keeps any of it. The next launch finishes the restore before
+    /// anything starts: the settings, the resume gone and saved, and the first start keeping everyone
+    /// out without a VPN, with the local networks blocked and lookups to Quad9.
+    func testARestoreCutOffAfterTheKeychainWriteFinishesAtTheNextLaunch() throws {
+        let (ipad, _) = try cutOffRestore()
+        XCTAssertEqual(session.wireGuardPeers.first { $0.id == ipad.id }?.limit, 1_500_000_000)
+        XCTAssertTrue(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        XCTAssertFalse(LocalNetworks.allowed(in: settingsDefaults))
+        XCTAssertEqual(DNSChoice.saved(in: settingsDefaults), .quad9)
+        XCTAssertFalse(session.overLimit(ipad.id))
+        XCTAssertFalse(MonthlyUsage.load(from: usageDefaults).resumedOver(ipad.id, at: now, calendar: .autoupdatingCurrent), "saved")
+        XCTAssertTrue(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+        address = hotspot
+        session.syncWithHotspot()
+        XCTAssertEqual(server.starts.count, 1)
+        XCTAssertTrue(session.blockedWithoutVPN)
+        XCTAssertEqual(server.setups.first?.peers.map(\.paused), [.byYou, .byYou])
+        XCTAssertEqual(server.lastBlockLocal, true)
+        XCTAssertEqual(server.lastDNS, .servers(["9.9.9.9", "149.112.112.112"]))
+    }
+
+    /// The launch that finished it noted so. The one after clears the record a minute later, and a
+    /// setting changed in between stays as it was changed.
+    func testTheLaunchAfterAFinishedRestoreClearsItAndKeepsALaterChange() throws {
+        _ = try cutOffRestore()
+        XCTAssertNotNil(try stored().pendingRestore, "cleared only a minute later")
+        settingsDefaults.set(false, forKey: HotspotSession.onlyThroughVPNKey)
+        log = []
+        launch()
+        now += 60
+        session.watch()
+        XCTAssertNil(try stored().pendingRestore)
+        XCTAssertFalse(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        XCTAssertFalse(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+    }
+
+    /// A restore that ran through: after the next launch the record is only cleared, so a setting
+    /// changed since, or a resume over the new limit, stays.
+    func testTheLaunchAfterARestoreKeepsWhatChangedSince() throws {
+        let (ipad, _) = try sharing()
+        var backup = try XCTUnwrap(session.backupSetup)
+        backup.limitPeer(ipad.id, 1_000_000_000)
+        XCTAssertTrue(session.restoreWireGuard(backup, settings: vpnOnly()))
+        XCTAssertNotNil(try stored().pendingRestore)
+        settingsDefaults.set(false, forKey: HotspotSession.onlyThroughVPNKey)
+        server.peerTraffic = ["10.7.0.2": gigabytes(2)]
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.first { $0.id == ipad.id }?.paused, .atLimit)
+        session.resumeWireGuardDevice(ipad.id)
+        XCTAssertTrue(session.overLimit(ipad.id))
+        session.saveUsage()
+        log = []
+        launch()
+        now += 60
+        session.watch()
+        XCTAssertNil(try stored().pendingRestore)
+        XCTAssertFalse(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        XCTAssertTrue(session.overLimit(ipad.id))
+        XCTAssertFalse(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+    }
+
+    /// Locked at launch, as after a restart: nothing is finished and nothing starts. Once the Keychain
+    /// unlocks, the round that reads the setup finishes the restore before its start.
+    func testACutOffRestoreFinishesWhenTheKeychainUnlocksBeforeTheStart() throws {
+        let (ipad, _) = try cutOffRestore(locked: true)
+        XCTAssertFalse(devices.loaded)
+        XCTAssertFalse(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        address = hotspot
+        session.syncWithHotspot()
+        XCTAssertEqual(server.starts, [])
+        secrets.failing = false
+        session.syncWithHotspot()
+        XCTAssertTrue(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        XCTAssertFalse(session.overLimit(ipad.id))
+        XCTAssertEqual(server.starts.count, 1)
+        XCTAssertEqual(server.setups.first?.peers.map(\.paused), [.byYou, .byYou])
+        XCTAssertEqual(server.lastBlockLocal, true)
+        XCTAssertEqual(server.lastDNS, .servers(["9.9.9.9", "149.112.112.112"]))
+    }
+
+    /// Only share through a VPN was on with no VPN, and the backup turns it off. Cut off, then a launch
+    /// off screen with the Keychain locked, as after a restart: everyone is kept out by the old
+    /// setting. The round that reads the setup once it unlocks finishes the restore, and its start
+    /// lets everyone in.
+    func testACutOffRestoreThatTurnsOffOnlyThroughAVPNLetsEveryoneInOnceUnlockedOffScreen() throws {
+        settingsDefaults.set(true, forKey: HotspotSession.onlyThroughVPNKey)
+        _ = try sharing()
+        XCTAssertTrue(session.blockedWithoutVPN)
+        let settings = try XCTUnwrap(settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings"))
+        XCTAssertTrue(session.restoreWireGuard(try XCTUnwrap(session.backupSetup), settings: TetherBackup.Settings(onlyThroughVPN: false)))
+        settingsDefaults.setPersistentDomain(settings, forName: "BackupRestoreTests.settings")
+        secrets.failing = true
+        sceneActive = false
+        launch()
+        session.watch()
+        XCTAssertTrue(session.blockedWithoutVPN)
+        XCTAssertEqual(server.starts, [])
+        secrets.failing = false
+        session.watch()
+        XCTAssertFalse(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        XCTAssertFalse(session.blockedWithoutVPN)
+        XCTAssertEqual(server.starts.count, 1)
+        XCTAssertEqual(server.setups.first?.peers.map(\.paused), [nil, nil])
+    }
+
+    /// A restore that ran through clears its record on a round a minute later, once the note has
+    /// reached the disk, so a launch weeks later with the defaults gone (deleted and installed again,
+    /// which keeps the Keychain) doesn't apply the backup's settings over what changed since.
+    func testARestoreClearsItsRecordAMinuteAfterItFinished() throws {
+        _ = try sharing()
+        XCTAssertTrue(session.restoreWireGuard(try XCTUnwrap(session.backupSetup), settings: vpnOnly()))
+        now += 59
+        session.watch()
+        XCTAssertNotNil(try stored().pendingRestore, "the note may not be on disk yet")
+        now += 1
+        session.watch()
+        XCTAssertNil(try stored().pendingRestore)
+        settingsDefaults.set(false, forKey: HotspotSession.onlyThroughVPNKey)
+        settingsDefaults.removePersistentDomain(forName: "BackupRestoreTests.settings")
+        log = []
+        launch()
+        XCTAssertFalse(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        XCTAssertFalse(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+    }
+
+    /// Also a restore finished at launch: a round a minute later clears it.
+    func testACutOffRestoreFinishedAtLaunchClearsItsRecordAMinuteLater() throws {
+        _ = try cutOffRestore()
+        session.watch()
+        XCTAssertNotNil(try stored().pendingRestore)
+        now += 60
+        session.watch()
+        XCTAssertNil(try stored().pendingRestore)
+        XCTAssertTrue(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+    }
+
+    /// Tether stops after the usage is saved and before the note: the next launch finishes it again,
+    /// which gives what finishing it once did.
+    func testARestoreCutOffBeforeTheNoteFinishesTheSameAgain() throws {
+        let (ipad, _) = try sharing()
+        var backup = try XCTUnwrap(session.backupSetup)
+        backup.limitPeer(ipad.id, 1_500_000_000)
+        XCTAssertTrue(session.restoreWireGuard(backup, settings: TetherBackup.Settings(onlyThroughVPN: true, resetDay: 15)))
+        let reset = session.nextReset
+        let period = session.period
+        let usage = MonthlyUsage.load(from: usageDefaults)
+        let settings = settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings")
+        settingsDefaults.removeObject(forKey: WireGuardSetup.PendingRestore.appliedKey)
+        now += 3600
+        log = []
+        launch()
+        XCTAssertTrue(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+        XCTAssertEqual(session.nextReset, reset)
+        XCTAssertEqual(session.period, period)
+        XCTAssertEqual(MonthlyUsage.load(from: usageDefaults), usage)
+        XCTAssertEqual(settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings") as NSDictionary?, settings as NSDictionary?)
+    }
+
+    /// A restore that ran through, a setting changed since, then a launch with the Keychain locked:
+    /// once it unlocks the record goes a minute later and the change stays.
+    func testALockedLaunchAfterAFinishedRestoreKeepsALaterChange() throws {
+        _ = try sharing()
+        XCTAssertTrue(session.restoreWireGuard(try XCTUnwrap(session.backupSetup), settings: vpnOnly()))
+        settingsDefaults.set(false, forKey: HotspotSession.onlyThroughVPNKey)
+        secrets.failing = true
+        log = []
+        launch()
+        session.watch()
+        XCTAssertNotNil(try stored().pendingRestore)
+        secrets.failing = false
+        session.watch()
+        XCTAssertNotNil(try stored().pendingRestore)
+        now += 60
+        session.watch()
+        XCTAssertNil(try stored().pendingRestore)
+        XCTAssertFalse(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        XCTAssertFalse(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+    }
+
+    /// A record that can't be cleared stays, and nothing is applied again: a later round tries again,
+    /// and so would one after the next launch.
+    func testARecordThatCantBeClearedStaysWithoutApplyingAgain() throws {
+        _ = try sharing()
+        XCTAssertTrue(session.restoreWireGuard(try XCTUnwrap(session.backupSetup), settings: vpnOnly()))
+        settingsDefaults.set(false, forKey: HotspotSession.onlyThroughVPNKey)
+        secrets.savesFail = true
+        log = []
+        launch()
+        XCTAssertNotNil(try stored().pendingRestore)
+        now += 60
+        session.watch()
+        XCTAssertNotNil(try stored().pendingRestore)
+        XCTAssertFalse(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        secrets.savesFail = false
+        now += 60
+        session.watch()
+        XCTAssertNil(try stored().pendingRestore)
+        XCTAssertFalse(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        XCTAssertFalse(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+    }
+
+    /// A clear that fails is tried again a minute later, not at every round.
+    func testARecordThatCantBeClearedIsTriedAgainAMinuteLater() throws {
+        _ = try sharing()
+        XCTAssertTrue(session.restoreWireGuard(try XCTUnwrap(session.backupSetup), settings: vpnOnly()))
+        secrets.savesFail = true
+        now += 60
+        let tries = secrets.tries
+        session.watch()
+        XCTAssertEqual(secrets.tries, tries + 1)
+        now += 59
+        session.watch()
+        XCTAssertEqual(secrets.tries, tries + 1, "not before a minute")
+        now += 1
+        session.watch()
+        XCTAssertEqual(secrets.tries, tries + 2)
+        XCTAssertNotNil(try stored().pendingRestore)
+    }
+
+    /// A launch right after a restore that ran through, as after a crash, reads the note back, which
+    /// doesn't say it's on disk: the record stays until a round a minute later.
+    func testALaunchRightAfterARestoreKeepsTheRecordAMinute() throws {
+        _ = try sharing()
+        XCTAssertTrue(session.restoreWireGuard(try XCTUnwrap(session.backupSetup), settings: vpnOnly()))
+        now += 1
+        launch()
+        session.watch()
+        XCTAssertNotNil(try stored().pendingRestore)
+        now += 59
+        session.watch()
+        XCTAssertNotNil(try stored().pendingRestore)
+        now += 1
+        session.watch()
+        XCTAssertNil(try stored().pendingRestore)
+    }
+
+    /// The backup moves the reset day from the 1st to the 10th on January 15: the period from January
+    /// 1 runs to February 10. Cut off before UserDefaults keeps any of it, then launched again on
+    /// February 3, past the old reset: the change counts from the restore, not from the launch, so the
+    /// period and the iPad's use go on, and a device at its limit doesn't get another month.
+    func testARestoreCutOffAcrossAResetMovesTheResetDayFromTheRestore() throws {
+        let (ipad, _) = try sharing()
+        server.peerTraffic = ["10.7.0.2": gigabytes(2)]
+        session.sampleTraffic()
+        session.saveUsage()
+        let usage = try XCTUnwrap(usageDefaults.persistentDomain(forName: "BackupRestoreTests.usage"))
+        let settings = settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings") ?? [:]
+        XCTAssertTrue(session.restoreWireGuard(try XCTUnwrap(session.backupSetup), settings: TetherBackup.Settings(resetDay: 10)))
+        let period = session.period
+        XCTAssertEqual(session.usage(of: ipad.id).thisMonth, gigabytes(2))
+        usageDefaults.setPersistentDomain(usage, forName: "BackupRestoreTests.usage")
+        settingsDefaults.setPersistentDomain(settings, forName: "BackupRestoreTests.settings")
+        now += 19 * 86_400
+        log = []
+        launch()
+        XCTAssertTrue(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+        XCTAssertEqual(session.period, period)
+        XCTAssertEqual(session.usage(of: ipad.id).thisMonth, gigabytes(2))
+    }
+
+    /// The usage a restore saves has none of the devices it removed: one restored again before the
+    /// next save, by a restore cut off, would start with what it used before.
+    func testTheUsageARestoreSavesLeavesOutTheDevicesItRemoved() throws {
+        let (ipad, _) = try sharing()
+        server.peerTraffic = ["10.7.0.2": gigabytes(2)]
+        session.sampleTraffic()
+        session.saveUsage()
+        XCTAssertTrue(session.restoreWireGuard(try otherBackup().setup))
+        XCTAssertEqual(MonthlyUsage.load(from: usageDefaults).of(ipad.id, at: now, calendar: .autoupdatingCurrent).thisMonth, TrafficTotals())
+    }
+
+    /// The backup moves the reset day from the 1st to the 15th at 22:00 on January 14 in Honolulu: the
+    /// period from January 1 ends the next day. Cut off before UserDefaults keeps any of it, then
+    /// launched again in UTC, where the restore was already on the 15th: the change counts from the
+    /// restore's day where it was made, so the period still ends on January 15, not February 15.
+    func testARestoreCutOffFinishedInAnotherTimeZoneCountsFromTheDayItWasMade() throws {
+        let honolulu = try XCTUnwrap(TimeZone(identifier: "Pacific/Honolulu"))
+        calendar.timeZone = honolulu
+        _ = try sharing()
+        let usage = usageDefaults.persistentDomain(forName: "BackupRestoreTests.usage") ?? [:]
+        let settings = settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings") ?? [:]
+        XCTAssertTrue(session.restoreWireGuard(try XCTUnwrap(session.backupSetup), settings: TetherBackup.Settings(resetDay: 15)))
+        let reset = session.nextReset
+        usageDefaults.setPersistentDomain(usage, forName: "BackupRestoreTests.usage")
+        settingsDefaults.setPersistentDomain(settings, forName: "BackupRestoreTests.settings")
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        log = []
+        launch()
+        XCTAssertTrue(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+        var there = calendar
+        there.timeZone = honolulu
+        XCTAssertEqual(MonthlyUsage.load(from: usageDefaults).nextReset(at: now, calendar: there), reset)
+    }
+
+    /// The backup moves the reset day from the 1st to the 10th on January 15, and Tether stops after
+    /// the setting is saved, before the usage. Launched again on February 3 with the Keychain locked,
+    /// as after a restart, and the hotspot on: the rounds before it unlocks leave the reset day alone,
+    /// so the restore, finished once it unlocks, counts the change from January 15, and the period
+    /// from January 1 and the iPad's use go on.
+    func testALockedLaunchLeavesTheResetDayToTheCutOffRestore() throws {
+        let (ipad, _) = try sharing()
+        server.peerTraffic = ["10.7.0.2": gigabytes(2)]
+        session.sampleTraffic()
+        session.saveUsage()
+        let usage = try XCTUnwrap(usageDefaults.persistentDomain(forName: "BackupRestoreTests.usage"))
+        XCTAssertTrue(session.restoreWireGuard(try XCTUnwrap(session.backupSetup), settings: TetherBackup.Settings(resetDay: 10)))
+        let period = session.period
+        usageDefaults.setPersistentDomain(usage, forName: "BackupRestoreTests.usage")
+        settingsDefaults.removeObject(forKey: WireGuardSetup.PendingRestore.appliedKey)
+        XCTAssertEqual(ResetDay.saved(in: settingsDefaults).day, 10)
+        now += 19 * 86_400
+        secrets.failing = true
+        sceneActive = false
+        log = []
+        launch()
+        session.watch()
+        XCTAssertEqual(server.starts, [])
+        secrets.failing = false
+        session.watch()
+        XCTAssertTrue(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+        XCTAssertEqual(session.period, period)
+        XCTAssertEqual(session.usage(of: ipad.id).thisMonth, gigabytes(2))
+    }
+
+    /// The iPad and the Pixel sharing, the iPad resumed over its 1 GB limit and that saved, with the
+    /// local networks open. Then a restore of the same devices, the iPad's limit 1.5 GB and
+    /// `vpnOnly()`, cut off right after the Keychain write: UserDefaults is put back as it was before,
+    /// and Tether launches again over what the Keychain holds.
+    private func cutOffRestore(locked: Bool = false) throws -> (ipad: WireGuardSetup.Peer, pixel: WireGuardSetup.Peer) {
+        settingsDefaults.set(true, forKey: LocalNetworks.key)
+        let (ipad, pixel) = try sharing()
+        XCTAssertTrue(session.setLimit(ipad.id, 1_000_000_000))
+        server.peerTraffic = ["10.7.0.2": gigabytes(2)]
+        session.sampleTraffic()
+        session.resumeWireGuardDevice(ipad.id)
+        session.saveUsage()
+        XCTAssertTrue(MonthlyUsage.load(from: usageDefaults).resumedOver(ipad.id, at: now, calendar: .autoupdatingCurrent))
+        let usage = try XCTUnwrap(usageDefaults.persistentDomain(forName: "BackupRestoreTests.usage"))
+        let settings = try XCTUnwrap(settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings"))
+        var backup = try XCTUnwrap(session.backupSetup)
+        backup.limitPeer(ipad.id, 1_500_000_000)
+        XCTAssertTrue(session.restoreWireGuard(backup, settings: vpnOnly()))
+        usageDefaults.setPersistentDomain(usage, forName: "BackupRestoreTests.usage")
+        settingsDefaults.setPersistentDomain(settings, forName: "BackupRestoreTests.settings")
+        XCTAssertFalse(settingsDefaults.bool(forKey: HotspotSession.onlyThroughVPNKey))
+        XCTAssertNotNil(try stored().pendingRestore)
+        secrets.failing = locked
+        log = []
+        launch()
+        return (ipad, pixel)
     }
 }

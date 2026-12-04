@@ -360,7 +360,7 @@ final class Model: ObservableObject {
                        blockLocal: {
                            settleLocalNetworks(settings, secrets: secrets) // once the Keychain can be read
                            return !LocalNetworks.allowed(in: settings)
-                       }, usageDefaults: settings, noteDefaults: settings,
+                       }, usageDefaults: settings, noteDefaults: settings, settingsDefaults: settings,
                        resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append),
                        cellular: { "\(Interfaces.pdpIp0(in: Interfaces.addresses())), \(cellular.dataLine())" },
                        internetVPN: { Interfaces.reading(nat64: WireGuardServer.nat64Prefix) },
@@ -670,8 +670,7 @@ final class Model: ObservableObject {
     /// See `HotspotSession.restoreWireGuard`. The settings are written where Settings reads them.
     func restore(_ backup: TetherBackup) -> Bool {
         guard let setup = try? backup.setup() else { return false }
-        let defaults = settingsDefaults
-        return session.restoreWireGuard(setup) { backup.settings?.apply(to: defaults) }
+        return session.restoreWireGuard(setup, settings: backup.settings)
     }
 
     func renameWireGuardDevice(_ id: WireGuardSetup.Peer.ID, to name: String) {

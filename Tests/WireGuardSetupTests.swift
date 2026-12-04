@@ -704,6 +704,8 @@ final class FlakySecrets: SecretStore {
     /// That many more saves work, then every one fails.
     var savesLeft: Int?
     var saves = 0
+    /// Every save asked for, a failed one too.
+    var tries = 0
     var data: Data?
     /// Runs at each save, for what happens while the Keychain writes.
     var whileSaving: () -> Void = {}
@@ -716,6 +718,7 @@ final class FlakySecrets: SecretStore {
         return data
     }
     func save(_ data: Data) throws {
+        tries += 1
         if savesFail || savesLeft == 0 { throw saveError }
         if let left = savesLeft { savesLeft = left - 1 }
         whileSaving()

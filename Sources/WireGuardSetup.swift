@@ -183,6 +183,33 @@ struct WireGuardSetup: Codable, Equatable {
     /// connects it joins `peers`, without its private key, and a new one takes its place. Nil only in a
     /// setup saved before there was one, or with all 253 addresses taken.
     var ready: Ready?
+    /// A restore saved here whose settings and usage may not be yet (#388), see `PendingRestore`. Nil
+    /// almost always. A release before it, installed over this one, drops it: a restore cut off
+    /// before then keeps the settings it had.
+    var pendingRestore: PendingRestore?
+
+    /// What a restore (#372) changes outside the setup: the settings, in UserDefaults, and the marks
+    /// of a limit it changed, in the usage. The Keychain and UserDefaults can't be written together,
+    /// so this is saved in the same Keychain item as the restored setup: one is never there without
+    /// the other. Every later save keeps it, until `HotspotSession` has finished the restore and
+    /// clears it, see `checkPendingRestore`.
+    struct PendingRestore: Codable, Equatable {
+        /// Where `HotspotSession` notes, in UserDefaults, the id of the restore it finished.
+        static let appliedKey = "backup.restoreApplied"
+
+        var id = UUID()
+        /// When it was saved: a reset day in `settings` counts from then, also when it's finished at a
+        /// later launch, which may be past a reset.
+        var restoredAt: Date
+        /// Where it was saved: the reset day counts from the day it was there, also when it's finished
+        /// in another time zone. Nil goes by the time zone of the launch that finishes it.
+        var timeZone: TimeZone?
+        /// As `TetherBackup.Settings.saved` gives them. Nil leaves the settings as they are.
+        var settings: TetherBackup.Settings?
+        /// The devices, and the proxy, whose limit the restore changed: a resume over the old one, or
+        /// its notice, doesn't hold for the new one.
+        var clearMarks: [UUID] = []
+    }
 
     /// Everyone the server can let in: the devices, and whoever scans the QR code next.
     var serverPeers: [Peer] { peers + (ready.map { [$0.peer] } ?? []) }
@@ -354,6 +381,20 @@ struct WireGuardSetup: Codable, Equatable {
     }
 }
 
+extension WireGuardSetup {
+    /// As synthesized, except that a `pendingRestore` this version can't decode is dropped rather than
+    /// the whole setup (#388): unreadable, its devices would need Start over. In an extension, so the
+    /// memberwise init stays.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        serverPrivateKey = try container.decode(Data.self, forKey: .serverPrivateKey)
+        peers = try container.decode([Peer].self, forKey: .peers)
+        proxy = try container.decodeIfPresent(Proxy.self, forKey: .proxy)
+        ready = try container.decodeIfPresent(Ready.self, forKey: .ready)
+        pendingRestore = try? container.decodeIfPresent(PendingRestore.self, forKey: .pendingRestore)
+    }
+}
+
 /// Where the setup is kept. It holds private keys, so the app keeps it in the Keychain.
 protocol SecretStore: AnyObject {
     /// Nil when nothing is saved. Throws when something may be saved but can't be read now.
@@ -488,11 +529,13 @@ final class WireGuardDevices {
     }
 
     /// A backup's setup in place of this one (#372), with a new ready device, used only once it's
-    /// saved, like `startAfresh`. Throws `Unsaved` and changes nothing when it can't be.
-    func restore(_ restored: WireGuardSetup) throws {
+    /// saved, like `startAfresh`. Throws `Unsaved` and changes nothing when it can't be. `pending` is
+    /// saved with it, in the same write (#388).
+    func restore(_ restored: WireGuardSetup, pending: WireGuardSetup.PendingRestore? = nil) throws {
         var next = restored
         next.ready = nil
         next.prepareReady()
+        next.pendingRestore = pending
         do { try secrets.save(JSONEncoder().encode(next)) } catch { throw Unsaved(reason: error) }
         setup = next
         loadError = nil
@@ -568,6 +611,14 @@ final class WireGuardDevices {
             setup = before
             return false
         }
+    }
+
+    /// Forgets the finished restore, see `WireGuardSetup.pendingRestore`. False when there's none, or
+    /// it couldn't be saved: then it stays, and `HotspotSession` tries again.
+    @discardableResult
+    func clearPendingRestore() -> Bool {
+        guard setup.pendingRestore != nil else { return false }
+        return change { $0.pendingRestore = nil }
     }
 
     /// See `WireGuardSetup.pausePeer`. False when it couldn't be saved, and then nothing changes, since

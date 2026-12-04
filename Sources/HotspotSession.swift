@@ -173,6 +173,9 @@ final class HotspotSession {
     private let usageDefaults: UserDefaults?
     /// Where `lastStop` is saved. Nil keeps it in memory only.
     private let noteDefaults: UserDefaults?
+    /// Where Settings saves its choices, which a restore writes (#372). In the app the same store as
+    /// `usageDefaults`. Nil restores no settings.
+    private let settingsDefaults: UserDefaults?
     /// The day the counts and the limits start over (#187), read each time they're used, so a change
     /// in Settings counts at once.
     private let resetDay: () -> ResetDay
@@ -183,6 +186,9 @@ final class HotspotSession {
     /// When it was last saved, and whether a read has changed it since.
     private var usageSavedAt: Date?
     private var usageUnsaved = false
+    /// When this run noted a restore applied, read one noted before, or last couldn't clear one, for
+    /// `clearFinishedRestore`.
+    private var restoreNotedAt: Date?
     private let now: () -> Date
 
     /// This session's clock, for what the screens say about it, like until when a pause lasts (#312).
@@ -263,7 +269,8 @@ final class HotspotSession {
          battery: @escaping (_ monitor: Bool) -> LowBatteryStop.Battery = { _ in .unknown },
          dns: @escaping () -> DNSChoice.Upstream = { DNSChoice.defaultUpstream },
          blockLocal: @escaping () -> Bool = { false },
-         usageDefaults: UserDefaults? = nil, noteDefaults: UserDefaults? = nil, calendar: Calendar = .autoupdatingCurrent, now: @escaping () -> Date = Date.init,
+         usageDefaults: UserDefaults? = nil, noteDefaults: UserDefaults? = nil, settingsDefaults: UserDefaults? = nil,
+         calendar: Calendar = .autoupdatingCurrent, now: @escaping () -> Date = Date.init,
          resetDay: @escaping () -> ResetDay = { .default }, hostName: HostNamePublishing? = nil, cellular: @escaping @MainActor () -> String = { "" },
          knocker: HotspotKnocker = NetworkKnocker(),
          internetVPN: @escaping () -> Interfaces.Reading = { Interfaces.Reading() }, onlyThroughVPN: @escaping () -> Bool = { false },
@@ -283,6 +290,7 @@ final class HotspotSession {
         self.dns = dns
         self.usageDefaults = usageDefaults
         self.noteDefaults = noteDefaults
+        self.settingsDefaults = settingsDefaults
         lastStop = noteDefaults.flatMap(LastStop.load)
         self.calendar = calendar
         self.resetDay = resetDay
@@ -297,6 +305,7 @@ final class HotspotSession {
         self.log = log
         // A device on the name says something else once mDNS fails or answers again, see `newConfig`.
         hostName?.onChange = { [weak self] in self?.willChange() }
+        checkPendingRestore() // before anything reads the settings or the marks
         publishSetup()
         showSetupProblem() // from launch, before any device joins the hotspot
         page.respond = { [weak self] request, client in self?.pageResponse(request, from: client) ?? ConfigPage.notFound }
@@ -321,6 +330,7 @@ final class HotspotSession {
         checkLimits()
         stopWhenIdle()
         stopAtLowBattery()
+        clearFinishedRestore()
     }
 
     /// The hotspot interface exists only while Personal Hotspot is on. This starts WireGuard when
@@ -488,6 +498,7 @@ final class HotspotSession {
             devices.load() // the Keychain can be locked until the first unlock after a restart
             if devices.loaded {
                 readyLetIn = false // a code read from the store is replaced before it's let in, see followAddWindow
+                checkPendingRestore() // before this round's start
                 publishSetup() // not every round while it's locked, which redraws the screen
             }
         } else if devices.prepareReady() { // a QR code that couldn't be saved before
@@ -859,18 +870,19 @@ final class HotspotSession {
     /// placeholder whose keys no device uses.
     var backupSetup: WireGuardSetup? { devices.loaded ? devices.setup : nil }
 
-    /// Replaces the WireGuard setup with a backup's (#372), and the settings through `settings`, all
-    /// at once on the main actor, so no read in between writes hosts into the restored devices by
-    /// address. Saved first: when it can't be, nothing changes and a running server goes on. Then what
-    /// the old run used is counted, the server stops once, drops the bytes it carried for each address
-    /// (a restored device at an address another device used would start with those, and could pause at
-    /// its limit), and starts once with the backup's key. The devices in the backup connect again by
-    /// themselves. The ready device is new, and isn't let in until Add a device opens. The proxy keeps
-    /// this iPhone's id, so its count here goes on. Only over a setup that was read: with a locked
-    /// Keychain the setup is a placeholder, and one this version can't decode a newer Tether may read.
-    /// False when nothing was restored.
+    /// Replaces the WireGuard setup with a backup's (#372), and the settings with `settings`, all at
+    /// once on the main actor, so no read in between writes hosts into the restored devices by
+    /// address. Saved first, with what's left to do outside the Keychain (#388): when it can't be,
+    /// nothing changes and a running server goes on. Then what the old run used is counted, the server
+    /// stops once, drops the bytes it carried for each address (a restored device at an address another
+    /// device used would start with those, and could pause at its limit), the restore is finished (see
+    /// `finishRestore`), and the server starts once with the backup's key. The devices in the backup
+    /// connect again by themselves. The ready device is new, and isn't let in until Add a device opens.
+    /// The proxy keeps this iPhone's id, so its count here goes on. Only over a setup that was read:
+    /// with a locked Keychain the setup is a placeholder, and one this version can't decode a newer
+    /// Tether may read. False when nothing was restored.
     @discardableResult
-    func restoreWireGuard(_ restored: WireGuardSetup, settings: () -> Void = {}) -> Bool {
+    func restoreWireGuard(_ restored: WireGuardSetup, settings: TetherBackup.Settings? = nil) -> Bool {
         guard devices.loaded else { return false }
         var next = restored
         // The server's proxy counter has no id: under a new one it would all count again. A backup
@@ -880,16 +892,15 @@ final class HotspotSession {
             next.proxy = here
         }
         let before = devices.setup
+        // As with setLimit: a resume or a notice for the old limit doesn't hold for a new one.
+        let changedLimits = (next.peers.map(\.id) + [next.proxy?.id].compactMap { $0 }).filter { next.limit(of: $0) != before.limit(of: $0) }
+        let pending = WireGuardSetup.PendingRestore(restoredAt: now(), timeZone: calendar.timeZone, settings: settings?.saved,
+                                                    clearMarks: changedLimits)
         do {
-            try devices.restore(next)
+            try devices.restore(next, pending: pending)
         } catch {
             log("WireGuard: the backup couldn't be saved, nothing changed: \(error)")
             return false
-        }
-        // As with setLimit: a resume or a notice for the old limit doesn't hold for a new one.
-        for id in devices.setup.peers.map(\.id) + [devices.setup.proxy?.id].compactMap({ $0 })
-        where devices.setup.limit(of: id) != before.limit(of: id) {
-            monthlyUsage.clearMarks(id)
         }
         server.stop()
         // Its last counters, by the addresses before the restore, as stopSharing counts them: the
@@ -901,9 +912,7 @@ final class HotspotSession {
         // Stopped, the server keeps what it carried only for the addresses it's given: none.
         try? server.setPeers(WireGuardSetup(serverPrivateKey: Data(), peers: []), dns: dns(), blockLocal: blockLocal())
         for peer in devices.setup.peers { monthlyUsage.newCounters(peer.id) }
-        usageUnsaved = true
-        settings()
-        followResetDay()
+        finishRestore(pending)
         checkVPN() // before the start, so Only share through a VPN keeps everyone out without one
         pageHandler.forget()
         addWindow = AddWindow()
@@ -914,6 +923,70 @@ final class HotspotSession {
         log("WireGuard setup restored from a backup, \(devices.setup.peers.count) devices")
         if running, let boundHost { startWireGuard(on: boundHost) }
         return true
+    }
+
+    /// What a restore changes outside the Keychain (#388): the marks of each limit it changed, the
+    /// settings, the reset day they may move, from when and where the restore was saved, and the usage
+    /// without the devices it removed, saved now, not within a minute. Then, last and in the same
+    /// store, the note that this restore is applied, see `checkPendingRestore`. All of it at once on
+    /// the main actor, before anything else can change a setting or a mark, so running it again after a
+    /// crash part way, even weeks later, gives what running it once does.
+    private func finishRestore(_ pending: WireGuardSetup.PendingRestore) {
+        for id in pending.clearMarks { monthlyUsage.clearMarks(id) }
+        if let settingsDefaults { pending.settings?.apply(to: settingsDefaults) }
+        var restoredIn = calendar
+        if let timeZone = pending.timeZone { restoredIn.timeZone = timeZone }
+        followResetDay(at: pending.restoredAt, calendar: restoredIn)
+        keepUsageOfSetup()
+        usageUnsaved = true
+        saveUsage()
+        guard let settingsDefaults else {
+            devices.clearPendingRestore() // nowhere to note it: nothing saved waits on it either
+            return
+        }
+        settingsDefaults.set(pending.id.uuidString, forKey: WireGuardSetup.PendingRestore.appliedKey)
+        restoreNotedAt = now()
+    }
+
+    /// The setup and the settings are saved apart, the setup in the Keychain and the settings in
+    /// UserDefaults, and Tether can stop between the two (#388). So the restore is saved with the
+    /// setup, see `WireGuardSetup.PendingRestore`, and finished from there. This runs once the setup
+    /// is read, at launch or once the Keychain unlocks, before any start, so restored devices never
+    /// run with the old settings: Only share through a VPN, local networks or DNS.
+    ///
+    /// Without the note that `finishRestore` writes last, with the record's id, Tether stopped before
+    /// it finished, and it's finished now. With it, only the record goes: applying it again would undo
+    /// a setting changed since, or a resume over a new limit. The record goes a minute after the note
+    /// is written, or after a launch reads it, see `clearFinishedRestore`, not right after: UserDefaults
+    /// reaches the disk a moment after a value is set, a launch can read it back before then, and a
+    /// restart in that moment, with the record gone, would leave the restored setup with the old
+    /// settings and nothing to finish them. A record that can't be cleared is tried again a minute
+    /// later, and after the next launch.
+    private func checkPendingRestore() {
+        guard devices.loaded, let pending = devices.setup.pendingRestore else { return }
+        if settingsDefaults?.string(forKey: WireGuardSetup.PendingRestore.appliedKey) == pending.id.uuidString {
+            restoreNotedAt = now()
+            return
+        }
+        log("WireGuard: finishing a restore that was cut off")
+        finishRestore(pending)
+        // Off screen with the switch off, the round that reads the setup skips checkVPN, so a block
+        // read under the old settings would hold through its start.
+        if vpnRead { checkVPN() }
+    }
+
+    /// The record of a restore noted applied goes on a watcher round a minute later, by when the note
+    /// is on disk (#388), not left for a later launch: one that reads no note, its defaults gone with
+    /// the app deleted and installed again while the Keychain stays, would apply the backup's settings
+    /// over every change since.
+    private func clearFinishedRestore() {
+        guard let noted = restoreNotedAt, now().timeIntervalSince(noted) >= 60 else { return }
+        guard let pending = devices.setup.pendingRestore,
+              settingsDefaults?.string(forKey: WireGuardSetup.PendingRestore.appliedKey) == pending.id.uuidString else {
+            restoreNotedAt = nil
+            return
+        }
+        restoreNotedAt = devices.clearPendingRestore() ? nil : now()
     }
 
     /// Only the name Tether shows changes. The tunnel already imported keeps its own name.
@@ -1049,12 +1122,15 @@ final class HotspotSession {
         willChange()
     }
 
-    /// A new reset day counts from now, see `MonthlyUsage.setResetDay`. Saved at once, so a relaunch
-    /// doesn't move the change to its own time.
-    private func followResetDay() {
+    /// A new reset day counts from now, or from `date`, see `MonthlyUsage.setResetDay`. Saved at once,
+    /// so a relaunch doesn't move the change to its own time. Not before the setup is read: a reset
+    /// day a restore cut off had already saved counts from the restore, which `checkPendingRestore`
+    /// finishes only then (#388).
+    private func followResetDay(at date: Date? = nil, calendar: Calendar? = nil) {
+        guard devices.loaded else { return }
         let day = resetDay()
         guard day != monthlyUsage.resetDay else { return }
-        monthlyUsage.setResetDay(day, at: now(), calendar: calendar)
+        monthlyUsage.setResetDay(day, at: date ?? now(), calendar: calendar ?? self.calendar)
         usageUnsaved = true
         saveUsage()
     }
@@ -1258,14 +1334,18 @@ final class HotspotSession {
     private func publishSetup() {
         if devices.setup.peers != wireGuardPeers { wireGuardPeers = devices.setup.peers }
         if devices.setup.proxy != proxy { proxy = devices.setup.proxy }
-        // Only from a setup that was read: a locked Keychain lists no devices, and that isn't a removal.
-        if devices.loaded {
-            let before = monthlyUsage
-            monthlyUsage.keep(only: Set(devices.setup.peers.map(\.id) + [devices.setup.ready?.id, devices.setup.proxy?.id].compactMap { $0 }))
-            if monthlyUsage != before { usageUnsaved = true }
-        }
+        keepUsageOfSetup()
         if devices.setup.ready != wireGuardReady { wireGuardReady = devices.setup.ready }
         publishReadyProblem()
+    }
+
+    /// Drops the usage of devices the setup no longer has. Only from a setup that was read: a locked
+    /// Keychain lists no devices, and that isn't a removal.
+    private func keepUsageOfSetup() {
+        guard devices.loaded else { return }
+        let before = monthlyUsage
+        monthlyUsage.keep(only: Set(devices.setup.peers.map(\.id) + [devices.setup.ready?.id, devices.setup.proxy?.id].compactMap { $0 }))
+        if monthlyUsage != before { usageUnsaved = true }
     }
 
     /// Why the next code can't be saved: on screen in plain words, and each new reason, a Keychain

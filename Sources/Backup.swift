@@ -115,22 +115,33 @@ extension TetherBackup.Settings {
         notify = Dictionary(uniqueKeysWithValues: NoticeKind.allCases.map { ($0.rawValue, $0.isOn(in: defaults)) })
     }
 
-    /// Saves each one the file has. A value this version doesn't know becomes what reading it would
-    /// give anyway, the default, and a notification kind it doesn't know is left out.
+    /// What `apply` saves: a value this version doesn't know becomes what reading it would give
+    /// anyway, the default, and a notification kind it doesn't know is left out. A restore keeps this
+    /// in the Keychain until it's applied (#388), see `WireGuardSetup.PendingRestore`. The typed DNS
+    /// addresses go as they are, as Settings saves them: the 1 MB cap on the file bounds them.
+    var saved: TetherBackup.Settings {
+        var saved = self
+        saved.idleStopAfter = idleStopAfter.map { (IdleStop.After(rawValue: $0) ?? .default).rawValue }
+        saved.lowBatteryStop = lowBatteryStop.map { (LowBatteryStop.Level(rawValue: $0) ?? .default).rawValue }
+        saved.resetDay = resetDay.map { (ResetDay($0) ?? .default).day }
+        saved.dns = dns.map { (DNSChoice(rawValue: $0) ?? .default).rawValue }
+        saved.notify = notify?.filter { NoticeKind(rawValue: $0.key) != nil }
+        return saved
+    }
+
+    /// Saves each one the file has, as `saved` gives it.
     func apply(to defaults: UserDefaults) {
-        if let idleStopAfter { defaults.set((IdleStop.After(rawValue: idleStopAfter) ?? .default).rawValue, forKey: IdleStop.After.key) }
-        if let lowBatteryStop {
-            defaults.set((LowBatteryStop.Level(rawValue: lowBatteryStop) ?? .default).rawValue, forKey: LowBatteryStop.Level.key)
-        }
+        let saved = saved
+        if let idleStopAfter = saved.idleStopAfter { defaults.set(idleStopAfter, forKey: IdleStop.After.key) }
+        if let lowBatteryStop = saved.lowBatteryStop { defaults.set(lowBatteryStop, forKey: LowBatteryStop.Level.key) }
         if let onlyThroughVPN { defaults.set(onlyThroughVPN, forKey: HotspotSession.onlyThroughVPNKey) }
-        if let resetDay { defaults.set((ResetDay(resetDay) ?? .default).day, forKey: ResetDay.key) }
-        if let dns { defaults.set((DNSChoice(rawValue: dns) ?? .default).rawValue, forKey: DNSChoice.key) }
+        if let resetDay = saved.resetDay { defaults.set(resetDay, forKey: ResetDay.key) }
+        if let dns = saved.dns { defaults.set(dns, forKey: DNSChoice.key) }
         if let dnsOther { defaults.set(dnsOther, forKey: DNSChoice.otherKey) }
         if let dnsControlD { defaults.set(dnsControlD, forKey: DNSChoice.controlDKey) }
         if let localNetworks { defaults.set(localNetworks, forKey: LocalNetworks.key) }
-        for (raw, on) in notify ?? [:] {
-            guard let kind = NoticeKind(rawValue: raw) else { continue }
-            defaults.set(on, forKey: kind.key)
+        for kind in NoticeKind.allCases {
+            if let on = saved.notify?[kind.rawValue] { defaults.set(on, forKey: kind.key) }
         }
     }
 }
