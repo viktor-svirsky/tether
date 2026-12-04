@@ -51,6 +51,17 @@ final class WireGuardServerTests: XCTestCase {
         XCTAssertEqual(server.snapshot().totals, TrafficTotals(), "a stopped server still answers with its carried counters")
     }
 
+    /// A fresh snapshot comes through the C API like a plain one: from a running server its stats,
+    /// from a stopped one the carried counters (#388). That it reads the handshakes first is tested in
+    /// Go, which has a real client to make one.
+    func testAFreshSnapshotComesThroughTheCAPI() throws {
+        let port = try start()
+        XCTAssertEqual(server.freshSnapshot().diagnostics, ServerDiagnostics(listening: ["127.0.0.1:\(port)"]))
+        XCTAssertTrue(server.freshSnapshot().connected.isEmpty)
+        server.stop()
+        XCTAssertEqual(server.freshSnapshot(), server.snapshot())
+    }
+
     /// The prefix for the VPN check (#277): none with no server, and from a running one a /96 at
     /// most a lookup later, whatever the Mac's network gives.
     func testTheNAT64PrefixComesFromTheRunningServer() async throws {

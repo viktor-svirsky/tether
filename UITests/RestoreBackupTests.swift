@@ -2,9 +2,11 @@ import XCTest
 
 /// Settings > Restore from a backup (#372), from the Restore sheet on: the `restoreBackup` demo opens
 /// it on a backup made at launch with another server key, holding the iPad (its own key, so not
-/// this iPhone's iPad), a MacBook whose saved name has a control character, the proxy, and the 15th as
-/// the reset day. Files, which picks the file, isn't Tether's to test. The crypto and the session's
-/// side are covered by the unit tests (BackupTests, BackupRestoreTests).
+/// this iPhone's iPad), a MacBook whose saved name has a control character, the proxy, the 15th as
+/// the reset day, and Only share through a VPN off, as the demo has it. `restoreBackupNewDevice` adds
+/// a device that connects with Add a device's code just before Restore is confirmed. Files, which picks
+/// the file, isn't Tether's to test. The crypto and the session's side are covered by the unit tests
+/// (BackupTests, BackupRestoreTests).
 final class RestoreBackupTests: TetherUITestCase {
     /// DemoState.backupPassphrase.
     private let passphrase = "demo backup passphrase"
@@ -43,16 +45,15 @@ final class RestoreBackupTests: TetherUITestCase {
         XCTAssertTrue(reveal(element("restore.device.iPad")).exists)
         XCTAssertTrue(reveal(element("restore.device.MacBook")).exists, "the name as restore saves it")
         XCTAssertTrue(reveal(element("restore.proxy")).label.contains("Proxy"))
-        XCTAssertTrue(reveal(element("restore.missing.iPad")).label.contains("Stops connecting after the restore."))
-        XCTAssertTrue(reveal(element("restore.missing.Windows PC")).exists)
+        XCTAssertTrue(reveal(element("restore.cutOff.iPad")).label.contains("Not in the backup. Stops connecting after the restore."))
+        XCTAssertTrue(reveal(element("restore.cutOff.Windows PC")).exists)
         try audit()
         reveal(element("restore.restore")).tap()
         let message = text(containing: "Tether uses the backup's keys and settings.")
         XCTAssertTrue(message.waitForExistence(timeout: 5), "it asks first")
-        XCTAssertTrue(message.label.contains("iPad and Windows PC aren't in it and stop connecting."), message.label)
-        let confirm = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Restore", "restore.restore")).firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.tap()
+        XCTAssertTrue(message.label.contains("iPad and Windows PC stop connecting. The rest drop"), message.label)
+        XCTAssertFalse(message.label.contains("Add a device's code"), "no code works: \(message.label)")
+        confirmRestore()
         // The Restore sheet closes on Settings, which shows the backup's reset day.
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
         waitUntilGone(element("restore.restore"))
@@ -61,5 +62,55 @@ final class RestoreBackupTests: TetherUITestCase {
         app.buttons["settings.done"].tap()
         XCTAssertTrue(reveal(element("device.MacBook")).exists)
         assertNowhere(element("device.Windows PC"), message: "not in the backup")
+    }
+
+    /// The preview lists the settings the restore changes, old to new, in Settings' words: the reset
+    /// day, not Only share through a VPN, which the backup has as it is here.
+    func testThePreviewListsOnlyTheSettingsThatChange() throws {
+        open(with: passphrase)
+        XCTAssertTrue(element("restore.made").waitForExistence(timeout: 10), "no preview")
+        let resetDay = reveal(element("restore.setting.Data counts reset on"))
+        XCTAssertEqual(resetDay.label, "Data counts reset on, 1st, changes to 15th", "read as words, not an arrow")
+        assertNowhere(element("restore.setting.Only share through a VPN"), message: "unchanged")
+        XCTAssertFalse(element("restore.settings").exists, "no bare Settings row")
+        try audit()
+    }
+
+    /// A device connects with Add a device's code, closed a moment ago, between the tap on Restore
+    /// and the confirmation (#388). The confirmation said the code stops working. Nothing is restored:
+    /// the sheet says the devices changed and lists the new one, with no dialog coming back by itself.
+    /// Restore tapped again names it, and restores.
+    func testADeviceThatConnectsBeforeTheConfirmationStopsTheRestore() throws {
+        open(.restoreBackupNewDevice, with: passphrase)
+        XCTAssertTrue(element("restore.made").waitForExistence(timeout: 10), "no preview")
+        XCTAssertTrue(reveal(element("restore.cutOff.Windows PC")).exists)
+        assertNowhere(element("restore.cutOff.Device"), message: "not connected yet as far as Tether knows")
+        reveal(element("restore.restore")).tap()
+        let message = text(containing: "Tether uses the backup's keys and settings.")
+        XCTAssertTrue(message.waitForExistence(timeout: 5), "it asks first")
+        XCTAssertTrue(message.label.contains("iPad and Windows PC stop connecting."), message.label)
+        XCTAssertTrue(message.label.contains("Add a device's code stops working too."), message.label)
+        confirmRestore()
+        let problem = element("restore.problem")
+        XCTAssertTrue(problem.waitForExistence(timeout: 5), "it says the devices changed")
+        XCTAssertEqual(problem.label, Copy.restoreDevicesChanged)
+        waitUntilGone(message)
+        XCTAssertFalse(text(containing: "Tether uses the backup's keys and settings.").exists, "no dialog by itself")
+        XCTAssertTrue(reveal(element("restore.cutOff.Device")).label.contains("Not in the backup."))
+        try audit()
+        reveal(element("restore.restore")).tap()
+        let again = text(containing: "Tether uses the backup's keys and settings.")
+        XCTAssertTrue(again.waitForExistence(timeout: 5))
+        XCTAssertTrue(again.label.contains("iPad, Windows PC and Device stop connecting."), again.label)
+        confirmRestore()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        waitUntilGone(element("restore.restore"))
+    }
+
+    /// The dialog's Restore, not the sheet's.
+    private func confirmRestore() {
+        let confirm = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Restore", "restore.restore")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
     }
 }

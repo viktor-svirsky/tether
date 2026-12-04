@@ -4,7 +4,7 @@ import XCTest
 /// Their fixed values are described there.
 enum Scenario: String {
     case waiting, localNetworkIntro, wireGuardLockedWaiting, noDevices, sharing, wireGuardLocked, wireGuardNeedsReset, wireGuardUnsaved, qrCodeUnsaved, expiring, notificationsOff, notifying, settingsScreen, addDeviceScreen, addDeviceComputer, addDeviceComputerIPv6, addDeviceWaiting, addDeviceDone, addDeviceDoneUnsaved, localNetworkDenied, staleConfig, oldAddress, nameNotAnswered, paused, notUsingTether, vpnIPv4Only, proxy, proxyIPv6, addDeviceProxy, addDeviceProxyWorking, addDeviceConnects,
-         vpnBlocked, stoppedIdle, stoppedBattery, limits, manyWarnings, addDeviceProxyOff, askNotifications, replaceDevice, linkNoReply, restoreBackup, restoreBackupNewer
+         vpnBlocked, stoppedIdle, stoppedBattery, limits, manyWarnings, addDeviceProxyOff, askNotifications, replaceDevice, linkNoReply, restoreBackup, restoreBackupNewer, restoreBackupNewDevice
 }
 
 /// Base class for the screen tests: launching, finding things by identifier, scrolling a List.

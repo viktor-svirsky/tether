@@ -17,8 +17,12 @@ protocol WireGuardServing: AnyObject {
     /// A start opens it nowhere.
     func setPage(_ hosts: [String])
     /// The counters, the totals and each device's, only grow, across restarts. Which devices are
-    /// connected, only while running.
+    /// connected, only while running, as of the server's last read of the handshakes: a second after
+    /// a device's handshake at the soonest, and every 10 seconds (WireGuard/server.go).
     func snapshot() -> ServerSnapshot
+    /// `snapshot()` after the server reads the handshakes again, so a device that has just connected
+    /// is connected in it (#388).
+    func freshSnapshot() -> ServerSnapshot
     func freeMemory()
     /// Measures the link of the device at `address` to this iPhone (#378). The result comes in the
     /// snapshot. While one runs on that device, another does nothing.
@@ -870,6 +874,40 @@ final class HotspotSession {
     /// placeholder whose keys no device uses.
     var backupSetup: WireGuardSetup? { devices.loaded ? devices.setup : nil }
 
+    enum RestoreResult: Equatable {
+        case restored
+        /// What the restore cuts off isn't what the warning showed any more: nothing was restored.
+        case devicesChanged([TetherBackup.CutOff])
+        /// The setup can't be read, the restore couldn't be saved, or a device that connected with the
+        /// code couldn't be: nothing changed.
+        case notSaved
+    }
+
+    /// Restores `backup`, see `restoreWireGuard`, only while what it cuts off is still `shown`, the
+    /// list the warning showed (#388). A code can still be claimed up to 10 minutes after Add a device
+    /// closes, so the server reads the handshakes again first: a device that connected with it a
+    /// moment ago is listed too, though the server's own read of its handshake is a second away. One
+    /// whose claim can't be saved isn't listed, and the restore would cut it off unnamed, so nothing is
+    /// restored. A device that scanned the code and hasn't connected yet can't be seen: the warning
+    /// says so.
+    func restore(_ backup: TetherBackup, cutOff shown: [TetherBackup.CutOff]) -> RestoreResult {
+        // Read before the window is followed, so a claim at a window that has just ended sees it too.
+        let peers = server.running ? server.freshSnapshot().peers : nil
+        followAddWindow()
+        if let peers { claimReady(peers) }
+        if readyLetIn, let ready = wireGuardReady, peers?[ready.address]?.connected == true {
+            log("WireGuard: a device that connected with the QR code couldn't be listed, nothing restored")
+            return .notSaved
+        }
+        guard let here = backupSetup, let restored = try? backup.setup() else { return .notSaved }
+        let cutOff = backup.cutOff(from: here)
+        guard cutOff == shown else {
+            log("WireGuard: the devices changed since the restore's warning, nothing restored")
+            return .devicesChanged(cutOff)
+        }
+        return restoreWireGuard(restored, settings: backup.settings) ? .restored : .notSaved
+    }
+
     /// Replaces the WireGuard setup with a backup's (#372), and the settings with `settings`, all at
     /// once on the main actor, so no read in between writes hosts into the restored devices by
     /// address. Saved first, with what's left to do outside the Keychain (#388): when it can't be,
@@ -878,7 +916,8 @@ final class HotspotSession {
     /// device used would start with those, and could pause at its limit), the restore is finished (see
     /// `finishRestore`), and the server starts once with the backup's key. The devices in the backup
     /// connect again by themselves. The ready device is new, and isn't let in until Add a device opens.
-    /// The proxy keeps this iPhone's id, so its count here goes on. Only over a setup that was read:
+    /// The proxy keeps this iPhone's id, so its count here goes on. A device kept by its key keeps
+    /// where its config points as known here, newer than the backup's. Only over a setup that was read:
     /// with a locked Keychain the setup is a placeholder, and one this version can't decode a newer
     /// Tether may read. False when nothing was restored.
     @discardableResult
@@ -891,11 +930,15 @@ final class HotspotSession {
             if let backup = next.proxy { here = WireGuardSetup.Proxy(id: here.id, on: backup.on, paused: backup.paused, limit: backup.limit) } else { here.on = false }
             next.proxy = here
         }
+        for i in next.peers.indices {
+            if let host = devices.setup.peers.first(where: { $0.publicKey == next.peers[i].publicKey })?.host { next.peers[i].host = host }
+        }
         let before = devices.setup
         // As with setLimit: a resume or a notice for the old limit doesn't hold for a new one.
         let changedLimits = (next.peers.map(\.id) + [next.proxy?.id].compactMap { $0 }).filter { next.limit(of: $0) != before.limit(of: $0) }
         let pending = WireGuardSetup.PendingRestore(restoredAt: now(), timeZone: calendar.timeZone, settings: settings?.saved,
-                                                    clearMarks: changedLimits)
+                                                    clearMarks: changedLimits,
+                                                    clearUsage: next.peers.map(\.id).filter { id in !before.peers.contains { $0.id == id } })
         do {
             try devices.restore(next, pending: pending)
         } catch {
@@ -927,17 +970,18 @@ final class HotspotSession {
 
     /// What a restore changes outside the Keychain (#388): the marks of each limit it changed, the
     /// settings, the reset day they may move, from when and where the restore was saved, and the usage
-    /// without the devices it removed, saved now, not within a minute. Then, last and in the same
-    /// store, the note that this restore is applied, see `checkPendingRestore`. All of it at once on
-    /// the main actor, before anything else can change a setting or a mark, so running it again after a
-    /// crash part way, even weeks later, gives what running it once does.
+    /// without the devices it removed, or what's left on disk of those it brought back, saved now, not
+    /// within a minute. Then, last and in the same store, the note that this restore is applied, see
+    /// `checkPendingRestore`. All of it at once on the main actor, before anything else can change a
+    /// setting or a mark, so running it again after a crash part way, even weeks later, gives what
+    /// running it once does.
     private func finishRestore(_ pending: WireGuardSetup.PendingRestore) {
         for id in pending.clearMarks { monthlyUsage.clearMarks(id) }
         if let settingsDefaults { pending.settings?.apply(to: settingsDefaults) }
         var restoredIn = calendar
         if let timeZone = pending.timeZone { restoredIn.timeZone = timeZone }
         followResetDay(at: pending.restoredAt, calendar: restoredIn)
-        keepUsageOfSetup()
+        keepUsageOfSetup(dropping: pending.clearUsage)
         usageUnsaved = true
         saveUsage()
         guard let settingsDefaults else {
@@ -1339,12 +1383,13 @@ final class HotspotSession {
         publishReadyProblem()
     }
 
-    /// Drops the usage of devices the setup no longer has. Only from a setup that was read: a locked
-    /// Keychain lists no devices, and that isn't a removal.
-    private func keepUsageOfSetup() {
+    /// Drops the usage of devices the setup no longer has, and of `dropped`. Only from a setup that was
+    /// read: a locked Keychain lists no devices, and that isn't a removal.
+    private func keepUsageOfSetup(dropping dropped: [UUID] = []) {
         guard devices.loaded else { return }
         let before = monthlyUsage
-        monthlyUsage.keep(only: Set(devices.setup.peers.map(\.id) + [devices.setup.ready?.id, devices.setup.proxy?.id].compactMap { $0 }))
+        let kept = Set(devices.setup.peers.map(\.id) + [devices.setup.ready?.id, devices.setup.proxy?.id].compactMap { $0 })
+        monthlyUsage.keep(only: kept.subtracting(dropped))
         if monthlyUsage != before { usageUnsaved = true }
     }
 

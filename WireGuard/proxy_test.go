@@ -1127,7 +1127,7 @@ func TestTheProxyListensOnlyOnTheHotspotsAddresses(t *testing.T) {
 func TestTheStatsCarryTheProxy(t *testing.T) {
 	s, proxy := proxyOn(t)
 	exported(t, s)
-	js, _ := statsJSON()
+	js, _ := statsJSON(false)
 	var m map[string]any
 	if err := json.Unmarshal([]byte(js), &m); err != nil {
 		t.Fatal(err)

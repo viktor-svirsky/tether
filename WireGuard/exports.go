@@ -150,7 +150,26 @@ func TetherWGStats() (result *C.char) {
 			result = nil
 		}
 	}()
-	js, ok := statsJSON()
+	js, ok := statsJSON(false)
+	if !ok {
+		return nil
+	}
+	return C.CString(js)
+}
+
+// TetherWGFreshStats is TetherWGStats after reading the devices' handshakes again, which TetherWGStats
+// gives as of the last read: up to 10 seconds old. For a check that mustn't miss a device that
+// has just connected (#388).
+//
+//export TetherWGFreshStats
+func TetherWGFreshStats() (result *C.char) {
+	// A panic that leaves here would end the whole app, see survive. Dropped like TetherWGStats'.
+	defer func() {
+		if recover() != nil {
+			result = nil
+		}
+	}()
+	js, ok := statsJSON(true)
 	if !ok {
 		return nil
 	}

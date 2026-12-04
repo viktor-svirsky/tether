@@ -703,6 +703,8 @@ final class FlakySecrets: SecretStore {
     var savesFail = false
     /// That many more saves work, then every one fails.
     var savesLeft: Int?
+    /// That many more saves fail, then they work again.
+    var nextSavesFail = 0
     var saves = 0
     /// Every save asked for, a failed one too.
     var tries = 0
@@ -719,6 +721,10 @@ final class FlakySecrets: SecretStore {
     }
     func save(_ data: Data) throws {
         tries += 1
+        if nextSavesFail > 0 {
+            nextSavesFail -= 1
+            throw saveError
+        }
         if savesFail || savesLeft == 0 { throw saveError }
         if let left = savesLeft { savesLeft = left - 1 }
         whileSaving()

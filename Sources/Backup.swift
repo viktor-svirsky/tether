@@ -92,10 +92,55 @@ struct TetherBackup: Codable, Equatable {
                               proxy: proxy.map { WireGuardSetup.Proxy(id: $0.id, on: $0.on, paused: $0.pause, limit: $0.limit) })
     }
 
-    /// The devices in `here` that aren't in the backup, by public key: they stop connecting after a restore.
-    func missing(from here: WireGuardSetup) -> [WireGuardSetup.Peer] {
-        let kept = Set(devices.map(\.publicKey))
-        return here.peers.filter { !kept.contains($0.publicKey) }
+    /// A device here, or the proxy, that can't connect after a restore, and why (#388). The restore
+    /// sheet's warning lists these, and Restore checks they're still what it showed, by these
+    /// fields only: a device's pause or host changes by itself and isn't in the warning.
+    struct CutOff: Hashable {
+        enum Reason: Hashable {
+            /// Its key isn't in the backup.
+            case notInBackup
+            /// Its config has this iPhone's server key, which isn't the backup's.
+            case otherServerKey
+            /// The backup has its key at another address, which isn't the one its config uses.
+            case otherAddress
+            /// The proxy is on here, and off or missing in the backup.
+            case proxyOff
+
+            /// Under its name in the warning.
+            var text: String {
+                switch self {
+                case .notInBackup: "Not in the backup. Stops connecting after the restore."
+                case .otherServerKey: "Set up with this iPhone's current keys, which the backup replaces. Give it a new config after the restore."
+                case .otherAddress: "The backup gives it another address. Give it a new config after the restore."
+                case .proxyOff: "The backup turns it off."
+                }
+            }
+        }
+
+        var name: String
+        /// Nil for the proxy.
+        var publicKey: Data?
+        var reason: Reason
+    }
+
+    /// What a restore over `here` cuts off: the devices in its order, then the proxy. A device's
+    /// config can't be changed from here, so it needs its key in the backup, the same server key and
+    /// the same address (the server lets a key in only from its own, see apply in WireGuard/peers.go).
+    func cutOff(from here: WireGuardSetup) -> [CutOff] {
+        let addresses = Dictionary(devices.map { ($0.publicKey, $0.address) }, uniquingKeysWith: { first, _ in first })
+        let sameServer = serverPrivateKey == here.serverPrivateKey
+        var cut = here.peers.compactMap { peer -> CutOff? in
+            let reason: CutOff.Reason
+            if let address = addresses[peer.publicKey] {
+                if !sameServer { reason = .otherServerKey } else if address != peer.address { reason = .otherAddress } else { return nil }
+            } else {
+                reason = .notInBackup
+            }
+            return CutOff(name: peer.name, publicKey: peer.publicKey, reason: reason)
+        }
+        // See `HotspotSession.restoreWireGuard`: the proxy here takes the backup's on, or goes off.
+        if here.proxy?.on == true, proxy?.on != true { cut.append(CutOff(name: ProxyStatus.name, publicKey: nil, reason: .proxyOff)) }
+        return cut
     }
 }
 
@@ -127,6 +172,66 @@ extension TetherBackup.Settings {
         saved.dns = dns.map { (DNSChoice(rawValue: $0) ?? .default).rawValue }
         saved.notify = notify?.filter { NoticeKind(rawValue: $0.key) != nil }
         return saved
+    }
+
+    /// A setting a restore changes, in Settings' words, for the restore sheet (#388).
+    struct Change: Equatable {
+        var title: String
+        var old: String
+        var new: String
+        /// A notification switch, listed under Notify me when.
+        var notice = false
+
+        /// Under its title on the row.
+        var shown: String { "\(old) → \(new)" }
+        /// What VoiceOver reads for the row, which would say "right arrow" for the arrow.
+        var spoken: String { "\(title), \(old), changes to \(new)" }
+    }
+
+    /// The settings here that `apply` changes, in Settings' order, then the notification switches.
+    /// Compared as they'd be saved, so a value this version doesn't know shows as its fallback, and
+    /// one the file leaves out isn't a change. DNS is one row: what's typed for Other or Control D
+    /// counts only while that's the choice. Without a VPN (`vpn` false), Only share through a VPN
+    /// turned on says the devices are kept out.
+    func changes(from defaults: UserDefaults, vpn: Bool) -> [Change] {
+        let here = TetherBackup.Settings(from: defaults)
+        let next = saved
+        var changes: [Change] = []
+        func add<Value: Equatable>(_ title: String, _ old: Value, _ new: Value?, notice: Bool = false, _ text: (Value) -> String) {
+            guard let new, new != old else { return }
+            changes.append(Change(title: title, old: text(old), new: text(new), notice: notice))
+        }
+        let onOff = { (on: Bool) in on ? "On" : "Off" }
+        add(Copy.idleStopSetting, here.idleStopAfter ?? 0, next.idleStopAfter) { (IdleStop.After(rawValue: $0) ?? .default).label }
+        add(Copy.lowBatterySetting, here.lowBatteryStop ?? 0, next.lowBatteryStop) { (LowBatteryStop.Level(rawValue: $0) ?? .default).label }
+        add(Copy.resetDaySetting, here.resetDay ?? 0, next.resetDay) { (ResetDay($0) ?? .default).label }
+        add(Copy.onlyThroughVPNSetting, here.onlyThroughVPN ?? false, next.onlyThroughVPN) { $0 ? (vpn ? "On" : "On. \(Copy.keptOut)") : "Off" }
+        let dnsHere = DNS(choice: here.dns, other: here.dnsOther, controlD: here.dnsControlD)
+        let dnsNext = next.dns != nil || next.dnsOther != nil || next.dnsControlD != nil
+            ? DNS(choice: next.dns ?? here.dns, other: next.dnsOther ?? here.dnsOther, controlD: next.dnsControlD ?? here.dnsControlD) : nil
+        add(Copy.dnsSetting, dnsHere, dnsNext, \.text)
+        add(Copy.localNetworksChange, here.localNetworks ?? false, next.localNetworks, onOff)
+        for kind in NoticeKind.allCases {
+            add(kind.label, here.notify?[kind.rawValue] ?? true, next.notify?[kind.rawValue], notice: true, onOff)
+        }
+        return changes
+    }
+
+    /// Where lookups go, as one setting: the choice, and what's typed for it if it takes one.
+    private struct DNS: Equatable {
+        let choice: DNSChoice
+        let typed: String
+
+        init(choice: String?, other: String?, controlD: String?) {
+            self.choice = choice.flatMap(DNSChoice.init(rawValue:)) ?? .default
+            typed = switch self.choice {
+            case .other: other ?? ""
+            case .controlD: controlD ?? ""
+            default: ""
+            }
+        }
+
+        var text: String { typed.isEmpty ? choice.label : "\(choice.label), \(typed)" }
     }
 
     /// Saves each one the file has, as `saved` gives it.
@@ -371,14 +476,23 @@ enum Backup {
         }
     }
 
-    /// The restore's confirmation, naming the devices here that stop connecting.
-    static func confirmation(missing names: [String]) -> String {
-        let start = "Tether uses the backup's keys and settings."
-        let end = "Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so."
-        guard let last = names.last else { return "\(start) \(end)" }
-        let list = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
-        let stop = names.count == 1 ? "isn't in it and stops connecting." : "aren't in it and stop connecting."
-        return "\(start) \(list) \(stop) \(end)"
+    /// The restore's confirmation, naming what stops working here: the devices, then the proxy, then
+    /// Add a device's code while it works (`codeWorks`): a device that scanned it but hasn't connected
+    /// can't be seen, so it can't be listed.
+    static func confirmation(cutOff: [TetherBackup.CutOff], codeWorks: Bool = false) -> String {
+        let names = cutOff.filter { $0.reason != .proxyOff }.map(\.name)
+        var lines = ["Tether uses the backup's keys and settings."]
+        if let last = names.last {
+            let list = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
+            lines.append("\(list) \(names.count == 1 ? "stops" : "stop") connecting.")
+        }
+        if cutOff.contains(where: { $0.reason == .proxyOff }) { lines.append("The proxy turns off.") }
+        if codeWorks {
+            lines.append("Add a device's code stops working too. Tether can't see a device that scanned it but hasn't connected yet, so that device needs a new code.")
+        }
+        lines.append("\(names.isEmpty ? "Connected devices" : "The rest") drop and connect again by themselves.")
+        lines.append("A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
+        return lines.joined(separator: " ")
     }
 }
 

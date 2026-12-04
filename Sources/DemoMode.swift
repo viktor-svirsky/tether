@@ -110,6 +110,9 @@ enum DemoScenario: String, CaseIterable {
     case restoreBackup
     /// Like `restoreBackup`, with a backup whose container is from a newer Tether.
     case restoreBackupNewer
+    /// Like `restoreBackup`, with Add a device closed a moment ago and a device that connected with its
+    /// code since the server last read the handshakes: Restore reads them, and finds the list changed (#388).
+    case restoreBackupNewDevice
 
     static let argument = "-TetherDemo"
 
@@ -188,7 +191,7 @@ struct DemoState {
         case .sharing, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-             .restoreBackup, .restoreBackupNewer:
+             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice:
             var setup = WireGuardSetup.new()
             let ipad = setup.addPeer(name: "iPad")
             if scenario == .paused, let ipad { setup.pausePeer(ipad.id, .byYou) }
@@ -248,7 +251,7 @@ struct DemoState {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
         return ([.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-                 .restoreBackup, .restoreBackupNewer] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
+                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
 
     /// The demos with the proxy on.
@@ -286,12 +289,14 @@ struct DemoState {
 
     /// The backup the restore demos open, sealed at launch, nil for the others.
     func backupFile() -> Data? {
-        guard [.restoreBackup, .restoreBackupNewer].contains(scenario) else { return nil }
+        guard [.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice].contains(scenario) else { return nil }
         var other = WireGuardSetup.new()
         _ = other.addPeer(name: "iPad")
         _ = other.addPeer(name: "MacBook\u{7}") // saved by another app or a bug: restore drops the bell
         other.turnProxy(on: true)
-        let backup = TetherBackup(setup: other, settings: TetherBackup.Settings(resetDay: 15), made: DemoScenario.now, app: "1.15.0 (812)")
+        // The 15th changes the reset day. Only share through a VPN off is what the demo has, so it's no change.
+        let backup = TetherBackup(setup: other, settings: TetherBackup.Settings(onlyThroughVPN: false, resetDay: 15),
+                                  made: DemoScenario.now, app: "1.15.0 (812)")
         guard var file = try? Backup.seal(backup, passphrase: Self.backupPassphrase) else { return nil }
         if scenario == .restoreBackupNewer { file[8] = 2 } // the container version
         return file
@@ -390,6 +395,11 @@ struct DemoState {
         if scenario == .manyWarnings { session.watch() }
         if scenario == .addDeviceProxyWorking { loadAPage(through: server, session) }
         if scenario == .addDeviceConnects { connectTheNextDevice(through: server, session) }
+        if scenario == .restoreBackupNewDevice {
+            session.openAddWindow()
+            session.closeAddWindow() // its code works 10 more minutes, and the demo's clock stands still
+            if let ready = session.wireGuardReady { server.connectedUnread = [ready.address] }
+        }
         if scenario == .notUsingTether {
             session.neighborsAnswered([HotspotKnock(address: "172.20.10.2", answer: .open),
                                        HotspotKnock(address: "172.20.10.3", answer: .refused)])

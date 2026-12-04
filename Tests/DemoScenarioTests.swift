@@ -13,7 +13,7 @@ final class DemoScenarioTests: XCTestCase {
                                                     .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig,
                                                     .notUsingTether, .vpnIPv4Only, .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
-                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer]
+                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice]
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
                                               .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceConnects]
 
@@ -241,8 +241,27 @@ final class DemoScenarioTests: XCTestCase {
         XCTAssertThrowsError(try Backup.open(newer, passphrase: DemoState.backupPassphrase)) { error in
             XCTAssertEqual(error as? Backup.Failure, .newer)
         }
-        for scenario in DemoScenario.allCases where ![.restoreBackup, .restoreBackupNewer].contains(scenario) {
+        let same = try Backup.open(try XCTUnwrap(DemoState(.restoreBackupNewDevice).backupFile()), passphrase: DemoState.backupPassphrase)
+        XCTAssertEqual(try same.setup().peers.map(\.name), ["iPad", "MacBook"])
+        for scenario in DemoScenario.allCases where ![.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice].contains(scenario) {
             XCTAssertNil(DemoState(scenario).backupFile(), "\(scenario)")
         }
+    }
+
+    /// In `restoreBackupNewDevice` Add a device's code still works, and a device connected with it
+    /// since the server last read the handshakes (#388): it isn't listed until Restore reads them, which
+    /// then hands back the list with it.
+    func testTheNewDeviceDemoListsTheDeviceOnlyOnRestore() throws {
+        let session = DemoState(.restoreBackupNewDevice).makeSession()
+        XCTAssertTrue(session.addWindowOpen, "the code still works")
+        XCTAssertEqual(session.wireGuardPeers.map(\.name), ["iPad", "Windows PC"])
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.count, 2, "not until the handshakes are read again")
+        let backup = try Backup.open(try XCTUnwrap(DemoState(.restoreBackupNewDevice).backupFile()), passphrase: DemoState.backupPassphrase)
+        let shown = backup.cutOff(from: try XCTUnwrap(session.backupSetup))
+        guard case let .devicesChanged(now) = session.restore(backup, cutOff: shown) else { return XCTFail("restored") }
+        XCTAssertEqual(now.map(\.name), ["iPad", "Windows PC", "Device"])
+        XCTAssertEqual(session.restore(backup, cutOff: now), .restored)
+        XCTAssertFalse(DemoState(.restoreBackup).makeSession().addWindowOpen)
     }
 }

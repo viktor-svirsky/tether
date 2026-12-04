@@ -177,11 +177,11 @@ struct SettingsView: View {
     private var whenToStop: some View {
         Section {
             helpText(Self.whenToStopHelp, id: "sharing.footer")
-            menu("Stop sharing when idle", note: "After no device is connected for this long.", selection: $idleStopAfter) {
+            menu(Copy.idleStopSetting, note: "After no device is connected for this long.", selection: $idleStopAfter) {
                 ForEach(IdleStop.After.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .accessibilityIdentifier("sharing.idleStop")
-            menu("Stop sharing at low battery", note: "Only while the iPhone isn't charging.", selection: $lowBatteryStop) {
+            menu(Copy.lowBatterySetting, note: "Only while the iPhone isn't charging.", selection: $lowBatteryStop) {
                 ForEach(LowBatteryStop.Level.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .accessibilityIdentifier("sharing.lowBattery")
@@ -196,7 +196,7 @@ struct SettingsView: View {
     private var data: some View {
         Section {
             helpText(Self.dataHelp, id: "data.footer")
-            menu("Data counts reset on", note: "Set it to your plan's billing day.", selection: $resetDay) {
+            menu(Copy.resetDaySetting, note: "Set it to your plan's billing day.", selection: $resetDay) {
                 ForEach(ResetDay.choices, id: \.self) { Text($0.label).tag($0.day) }
             }
             .accessibilityIdentifier("sharing.resetDay")
@@ -213,7 +213,7 @@ struct SettingsView: View {
     private var vpn: some View {
         Section {
             helpText(Self.vpnHelp, id: "vpn.footer")
-            Toggle(isOn: $onlyThroughVPN) { DashLabel("Only share through a VPN") }
+            Toggle(isOn: $onlyThroughVPN) { DashLabel(Copy.onlyThroughVPNSetting) }
                 .toggleStyle(.ink)
                 .onChange(of: onlyThroughVPN) { model.checkVPN() }
                 .accessibilityIdentifier("vpn.only")
@@ -237,7 +237,7 @@ struct SettingsView: View {
             Picker(selection: $dns) {
                 ForEach(DNSChoice.allCases, id: \.self) { Text($0.label).tag($0) }
             } label: {
-                DashLabel("DNS")
+                DashLabel(Copy.dnsSetting)
             }
             .pickerStyle(.menu)
             .tint(Theme.secondary)
@@ -269,8 +269,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("newDevices.controlDProblem")
                 }
             }
-            // Under the header it reads as one sentence. iOS's own switch is "Local Network" (M3).
-            Toggle(isOn: $localNetworksAllowed) { DashLabel("The iPhone's Wi-Fi and VPN networks") }
+            Toggle(isOn: $localNetworksAllowed) { DashLabel(Copy.localNetworksSetting) }
                 .toggleStyle(.ink)
                 // Turning it off closes what the devices have open there at once (#230).
                 .onChange(of: localNetworksAllowed) { model.localNetworksChanged() }

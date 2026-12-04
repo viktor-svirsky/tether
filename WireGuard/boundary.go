@@ -207,12 +207,17 @@ func stopProbes() {
 	}
 }
 
-// statsJSON is the running server's statsMessage, and false when no server runs.
-func statsJSON() (string, bool) {
+// statsJSON is the running server's statsMessage, and false when no server runs. Which devices are
+// connected comes from the last read of the handshakes, up to handshakeEvery old. fresh reads them
+// first, for a check that mustn't miss a device that connected a moment ago (#388).
+func statsJSON(fresh bool) (string, bool) {
 	mu.Lock()
 	defer mu.Unlock()
 	if server == nil {
 		return "", false
+	}
+	if fresh {
+		server.readHandshakes()
 	}
 	b, err := json.Marshal(server.statsMessage())
 	if err != nil {

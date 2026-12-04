@@ -438,6 +438,112 @@ final class BackupTests: XCTestCase {
         XCTAssertFalse(json.contains("lastStop"))
     }
 
+    // MARK: The settings a restore changes (#388)
+
+    private func change(_ title: String, _ old: String, _ new: String, notice: Bool = false) -> TetherBackup.Settings.Change {
+        TetherBackup.Settings.Change(title: title, old: old, new: new, notice: notice)
+    }
+
+    /// Every setting changed from its default gives a row each, in Settings' order and words, then
+    /// each notification under Notify me when. DNS is one row, with what's typed for Other.
+    func testEachChangedSettingIsARow() {
+        let changes = settings.changes(from: defaults, vpn: true)
+        XCTAssertEqual(changes, [
+            change("Stop sharing when idle", "Never", "After 30 min"),
+            change("Stop sharing at low battery", "Never", "At 20%"),
+            change("Data counts reset on", "1st", "15th"),
+            change("Only share through a VPN", "Off", "On"),
+            change("DNS", "Cloudflare (1.1.1.1, no filtering)", "Other server, 9.9.9.10"),
+            change("Devices reach the iPhone's Wi-Fi and VPN networks", "Off", "On"),
+        ] + NoticeKind.allCases.map { change($0.label, "On", "Off", notice: true) })
+    }
+
+    /// The titles are Settings' own.
+    func testTheTitlesAreSettingsOwn() {
+        XCTAssertEqual(Copy.idleStopSetting, "Stop sharing when idle")
+        XCTAssertEqual(Copy.lowBatterySetting, "Stop sharing at low battery")
+        XCTAssertEqual(Copy.resetDaySetting, "Data counts reset on")
+        XCTAssertEqual(Copy.onlyThroughVPNSetting, "Only share through a VPN")
+        XCTAssertEqual(Copy.dnsSetting, "DNS")
+        XCTAssertEqual(Copy.localNetworksSetting, "The iPhone's Wi-Fi and VPN networks")
+        XCTAssertEqual(Copy.notifyMeWhen, "Notify me when")
+    }
+
+    /// Settings' local networks switch reads as one sentence only under its header, so the restore's
+    /// row says what it is on its own.
+    func testTheLocalNetworksRowSaysWhatItIs() {
+        let changes = TetherBackup.Settings(localNetworks: true).changes(from: defaults, vpn: true)
+        XCTAssertEqual(changes, [change("Devices reach the iPhone's Wi-Fi and VPN networks", "Off", "On")])
+    }
+
+    /// VoiceOver reads a row as words, not "right arrow".
+    func testARowIsSpokenAsAChange() {
+        XCTAssertEqual(change("Data counts reset on", "1st", "15th").spoken, "Data counts reset on, 1st, changes to 15th")
+        XCTAssertEqual(change("Data counts reset on", "1st", "15th").shown, "1st → 15th")
+    }
+
+    /// Restored, nothing is left to change, an unknown value's fallback included.
+    func testAfterApplyingNothingChanges() {
+        settings.apply(to: defaults)
+        XCTAssertEqual(settings.changes(from: defaults, vpn: false), [])
+        let unknown = TetherBackup.Settings(idleStopAfter: 42, lowBatteryStop: 15, resetDay: 40, dns: "somethingNew",
+                                            notify: ["aKindFromLater": false])
+        unknown.apply(to: defaults)
+        XCTAssertEqual(unknown.changes(from: defaults, vpn: false), [])
+    }
+
+    /// A value this version doesn't know shows as what it's saved as: the default.
+    func testAnUnknownValueShowsAsItsFallback() {
+        defaults.set(IdleStop.After.oneHour.rawValue, forKey: IdleStop.After.key)
+        defaults.set(DNSChoice.quad9.rawValue, forKey: DNSChoice.key)
+        let changes = TetherBackup.Settings(idleStopAfter: 42, dns: "somethingNew").changes(from: defaults, vpn: true)
+        XCTAssertEqual(changes, [
+            change("Stop sharing when idle", "After 1 hour", "Never"),
+            change("DNS", "Quad9 (9.9.9.9, blocks malware)", "Cloudflare (1.1.1.1, no filtering)"),
+        ])
+    }
+
+    /// A setting the file leaves out stays, so it isn't a change.
+    func testAMissingSettingIsNoChange() {
+        defaults.set(true, forKey: HotspotSession.onlyThroughVPNKey)
+        XCTAssertEqual(TetherBackup.Settings().changes(from: defaults, vpn: false), [])
+        XCTAssertEqual(TetherBackup.Settings(resetDay: 31).changes(from: defaults, vpn: false), [change("Data counts reset on", "1st", "Last day")])
+    }
+
+    /// Only share through a VPN turned on with no VPN up keeps the devices out, and the row says so.
+    func testOnlyThroughAVPNOnWithoutOneSaysTheDevicesAreKeptOut() {
+        let on = TetherBackup.Settings(onlyThroughVPN: true)
+        XCTAssertEqual(on.changes(from: defaults, vpn: false), [change("Only share through a VPN", "Off", "On. Devices kept out")])
+        XCTAssertEqual(Copy.keptOut, "Devices kept out", "the words the status card uses")
+        XCTAssertEqual(on.changes(from: defaults, vpn: true), [change("Only share through a VPN", "Off", "On")])
+    }
+
+    /// DNS is one row from its three keys. What's typed for Other or Control D counts only while that's
+    /// the choice: a backup that changes only the address typed under Other, with Cloudflare picked,
+    /// changes nothing Tether asks.
+    func testDNSIsOneRowAndATypedValueCountsOnlyWhileItsChoiceIsOn() {
+        defaults.set("9.9.9.10", forKey: DNSChoice.otherKey)
+        XCTAssertEqual(TetherBackup.Settings(dnsOther: "8.8.8.8", dnsControlD: "abc123").changes(from: defaults, vpn: true), [])
+        defaults.set(DNSChoice.other.rawValue, forKey: DNSChoice.key)
+        XCTAssertEqual(TetherBackup.Settings(dnsOther: "8.8.8.8").changes(from: defaults, vpn: true),
+                       [change("DNS", "Other server, 9.9.9.10", "Other server, 8.8.8.8")])
+        XCTAssertEqual(TetherBackup.Settings(dns: DNSChoice.controlD.rawValue, dnsControlD: "abc123").changes(from: defaults, vpn: true),
+                       [change("DNS", "Other server, 9.9.9.10", "Control D (your profile, over HTTPS), abc123")])
+        XCTAssertEqual(TetherBackup.Settings(dns: DNSChoice.cloudflare.rawValue).changes(from: defaults, vpn: true),
+                       [change("DNS", "Other server, 9.9.9.10", "Cloudflare (1.1.1.1, no filtering)")])
+        defaults.set("", forKey: DNSChoice.otherKey)
+        XCTAssertEqual(TetherBackup.Settings(dns: DNSChoice.cloudflare.rawValue).changes(from: defaults, vpn: true),
+                       [change("DNS", "Other server", "Cloudflare (1.1.1.1, no filtering)")], "nothing typed")
+    }
+
+    /// One notification switch the file turns off is one row, and one it doesn't list stays.
+    func testANotificationSwitchIsARowUnderNotifyMeWhen() {
+        defaults.set(false, forKey: NoticeKind.limit.key)
+        let changes = TetherBackup.Settings(notify: [NoticeKind.connected.rawValue: false, NoticeKind.limit.rawValue: false])
+            .changes(from: defaults, vpn: true)
+        XCTAssertEqual(changes, [change("A device connects", "On", "Off", notice: true)])
+    }
+
     // MARK: The passphrase and the words
 
     /// 12 characters at least, typed twice, only for making a backup.
@@ -471,23 +577,89 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(Backup.contents(devices: 0), "Your settings, and no devices.")
         XCTAssertEqual(Backup.contents(devices: 1), "1 device and your settings.")
         XCTAssertEqual(Backup.contents(devices: 3), "3 devices and your settings.")
-        XCTAssertEqual(Backup.confirmation(missing: []),
-                       "Tether uses the backup's keys and settings. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
-        XCTAssertEqual(Backup.confirmation(missing: ["Pixel"]),
-                       "Tether uses the backup's keys and settings. Pixel isn't in it and stops connecting. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
-        XCTAssertEqual(Backup.confirmation(missing: ["Pixel", "iPad"]),
-                       "Tether uses the backup's keys and settings. Pixel and iPad aren't in it and stop connecting. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
-        XCTAssertEqual(Backup.confirmation(missing: ["A", "B", "C"]),
-                       "Tether uses the backup's keys and settings. A, B and C aren't in it and stop connecting. Connected devices drop and connect again by themselves. A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
+        let address = "A device set up with an address this iPhone doesn't have needs a new config, and its row says so."
+        let all = "Connected devices drop and connect again by themselves. \(address)"
+        let rest = "The rest drop and connect again by themselves. \(address)"
+        func device(_ name: String) -> TetherBackup.CutOff { TetherBackup.CutOff(name: name, publicKey: Data(name.utf8), reason: .notInBackup) }
+        let proxy = TetherBackup.CutOff(name: ProxyStatus.name, publicKey: nil, reason: .proxyOff)
+        XCTAssertEqual(Backup.confirmation(cutOff: []), "Tether uses the backup's keys and settings. \(all)")
+        XCTAssertEqual(Backup.confirmation(cutOff: [device("Pixel")]),
+                       "Tether uses the backup's keys and settings. Pixel stops connecting. \(rest)")
+        XCTAssertEqual(Backup.confirmation(cutOff: [device("Pixel"), device("iPad")]),
+                       "Tether uses the backup's keys and settings. Pixel and iPad stop connecting. \(rest)")
+        XCTAssertEqual(Backup.confirmation(cutOff: [device("A"), device("B"), device("C"), proxy]),
+                       "Tether uses the backup's keys and settings. A, B and C stop connecting. The proxy turns off. \(rest)")
+        XCTAssertEqual(Backup.confirmation(cutOff: [proxy]),
+                       "Tether uses the backup's keys and settings. The proxy turns off. \(all)")
+        // While Add a device's code works, a device that scanned it and hasn't connected can't be listed.
+        let code = "Add a device's code stops working too. Tether can't see a device that scanned it but hasn't connected yet, so that device needs a new code."
+        XCTAssertEqual(Backup.confirmation(cutOff: [device("Pixel")], codeWorks: true),
+                       "Tether uses the backup's keys and settings. Pixel stops connecting. \(code) \(rest)")
+        XCTAssertEqual(Backup.confirmation(cutOff: [], codeWorks: true), "Tether uses the backup's keys and settings. \(code) \(all)")
+        XCTAssertEqual(Copy.restoreDevicesChanged, "The devices here changed. Check the list, then tap Restore again.")
+        XCTAssertEqual(TetherBackup.CutOff.Reason.notInBackup.text, "Not in the backup. Stops connecting after the restore.")
+        XCTAssertEqual(TetherBackup.CutOff.Reason.otherServerKey.text, "Set up with this iPhone's current keys, which the backup replaces. Give it a new config after the restore.")
+        XCTAssertEqual(TetherBackup.CutOff.Reason.otherAddress.text, "The backup gives it another address. Give it a new config after the restore.")
+        XCTAssertEqual(TetherBackup.CutOff.Reason.proxyOff.text, "The backup turns it off.")
     }
 
-    /// The devices here that aren't in the backup, by public key: they stop connecting.
-    func testTheDevicesNotInTheBackupAreFoundByKey() throws {
+    // MARK: What a restore cuts off (#388)
+
+    /// A device here that isn't in the backup, by its key, stops connecting.
+    func testADeviceNotInTheBackupIsCutOff() throws {
         var here = try setup()
         let backup = document(here)
         let pixel = try XCTUnwrap(here.addPeer(name: "Pixel"))
-        XCTAssertEqual(backup.missing(from: here).map(\.id), [pixel.id])
-        XCTAssertEqual(document(WireGuardSetup.new()).missing(from: here).count, 3)
+        XCTAssertEqual(backup.cutOff(from: here), [TetherBackup.CutOff(name: "Pixel", publicKey: pixel.publicKey, reason: .notInBackup)])
+    }
+
+    /// The backup's own setup cuts off nothing, whatever the names, pauses, limits or hosts say.
+    func testTheSameDevicesAreNotCutOff() throws {
+        var here = try setup()
+        let backup = document(here)
+        here.renamePeer(here.peers[0].id, to: "Kitchen iPad")
+        here.pausePeer(here.peers[1].id, .byYou)
+        here.limitPeer(here.peers[0].id, nil)
+        here.pointPeers([here.peers[0].address], at: "2001:db8::7")
+        XCTAssertEqual(backup.cutOff(from: here), [])
+    }
+
+    /// With another server key, every device's config here has the wrong one: each in the backup by
+    /// its key is cut off for that, and one that isn't in it for that.
+    func testAnotherServerKeyCutsOffEveryDevice() throws {
+        var here = try setup()
+        let pixel = try XCTUnwrap(here.addPeer(name: "Pixel"))
+        var other = here
+        other.serverPrivateKey = WireGuardSetup.new().serverPrivateKey
+        other.removePeer(pixel.id)
+        XCTAssertEqual(document(other).cutOff(from: here).map(\.reason), [.otherServerKey, .otherServerKey, .notInBackup])
+        XCTAssertEqual(document(other).cutOff(from: here).map(\.name), ["iPad", "MacBook", "Pixel"])
+    }
+
+    /// The same key at another address: its config's address isn't the one the server lets it use.
+    func testTheSameKeyAtAnotherAddressIsCutOff() throws {
+        let here = try setup()
+        var backup = document(here)
+        backup.devices[1].address = "10.7.0.50"
+        XCTAssertEqual(backup.cutOff(from: here), [TetherBackup.CutOff(name: "MacBook", publicKey: here.peers[1].publicKey, reason: .otherAddress)])
+    }
+
+    /// The proxy on here goes off with a backup without one, or with it off. Off here, or on in the
+    /// backup, it's not cut off.
+    func testABackupWithoutTheProxyOnCutsItOff() throws {
+        var here = try setup()
+        here.turnProxy(on: true)
+        let proxy = TetherBackup.CutOff(name: ProxyStatus.name, publicKey: nil, reason: .proxyOff)
+        var backup = document(here)
+        XCTAssertEqual(backup.cutOff(from: here), [])
+        backup.proxy?.on = false
+        XCTAssertEqual(backup.cutOff(from: here), [proxy])
+        backup.proxy = nil
+        XCTAssertEqual(backup.cutOff(from: here), [proxy])
+        here.turnProxy(on: false)
+        XCTAssertEqual(backup.cutOff(from: here), [])
+        here.proxy = nil
+        XCTAssertEqual(backup.cutOff(from: here), [])
     }
 
     // MARK: Time
