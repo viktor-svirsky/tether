@@ -266,7 +266,12 @@ final class AddDeviceTests: TetherUITestCase {
             window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
                 .press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
         }
-        drag(from: 0.3, to: 0.5)
+        // From the space between the box and Done, which is on the scrolling content and on no control: at the
+        // largest text size on iOS 27.1 a fixed point fell on the name's field, and the drag selected its text
+        // instead of lowering the keyboard (#390).
+        let box = element("add.nameBox").frame, done = element("add.done").frame
+        let gap = (box.maxY + done.minY) / 2 / window.frame.height
+        drag(from: gap, to: gap + 0.2)
         waitUntilGone(app.keyboards.firstMatch)
         for _ in 0..<4 { drag(from: 0.6, to: 0.2) }
         waitUntilStill(element("add.nameBox"))
