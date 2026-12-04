@@ -171,8 +171,8 @@ struct RestoreFile: Identifiable {
     }
 }
 
-/// The Restore sheet: the passphrase, then what's in the backup and what stops connecting, then
-/// the confirmation.
+/// The Restore sheet: the passphrase, then what's in the backup, the settings it changes and what
+/// stops connecting, then the confirmation.
 struct RestoreSheet: View {
     @ObservedObject var model: Model
     let file: RestoreFile
@@ -182,6 +182,11 @@ struct RestoreSheet: View {
     @State private var problem: String?
     @State private var opened: TetherBackup?
     @State private var confirming = false
+    /// What the confirmation names, as it was when Restore was tapped: the restore goes ahead only
+    /// while it's still so (#388).
+    @State private var warned: [TetherBackup.CutOff] = []
+    /// Add a device's code worked when Restore was tapped, so the confirmation says it stops.
+    @State private var codeWorked = false
 
     var body: some View {
         NavigationStack {
@@ -249,7 +254,8 @@ struct RestoreSheet: View {
     }
 
     @ViewBuilder private func preview(_ backup: TetherBackup) -> some View {
-        let missing = backup.missing(from: currentSetup)
+        let cutOff = model.cutOff(by: backup)
+        let changes = model.settingsChanges(by: backup)
         // As restore saves them: names cleaned up. Open checked it restores, so nothing's lost to try?.
         let restored = try? backup.setup()
         Section {
@@ -267,44 +273,69 @@ struct RestoreSheet: View {
             if let proxy = restored?.proxy {
                 row(ProxyStatus.name, value: proxy.on ? "On" : "Off").accessibilityIdentifier("restore.proxy")
             }
-            if backup.settings != nil { row("Settings", value: "").accessibilityIdentifier("restore.settings") }
         } header: {
             PaperHeader(title: "In the backup")
         }
         .paperRow()
-        if !missing.isEmpty {
+        settings(changes.filter { !$0.notice }, title: "Settings that change")
+        settings(changes.filter(\.notice), title: Copy.notifyMeWhen)
+        if !cutOff.isEmpty {
             Section {
-                ForEach(missing) {
-                    DashLabel($0.name, note: "Stops connecting after the restore.")
+                ForEach(cutOff, id: \.self) {
+                    DashLabel($0.name, note: $0.reason.text)
                         .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("restore.missing.\($0.name)")
+                        .accessibilityIdentifier("restore.cutOff.\($0.name)")
                 }
             } header: {
-                PaperHeader(title: "Not in the backup")
+                PaperHeader(title: "Stop connecting")
             }
             .paperRow()
         }
         Section {
             if let problem { line(problem, id: "restore.problem") }
-            Button("Restore") { confirming = true }
-                .buttonStyle(InkCapsuleButtonStyle())
-                .accessibilityIdentifier("restore.restore")
-                .confirmationDialog("Replace this iPhone's devices?", isPresented: $confirming, titleVisibility: .visible) {
-                    Button("Restore", role: .destructive) {
-                        if model.restore(backup) { dismiss() } else { problem = Backup.Failure.couldNotSave.text }
-                    }
-                } message: {
-                    Text(Backup.confirmation(missing: missing.map(\.name)))
-                }
+            Button("Restore") {
+                warned = cutOff
+                codeWorked = model.addCodeWorks
+                problem = nil
+                confirming = true
+            }
+            .buttonStyle(InkCapsuleButtonStyle())
+            .accessibilityIdentifier("restore.restore")
+            .confirmationDialog("Replace this iPhone's devices?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Restore", role: .destructive) { restore(backup) }
+            } message: {
+                Text(Backup.confirmation(cutOff: warned, codeWorks: codeWorked))
+            }
         }
         .paperRow()
     }
 
-    /// The devices on this iPhone now, as the main screen lists them.
-    private var currentSetup: WireGuardSetup {
-        var setup = WireGuardSetup.new()
-        setup.peers = model.wireGuardPeers
-        return setup
+    /// The settings that change, "old → new" under each title, so a long value wraps. None, no section.
+    @ViewBuilder private func settings(_ changes: [TetherBackup.Settings.Change], title: String) -> some View {
+        if !changes.isEmpty {
+            Section {
+                ForEach(changes, id: \.title) {
+                    DashLabel($0.title, note: $0.shown)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel($0.spoken)
+                        .accessibilityIdentifier("restore.setting.\($0.title)")
+                }
+            } header: {
+                PaperHeader(title: title)
+            }
+            .paperRow()
+        }
+    }
+
+    /// A device claimed, removed or renamed since Restore was tapped changes what the confirmation
+    /// should have named: nothing is restored, the list above shows the new one, and Restore is
+    /// tapped again after a look at it, not by reflex in a dialog that came back.
+    private func restore(_ backup: TetherBackup) {
+        switch model.restore(backup, cutOff: warned) {
+        case .restored: dismiss()
+        case .devicesChanged: problem = Copy.restoreDevicesChanged
+        case .notSaved: problem = Backup.Failure.couldNotSave.text
+        }
     }
 
     private func row(_ title: String, value: String) -> some View {

@@ -306,7 +306,7 @@ func TestTheStatsListBothAddresses(t *testing.T) {
 	s, at4, at6, _ := proxyOn6(t, netip.IPv6Loopback(), "::1/64")
 	exported(t, s)
 	read := func() []string {
-		js, _ := statsJSON()
+		js, _ := statsJSON(false)
 		var m struct {
 			Proxy map[string]json.RawMessage `json:"proxy"`
 		}

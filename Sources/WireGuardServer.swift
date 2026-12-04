@@ -51,7 +51,7 @@ final class WireGuardServer {
 
     func stop() {
         guard running else { return }
-        let last = currentRun()
+        let last = currentRun(reading: TetherWGStats)
         carried.absorb(last.totals)
         carriedDevices.absorb(last.peers)
         carriedProxy.absorb(last.proxy.traffic)
@@ -120,8 +120,14 @@ final class WireGuardServer {
     /// Counters that only grow, across restarts, the totals, each device's and the proxy's. Which devices are
     /// connected, the last config that knocked but no longer works, and each address's from the last
     /// minute for the config page (#63), only while running.
-    func snapshot() -> ServerSnapshot {
-        let run = running ? currentRun() : ServerSnapshot()
+    func snapshot() -> ServerSnapshot { snapshot(reading: TetherWGStats) }
+
+    /// `snapshot()` after Go reads the devices' handshakes again, which it otherwise does a second
+    /// after one at the soonest, and every 10 seconds (#388).
+    func freshSnapshot() -> ServerSnapshot { snapshot(reading: TetherWGFreshStats) }
+
+    private func snapshot(reading stats: () -> UnsafeMutablePointer<CChar>?) -> ServerSnapshot {
+        let run = running ? currentRun(reading: stats) : ServerSnapshot()
         var proxy = run.proxy
         proxy.traffic = carriedProxy.apply(to: run.proxy.traffic)
         return ServerSnapshot(totals: carried.apply(to: run.totals), peers: carriedDevices.apply(to: run.peers), proxy: proxy,
@@ -131,8 +137,8 @@ final class WireGuardServer {
     /// This run's stats. Stats it can't read leave the last counters it read, so a stop still carries
     /// what the run counted, with no device shown as connected, and the failure is logged once, not
     /// every second.
-    private func currentRun() -> ServerSnapshot {
-        guard let json = take(TetherWGStats()) else { return lastRun.disconnected }
+    private func currentRun(reading stats: () -> UnsafeMutablePointer<CChar>?) -> ServerSnapshot {
+        guard let json = take(stats()) else { return lastRun.disconnected }
         do {
             lastRun = try Stats.read(Data(json.utf8))
             statsProblem = nil

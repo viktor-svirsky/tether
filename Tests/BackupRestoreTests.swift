@@ -16,7 +16,13 @@ final class BackupRestoreTests: XCTestCase {
     private var vpn: String?
     private var sceneActive = true
     private var now = Date(timeIntervalSince1970: 1_800_000_000)
-    private var calendar = Calendar.autoupdatingCurrent
+    /// Gregorian in UTC, so the reset days fall on the dates the tests name wherever they run. One
+    /// test moves it to another time zone.
+    private var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
     private var log: [String] = []
     private let usageDefaults: UserDefaults = {
         let defaults = UserDefaults(suiteName: "BackupRestoreTests.usage")!
@@ -131,6 +137,25 @@ final class BackupRestoreTests: XCTestCase {
         XCTAssertFalse(devices.needsReset)
         XCTAssertEqual(devices.setup.peers, here.peers)
         XCTAssertNil(devices.setup.pendingRestore)
+    }
+
+    /// A record saved before `clearUsage` was added (#396) is still read, with nothing to clear, so a
+    /// restore cut off by that version still finishes.
+    func testARecordFromBeforeClearUsageIsStillRead() throws {
+        var here = WireGuardSetup.new()
+        _ = try XCTUnwrap(here.addPeer(name: "iPad"))
+        let mark = UUID()
+        here.pendingRestore = WireGuardSetup.PendingRestore(restoredAt: now, settings: vpnOnly(), clearMarks: [mark], clearUsage: [UUID()])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(here)) as? [String: Any])
+        var record = try XCTUnwrap(json["pendingRestore"] as? [String: Any])
+        record["clearUsage"] = nil
+        json["pendingRestore"] = record
+        let saved = InMemorySecrets()
+        saved.data = try JSONSerialization.data(withJSONObject: json)
+        let pending = try XCTUnwrap(WireGuardDevices(secrets: saved).setup.pendingRestore)
+        XCTAssertEqual(pending.clearMarks, [mark])
+        XCTAssertEqual(pending.clearUsage, [])
+        XCTAssertEqual(pending.settings, vpnOnly())
     }
 
     func testARestoreThatCantBeSavedChangesNothing() throws {
@@ -261,6 +286,190 @@ final class BackupRestoreTests: XCTestCase {
         session.openAddWindow()
         let ready = try XCTUnwrap(server.lastSetup?.ready)
         XCTAssertNotEqual(ready.publicKey, oldReady.publicKey)
+    }
+
+    /// The iPad is in the backup by its key, with where an older config pointed. Its config here
+    /// points where Tether listens now, so it keeps that, and its row doesn't ask for a new config
+    /// before it connects.
+    func testADeviceKeptByKeyKeepsWhereItsConfigPointsHere() throws {
+        var here = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(here.addPeer(name: "iPad", host: hotspot))
+        makeSession(saved: here)
+        address = hotspot
+        session.syncWithHotspot()
+        var backup = here
+        backup.pointPeers([ipad.address], at: "2001:db8::9")
+        XCTAssertTrue(session.restoreWireGuard(backup))
+        let restored = try XCTUnwrap(session.wireGuardPeers.first)
+        XCTAssertEqual(restored.host, hotspot)
+        XCTAssertFalse(session.needsNewConfig(restored))
+        XCTAssertEqual(try stored().peers.first?.host, hotspot, "saved so")
+    }
+
+    /// A device kept by its key whose host isn't known here, saved before Tether kept it, keeps the
+    /// backup's: that's the only one there is.
+    func testADeviceWithNoHostHereKeepsTheBackups() throws {
+        var here = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(here.addPeer(name: "iPad"))
+        XCTAssertNil(ipad.host)
+        makeSession(saved: here)
+        var backup = here
+        backup.pointPeers([ipad.address], at: "2001:db8::9")
+        XCTAssertTrue(session.restoreWireGuard(backup))
+        XCTAssertEqual(session.wireGuardPeers.first?.host, "2001:db8::9")
+        XCTAssertEqual(try stored().peers.first?.host, "2001:db8::9", "saved so")
+    }
+
+    // MARK: Checked again on Restore (#388)
+
+    private func backupFile(_ setup: WireGuardSetup, settings: TetherBackup.Settings? = nil) -> TetherBackup {
+        TetherBackup(setup: setup, settings: settings, made: now, app: "1.15.0 (812)")
+    }
+
+    /// The warning listed the iPad and the Pixel. Add a device closed 5 minutes before, and its code
+    /// is claimed after the warning showed: Restore saves nothing, stops nothing, and hands back the
+    /// new list, which a second Restore with it restores.
+    func testADeviceAddedAfterTheWarningStopsTheRestore() throws {
+        _ = try sharing()
+        session.openAddWindow()
+        session.closeAddWindow()
+        let backup = backupFile(try otherBackup().setup, settings: vpnOnly())
+        let shown = backup.cutOff(from: try XCTUnwrap(session.backupSetup))
+        XCTAssertEqual(shown.map(\.name), ["iPad", "Pixel"])
+        now += 5 * 60
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        server.connected = [ready.address]
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.count, 3, "claimed")
+        let saved = secrets.data
+        let settings = settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings") as NSDictionary?
+        let result = session.restore(backup, cutOff: shown)
+        let now = backup.cutOff(from: try XCTUnwrap(session.backupSetup))
+        XCTAssertEqual(now.map(\.name), ["iPad", "Pixel", "Device"])
+        XCTAssertEqual(result, .devicesChanged(now))
+        XCTAssertEqual(secrets.data, saved, "nothing saved")
+        XCTAssertEqual(settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings") as NSDictionary?, settings)
+        XCTAssertEqual(server.stops, 0)
+        XCTAssertTrue(server.running)
+        XCTAssertNotEqual(server.lastSetup?.serverPrivateKey, backup.serverPrivateKey)
+        XCTAssertEqual(session.restore(backup, cutOff: now), .restored)
+        XCTAssertEqual(server.lastSetup?.serverPrivateKey, backup.serverPrivateKey)
+    }
+
+    /// A device that connected with the code since the server last read the handshakes counts too:
+    /// Restore has the server read them first.
+    func testADeviceConnectedSinceTheLastReadStopsTheRestore() throws {
+        _ = try sharing()
+        session.openAddWindow()
+        let backup = backupFile(try otherBackup().setup)
+        let shown = backup.cutOff(from: try XCTUnwrap(session.backupSetup))
+        server.connectedUnread = [try XCTUnwrap(session.wireGuardReady).address]
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.count, 2, "not read yet")
+        guard case let .devicesChanged(now) = session.restore(backup, cutOff: shown) else { return XCTFail("restored") }
+        XCTAssertEqual(now.map(\.name), ["iPad", "Pixel", "Device"])
+        XCTAssertEqual(server.stops, 0)
+    }
+
+    /// The code is used while Add a device is open, and its claim can't be saved: the device isn't
+    /// listed, so a restore now would cut it off without the warning naming it. Nothing is restored,
+    /// and once the next read saves the claim, the new list names it.
+    func testADeviceWhoseClaimCantBeSavedStopsTheRestore() throws {
+        _ = try sharing()
+        session.openAddWindow()
+        let backup = backupFile(try otherBackup().setup)
+        let shown = backup.cutOff(from: try XCTUnwrap(session.backupSetup))
+        server.connectedUnread = [try XCTUnwrap(session.wireGuardReady).address]
+        secrets.nextSavesFail = 1
+        let saved = secrets.data
+        XCTAssertEqual(session.restore(backup, cutOff: shown), .notSaved)
+        XCTAssertEqual(secrets.data, saved, "nothing saved")
+        XCTAssertEqual(server.stops, 0)
+        XCTAssertNotEqual(server.lastSetup?.serverPrivateKey, backup.serverPrivateKey)
+        XCTAssertEqual(session.wireGuardPeers.count, 2)
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.count, 3, "claimed")
+        guard case let .devicesChanged(list) = session.restore(backup, cutOff: shown) else { return XCTFail("restored") }
+        XCTAssertEqual(list.map(\.name), ["iPad", "Pixel", "Device"])
+    }
+
+    /// Add a device closed 10 minutes ago. Its code was used 2 seconds before then, which neither
+    /// the server's read of the handshakes nor the watcher's end of the window has seen: Restore
+    /// claims it before the code goes, so the new list names it.
+    func testADeviceConnectedJustBeforeTheWindowEndedStopsTheRestore() throws {
+        _ = try sharing()
+        session.openAddWindow()
+        session.closeAddWindow()
+        let backup = backupFile(try otherBackup().setup)
+        let shown = backup.cutOff(from: try XCTUnwrap(session.backupSetup))
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        now += AddWindow.afterClose - 2
+        server.connectedUnread = [ready.address]
+        server.handshakes = [ready.address: now]
+        now += 3
+        XCTAssertFalse(session.addWindowOpen)
+        guard case let .devicesChanged(list) = session.restore(backup, cutOff: shown) else { return XCTFail("restored") }
+        XCTAssertEqual(list.map(\.name), ["iPad", "Pixel", "Device"])
+        XCTAssertEqual(server.stops, 0)
+    }
+
+    /// A pause, or where a device's config points, changes on its own and isn't in the warning, so
+    /// it doesn't count. A new name is in it, so it does.
+    func testOnlyANameKeyOrReasonChangeStopsTheRestore() throws {
+        let (ipad, _) = try sharing()
+        let backup = backupFile(try otherBackup().setup)
+        let shown = backup.cutOff(from: try XCTUnwrap(session.backupSetup))
+        session.pauseWireGuardDevice(ipad.id)
+        server.connected = [ipad.address]
+        server.endpoints = [ipad.address: "172.20.10.4:5000"]
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.first?.host, hotspot)
+        XCTAssertEqual(backup.cutOff(from: try XCTUnwrap(session.backupSetup)), shown)
+        session.renameWireGuardDevice(ipad.id, to: "Kitchen iPad")
+        guard case let .devicesChanged(now) = session.restore(backup, cutOff: shown) else { return XCTFail("restored") }
+        XCTAssertEqual(now.map(\.name), ["Kitchen iPad", "Pixel"])
+        XCTAssertEqual(session.restore(backup, cutOff: now), .restored)
+    }
+
+    /// A device removed after the warning showed changes the list too: nothing is restored, and the
+    /// new list leaves it out.
+    func testADeviceRemovedAfterTheWarningStopsTheRestore() throws {
+        let (_, pixel) = try sharing()
+        let backup = backupFile(try otherBackup().setup)
+        let shown = backup.cutOff(from: try XCTUnwrap(session.backupSetup))
+        XCTAssertEqual(shown.map(\.name), ["iPad", "Pixel"])
+        XCTAssertTrue(session.removeWireGuardDevice(pixel.id))
+        let saved = secrets.data
+        guard case let .devicesChanged(now) = session.restore(backup, cutOff: shown) else { return XCTFail("restored") }
+        XCTAssertEqual(now.map(\.name), ["iPad"])
+        XCTAssertEqual(secrets.data, saved, "nothing saved")
+        XCTAssertEqual(server.stops, 0)
+        XCTAssertEqual(session.restore(backup, cutOff: now), .restored)
+    }
+
+    /// The proxy turned on or off after the warning showed changes whether it's listed as turning
+    /// off, so either way nothing is restored until the new list is confirmed.
+    func testTheProxyToggledAfterTheWarningStopsTheRestore() throws {
+        _ = try sharing()
+        let backup = backupFile(try otherBackup().setup) // no proxy
+        let shown = backup.cutOff(from: try XCTUnwrap(session.backupSetup))
+        XCTAssertFalse(shown.contains { $0.reason == .proxyOff })
+        XCTAssertTrue(session.setProxy(on: true))
+        guard case let .devicesChanged(on) = session.restore(backup, cutOff: shown) else { return XCTFail("restored") }
+        XCTAssertEqual(on.last, TetherBackup.CutOff(name: ProxyStatus.name, publicKey: nil, reason: .proxyOff))
+        XCTAssertTrue(session.setProxy(on: false))
+        guard case let .devicesChanged(off) = session.restore(backup, cutOff: on) else { return XCTFail("restored") }
+        XCTAssertEqual(off, shown)
+        XCTAssertEqual(server.stops, 0)
+        XCTAssertEqual(session.restore(backup, cutOff: off), .restored)
+    }
+
+    /// While the setup can't be read, nothing is restored, and nothing says the list changed.
+    func testARestoreWhileTheSetupCantBeReadIsNotSaved() throws {
+        makeSession(locked: true)
+        let backup = backupFile(try otherBackup().setup)
+        XCTAssertEqual(session.restore(backup, cutOff: []), .notSaved)
+        XCTAssertNil(secrets.data)
     }
 
     /// The proxy keeps this iPhone's id, so its count here goes on, and takes the backup's on, pause and limit.
@@ -415,7 +624,7 @@ final class BackupRestoreTests: XCTestCase {
         XCTAssertFalse(LocalNetworks.allowed(in: settingsDefaults))
         XCTAssertEqual(DNSChoice.saved(in: settingsDefaults), .quad9)
         XCTAssertFalse(session.overLimit(ipad.id))
-        XCTAssertFalse(MonthlyUsage.load(from: usageDefaults).resumedOver(ipad.id, at: now, calendar: .autoupdatingCurrent), "saved")
+        XCTAssertFalse(MonthlyUsage.load(from: usageDefaults).resumedOver(ipad.id, at: now, calendar: calendar), "saved")
         XCTAssertTrue(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
         address = hotspot
         session.syncWithHotspot()
@@ -673,7 +882,52 @@ final class BackupRestoreTests: XCTestCase {
         session.sampleTraffic()
         session.saveUsage()
         XCTAssertTrue(session.restoreWireGuard(try otherBackup().setup))
-        XCTAssertEqual(MonthlyUsage.load(from: usageDefaults).of(ipad.id, at: now, calendar: .autoupdatingCurrent).thisMonth, TrafficTotals())
+        XCTAssertEqual(MonthlyUsage.load(from: usageDefaults).of(ipad.id, at: now, calendar: calendar).thisMonth, TrafficTotals())
+    }
+
+    /// The iPad used 2 GB, saved, then was removed, which drops its count only in memory until the
+    /// next save. A restore brings it back and is cut off right after the Keychain write, before
+    /// UserDefaults keeps any of it, so the 2 GB are still on disk: the next launch starts it at
+    /// zero, as the restore would have.
+    func testARemovedDeviceRestoredByACutOffRestoreStartsAtZero() throws {
+        let (ipad, _) = try sharing()
+        server.peerTraffic = ["10.7.0.2": gigabytes(2)]
+        session.sampleTraffic()
+        session.saveUsage()
+        let backup = try XCTUnwrap(session.backupSetup)
+        XCTAssertTrue(session.removeWireGuardDevice(ipad.id))
+        XCTAssertEqual(MonthlyUsage.load(from: usageDefaults).of(ipad.id, at: now, calendar: calendar).thisMonth, gigabytes(2))
+        let usage = try XCTUnwrap(usageDefaults.persistentDomain(forName: "BackupRestoreTests.usage"))
+        let settings = settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings") ?? [:]
+        XCTAssertTrue(session.restoreWireGuard(backup))
+        XCTAssertEqual(session.usage(of: ipad.id).thisMonth, TrafficTotals())
+        usageDefaults.setPersistentDomain(usage, forName: "BackupRestoreTests.usage")
+        settingsDefaults.setPersistentDomain(settings, forName: "BackupRestoreTests.settings")
+        log = []
+        launch()
+        XCTAssertTrue(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+        XCTAssertEqual(session.usage(of: ipad.id).thisMonth, TrafficTotals())
+        XCTAssertEqual(MonthlyUsage.load(from: usageDefaults).of(ipad.id, at: now, calendar: calendar).thisMonth, TrafficTotals(), "saved")
+    }
+
+    /// The restore that brought the iPad back ran through, and the iPad used 1 GB since: the next
+    /// launch, with the record still there, keeps it. Only a restore cut off starts it at zero.
+    func testTheLaunchAfterARestoreKeepsWhatARestoredDeviceUsedSince() throws {
+        let (ipad, _) = try sharing()
+        server.peerTraffic = ["10.7.0.2": gigabytes(2)]
+        session.sampleTraffic()
+        session.saveUsage()
+        let backup = try XCTUnwrap(session.backupSetup)
+        XCTAssertTrue(session.removeWireGuardDevice(ipad.id))
+        XCTAssertTrue(session.restoreWireGuard(backup))
+        server.peerTraffic = ["10.7.0.2": gigabytes(1)]
+        session.sampleTraffic()
+        session.saveUsage()
+        XCTAssertNotNil(try stored().pendingRestore)
+        log = []
+        launch()
+        XCTAssertFalse(log.contains("WireGuard: finishing a restore that was cut off"), "\(log)")
+        XCTAssertEqual(session.usage(of: ipad.id).thisMonth, gigabytes(1))
     }
 
     /// The backup moves the reset day from the 1st to the 15th at 22:00 on January 14 in Honolulu: the
@@ -741,7 +995,7 @@ final class BackupRestoreTests: XCTestCase {
         session.sampleTraffic()
         session.resumeWireGuardDevice(ipad.id)
         session.saveUsage()
-        XCTAssertTrue(MonthlyUsage.load(from: usageDefaults).resumedOver(ipad.id, at: now, calendar: .autoupdatingCurrent))
+        XCTAssertTrue(MonthlyUsage.load(from: usageDefaults).resumedOver(ipad.id, at: now, calendar: calendar))
         let usage = try XCTUnwrap(usageDefaults.persistentDomain(forName: "BackupRestoreTests.usage"))
         let settings = try XCTUnwrap(settingsDefaults.persistentDomain(forName: "BackupRestoreTests.settings"))
         var backup = try XCTUnwrap(session.backupSetup)

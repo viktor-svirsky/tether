@@ -28,6 +28,9 @@ final class FakeServer: WireGuardServing {
     /// What the next snapshot reports. Connected only while running, and the counters always, as
     /// the real server carries them across restarts.
     var connected: Set<String> = []
+    /// Devices whose handshake came since the server last read them: a snapshot doesn't report them
+    /// yet, a fresh one does, and moves them to `connected`, as Go's stats do (WireGuard/server.go).
+    var connectedUnread: Set<String> = []
     var totals = TrafficTotals()
     var peerTraffic: [String: TrafficTotals] = [:]
     /// Where a connected device's last handshake came from, ip:port, by tunnel address.
@@ -138,6 +141,14 @@ final class FakeServer: WireGuardServing {
         return ServerSnapshot(totals: totals, peers: peers, proxy: proxy, stale: running ? stale : nil,
                               recentStale: running ? earlierStale + [stale].compactMap(\.self) : [],
                               diagnostics: running ? runDiagnostics : ServerDiagnostics(), probes: running ? probes : [:])
+    }
+
+    func freshSnapshot() -> ServerSnapshot {
+        if running {
+            connected.formUnion(connectedUnread)
+            connectedUnread = []
+        }
+        return snapshot()
     }
 
     private var runDiagnostics: ServerDiagnostics {

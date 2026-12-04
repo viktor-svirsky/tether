@@ -138,8 +138,38 @@ func TestSetPageWithNoServerDoesNothing(t *testing.T) {
 }
 
 func TestStatsWithNoServerAreNone(t *testing.T) {
-	if js, ok := statsJSON(); ok {
-		t.Fatalf("stats %s with no server", js)
+	for _, fresh := range []bool{false, true} {
+		if js, ok := statsJSON(fresh); ok {
+			t.Fatalf("stats %s with no server", js)
+		}
+	}
+}
+
+// The stats serve the handshakes as of the last read, which comes a second after one at the
+// soonest, see noticeHandshake. Fresh stats read them first, so a device that has just connected
+// is connected in them (#388). setup's clock never fires that read on its own.
+func TestFreshStatsReadTheHandshakesFirst(t *testing.T) {
+	s, c := setup(t)
+	exported(t, s)
+	if _, err := fetch(t, c, tcpServer(t, 10)); err != nil {
+		t.Fatal(err)
+	}
+	connected := func(fresh bool) bool {
+		js, ok := statsJSON(fresh)
+		if !ok {
+			t.Fatal("no stats from a running server")
+		}
+		var m statsMessage
+		if err := json.Unmarshal([]byte(js), &m); err != nil {
+			t.Fatal(err)
+		}
+		return len(m.Peers) == 1 && m.Peers[0].Connected
+	}
+	if connected(false) {
+		t.Fatal("connected before the handshakes were read again: the test shows nothing")
+	}
+	if !connected(true) {
+		t.Fatal("fresh stats don't show the device that just connected")
 	}
 }
 
@@ -157,7 +187,7 @@ func TestStatsMatchTheFixtureSwiftReads(t *testing.T) {
 	}
 	probed(t, s, "10.7.0.2")
 	exported(t, s)
-	js, ok := statsJSON()
+	js, ok := statsJSON(false)
 	if !ok {
 		t.Fatal("no stats from a running server")
 	}

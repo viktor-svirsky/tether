@@ -209,6 +209,10 @@ struct WireGuardSetup: Codable, Equatable {
         /// The devices, and the proxy, whose limit the restore changed: a resume over the old one, or
         /// its notice, doesn't hold for the new one.
         var clearMarks: [UUID] = []
+        /// The devices it brought back that weren't here: one removed here starts at zero, as it does
+        /// in the usage the restore saves, not with the count from before the removal, which may
+        /// still be on disk when the restore is cut off.
+        var clearUsage: [UUID] = []
     }
 
     /// Everyone the server can let in: the devices, and whoever scans the QR code next.
@@ -392,6 +396,20 @@ extension WireGuardSetup {
         proxy = try container.decodeIfPresent(Proxy.self, forKey: .proxy)
         ready = try container.decodeIfPresent(Ready.self, forKey: .ready)
         pendingRestore = try? container.decodeIfPresent(PendingRestore.self, forKey: .pendingRestore)
+    }
+}
+
+extension WireGuardSetup.PendingRestore {
+    /// As synthesized, except that `clearUsage`, added after the record was first saved (#396), may
+    /// be missing: such a record still finishes its restore, with no usage to clear.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        restoredAt = try container.decode(Date.self, forKey: .restoredAt)
+        timeZone = try container.decodeIfPresent(TimeZone.self, forKey: .timeZone)
+        settings = try container.decodeIfPresent(TetherBackup.Settings.self, forKey: .settings)
+        clearMarks = try container.decode([UUID].self, forKey: .clearMarks)
+        clearUsage = try container.decodeIfPresent([UUID].self, forKey: .clearUsage) ?? []
     }
 }
 

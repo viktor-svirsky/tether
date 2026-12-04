@@ -210,7 +210,7 @@ final class Model: ObservableObject {
     /// Set in a demo launch (`-TetherDemo`, see DemoMode.swift). Nothing real runs then.
     private var demo: DemoState?
     /// The `settingsScreen` and restore demos open on the Settings sheet.
-    var opensSettings: Bool { [.settingsScreen, .restoreBackup, .restoreBackupNewer].contains(demo?.scenario) }
+    var opensSettings: Bool { [.settingsScreen, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice].contains(demo?.scenario) }
     /// The restore demos open Settings' Restore sheet on their backup (#372).
     var opensRestore: RestoreFile? {
         demo?.backupFile().map { RestoreFile(name: Backup.fileName(made: DemoScenario.now, calendar: .current), contents: .success($0)) }
@@ -667,10 +667,23 @@ final class Model: ObservableObject {
     /// version can't decode it, which a newer Tether may (#372).
     var keysReadable: Bool { session.backupSetup != nil }
 
-    /// See `HotspotSession.restoreWireGuard`. The settings are written where Settings reads them.
-    func restore(_ backup: TetherBackup) -> Bool {
-        guard let setup = try? backup.setup() else { return false }
-        return session.restoreWireGuard(setup, settings: backup.settings)
+    /// What a restore of `backup` cuts off here (#388), none while the setup can't be read.
+    func cutOff(by backup: TetherBackup) -> [TetherBackup.CutOff] {
+        session.backupSetup.map(backup.cutOff) ?? []
+    }
+
+    /// Add a device's code works now, see `HotspotSession.addWindowOpen`: a restore ends it, and a
+    /// device that scanned it but hasn't connected can't be listed (#388).
+    var addCodeWorks: Bool { session.addWindowOpen }
+
+    /// The settings a restore of `backup` changes here (#388).
+    func settingsChanges(by backup: TetherBackup) -> [TetherBackup.Settings.Change] {
+        backup.settings?.changes(from: settingsDefaults, vpn: vpnInterface != nil) ?? []
+    }
+
+    /// See `HotspotSession.restore`. The settings are written where Settings reads them.
+    func restore(_ backup: TetherBackup, cutOff shown: [TetherBackup.CutOff]) -> HotspotSession.RestoreResult {
+        session.restore(backup, cutOff: shown)
     }
 
     func renameWireGuardDevice(_ id: WireGuardSetup.Peer.ID, to name: String) {

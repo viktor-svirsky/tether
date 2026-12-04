@@ -58,4 +58,20 @@ enum Copy {
 
     /// What every copy button and copied row says for a moment (L4).
     static let copied = "Copied"
+
+    /// The settings' titles in Settings, also in the list of what a restore changes (#388).
+    static let idleStopSetting = "Stop sharing when idle"
+    static let lowBatterySetting = "Stop sharing at low battery"
+    static let resetDaySetting = "Data counts reset on"
+    static let onlyThroughVPNSetting = "Only share through a VPN"
+    static let dnsSetting = "DNS"
+    /// Under the Your devices header it reads as one sentence. iOS's own switch is "Local Network" (M3).
+    static let localNetworksSetting = "The iPhone's Wi-Fi and VPN networks"
+    /// The same switch in a restore's list, where no header goes before it.
+    static let localNetworksChange = "Devices reach the iPhone's Wi-Fi and VPN networks"
+    /// The header over the notification switches.
+    static let notifyMeWhen = "Notify me when"
+    /// Under Restore when the devices here changed between its tap and the confirmation (#388): the
+    /// list above it is the new one.
+    static let restoreDevicesChanged = "The devices here changed. Check the list, then tap Restore again."
 }

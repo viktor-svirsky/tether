@@ -16,7 +16,7 @@ struct NotificationsView: View {
                     NoticeSwitch(kind: kind, store: model.settingsDefaults)
                 }
             } header: {
-                PaperHeader(title: "Notify me when")
+                PaperHeader(title: Copy.notifyMeWhen)
             } footer: {
                 // Short, and says when these apply at all, so it stays out from behind an (i).
                 Text("Only while Tether is in the background. While it's open, you see it on screen.")
