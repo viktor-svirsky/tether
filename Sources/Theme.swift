@@ -24,6 +24,15 @@ enum Theme {
 
     /// The gap between the dots of the grid, in points.
     static let dotSpacing: CGFloat = 16
+
+    /// A box on the paper for what's typed or copied, and for a warning: the card's colour with a
+    /// thin edge in the secondary colour, 3:1 or more like a control's edge, since white on paper
+    /// alone doesn't show. No shadow: that's the live card's, for what moves.
+    static var box: some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(card)
+            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(secondary, lineWidth: 1) }
+    }
 }
 
 /// The dot grid, one row of dots taller than the view. `offset` (0 up to one spacing) moves it.

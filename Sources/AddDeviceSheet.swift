@@ -202,7 +202,7 @@ struct AddDeviceSheet: View {
                     localNetworkWarning
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
-                        .background(Self.box)
+                        .background(Theme.box)
                         .transition(.opacity)
                 }
                 VStack(spacing: 0) {
@@ -375,7 +375,7 @@ struct AddDeviceSheet: View {
                 .accessibilityIdentifier("add.name")
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(Self.box)
+                .background(Theme.box)
                 // The box, for the tests: the text field's own frame is only the text.
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("add.nameBox")
@@ -406,15 +406,6 @@ struct AddDeviceSheet: View {
     /// Why the device's name couldn't be saved.
     private var nameProblem: String? {
         model.wireGuardDeviceProblem.flatMap { $0.device == naming.device ? $0.text : nil }
-    }
-
-    /// A box on the paper for what's typed or copied, and for a warning: the card's colour with a
-    /// thin edge in the secondary colour, 3:1 or more like a control's edge, since white on paper
-    /// alone doesn't show. No shadow: that's the live card's, for what moves.
-    private static var box: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(Theme.card)
-            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.secondary, lineWidth: 1) }
     }
 
     /// A short ease when a step's state changes. Nothing moves with Reduce Motion: it changes at once.
@@ -624,7 +615,7 @@ struct AddDeviceSheet: View {
                 .accessibilityIdentifier(copyID)
         }
         .padding(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 6))
-        .background(Self.box)
+        .background(Theme.box)
     }
 
     // MARK: The proxy (#78)
@@ -645,7 +636,7 @@ struct AddDeviceSheet: View {
                     localNetworkWarning
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
-                        .background(Self.box)
+                        .background(Theme.box)
                         .transition(.opacity)
                 }
                 if let problem = model.proxyProblem {
@@ -653,7 +644,7 @@ struct AddDeviceSheet: View {
                         .font(.subheadline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
-                        .background(Self.box)
+                        .background(Theme.box)
                         .accessibilityIdentifier("add.proxy.problem")
                         .transition(.opacity)
                 }
@@ -938,6 +929,10 @@ private struct KindButtonStyle: ButtonStyle {
 /// The one filled button of a page, Done or Continue: paper text on an ink capsule, so it keeps
 /// its contrast in both modes (ink is light in dark mode). It grows with the text.
 struct InkCapsuleButtonStyle: ButtonStyle {
+    /// Off until something is filled in: the secondary colour, so it reads as off and its text stays
+    /// legible, where 40% of the ink left it at 1.5:1 (#407).
+    var dimmed = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
@@ -946,7 +941,7 @@ struct InkCapsuleButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.vertical, 4)
             .padding(.horizontal, 20)
-            .background(Theme.ink, in: Capsule())
+            .background(dimmed ? Theme.secondary : Theme.ink, in: Capsule())
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
