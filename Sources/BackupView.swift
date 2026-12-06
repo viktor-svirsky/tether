@@ -70,9 +70,8 @@ struct BackupSheet: View {
             Button(action: make) {
                 if working { ProgressView().tint(Theme.paper) } else { Text("Make the backup") }
             }
-            .buttonStyle(InkCapsuleButtonStyle())
+            .buttonStyle(InkCapsuleButtonStyle(dimmed: rule != nil))
             .disabled(rule != nil || working)
-            .opacity(rule != nil ? 0.4 : 1)
             .accessibilityIdentifier("backup.create")
         }
         .paperRow()
@@ -228,9 +227,8 @@ struct RestoreSheet: View {
             Button { open(data) } label: {
                 if working { ProgressView().tint(Theme.paper) } else { Text("Open") }
             }
-            .buttonStyle(InkCapsuleButtonStyle())
+            .buttonStyle(InkCapsuleButtonStyle(dimmed: passphrase.isEmpty))
             .disabled(passphrase.isEmpty || working)
-            .opacity(passphrase.isEmpty ? 0.4 : 1)
             .accessibilityIdentifier("restore.open")
         }
         .paperRow()
@@ -360,11 +358,19 @@ private struct PassphraseField: View {
                 .font(.subheadline)
                 .foregroundStyle(Theme.ink)
                 .accessibilityHidden(true)
-            SecureField(title, text: $text)
+            // In Add a device's box, with its prompt in the secondary colour: bare, it read as the
+            // title twice, the second one faint (#407).
+            SecureField(title, text: $text, prompt: Text(title).foregroundStyle(Theme.secondary))
                 .foregroundStyle(Theme.ink)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .accessibilityIdentifier(id)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(Theme.box)
+                // The box, for the tests: the field's own frame is only the text.
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("\(id)Box")
         }
     }
 }

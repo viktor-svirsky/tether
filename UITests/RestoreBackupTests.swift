@@ -20,6 +20,25 @@ final class RestoreBackupTests: TetherUITestCase {
         element("restore.open").tap()
     }
 
+    /// The passphrase is a field you can see, a box like Add a device's Name, not a word and a faint
+    /// copy of it, and Open, before there's a passphrase to open with, reads as off but legible (#407).
+    func testThePassphraseLooksLikeAFieldAndOpenStaysLegible() throws {
+        for appearance in [XCUIDevice.Appearance.light, .dark] {
+            XCUIDevice.shared.appearance = appearance
+            launch(.restoreBackup, screen: "restore.passphrase")
+            let box = element("restore.passphraseBox")
+            XCTAssertTrue(box.exists, "the field has a box")
+            XCTAssertGreaterThanOrEqual(box.frame.height, 44, "a box, not only the text's line")
+            let prompt = try XCTUnwrap(weakestTextContrast(of: element("restore.passphrase")), "no prompt drawn")
+            XCTAssertGreaterThanOrEqual(prompt, 4.5, "the prompt reads, not a faint copy of the title")
+            let open = reveal(element("restore.open"))
+            waitUntilStill(open)
+            XCTAssertFalse(open.isEnabled)
+            XCTAssertGreaterThanOrEqual(textContrast(of: open), 4.5, "Open's text on its fill, \(appearance == .dark ? "dark" : "light")")
+            app.terminate()
+        }
+    }
+
     func testAWrongPassphraseSaysTetherCantOpenIt() {
         open(with: "not the passphrase")
         let problem = element("restore.problem")
