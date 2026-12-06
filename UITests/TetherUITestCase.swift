@@ -106,25 +106,27 @@ class TetherUITestCase: XCTestCase {
     /// Scrolls until the element is fully on screen, clear of the navigation bar and the home indicator, so a tap lands on it.
     /// A List only keeps rows near the screen, so an element can exist and still be off screen: `isHittable` is not enough.
     /// Looks down the list first, then back up. Once the element exists, one drag moves it to the middle of the screen.
-    /// Stops when a drag no longer moves the element (an end of the list), and then accepts an element that is at least tappable.
+    /// Stops when two drags in a row don't move the element (an end of the list), and then accepts an element that is at least
+    /// tappable. Not after one: on the iOS 26.5 runner a drag once moved nothing on a sheet that had room to scroll.
     @discardableResult
     func reveal(_ element: XCUIElement, maxSwipes: Int = 14, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let window = app.windows.firstMatch.frame
         // With the keyboard up, what it covers can't be tapped: the screen ends at its top.
-        let keyboard = app.keyboards.firstMatch
-        let top: CGFloat = 110, bottom = keyboard.exists ? keyboard.frame.minY - 8 : window.maxY - 50
+        let top: CGFloat = 110, bottom = keyboardFrame.map { $0.minY - 8 } ?? window.maxY - 50
         let page = (bottom - top) * 0.8
         func inPlace() -> Bool {
             element.exists && element.isHittable && element.frame.minY >= top && element.frame.maxY <= bottom
         }
         var lastFrame: CGRect?
+        var stalls = 0
         var pagesDown = 0
         var turns = 0
         while !inPlace() && turns < 3 * maxSwipes {
             turns += 1
             if element.exists {
                 let frame = element.frame
-                if frame == lastFrame { break }
+                stalls = frame == lastFrame ? stalls + 1 : 0
+                if stalls == 2 { break }
                 lastFrame = frame
                 // A row taller than the space lines up its top, so its first line is on screen.
                 let target = frame.height > bottom - top ? top + frame.height / 2 : (top + bottom) / 2
@@ -153,8 +155,7 @@ class TetherUITestCase: XCTestCase {
         // drag on a full-width list didn't scroll it.
         let x = max(list.frame.minX + 2, 8) - list.frame.minX
         // Above the keyboard when it's up: a drag that starts on a key moves nothing.
-        let keyboard = app.keyboards.firstMatch
-        let bottom = keyboard.exists ? min(list.frame.maxY, keyboard.frame.minY) : list.frame.maxY
+        let bottom = keyboardFrame.map { min(list.frame.maxY, $0.minY) } ?? list.frame.maxY
         let y = distance > 0 ? (bottom - list.frame.minY) * 0.8 : list.frame.height * 0.2
         let start = list.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)),
@@ -314,8 +315,16 @@ class TetherUITestCase: XCTestCase {
 
     /// The keyboard covers the bottom of the screen, so the audit reads whatever is behind it.
     private func underKeyboard(_ element: XCUIElement) -> Bool {
+        keyboardFrame.map { element.frame.intersects($0) } ?? false
+    }
+
+    /// Where the keyboard is, or nil when it's down. From `snapshot()`, which throws when a closing keyboard has gone since `exists`;
+    /// `frame` fails the test instead ("No matches found for … Keyboard" in `testBackUpAtALargeTextSize`, iOS 26.5 runner).
+    /// `exists` first: `snapshot()` retries for 2 s when there's no keyboard, and alone it made the suite run 35% longer, past the job's 4 hours.
+    var keyboardFrame: CGRect? {
         let keyboard = app.keyboards.firstMatch
-        return keyboard.exists && element.frame.intersects(keyboard.frame)
+        guard keyboard.exists else { return nil }
+        return try? keyboard.snapshot().frame
     }
 
     func audit(types: XCUIAccessibilityAuditType = XCUIAccessibilityAuditType.all.subtracting([.dynamicType, .textClipped]),
