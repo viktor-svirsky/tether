@@ -25,10 +25,15 @@ final class DeviceViewTests: TetherUITestCase {
     /// demo's iPad carries all of the demo's traffic, so its speeds and peak are the main screen's.
     func testAConnectedDeviceShowsItsOwnSpeedGraph() {
         launch(.sharing)
+        let homeSpeed = reveal(element("traffic.download")).frame.height
+        let homeGraph = element("traffic.history").frame.height
         openDevice("iPad")
         XCTAssertEqual(reveal(element("device.speedHistory.download")).label, "Download 3.2 Mbit/s")
         XCTAssertEqual(element("device.speedHistory.upload").label, "Upload 400 kbit/s")
         let graph = reveal(element("device.speedHistory"))
+        // The main screen's card, not a smaller line, and the graph with its peak and "30 s" under it (#402).
+        XCTAssertEqual(element("device.speedHistory.download").frame.height, homeSpeed, accuracy: 1)
+        XCTAssertEqual(graph.frame.height, homeGraph, accuracy: 1)
         XCTAssertEqual(graph.label, "Speed history, last 30 seconds")
         XCTAssertEqual(graph.value as? String, "Peak download 3.2 Mbit/s, peak upload 400 kbit/s")
         // Closing the screen empties it, and a demo has no sampler to read it again.
