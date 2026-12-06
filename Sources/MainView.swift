@@ -294,8 +294,6 @@ struct SpeedHistoryGraph: View {
     @ObservedObject var history: SpeedHistory
     /// A sheet covers Home: the line steps instead of moving, as nobody sees it.
     var covered = false
-    /// The peak and "30 s" under it. A device's screen says its peak on the line above (#382).
-    var showsFooter = true
     var identifier = "traffic.history"
     /// Off while another screen is pushed over Home.
     @State private var onScreen = false
@@ -342,18 +340,19 @@ struct SpeedHistoryGraph: View {
             }
             .frame(height: height)
             // Side by side, or one under the other at the accessibility sizes, where the peak would break.
-            if showsFooter {
-                footer {
-                    Text("Peak \(Format.speed(SpeedLine.peak(samples)))")
-                        .contentTransition(.numericText())
-                        .animation(moving ? .easeOut(duration: Self.ease) : nil, value: SpeedLine.peak(samples))
-                    if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
-                    Text("30 s")
-                }
-                .monoCaps()
-                .frame(maxWidth: .infinity, alignment: .leading)
+            footer {
+                Text("Peak \(Format.speed(SpeedLine.peak(samples)))")
+                    .contentTransition(.numericText())
+                    .animation(moving ? .easeOut(duration: Self.ease) : nil, value: SpeedLine.peak(samples))
+                if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
+                Text("30 s")
             }
+            .monoCaps()
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // The whole graph, drawn or not: with no samples yet VoiceOver would frame only the footer,
+        // too small a target for the audit.
+        .contentShape(.accessibility, Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Speed history, last 30 seconds")
         .accessibilityValue(samples.isEmpty ? "Waiting for traffic samples" :
@@ -436,6 +435,8 @@ private struct LiveDot: View {
 struct SpeedRow: View {
     let down: Double
     let up: Double
+    /// Home's, or a device's on its screen (#402).
+    var identifier = "traffic"
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -450,15 +451,15 @@ struct SpeedRow: View {
             speed("arrow.down", down)
                 .foregroundStyle(Theme.ink)
                 .accessibilityLabel("Download \(Format.speed(down))")
-                .accessibilityIdentifier("traffic.download")
+                .accessibilityIdentifier("\(identifier).download")
             speed("arrow.up", up)
                 .foregroundStyle(Theme.secondary)
                 .accessibilityLabel("Upload \(Format.speed(up))")
-                .accessibilityIdentifier("traffic.upload")
+                .accessibilityIdentifier("\(identifier).upload")
         }
         .animation(SpeedHistoryGraph.motionAllowed(reduceMotion: reduceMotion) ? .snappy(duration: 0.3) : nil, value: [down, up])
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("traffic.speeds")
+        .accessibilityIdentifier("\(identifier).speeds")
     }
 
     /// "↓ 3.2" big, with "Mbit/s" small and secondary after it.
