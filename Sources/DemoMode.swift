@@ -180,7 +180,9 @@ struct DemoState {
             return
         }
         if [.noDevices, .wireGuardUnsaved, .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceConnects].contains(scenario) { return }
-        downSpeed = 3_200_000
+        // -demoDownSpeed sets another, for a test of a wide peak (#406).
+        let chosen = UserDefaults.standard.double(forKey: "demoDownSpeed")
+        downSpeed = chosen > 0 ? chosen : 3_200_000
         upSpeed = 400_000
     }
 

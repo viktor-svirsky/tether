@@ -214,7 +214,7 @@ struct HomeDeviceRow: View {
                 if status == .connected {
                     Circle().fill(Theme.live).frame(width: 6, height: 6).accessibilityHidden(true)
                 }
-                Text(state)
+                Text(state).fixedSize(horizontal: false, vertical: true)
             }
             .font(.subheadline)
             .foregroundStyle(Theme.secondary)
@@ -241,6 +241,8 @@ struct HomeDeviceRow: View {
         Text(used)
             .font(.subheadline)
             .foregroundStyle(Theme.secondary)
+            // A List row can settle on one line for it, cutting "this month" off at the large sizes (#405).
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -321,6 +323,10 @@ struct SpeedHistoryGraph: View {
 
     static let ease: TimeInterval = 0.3
 
+    private var peakText: Text {
+        Text(Format.speed(SpeedLine.peak(samples)))
+    }
+
     private var footer: AnyLayout {
         textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
@@ -344,12 +350,22 @@ struct SpeedHistoryGraph: View {
             // Side by side, or one under the other at the accessibility sizes, where the peak would break.
             if showsFooter {
                 footer {
-                    Text("Peak \(Format.speed(SpeedLine.peak(samples)))")
-                        .contentTransition(.numericText())
-                        .animation(moving ? .easeOut(duration: Self.ease) : nil, value: SpeedLine.peak(samples))
-                    if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
+                    if textSize.isAccessibilitySize {
+                        // Its own line, which shrinks a little rather than break: "PEAK 3.2 / MBIT/S" read
+                        // as two values, and "123.4 MBIT/S" doesn't fit a line at the largest size (#406).
+                        Text("Peak")
+                        peakText.lineLimit(1).minimumScaleFactor(0.6)
+                    } else {
+                        Text("Peak ") + peakText
+                        Spacer(minLength: 8)
+                    }
                     Text("30 s")
                 }
+                .contentTransition(.numericText())
+                .animation(moving ? .easeOut(duration: Self.ease) : nil, value: SpeedLine.peak(samples))
+                // Without monoCaps' spacing at the accessibility sizes, so less has to shrink. Before
+                // monoCaps: the innermost tracking wins.
+                .tracking(textSize.isAccessibilitySize ? 0 : 2)
                 .monoCaps()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
