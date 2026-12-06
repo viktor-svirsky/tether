@@ -159,4 +159,58 @@ final class StatusCardTests: TetherUITestCase {
         launch(.waiting)
         assertNowhere(element("status.stopHint"))
     }
+
+    /// Scrolled, Home never shows through the status bar: it looks the same with the title scrolled
+    /// up behind it as it did at rest (#404).
+    func testAScrolledHomeKeepsTheStatusBarClear() throws {
+        for appearance in [XCUIDevice.Appearance.light, .dark] {
+            XCUIDevice.shared.appearance = appearance
+            launch(.limits)
+            // The system's, so the strip is the status bar and not the gap under it, where the list may show.
+            let bar = XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch
+            guard bar.exists, bar.frame.height > 0 else { throw XCTSkip("no status bar to read") }
+            try assertUnchanged(bar.frame, whenScrolling: element("status.title"), appearance)
+            app.terminate()
+        }
+    }
+
+    /// Nor does a device's screen show its big name behind the bar's (#404). The iPad: connected,
+    /// so its screen is long enough to scroll on any iPhone.
+    func testAScrolledDeviceScreenKeepsItsBarClear() throws {
+        for appearance in [XCUIDevice.Appearance.light, .dark] {
+            XCUIDevice.shared.appearance = appearance
+            launch(.sharing)
+            openDevice("iPad")
+            try assertUnchanged(app.navigationBars.firstMatch.frame, whenScrolling: element("device.status"), appearance)
+            app.terminate()
+        }
+    }
+
+    /// Scrolls `under` up behind `strip` and checks the strip didn't change: nothing in it stands out
+    /// from how it looked at rest more than the dot grid does. Skips where the screen can't scroll that far.
+    private func assertUnchanged(_ strip: CGRect, whenScrolling under: XCUIElement, _ appearance: XCUIDevice.Appearance,
+                                 file: StaticString = #filePath, line: UInt = #line) throws {
+        // Its clock is beside the screen, not over it: nothing scrolls under a status bar or a bar.
+        if onIPhoneDuo { throw XCTSkip("the iPhone Duo has no status bar over the screen") }
+        let mode = appearance == .dark ? "dark" : "light"
+        waitUntilStill(under)
+        let before = try pixels(of: strip)
+        scroll(by: under.frame.midY - strip.midY)
+        waitUntilStill(under)
+        guard under.frame.minY < strip.maxY else {
+            throw XCTSkip("the screen didn't scroll \(under.identifier) up behind \(strip): \(under.frame)")
+        }
+        let after = try pixels(of: strip)
+        XCTAssertEqual(before.count, after.count, file: file, line: line)
+        let changed = zip(before, after).filter { ContrastReading.contrast($0, $1) >= ContrastReading.decorationBelow }.count
+        XCTAssertEqual(changed, 0, "\(changed) pixels of what scrolled show through, \(mode)", file: file, line: line)
+    }
+
+    private func pixels(of rect: CGRect) throws -> [UInt32] {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let scale = CGFloat(image.width) / app.windows.firstMatch.frame.width
+        let crop = try XCTUnwrap(image.cropping(to: CGRect(x: rect.minX * scale, y: rect.minY * scale,
+                                                           width: rect.width * scale, height: rect.height * scale).integral))
+        return try XCTUnwrap(ContrastReading.pixels(crop))
+    }
 }
