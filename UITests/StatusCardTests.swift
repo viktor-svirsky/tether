@@ -162,14 +162,19 @@ final class StatusCardTests: TetherUITestCase {
 
     /// Scrolled, Home never shows through the status bar: it looks the same with the title scrolled
     /// up behind it as it did at rest (#404).
+    /// Also at the largest text size, where rows ran right through the clock.
     func testAScrolledHomeKeepsTheStatusBarClear() throws {
-        for appearance in [XCUIDevice.Appearance.light, .dark] {
+        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        for (appearance, arguments) in [(XCUIDevice.Appearance.light, []), (.dark, []), (.light, largest)] {
             XCUIDevice.shared.appearance = appearance
-            launch(.limits)
+            launch(.limits, arguments: arguments)
             // The system's, so the strip is the status bar and not the gap under it, where the list may show.
             let bar = XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch
             guard bar.exists, bar.frame.height > 0 else { throw XCTSkip("no status bar to read") }
-            try assertUnchanged(bar.frame, whenScrolling: element("status.title"), appearance)
+            // Between the clock and the icons: the clock may turn a minute between the two screenshots.
+            let f = bar.frame
+            let strip = CGRect(x: f.minX + f.width * 0.3, y: f.minY, width: f.width * 0.35, height: f.height)
+            try assertUnchanged(strip, whenScrolling: element("status.title"), appearance)
             app.terminate()
         }
     }
