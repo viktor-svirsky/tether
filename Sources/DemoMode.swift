@@ -180,7 +180,10 @@ struct DemoState {
             return
         }
         if [.noDevices, .wireGuardUnsaved, .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceConnects].contains(scenario) { return }
-        downSpeed = 3_200_000
+        // -demoDownSpeed sets another, for a test of a wide peak (#406). At most 500 Mbit/s: the 30 s
+        // of history it seeds come out of the iPad's 3 GB, which a faster one would overrun.
+        let chosen = UserDefaults.standard.double(forKey: "demoDownSpeed")
+        downSpeed = chosen > 0 ? min(chosen, 500_000_000) : 3_200_000
         upSpeed = 400_000
     }
 
