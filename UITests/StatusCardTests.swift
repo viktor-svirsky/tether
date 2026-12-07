@@ -191,6 +191,18 @@ final class StatusCardTests: TetherUITestCase {
         }
     }
 
+    /// Nor the proxy's screen (#404).
+    func testAScrolledProxyScreenKeepsItsBarClear() throws {
+        for appearance in [XCUIDevice.Appearance.light, .dark] {
+            XCUIDevice.shared.appearance = appearance
+            launch(.proxy)
+            reveal(element("proxy.row"), maxSwipes: 14).tap()
+            XCTAssertTrue(app.navigationBars["Proxy"].waitForExistence(timeout: 5), "the proxy's screen did not open")
+            try assertUnchanged(app.navigationBars["Proxy"].frame, whenScrolling: element("proxy.status"), appearance)
+            app.terminate()
+        }
+    }
+
     /// Scrolls `under` up behind `strip` and checks the strip didn't change: nothing in it stands out
     /// from how it looked at rest more than the dot grid does. Skips where the screen can't scroll that far.
     private func assertUnchanged(_ strip: CGRect, whenScrolling under: XCUIElement, _ appearance: XCUIDevice.Appearance,
