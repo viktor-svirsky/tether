@@ -52,7 +52,7 @@ jobs:
           xcodebuild test -project Tether.xcodeproj -scheme Tether -destination "id=$SIM" \
             -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/UITests.xcresult" \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 \
-            | grep --line-buffered -E "Test Case .* (passed|failed)|Executed [0-9]+ tests|error:|TEST (SUCCEEDED|FAILED)"
+            | grep --line-buffered -E "Test Case .* (passed|failed)|Executed [0-9]+ tests|error:|TEST (SUCCEEDED|FAILED)|Audit issue:"
       # The result bundle has a screenshot of every failure. Open it in Xcode.
       - name: Keep the results of a failed run
         if: failure() || cancelled()
