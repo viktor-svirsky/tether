@@ -142,6 +142,14 @@ struct MainView: View {
             // screens pushed from here use it for their back button.
             .navigationTitle("Tether")
             .toolbar(.hidden, for: .navigationBar)
+            // With no bar, paper over the status bar, so what scrolls under it never shows behind the clock (#404).
+            .overlay(alignment: .top) {
+                GeometryReader { geometry in
+                    Theme.paper.frame(height: geometry.safeAreaInsets.top).ignoresSafeArea(edges: .top)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
             .sheet(isPresented: $showSettings) { SettingsView(model: model) }
             .sheet(isPresented: $addingDevice) { AddDeviceSheet(model: model) }
             // Only its Continue closes it, see `LocalNetworkIntro`.
