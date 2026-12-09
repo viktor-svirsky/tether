@@ -1411,7 +1411,7 @@ final class HotspotSession {
             // By its address: a device given a new config keeps its own id, not the code's.
             let name = devices.setup.peers.first { $0.address == ready.address }?.name ?? ""
             let response = ConfigPage.config(config, fileName: WireGuardSetup.fileName(for: name))
-            pageHandler.downloaded(response, by: client, at: now)
+            pageHandler.downloaded(response, by: client, host: host, at: now)
             return response
         }
     }

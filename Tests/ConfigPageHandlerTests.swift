@@ -67,7 +67,7 @@ final class ConfigPageHandlerTests: XCTestCase {
     func testTheSameClientAgainRightAwayGetsTheSameConfig() {
         var handler = ConfigPageHandler()
         let saved = ConfigPage.config(config, fileName: "Tether-Device.conf")
-        handler.downloaded(saved, by: "172.20.10.3", at: start)
+        handler.downloaded(saved, by: "172.20.10.3", host: "172.20.10.1", at: start)
         XCTAssertEqual(handler.answer(.config, from: "172.20.10.3", inputs(at: start.addingTimeInterval(ConfigPageHandler.repeatWithin - 1))), .answer(saved))
         XCTAssertEqual(handler.answer(.configHead, from: "172.20.10.3", inputs(at: start.addingTimeInterval(ConfigPageHandler.repeatWithin - 1))), .answer(saved.forHead))
         // Not once the window has closed or Tether left the screen: no key goes out then (#160).
@@ -83,10 +83,23 @@ final class ConfigPageHandlerTests: XCTestCase {
                        .download(ready, host: "172.20.10.1", config: config))
     }
 
+    /// A repeat only while the config would point at the same place: once the iPhone's name stops being
+    /// answered (taken by another device), a download right after one with the name gets the address.
+    func testARepeatPointsWhereADownloadWouldNow() {
+        var handler = ConfigPageHandler()
+        let named = ConfigPage.config(config, fileName: "Tether-Device.conf")
+        handler.downloaded(named, by: "2001:db8::3", host: "tether-ecba.local", at: start)
+        XCTAssertEqual(handler.answer(.config, from: "2001:db8::3", inputs(host: "tether-ecba.local", at: start.addingTimeInterval(1))), .answer(named))
+        XCTAssertEqual(handler.answer(.config, from: "2001:db8::3", inputs(host: "2001:db8::1", at: start.addingTimeInterval(1))),
+                       .download(ready, host: "2001:db8::1", config: config))
+        XCTAssertEqual(handler.answer(.configHead, from: "2001:db8::3", inputs(host: "2001:db8::1", at: start.addingTimeInterval(1))),
+                       .answer(ConfigPage.config(config, fileName: WireGuardSetup.fileName(for: "")).forHead))
+    }
+
     /// The hotspot going, a reset or a removal: that config mustn't be handed out again.
     func testAForgottenDownloadIsntRepeated() {
         var handler = ConfigPageHandler()
-        handler.downloaded(ConfigPage.config(config, fileName: "Tether-Device.conf"), by: "172.20.10.3", at: start)
+        handler.downloaded(ConfigPage.config(config, fileName: "Tether-Device.conf"), by: "172.20.10.3", host: "172.20.10.1", at: start)
         handler.forget()
         XCTAssertEqual(handler.answer(.config, from: "172.20.10.3", inputs(at: start.addingTimeInterval(1))),
                        .download(ready, host: "172.20.10.1", config: config))

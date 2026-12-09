@@ -39,7 +39,9 @@ struct ConfigPageHandler {
     /// key (#160).
     static let repeatWithin: TimeInterval = 5
 
-    private var lastDownload: (client: String, at: Date, response: ConfigPage.Response)?
+    /// The last download, and where its config points: a repeat goes out only while a new download
+    /// would point there too, not once the iPhone's name stops being answered, say.
+    private var lastDownload: (client: String, host: String, at: Date, response: ConfigPage.Response)?
     /// Why the page last failed, so a page that fails every round is logged once.
     private var problem: String?
 
@@ -60,7 +62,7 @@ struct ConfigPageHandler {
         // Only while a download could happen anyway: a closed window or Tether off screen hands out
         // no key, a repeated one neither (#160).
         let repeated = state != .ready ? nil : lastDownload.flatMap {
-            $0.client == client && inputs.now.timeIntervalSince($0.at) < Self.repeatWithin ? $0.response : nil
+            $0.client == client && $0.host == inputs.host && inputs.now.timeIntervalSince($0.at) < Self.repeatWithin ? $0.response : nil
         }
         switch request {
         case .page:
@@ -85,8 +87,9 @@ struct ConfigPageHandler {
     }
 
     /// The session saved the device and answers with `response`.
-    mutating func downloaded(_ response: ConfigPage.Response, by client: String, at now: Date) {
-        lastDownload = (client, now, response)
+    /// `host`: where its config points.
+    mutating func downloaded(_ response: ConfigPage.Response, by client: String, host: String, at now: Date) {
+        lastDownload = (client, host, now, response)
     }
 
     /// That config mustn't be handed out again: the hotspot went, the keys started over, a device was removed, or Add a device opened.
