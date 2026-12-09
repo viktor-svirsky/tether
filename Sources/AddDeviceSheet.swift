@@ -449,8 +449,9 @@ struct AddDeviceSheet: View {
             .transition(.opacity)
     }
 
-    /// The device picks how it gets the config. The browser needs the hotspot, and on a carrier
-    /// with IPv6 only the code does too, see `HotspotSession.deviceHost`.
+    /// The device picks how it gets the config. The browser needs the hotspot. On a carrier with IPv6
+    /// only the code and the file name the iPhone, so they show before any device joins, see
+    /// `HotspotSession.deviceHost`, but only while mDNS can answer the name.
     @ViewBuilder private func config(_ progress: AddDeviceProgress) -> some View {
         if let device = progress.device {
             note("\(device.name) has it")
@@ -532,11 +533,17 @@ struct AddDeviceSheet: View {
 
     /// `hosts`: where the page is, see `HotspotSession.pageHosts`. On a carrier that gives the iPhone
     /// IPv6 only, 172.20.10.1 and then the iPhone's IPv6 address, the one a Mac reaches. A Mac with
-    /// IPv6 off for the hotspot can't reach either (#94).
+    /// IPv6 off for the hotspot can't reach either (#94). None there before a device joins, while the
+    /// file, which names the iPhone, can already be shared.
     @ViewBuilder private func download(hosts: [String], file: URL?) -> some View {
-        Text("Open this in the computer's browser while Tether is on screen:")
-            .font(.subheadline)
-            .accessibilityIdentifier("add.laptop")
+        if hosts.isEmpty {
+            note("The address to open in the computer's browser shows up here once it's on the hotspot.")
+                .accessibilityIdentifier("add.laptopLater")
+        } else {
+            Text("Open this in the computer's browser while Tether is on screen:")
+                .font(.subheadline)
+                .accessibilityIdentifier("add.laptop")
+        }
         if let first = hosts.first {
             addressRow(ConfigPage.url(host: first), id: "add.address", copyID: "add.copy")
         }
@@ -1105,7 +1112,8 @@ extension StepMark.Look {
 
 /// The ready device's QR code and file, made once for each config: a new ready device, or a new
 /// hotspot address. The sheet redraws every second with the speeds the model publishes, and making
-/// them on each redraw cost a CIContext and a file write every second.
+/// them on each redraw cost a CIContext and a file write every second. The QR code leaves the
+/// config's comment lines out, see `WireGuardSetup.qrText`.
 @MainActor
 enum ReadyCode {
     private static var made: (text: String, qr: UIImage?, file: URL?)?
@@ -1114,7 +1122,7 @@ enum ReadyCode {
     /// A file that couldn't be written is tried again on the next redraw.
     static func `for`(_ text: String) -> (qr: UIImage?, file: URL?) {
         if let made, made.text == text, made.file != nil { return (made.qr, made.file) }
-        let code = (text: text, qr: QRCode.image(text), file: ConfigFile.write(text, named: ""))
+        let code = (text: text, qr: QRCode.image(WireGuardSetup.qrText(text)), file: ConfigFile.write(text, named: ""))
         made = code
         return (code.qr, code.file)
     }

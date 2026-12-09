@@ -282,6 +282,10 @@ final class HotspotAddressKeeper {
         self.interfaces = interfaces
     }
 
+    /// Whether the hotspot has had an IPv6 address, on any launch: on an IPv6-only carrier, whether its
+    /// IPv6 address will come, so a config can name the iPhone before it does, see `HotspotSession.namedHost`.
+    func hadIPv6() -> Bool { defaults.string(forKey: Self.key) != nil }
+
     func address() -> String? {
         let kept = defaults.string(forKey: Self.key)
         let address = Interfaces.hotspotAddress(in: interfaces(), keeping: kept)
