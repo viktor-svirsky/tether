@@ -348,10 +348,11 @@ final class Model: ObservableObject {
 
     /// The session with the real server, sound, page and hotspot.
     private static func session(secrets: SecretStore, settings: UserDefaults) -> HotspotSession {
-        HotspotSession(devices: WireGuardDevices(secrets: secrets), server: WireGuardServer(log: Self.append),
+        let addressKeeper = HotspotAddressKeeper(defaults: .standard)
+        return HotspotSession(devices: WireGuardDevices(secrets: secrets), server: WireGuardServer(log: Self.append),
                        keepAlive: KeepAlive(log: Self.append), page: ConfigPageServer(),
                        sceneActive: UIApplication.shared.applicationState != .background,
-                       hotspotAddress: HotspotAddressKeeper(defaults: .standard).address,
+                       hotspotAddress: addressKeeper.address,
                        carrierIPv6Only: Interfaces.carrierIPv6Only,
                        idleStopAfter: { IdleStop.After.saved(in: settings) },
                        lowBatteryStop: { LowBatteryStop.Level.saved(in: settings) },
@@ -361,7 +362,7 @@ final class Model: ObservableObject {
                            settleLocalNetworks(settings, secrets: secrets) // once the Keychain can be read
                            return !LocalNetworks.allowed(in: settings)
                        }, usageDefaults: settings, noteDefaults: settings, settingsDefaults: settings,
-                       resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append),
+                       resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append), hadIPv6: addressKeeper.hadIPv6,
                        cellular: { "\(Interfaces.pdpIp0(in: Interfaces.addresses())), \(cellular.dataLine())" },
                        internetVPN: { Interfaces.reading(nat64: WireGuardServer.nat64Prefix) },
                        onlyThroughVPN: { settings.bool(forKey: HotspotSession.onlyThroughVPNKey) },
