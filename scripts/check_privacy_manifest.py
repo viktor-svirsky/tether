@@ -165,6 +165,16 @@ def problems(symbols, manifest, reviewed=None):
     return out
 
 
+def read_plist(path):
+    """A plist file's contents. Whatever plistlib raises for a broken one, ExpatError for XML with
+    mismatched tags included, comes out as ValueError naming the file."""
+    data = path.read_bytes()
+    try:
+        return plistlib.loads(data)
+    except Exception as e:
+        raise ValueError(f"{path.name} isn't a readable plist ({type(e).__name__}: {e})") from e
+
+
 def undefined_symbols(executable):
     return subprocess.run(["xcrun", "nm", "-u", "-j", str(executable)], check=True, capture_output=True, text=True).stdout.split()
 
@@ -174,8 +184,8 @@ def check(bundle):
     manifest_path = bundle / "PrivacyInfo.xcprivacy"
     if not manifest_path.is_file():
         return [f"{bundle.name} has no PrivacyInfo.xcprivacy"]
-    manifest = plistlib.loads(manifest_path.read_bytes())
-    executable = bundle / plistlib.loads((bundle / "Info.plist").read_bytes())["CFBundleExecutable"]
+    manifest = read_plist(manifest_path)
+    executable = bundle / read_plist(bundle / "Info.plist")["CFBundleExecutable"]
     symbols = undefined_symbols(executable)
     if not symbols:
         # Every executable imports something, if only from libSystem: an empty list means nm's

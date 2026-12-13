@@ -142,6 +142,10 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.needed(["_write", "_socket", "_OBJC_CLASS_$_NSFileManager"]), {})
 
 
+# A plist plistlib starts to read as XML and fails on with ExpatError, not ValueError.
+BROKEN_XML = b'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>a</string></dict></plist>'
+
+
 class EntryShapeTests(unittest.TestCase):
     DISK = "NSPrivacyAccessedAPICategoryDiskSpace"
 
@@ -177,6 +181,8 @@ class EntryShapeTests(unittest.TestCase):
         good = manifest()
         cases = {
             "manifest that isn't a plist": (b"not a plist", {"CFBundleExecutable": "X"}),
+            "manifest with mismatched XML tags": (BROKEN_XML, {"CFBundleExecutable": "X"}),
+            "Info.plist with mismatched XML tags": (plistlib.dumps(good), BROKEN_XML),
             "Info.plist that's an array": (plistlib.dumps(good), ["CFBundleExecutable"]),
             "Info.plist without the executable": (plistlib.dumps(good), {}),
             "executable name that isn't a string": (plistlib.dumps(good), {"CFBundleExecutable": 7}),
@@ -187,7 +193,7 @@ class EntryShapeTests(unittest.TestCase):
                 bundle = Path(d) / f"B{i}.app"
                 bundle.mkdir()
                 (bundle / "PrivacyInfo.xcprivacy").write_bytes(privacy)
-                (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
+                (bundle / "Info.plist").write_bytes(info if isinstance(info, bytes) else plistlib.dumps(info))
                 bundles.append(bundle)
             result = subprocess.run([sys.executable, str(Path(check.__file__)), *map(str, bundles)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
@@ -195,6 +201,7 @@ class EntryShapeTests(unittest.TestCase):
         for i, case in enumerate(cases):
             with self.subTest(case=case):
                 self.assertIn(f"B{i}.app can't be checked", result.stderr)
+        self.assertIn("isn't a readable plist (ExpatError", result.stderr)
 
 
 @unittest.skipUnless(shutil.which("xcrun") or os.environ.get("CI"), "needs Xcode's command line tools")
