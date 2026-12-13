@@ -332,8 +332,9 @@ final class NotifierTests: XCTestCase {
     }
 
     @discardableResult
-    private func expiryRound(at now: Date, expires: Date, onScreen: Bool = false) -> [String] {
-        notifier.check(Notifier.Round(now: now, onScreen: onScreen, hotspot: false, sharing: false, devices: [], connected: [], expires: expires))
+    private func expiryRound(at now: Date, expires: Date, installed: Date? = nil, onScreen: Bool = false) -> [String] {
+        notifier.check(Notifier.Round(now: now, onScreen: onScreen, hotspot: false, sharing: false, devices: [], connected: [], expires: expires,
+                                      installed: installed))
             .map { "\($0.title): \($0.body)" }
     }
 
@@ -436,12 +437,19 @@ final class NotifierTests: XCTestCase {
         let expires = day(26, 9)
         XCTAssertEqual(expiryRound(at: day(22), expires: expires), [], "more than 3 days left")
         XCTAssertEqual(expiryRound(at: day(23, 10), expires: expires),
-                       ["Tether stops opening in 3 days: Refresh it in SideStore or AltStore, or reinstall it, before then."])
+                       ["Tether may stop opening in 3 days: It will if it hasn't been refreshed since it was installed. Refresh it in SideStore or AltStore, or reinstall it, before then."])
         XCTAssertEqual(expiryRound(at: day(23, 22), expires: expires), [], "once a day")
         XCTAssertEqual(expiryRound(at: day(25, 1), expires: expires),
-                       ["Tether stops opening tomorrow: Refresh it in SideStore or AltStore, or reinstall it, before then."])
+                       ["Tether may stop opening tomorrow: It will if it hasn't been refreshed since it was installed. Refresh it in SideStore or AltStore, or reinstall it, before then."])
         XCTAssertEqual(expiryRound(at: day(26, 7), expires: expires),
-                       ["Tether stops opening today: Refresh it in SideStore or AltStore, or reinstall it, before then."])
+                       ["Tether may stop opening today: It will if it hasn't been refreshed since it was installed. Refresh it in SideStore or AltStore, or reinstall it, before then."])
+    }
+
+    /// A refresh in SideStore or AltStore leaves the bundle's profile as it was, so the notice names
+    /// the day it was installed: refreshed since then, it doesn't apply (#424).
+    func testTheExpiryNoticeNamesTheInstallDay() {
+        XCTAssertEqual(expiryRound(at: day(25, 1), expires: day(26, 9), installed: day(19, 9)),
+                       ["Tether may stop opening tomorrow: It will if it hasn't been refreshed since \(AppExpiry.installDay(day(19, 9), calendar: utc)). Refresh it in SideStore or AltStore, or reinstall it, before then."])
     }
 
     /// Built without a calendar, as the app does, the notifier follows a time zone change made after
@@ -456,7 +464,7 @@ final class NotifierTests: XCTestCase {
         london.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/London"))
         let now = try XCTUnwrap(london.date(from: DateComponents(year: 2026, month: 11, day: 25, hour: 0, minute: 30)))
         let expires = try XCTUnwrap(london.date(from: DateComponents(year: 2026, month: 11, day: 25, hour: 20)))
-        XCTAssertEqual(expiryRound(at: now, expires: expires), ["Tether stops opening today: Refresh it in SideStore or AltStore, or reinstall it, before then."])
+        XCTAssertEqual(expiryRound(at: now, expires: expires), ["Tether may stop opening today: It will if it hasn't been refreshed since it was installed. Refresh it in SideStore or AltStore, or reinstall it, before then."])
     }
 
     func testTheDayToldIsSavedForTheNextLaunch() {
