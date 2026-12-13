@@ -42,8 +42,8 @@ enum Copy {
     static let resumeProxy = "Resume the proxy"
     static let proxyIsOn = "The proxy is on. To turn it off, tap Proxy under Devices."
 
-    /// The foot of Home while sharing (M11), in sentence text.
-    static let stopHint = "To stop, turn off Personal Hotspot. Stop on the widget and in Control Center works only while Tether is not on screen."
+    /// The foot of Home while sharing (M11), in sentence text, read in one pass (#413).
+    static let stopHint = "To stop, turn off Personal Hotspot. Once you leave Tether, Stop on the widget or in Control Center works too."
     /// A note on Home: Stop on a widget or in Control Center was pressed while Tether was open (M11).
     static let stopIgnored = "Stop does nothing while Tether is open. To stop, turn off Personal Hotspot."
     /// Every note on Home goes with this link, which takes it away (H3, M7, M11).
@@ -65,8 +65,9 @@ enum Copy {
     static let resetDaySetting = "Data counts reset on"
     static let onlyThroughVPNSetting = "Only share through a VPN"
     static let dnsSetting = "DNS"
-    /// Under the Your devices header it reads as one sentence. iOS's own switch is "Local Network" (M3).
-    static let localNetworksSetting = "The iPhone's Wi-Fi and VPN networks"
+    /// Under the Your devices header it reads as one sentence, its verb saying what on does (#413).
+    /// iOS's own switch is "Local Network" (M3).
+    static let localNetworksSetting = "Reach the iPhone's Wi-Fi and VPN networks"
     /// The same switch in a restore's list, where no header goes before it.
     static let localNetworksChange = "Devices reach the iPhone's Wi-Fi and VPN networks"
     /// The header over the notification switches.
