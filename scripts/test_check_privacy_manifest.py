@@ -98,6 +98,18 @@ class CheckTests(unittest.TestCase):
                 ])
         self.assertEqual(check.problems([], {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": []}), [])
 
+    def test_keys_that_arent_apples_are_a_problem(self):
+        m = manifest()
+        m["NSPrivacyTrackingDomain"] = []
+        m["Notes"] = "x"
+        self.assertEqual(check.problems([], m), ["the manifest has keys that aren't Apple's: NSPrivacyTrackingDomain, Notes"])
+
+    def test_empty_lists_declare_nothing(self):
+        m = {"NSPrivacyTracking": False, "NSPrivacyCollectedDataTypes": [], "NSPrivacyAccessedAPITypes": []}
+        self.assertEqual(check.problems([], m), [])
+        self.assertEqual(check.problems(["_mach_absolute_time"], m),
+                         ["links mach_absolute_time but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime"])
+
     def test_omitted_keys_declare_nothing(self):
         # Only NSPrivacyTracking is required, by Tether: Apple's keys can all be left out.
         self.assertEqual(check.problems([], {"NSPrivacyTracking": False}), [])

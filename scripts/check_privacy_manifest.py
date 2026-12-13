@@ -119,6 +119,8 @@ def bad_reasons(entry):
     return None
 
 
+TOP_LEVEL = {"NSPrivacyTracking", "NSPrivacyTrackingDomains", "NSPrivacyCollectedDataTypes", "NSPrivacyAccessedAPITypes"}
+
 # A collected data type's keys and their types, from Apple's NSPrivacyCollectedDataTypes reference.
 COLLECTED = {
     "NSPrivacyCollectedDataType": str,
@@ -166,6 +168,10 @@ def problems(symbols, manifest, reviewed=None):
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
     out = []
+    # Apple's App Privacy Configuration has these four keys and no others.
+    unknown = sorted(map(str, set(manifest) - TOP_LEVEL))
+    if unknown:
+        out.append(f"the manifest has keys that aren't Apple's: {', '.join(unknown)}")
     # Apple's default is false too, but Tether says it outright: it doesn't track.
     if manifest.get("NSPrivacyTracking") is not False:
         out.append("NSPrivacyTracking isn't false")
@@ -175,7 +181,8 @@ def problems(symbols, manifest, reviewed=None):
         out.append("NSPrivacyTrackingDomains isn't a list of domains")
     elif domains and manifest.get("NSPrivacyTracking") is False:
         out.append("NSPrivacyTrackingDomains lists domains while NSPrivacyTracking is false")
-    # The other two keys can be left out, which declares nothing; when they're there, they're lists.
+    # The other two keys can be left out, which declares nothing, and so does an empty list: a
+    # bundle that collects nothing and links no required-reason API has nothing to list.
     # What data a bundle collects is checked by the tests of the manifests themselves, not here.
     collected = manifest.get("NSPrivacyCollectedDataTypes", [])
     if not isinstance(collected, list):
