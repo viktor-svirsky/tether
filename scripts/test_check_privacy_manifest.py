@@ -28,9 +28,48 @@ class CheckTests(unittest.TestCase):
             "NSPrivacyAccessedAPICategoryUserDefaults": ["OBJC_CLASS_$_NSUserDefaults"],
         })
 
-    def test_getattrlist_is_in_two_categories(self):
-        self.assertEqual(set(check.needed(["_getattrlist"])),
-                         {"NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"})
+    def test_getattrlist_needs_either_of_its_two_categories(self):
+        timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
+        for symbol in ["_getattrlist", "_fgetattrlist", "_getattrlistat"]:
+            with self.subTest(symbol=symbol):
+                self.assertEqual(check.needed([symbol]), {}, "it doesn't settle a category by itself")
+                self.assertEqual(check.problems([symbol], manifest(timestamp)), [])
+                self.assertEqual(check.problems([symbol], manifest(disk)), [])
+                self.assertEqual(check.problems([symbol], manifest(timestamp, disk)), [])
+                self.assertEqual(check.problems([symbol], manifest("NSPrivacyAccessedAPICategoryUserDefaults")),
+                                 [f"links {symbol[1:]} but declares none of {disk} or {timestamp}"])
+
+    def test_getattrlistbulk_is_only_a_file_timestamp_api(self):
+        self.assertEqual(check.needed(["_getattrlistbulk"]), {"NSPrivacyAccessedAPICategoryFileTimestamp": ["getattrlistbulk"]})
+
+    def test_codes_only_for_third_party_sdks_or_health_research_apps_dont_count(self):
+        for category, code in [("NSPrivacyAccessedAPICategoryFileTimestamp", "0A2A.1"),
+                               ("NSPrivacyAccessedAPICategoryUserDefaults", "C56D.1"),
+                               ("NSPrivacyAccessedAPICategoryDiskSpace", "B728.1")]:
+            m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+                {"NSPrivacyAccessedAPIType": category, "NSPrivacyAccessedAPITypeReasons": [code]}]}
+            with self.subTest(code=code):
+                self.assertNotIn(category, check.declared(m))
+                self.assertEqual(check.problems([], m), [f"{category} has reasons that aren't Apple's for it: {code}"])
+
+    def test_a_manifest_that_isnt_a_dictionary_is_a_problem(self):
+        for m in [[], True, "x", None]:
+            with self.subTest(manifest=m):
+                self.assertEqual(check.problems(["_statfs"], m), ["the manifest isn't a dictionary"])
+                self.assertEqual(check.declared(m), set())
+
+    def test_api_types_must_be_a_list(self):
+        for types in [None, {}, True, "NSPrivacyAccessedAPICategoryDiskSpace"]:
+            m = {"NSPrivacyTracking": False}
+            if types is not None:
+                m["NSPrivacyAccessedAPITypes"] = types
+            with self.subTest(types=types):
+                self.assertEqual(check.problems([], m), ["NSPrivacyAccessedAPITypes isn't a list"])
+                self.assertEqual(check.problems(["_statfs"], m), [
+                    "NSPrivacyAccessedAPITypes isn't a list",
+                    "links statfs but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace",
+                ])
+        self.assertEqual(check.problems([], {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": []}), [])
 
     def test_a_category_linked_but_not_declared_is_a_problem(self):
         self.assertEqual(check.problems(["_statfs"], manifest()),

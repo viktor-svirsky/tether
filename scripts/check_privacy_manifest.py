@@ -11,7 +11,9 @@ like ProcessInfo.systemUptime, has no symbol of its own, so those are declared b
 keys, like URLResourceKey.contentModificationDateKey, are exported constants, so they have symbols.
 
 A category counts as declared only when its reasons are a nonempty list of Apple's codes for that
-category.
+category that an app like Tether can use. getattrlist and its variants are in two categories, file
+timestamp and disk space, so a bundle that links one has to declare at least one of the two: which
+one depends on what the call reads, and the bundle's author picks it.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
@@ -24,14 +26,14 @@ from pathlib import Path
 # Category: the symbols that put an executable in it.
 CATEGORIES = {
     "NSPrivacyAccessedAPICategoryFileTimestamp": {
-        "stat", "fstat", "fstatat", "lstat", "getattrlist", "getattrlistbulk", "fgetattrlist", "getattrlistat",
+        "stat", "fstat", "fstatat", "lstat", "getattrlistbulk",
         # FileAttributeKey.creationDate and .modificationDate, URLResourceKey.creationDateKey and
         # .contentModificationDateKey
         "NSFileCreationDate", "NSFileModificationDate", "NSURLCreationDateKey", "NSURLContentModificationDateKey",
     },
     "NSPrivacyAccessedAPICategorySystemBootTime": {"mach_absolute_time"},
     "NSPrivacyAccessedAPICategoryDiskSpace": {
-        "statfs", "statvfs", "fstatfs", "fstatvfs", "getattrlist", "fgetattrlist", "getattrlistat",
+        "statfs", "statvfs", "fstatfs", "fstatvfs",
         # URLResourceKey's volume capacity keys, FileAttributeKey.systemFreeSize and .systemSize
         "NSURLVolumeAvailableCapacityKey", "NSURLVolumeAvailableCapacityForImportantUsageKey",
         "NSURLVolumeAvailableCapacityForOpportunisticUsageKey", "NSURLVolumeTotalCapacityKey",
@@ -40,13 +42,21 @@ CATEGORIES = {
     "NSPrivacyAccessedAPICategoryUserDefaults": {"OBJC_CLASS_$_NSUserDefaults"},
 }
 
-# Category: the reason codes Apple approves for it, from the NSPrivacyAccessedAPIType reference.
+# Symbol: the categories it can be in. Linking one needs at least one of them declared.
+SHARED = {
+    symbol: ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategoryFileTimestamp")
+    for symbol in ("getattrlist", "fgetattrlist", "getattrlistat")
+}
+
+# Category: the reason codes Apple approves for it, from the NSPrivacyAccessedAPITypeReasons
+# reference, leaving out the ones that can't fit Tether: 0A2A.1 and C56D.1 are only for third-party
+# SDKs, and B728.1 only for health research apps.
 REASONS = {
-    "NSPrivacyAccessedAPICategoryFileTimestamp": {"DDA9.1", "C617.1", "3B52.1", "0A2A.1"},
+    "NSPrivacyAccessedAPICategoryFileTimestamp": {"DDA9.1", "C617.1", "3B52.1"},
     "NSPrivacyAccessedAPICategorySystemBootTime": {"35F9.1", "8FFB.1", "3D61.1"},
-    "NSPrivacyAccessedAPICategoryDiskSpace": {"85F4.1", "E174.1", "7D9E.1", "B728.1"},
+    "NSPrivacyAccessedAPICategoryDiskSpace": {"85F4.1", "E174.1", "7D9E.1"},
     "NSPrivacyAccessedAPICategoryActiveKeyboards": {"3EC4.1", "54BD.1"},
-    "NSPrivacyAccessedAPICategoryUserDefaults": {"CA92.1", "1C8F.1", "C56D.1", "AC6B.1"},
+    "NSPrivacyAccessedAPICategoryUserDefaults": {"CA92.1", "1C8F.1", "AC6B.1"},
 }
 
 
@@ -61,9 +71,16 @@ def name(symbol):
 
 
 def needed(symbols):
-    """Each category the symbols put an executable in, with the symbols that did."""
+    """Each category the symbols put an executable in, with the symbols that did. Symbols in SHARED
+    are left out, because they don't settle a category by themselves: see shared()."""
     names = {name(s) for s in symbols}
     return {category: sorted(names & apis) for category, apis in CATEGORIES.items() if names & apis}
+
+
+def shared(symbols):
+    """The symbols that are in more than one category, each with its categories."""
+    names = {name(s) for s in symbols}
+    return {symbol: categories for symbol, categories in sorted(SHARED.items()) if symbol in names}
 
 
 def bad_reasons(entry):
@@ -81,21 +98,31 @@ def bad_reasons(entry):
     return None
 
 
+def entries(manifest):
+    """The manifest's NSPrivacyAccessedAPITypes, or [] when it isn't a list."""
+    types = manifest.get("NSPrivacyAccessedAPITypes") if isinstance(manifest, dict) else None
+    return types if isinstance(types, list) else []
+
+
 def declared(manifest):
     """The categories a manifest declares with valid reasons."""
     return {
         entry.get("NSPrivacyAccessedAPIType")
-        for entry in manifest.get("NSPrivacyAccessedAPITypes", [])
+        for entry in entries(manifest)
         if isinstance(entry, dict) and bad_reasons(entry) is None
     }
 
 
 def problems(symbols, manifest):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links."""
+    if not isinstance(manifest, dict):
+        return ["the manifest isn't a dictionary"]
     out = []
     if manifest.get("NSPrivacyTracking") is not False:
         out.append("NSPrivacyTracking isn't false")
-    for entry in manifest.get("NSPrivacyAccessedAPITypes", []):
+    if not isinstance(manifest.get("NSPrivacyAccessedAPITypes"), list):
+        out.append("NSPrivacyAccessedAPITypes isn't a list")
+    for entry in entries(manifest):
         why = bad_reasons(entry) if isinstance(entry, dict) else "an entry that isn't a dictionary"
         if why:
             out.append(why)
@@ -103,6 +130,9 @@ def problems(symbols, manifest):
     for category, used in sorted(needed(symbols).items()):
         if category not in have:
             out.append(f"links {', '.join(used)} but doesn't declare {category}")
+    for symbol, categories in shared(symbols).items():
+        if not have.intersection(categories):
+            out.append(f"links {symbol} but declares none of {' or '.join(categories)}")
     return out
 
 
@@ -119,7 +149,8 @@ def check(bundle):
     executable = bundle / plistlib.loads((bundle / "Info.plist").read_bytes())["CFBundleExecutable"]
     symbols = undefined_symbols(executable)
     found = needed(symbols)
-    print(f"{bundle.name}: links {', '.join(f'{c} ({len(s)})' for c, s in sorted(found.items())) or 'no required-reason API by symbol'}")
+    linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())] + list(shared(symbols))
+    print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
     return [f"{bundle.name} {p}" for p in problems(symbols, manifest)]
 
 
