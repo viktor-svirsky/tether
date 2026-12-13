@@ -112,10 +112,12 @@ final class StatsSenderTests: XCTestCase {
         let transport = FakeStatsTransport(statuses: [200])
         let stats = center(transport)
         stats.add([StatsTests.crash()], now: now)
-        XCTAssertEqual(await stats.send(now: now), .notDue)
+        var result = await stats.send(now: now)
+        XCTAssertEqual(result, .notDue)
         XCTAssertEqual(transport.bodies.count, 0)
         stats.markNoteShown()
-        XCTAssertEqual(await stats.send(now: now), .sent(rows: 1))
+        result = await stats.send(now: now)
+        XCTAssertEqual(result, .sent(rows: 1))
         XCTAssertEqual(transport.bodies.count, 1)
     }
 
@@ -125,7 +127,8 @@ final class StatsSenderTests: XCTestCase {
         stats.markNoteShown()
         stats.add([StatsTests.crash()], now: now)
         XCTAssertEqual(stats.rows.count, 1, "the Stats screen still shows it")
-        XCTAssertEqual(await stats.send(now: now), .notDue)
+        let result = await stats.send(now: now)
+        XCTAssertEqual(result, .notDue)
         XCTAssertEqual(transport.bodies.count, 0)
     }
 
@@ -145,7 +148,8 @@ final class StatsSenderTests: XCTestCase {
         let stats = center(transport)
         stats.markNoteShown()
         stats.add([StatsTests.crash()], now: now)
-        XCTAssertEqual(await stats.send(now: now), .sent(rows: 1))
+        let result = await stats.send(now: now)
+        XCTAssertEqual(result, .sent(rows: 1))
         XCTAssertEqual(stats.rows, [])
         XCTAssertEqual(stats.lastSent, now)
         XCTAssertEqual(stats.lastSentRows, 1)
@@ -160,14 +164,17 @@ final class StatsSenderTests: XCTestCase {
         stats.markNoteShown()
         stats.add([StatsTests.crash()], now: now)
         var at = now
-        for wait in [3_600.0, 4 * 3_600, 86_400, 86_400] {
-            XCTAssertEqual(await stats.send(now: at), .failed)
+        var result: StatsSendResult
+        for wait: TimeInterval in [3_600, 4 * 3_600, 86_400, 86_400] {
+            result = await stats.send(now: at)
+            XCTAssertEqual(result, .failed)
             XCTAssertEqual(stats.rows.count, 1)
             XCTAssertFalse(stats.isDue(now: at.addingTimeInterval(wait - 1)))
             at = at.addingTimeInterval(wait)
             XCTAssertTrue(stats.isDue(now: at))
         }
-        XCTAssertEqual(await stats.send(now: at), .sent(rows: 1))
+        result = await stats.send(now: at)
+        XCTAssertEqual(result, .sent(rows: 1))
         XCTAssertEqual(defaults.integer(forKey: Stats.failuresKey), 0)
     }
 
@@ -176,7 +183,8 @@ final class StatsSenderTests: XCTestCase {
         let stats = center(transport)
         stats.markNoteShown()
         stats.add([StatsTests.crash()], now: now)
-        XCTAssertEqual(await stats.send(now: now), .dropped(rows: 1, status: 400))
+        let result = await stats.send(now: now)
+        XCTAssertEqual(result, .dropped(rows: 1, status: 400))
         XCTAssertEqual(stats.rows, [])
         XCTAssertEqual(queue.load(), [])
         XCTAssertNil(stats.lastSent, "nothing was sent")
@@ -187,9 +195,11 @@ final class StatsSenderTests: XCTestCase {
         let stats = center(transport)
         stats.markNoteShown()
         stats.add((0..<70).map { _ in StatsTests.crash() }, now: now)
-        XCTAssertEqual(await stats.send(now: now), .sent(rows: StatsSchedule.maxRows))
+        var result = await stats.send(now: now)
+        XCTAssertEqual(result, .sent(rows: StatsSchedule.maxRows))
         XCTAssertTrue(stats.isDue(now: now), "the rest go at the next round")
-        XCTAssertEqual(await stats.send(now: now), .sent(rows: 20))
+        result = await stats.send(now: now)
+        XCTAssertEqual(result, .sent(rows: 20))
     }
 
     func testTurningOffWhileSendingChangesNothingWhenItReturns() async {
@@ -200,7 +210,8 @@ final class StatsSenderTests: XCTestCase {
         async let result = stats.send(now: now)
         try? await Task.sleep(for: .milliseconds(50))
         stats.setOn(false)
-        XCTAssertEqual(await result, .notDue)
+        let answer = await result
+        XCTAssertEqual(answer, .notDue)
         XCTAssertNil(stats.lastSent)
         XCTAssertEqual(queue.load(), [])
     }

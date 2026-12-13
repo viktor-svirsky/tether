@@ -125,9 +125,9 @@ final class StatsTests: XCTestCase {
 
     func testADeepOrWideStackStopsAtItsBudget() throws {
         func frame(_ depth: Int) -> [String: Any] {
-            var frame: [String: Any] = ["binaryUUID": UUID().uuidString, "offsetIntoBinaryTextSegment": depth, "sampleCount": 1]
-            if depth > 0 { frame["subFrames"] = [frame(depth - 1)] }
-            return frame
+            var item: [String: Any] = ["binaryUUID": UUID().uuidString, "offsetIntoBinaryTextSegment": depth, "sampleCount": 1]
+            if depth > 0 { item["subFrames"] = [frame(depth - 1)] }
+            return item
         }
         let threads = (0..<20).map { ["threadAttributed": $0 == 7, "callStackRootFrames": [frame(300)]] as [String: Any] }
         let data = try JSONSerialization.data(withJSONObject: ["callStackPerThread": true, "callStacks": threads])
