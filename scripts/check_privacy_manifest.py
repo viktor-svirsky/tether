@@ -139,9 +139,21 @@ def problems(symbols, manifest, reviewed=None):
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
     out = []
+    # Apple's default is false too, but Tether says it outright: it doesn't track.
     if manifest.get("NSPrivacyTracking") is not False:
         out.append("NSPrivacyTracking isn't false")
-    if not isinstance(manifest.get("NSPrivacyAccessedAPITypes"), list):
+    # Tracking domains go with tracking, so with it off there are none, and the key is best left out.
+    domains = manifest.get("NSPrivacyTrackingDomains", [])
+    if not isinstance(domains, list) or not all(isinstance(d, str) for d in domains):
+        out.append("NSPrivacyTrackingDomains isn't a list of domains")
+    elif domains and manifest.get("NSPrivacyTracking") is False:
+        out.append("NSPrivacyTrackingDomains lists domains while NSPrivacyTracking is false")
+    # The other two keys can be left out, which declares nothing; when they're there, they're lists.
+    # What data a bundle collects is checked by the tests of the manifests themselves, not here.
+    collected = manifest.get("NSPrivacyCollectedDataTypes", [])
+    if not isinstance(collected, list) or not all(isinstance(c, dict) for c in collected):
+        out.append("NSPrivacyCollectedDataTypes isn't a list of dictionaries")
+    if not isinstance(manifest.get("NSPrivacyAccessedAPITypes", []), list):
         out.append("NSPrivacyAccessedAPITypes isn't a list")
     for entry in entries(manifest):
         why = bad_reasons(entry) if isinstance(entry, dict) else "an entry that isn't a dictionary"

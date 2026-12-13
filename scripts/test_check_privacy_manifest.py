@@ -87,11 +87,9 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual(check.problems(["_statfs"], m), ["the manifest isn't a dictionary"])
                 self.assertEqual(check.declared(m), set())
 
-    def test_api_types_must_be_a_list(self):
-        for types in [None, {}, True, "NSPrivacyAccessedAPICategoryDiskSpace"]:
-            m = {"NSPrivacyTracking": False}
-            if types is not None:
-                m["NSPrivacyAccessedAPITypes"] = types
+    def test_api_types_must_be_a_list_when_its_there(self):
+        for types in [{}, True, "NSPrivacyAccessedAPICategoryDiskSpace"]:
+            m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": types}
             with self.subTest(types=types):
                 self.assertEqual(check.problems([], m), ["NSPrivacyAccessedAPITypes isn't a list"])
                 self.assertEqual(check.problems(["_statfs"], m), [
@@ -99,6 +97,33 @@ class CheckTests(unittest.TestCase):
                     "links statfs but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace",
                 ])
         self.assertEqual(check.problems([], {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": []}), [])
+
+    def test_omitted_keys_declare_nothing(self):
+        # Only NSPrivacyTracking is required, by Tether: Apple's keys can all be left out.
+        self.assertEqual(check.problems([], {"NSPrivacyTracking": False}), [])
+        self.assertEqual(check.problems(["_statfs"], {"NSPrivacyTracking": False}),
+                         ["links statfs but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace"])
+        self.assertEqual(check.problems([], {}), ["NSPrivacyTracking isn't false"])
+
+    def test_tracking_domains_only_with_tracking(self):
+        m = manifest()
+        m["NSPrivacyTrackingDomains"] = []
+        self.assertEqual(check.problems([], m), [])
+        m["NSPrivacyTrackingDomains"] = ["ads.example.com"]
+        self.assertEqual(check.problems([], m), ["NSPrivacyTrackingDomains lists domains while NSPrivacyTracking is false"])
+        for domains in ["ads.example.com", {"a": 1}, [1]]:
+            m["NSPrivacyTrackingDomains"] = domains
+            with self.subTest(domains=domains):
+                self.assertEqual(check.problems([], m), ["NSPrivacyTrackingDomains isn't a list of domains"])
+
+    def test_collected_data_types_must_be_a_list_of_dictionaries(self):
+        m = manifest()
+        m["NSPrivacyCollectedDataTypes"] = []
+        self.assertEqual(check.problems([], m), [])
+        for collected in [{}, "x", [1], [[]]]:
+            m["NSPrivacyCollectedDataTypes"] = collected
+            with self.subTest(collected=collected):
+                self.assertEqual(check.problems([], m), ["NSPrivacyCollectedDataTypes isn't a list of dictionaries"])
 
     def test_a_category_linked_but_not_declared_is_a_problem(self):
         self.assertEqual(check.problems(["_statfs"], manifest()),
