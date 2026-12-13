@@ -286,6 +286,7 @@ final class Model: ObservableObject {
         }
         #endif
         refreshExpiryWarning()
+        ConfigFile.removeAll() // a config left by a crash while Add a device was open (#426)
         let calls = SystemCalls()
         callWatch = CallWatch(calls: calls, cellular: Self.cellular, log: Self.append)
         session.callOn = { calls.calls.contains { !$0.ended } }

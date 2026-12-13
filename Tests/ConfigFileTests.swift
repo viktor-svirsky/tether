@@ -30,4 +30,12 @@ final class ConfigFileTests: XCTestCase {
         ConfigFile.removeAll()
         XCTAssertEqual(try files(), ["other.txt"])
     }
+
+    /// #426: the file holds a private key, so it's written with complete protection, like the backup.
+    func testTheFileIsWrittenWithCompleteProtection() throws {
+        XCTAssertTrue(ConfigFile.writing.contains(.completeFileProtection))
+        XCTAssertTrue(ConfigFile.writing.contains(.atomic))
+        let url = try XCTUnwrap(ConfigFile.write("[Interface]\nPrivateKey = x\n", named: "iPad"))
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "[Interface]\nPrivateKey = x\n")
+    }
 }
