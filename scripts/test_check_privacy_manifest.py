@@ -70,10 +70,11 @@ class CheckTests(unittest.TestCase):
     def test_getattrlistbulk_is_only_a_file_timestamp_api(self):
         self.assertEqual(check.needed(["_getattrlistbulk"]), {"NSPrivacyAccessedAPICategoryFileTimestamp": ["getattrlistbulk"]})
 
-    def test_codes_only_for_third_party_sdks_or_health_research_apps_dont_count(self):
+    def test_codes_only_for_sdks_health_research_or_keyboard_apps_dont_count(self):
         for category, code in [("NSPrivacyAccessedAPICategoryFileTimestamp", "0A2A.1"),
                                ("NSPrivacyAccessedAPICategoryUserDefaults", "C56D.1"),
-                               ("NSPrivacyAccessedAPICategoryDiskSpace", "B728.1")]:
+                               ("NSPrivacyAccessedAPICategoryDiskSpace", "B728.1"),
+                               ("NSPrivacyAccessedAPICategoryActiveKeyboards", "3EC4.1")]:
             m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
                 {"NSPrivacyAccessedAPIType": category, "NSPrivacyAccessedAPITypeReasons": [code]}]}
             with self.subTest(code=code):
@@ -173,15 +174,27 @@ class EntryShapeTests(unittest.TestCase):
         self.assertEqual(self.problems(entry), [])
 
     def test_a_bundle_that_cant_be_read_doesnt_stop_the_others(self):
+        good = manifest()
+        cases = {
+            "manifest that isn't a plist": (b"not a plist", {"CFBundleExecutable": "X"}),
+            "Info.plist that's an array": (plistlib.dumps(good), ["CFBundleExecutable"]),
+            "Info.plist without the executable": (plistlib.dumps(good), {}),
+            "executable name that isn't a string": (plistlib.dumps(good), {"CFBundleExecutable": 7}),
+        }
         with tempfile.TemporaryDirectory() as d:
-            bad, worse = Path(d) / "Bad.app", Path(d) / "Worse.appex"
-            for bundle in (bad, worse):
+            bundles = []
+            for i, (privacy, info) in enumerate(cases.values()):
+                bundle = Path(d) / f"B{i}.app"
                 bundle.mkdir()
-                (bundle / "PrivacyInfo.xcprivacy").write_bytes(b"not a plist")
-            result = subprocess.run([sys.executable, str(Path(check.__file__)), str(bad), str(worse)], capture_output=True, text=True)
+                (bundle / "PrivacyInfo.xcprivacy").write_bytes(privacy)
+                (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
+                bundles.append(bundle)
+            result = subprocess.run([sys.executable, str(Path(check.__file__)), *map(str, bundles)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("Bad.app can't be checked", result.stderr)
-        self.assertIn("Worse.appex can't be checked", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        for i, case in enumerate(cases):
+            with self.subTest(case=case):
+                self.assertIn(f"B{i}.app can't be checked", result.stderr)
 
 
 @unittest.skipUnless(shutil.which("xcrun") or os.environ.get("CI"), "needs Xcode's command line tools")

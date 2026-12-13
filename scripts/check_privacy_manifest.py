@@ -61,12 +61,12 @@ REVIEWED = {
 
 # Category: the reason codes Apple approves for it, from the NSPrivacyAccessedAPITypeReasons
 # reference, leaving out the ones that can't fit Tether: 0A2A.1 and C56D.1 are only for third-party
-# SDKs, and B728.1 only for health research apps.
+# SDKs, B728.1 only for health research apps, and 3EC4.1 only for custom keyboard apps.
 REASONS = {
     "NSPrivacyAccessedAPICategoryFileTimestamp": {"DDA9.1", "C617.1", "3B52.1"},
     "NSPrivacyAccessedAPICategorySystemBootTime": {"35F9.1", "8FFB.1", "3D61.1"},
     "NSPrivacyAccessedAPICategoryDiskSpace": {"85F4.1", "E174.1", "7D9E.1"},
-    "NSPrivacyAccessedAPICategoryActiveKeyboards": {"3EC4.1", "54BD.1"},
+    "NSPrivacyAccessedAPICategoryActiveKeyboards": {"54BD.1"},
     "NSPrivacyAccessedAPICategoryUserDefaults": {"CA92.1", "1C8F.1", "AC6B.1"},
 }
 
@@ -195,7 +195,9 @@ def main(bundles):
     for b in bundles:
         try:
             errors += check(b)
-        except (OSError, ValueError, KeyError, plistlib.InvalidFileException, subprocess.CalledProcessError) as e:
+        # Any malformed plist, like an Info.plist that's an array or a CFBundleExecutable that isn't
+        # a string, is this bundle's problem, and the others still get checked.
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError) as e:
             errors.append(f"{Path(b).name} can't be checked: {e!r}")
     for e in errors:
         print(f"error: {e}", file=sys.stderr)
