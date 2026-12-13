@@ -105,6 +105,45 @@ struct DashLabel: View {
     }
 }
 
+/// What a row opens, shown by a quiet mark at its end (#411): another page, a sheet, a web page or
+/// the share sheet. A row that only shows a value, or changes something in place, has none.
+enum RowMark {
+    case page, sheet, link, share
+
+    var symbol: String {
+        switch self {
+        case .page: "chevron.right"
+        case .sheet: "chevron.up"
+        case .link: "arrow.up.right"
+        case .share: "square.and.arrow.up"
+        }
+    }
+}
+
+/// The mark itself: small, in the secondary colour, and skipped by VoiceOver, which says the row is
+/// a button and its hint or the screen that opens says the rest.
+struct RowMarkView: View {
+    let mark: RowMark
+
+    var body: some View {
+        Image(systemName: mark.symbol)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.secondary)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// The row's content across the row, with `mark` at its end.
+    func rowMark(_ mark: RowMark) -> some View {
+        HStack(spacing: 8) {
+            self.frame(maxWidth: .infinity, alignment: .leading)
+            RowMarkView(mark: mark)
+        }
+        .contentShape(.rect)
+    }
+}
+
 /// A section's title in ink, as text the UI tests find as written, with an (i) when the section
 /// has help behind it.
 struct PaperHeader: View {
