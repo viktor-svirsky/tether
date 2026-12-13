@@ -94,16 +94,24 @@ def shared(symbols):
     return {symbol: categories for symbol, categories in sorted(SHARED.items()) if symbol in names}
 
 
+KEYS = {"NSPrivacyAccessedAPIType", "NSPrivacyAccessedAPITypeReasons"}
+
+
 def bad_reasons(entry):
-    """Why an entry's reasons aren't valid, or None when they are: a nonempty list of Apple's codes
-    for its category."""
+    """Why an entry isn't valid, or None when it is: exactly the two keys Apple's TN3183 lists, a
+    category that's one of Apple's, and a nonempty list of Apple's codes for it."""
     category = entry.get("NSPrivacyAccessedAPIType")
     reasons = entry.get("NSPrivacyAccessedAPITypeReasons")
+    if not isinstance(category, str):
+        return f"{category!r} isn't a required-reason API category"
     if category not in REASONS:
         return f"{category} isn't a required-reason API category"
+    extra = sorted(map(str, set(entry) - KEYS))
+    if extra:
+        return f"{category} has keys besides the type and its reasons: {', '.join(extra)}"
     if not isinstance(reasons, list) or not reasons:
         return f"{category} has no list of reasons"
-    wrong = [r for r in reasons if r not in REASONS[category]]
+    wrong = [r for r in reasons if not isinstance(r, str) or r not in REASONS[category]]
     if wrong:
         return f"{category} has reasons that aren't Apple's for it: {', '.join(map(str, wrong))}"
     return None
@@ -183,7 +191,12 @@ def main(bundles):
     if not bundles:
         print("usage: check_privacy_manifest.py <bundle>...", file=sys.stderr)
         return 2
-    errors = [p for b in bundles for p in check(b)]
+    errors = []
+    for b in bundles:
+        try:
+            errors += check(b)
+        except (OSError, ValueError, KeyError, plistlib.InvalidFileException, subprocess.CalledProcessError) as e:
+            errors.append(f"{Path(b).name} can't be checked: {e!r}")
     for e in errors:
         print(f"error: {e}", file=sys.stderr)
     return 1 if errors else 0

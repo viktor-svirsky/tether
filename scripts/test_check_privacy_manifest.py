@@ -141,12 +141,55 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.needed(["_write", "_socket", "_OBJC_CLASS_$_NSFileManager"]), {})
 
 
+class EntryShapeTests(unittest.TestCase):
+    DISK = "NSPrivacyAccessedAPICategoryDiskSpace"
+
+    def problems(self, entry, symbols=("_statfs",)):
+        return check.problems(list(symbols), {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [entry]})
+
+    def test_a_category_that_isnt_a_string_is_reported_not_raised(self):
+        for category in [["NSPrivacyAccessedAPICategoryDiskSpace"], {"x": 1}, 7, None]:
+            with self.subTest(category=category):
+                self.assertEqual(self.problems({"NSPrivacyAccessedAPIType": category, "NSPrivacyAccessedAPITypeReasons": ["85F4.1"]}), [
+                    f"{category!r} isn't a required-reason API category",
+                    f"links statfs but doesn't declare {self.DISK}",
+                ])
+
+    def test_a_reason_that_isnt_a_string_is_reported_not_raised(self):
+        for reason in [["85F4.1"], {"85F4.1": True}, 1]:
+            with self.subTest(reason=reason):
+                self.assertEqual(self.problems({"NSPrivacyAccessedAPIType": self.DISK, "NSPrivacyAccessedAPITypeReasons": ["85F4.1", reason]}), [
+                    f"{self.DISK} has reasons that aren't Apple's for it: {reason}",
+                    f"links statfs but doesn't declare {self.DISK}",
+                ])
+
+    def test_an_entry_has_exactly_the_two_keys(self):
+        entry = {"NSPrivacyAccessedAPIType": self.DISK, "NSPrivacyAccessedAPITypeReasons": ["85F4.1"], "Note": "x"}
+        self.assertEqual(self.problems(entry), [
+            f"{self.DISK} has keys besides the type and its reasons: Note",
+            f"links statfs but doesn't declare {self.DISK}",
+        ])
+        del entry["Note"]
+        self.assertEqual(self.problems(entry), [])
+
+    def test_a_bundle_that_cant_be_read_doesnt_stop_the_others(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad, worse = Path(d) / "Bad.app", Path(d) / "Worse.appex"
+            for bundle in (bad, worse):
+                bundle.mkdir()
+                (bundle / "PrivacyInfo.xcprivacy").write_bytes(b"not a plist")
+            result = subprocess.run([sys.executable, str(Path(check.__file__)), str(bad), str(worse)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Bad.app can't be checked", result.stderr)
+        self.assertIn("Worse.appex can't be checked", result.stderr)
+
+
 @unittest.skipUnless(shutil.which("xcrun") or os.environ.get("CI"), "needs Xcode's command line tools")
 class BinaryTests(unittest.TestCase):
     """The command on a bundle with a real executable, so a change in what nm prints can't make the
     check pass without finding anything. On a Mac, and always in CI, which runs these on macOS."""
 
-    SOURCE = """
+    C = """
     #include <stdint.h>
     #include <sys/stat.h>
     uint64_t mach_absolute_time(void);
@@ -156,18 +199,33 @@ class BinaryTests(unittest.TestCase):
     }
     """
 
+    # UserDefaults is the widgets' only category, and it comes from Swift, as an Objective-C class.
+    SWIFT = """
+    import Foundation
+    print(UserDefaults(suiteName: CommandLine.arguments.last)?.bool(forKey: "k") ?? false)
+    """
+
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
         self.bundle = self.dir / "Probe.app"
         self.bundle.mkdir()
-        (self.dir / "probe.c").write_text(self.SOURCE)
+        (self.dir / "probe.c").write_text(self.C)
         subprocess.run(["xcrun", "clang", "-o", str(self.bundle / "Probe"), str(self.dir / "probe.c")], check=True)
         (self.bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
 
-    def run_check(self, *categories):
-        (self.bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(*categories)))
-        return subprocess.run([sys.executable, str(Path(check.__file__)), str(self.bundle)], capture_output=True, text=True)
+    def swift_bundle(self):
+        bundle = self.dir / "Defaults.appex"
+        bundle.mkdir()
+        (self.dir / "defaults.swift").write_text(self.SWIFT)
+        subprocess.run(["xcrun", "swiftc", "-o", str(bundle / "Defaults"), str(self.dir / "defaults.swift")], check=True)
+        (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Defaults"}))
+        return bundle
+
+    def run_check(self, *categories, bundle=None):
+        bundle = bundle or self.bundle
+        (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(*categories)))
+        return subprocess.run([sys.executable, str(Path(check.__file__)), str(bundle)], capture_output=True, text=True)
 
     def test_it_finds_what_a_real_executable_links(self):
         self.assertEqual(check.needed(check.undefined_symbols(self.bundle / "Probe")), {
@@ -184,6 +242,16 @@ class BinaryTests(unittest.TestCase):
         result = self.run_check("NSPrivacyAccessedAPICategorySystemBootTime", "NSPrivacyAccessedAPICategoryFileTimestamp")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Probe.app: links NSPrivacyAccessedAPICategoryFileTimestamp (1), NSPrivacyAccessedAPICategorySystemBootTime (1)", result.stdout)
+
+    def test_it_finds_user_defaults_in_a_swift_executable(self):
+        bundle = self.swift_bundle()
+        self.assertEqual(check.needed(check.undefined_symbols(bundle / "Defaults")),
+                         {"NSPrivacyAccessedAPICategoryUserDefaults": ["OBJC_CLASS_$_NSUserDefaults"]})
+        result = self.run_check(bundle=bundle)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Defaults.appex links OBJC_CLASS_$_NSUserDefaults but doesn't declare NSPrivacyAccessedAPICategoryUserDefaults", result.stderr)
+        result = self.run_check("NSPrivacyAccessedAPICategoryUserDefaults", bundle=bundle)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class ManifestTests(unittest.TestCase):
