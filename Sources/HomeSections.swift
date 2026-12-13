@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The way to add a device from the main screen: a button that opens `AddDeviceSheet`, the
 /// prominent one while there's no device yet. When the next code couldn't be saved, it says so
-/// instead, and there's no button: the devices that have a code still connect.
+/// instead, with the log to share, and there's no button: the devices that have a code still connect.
 struct AddDeviceSection: View {
     @ObservedObject var model: Model
     let first: Bool
@@ -29,10 +29,18 @@ struct AddDeviceSection: View {
             .listRowInsets(.vertical, 0)
         } else if let problem = model.wireGuardReadyProblem {
             Section {
-                WarningLabel(problem)
-                    .accessibilityIdentifier("add.problem")
+                VStack(alignment: .leading, spacing: 12) {
+                    WarningLabel("\(problem) If this stays, share the log.")
+                        .accessibilityIdentifier("add.problem")
+                    // Right here, as on the WireGuard problem's card, not in Settings (#408).
+                    ShareLogLinks(id: "add")
+                }
             } header: {
+                // Like Devices above it: the system's grey header read as a button that's off (#408).
                 Text(title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .textCase(nil)
             }
         }
     }
@@ -72,23 +80,32 @@ struct WireGuardProblemAction: View {
                     Text("Every device has to be added again. If you went back to an older Tether, update it instead.")
                 }
         case .shareLog:
-            VStack(alignment: .leading, spacing: 12) {
-                ShareLink(item: LogFile(), preview: SharePreview("Tether log")) {
-                    Text(action.title)
-                }
-                .buttonStyle(InkCapsuleButtonStyle())
-                .accessibilityIdentifier("wireguard.shareLog")
-                Link(destination: URL(string: "https://\(Copy.issuesLink)")!) {
-                    Text(Copy.issuesLink)
-                        .font(.subheadline)
-                        .underline()
-                        .foregroundStyle(Theme.ink)
-                }
-                // Plain, or a tap anywhere in the card opens GitHub.
-                .buttonStyle(.plain)
-                .accessibilityHint("Opens GitHub")
-                .accessibilityIdentifier("wireguard.issues")
+            ShareLogLinks(id: "wireguard")
+        }
+    }
+}
+
+/// Share the log, and where to send it: a GitHub issue. `id` names them `<id>.shareLog` and `<id>.issues`.
+struct ShareLogLinks: View {
+    let id: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ShareLink(item: LogFile(), preview: SharePreview("Tether log")) {
+                Text(WireGuardProblem.Action.shareLog.title)
             }
+            .buttonStyle(InkCapsuleButtonStyle())
+            .accessibilityIdentifier("\(id).shareLog")
+            Link(destination: URL(string: "https://\(Copy.issuesLink)")!) {
+                Text(Copy.issuesLink)
+                    .font(.subheadline)
+                    .underline()
+                    .foregroundStyle(Theme.ink)
+            }
+            // Plain, or a tap anywhere in the card opens GitHub.
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens GitHub")
+            .accessibilityIdentifier("\(id).issues")
         }
     }
 }

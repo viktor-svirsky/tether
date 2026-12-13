@@ -487,7 +487,7 @@ struct AddDeviceSheet: View {
                 .accessibilityIdentifier("add.joinFirst")
         } else if let problem = model.wireGuardReadyProblem {
             // A new code for this time couldn't be saved, and the old one no longer works.
-            note(problem)
+            note("\(problem) If this stays, share the log from Settings.")
                 .accessibilityIdentifier("add.codeProblem")
         }
     }

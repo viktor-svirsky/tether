@@ -372,12 +372,15 @@ final class AddDeviceTests: TetherUITestCase {
         XCTAssertTrue(reveal(element("device.Den"), maxSwipes: 30).exists)
     }
 
-    /// The devices it has still connect, so it's sharing. Only the next device has to wait.
+    /// The devices it has still connect, so it's sharing. Only the next device has to wait. The log
+    /// to share is right there, as on the WireGuard problem's card (#408).
     func testAQRCodeThatCantBeSavedSaysWhyAndOffersNoButton() {
         launch(.qrCodeUnsaved)
         XCTAssertEqual(label(of: "status.title"), "Sharing")
-        XCTAssertEqual(reveal(staticText("add.problem")).label, "The code for the next device can't be saved. Tether tries again by itself. If this stays, share the log from Settings.")
-        XCTAssertTrue(sectionHeader("ADD ANOTHER DEVICE").exists)
+        XCTAssertEqual(reveal(staticText("add.problem")).label, "The code for the next device can't be saved. Tether tries again by itself. If this stays, share the log.")
+        XCTAssertTrue(sectionHeader("Add another device").exists)
+        XCTAssertEqual(reveal(element("add.shareLog")).label, "Share the log")
+        XCTAssertEqual(reveal(element("add.issues")).label, Copy.issuesLink)
         XCTAssertTrue(reveal(element("device.iPad")).exists)
         assertNowhere(element("add.open"), element("wireguard.problem"))
     }
