@@ -1,9 +1,11 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// Settings > Diagnostics (#256): the server's counters, read each second, see `Diagnostics`. A tap
 /// on a row, or Copy in its menu, copies its value, and Copy all copies every row with what this
-/// build, iOS and iPhone are (L5). Each copy says so the same way as the other screens (L4).
+/// build, iOS and iPhone are (L5), with addresses shortened as in the shared log (#425). Each copy
+/// says so the same way as the other screens (L4).
 struct DiagnosticsView: View {
     @ObservedObject var model: Model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -54,8 +56,10 @@ struct DiagnosticsView: View {
         .paperNavigationBar("Diagnostics")
     }
 
+    /// Redacted, on this iPhone only, and gone after `Diagnostics.copyLasts` (#425).
     private func copy(_ text: String) {
-        UIPasteboard.general.string = text
+        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: Diagnostics.forCopy(text)]],
+                                      options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(Diagnostics.copyLasts)])
         // The toast announces each copy, and a copy while it shows starts its time again.
         withAnimation(PaperMotion.change) { copied = Date() }
     }
