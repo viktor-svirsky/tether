@@ -44,6 +44,31 @@ jobs:
           echo "Push runs that passed on $GITHUB_SHA: $count"
           echo "passed=$([[ $count != 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
+  # The stats server's ingest function (#431): its checks of what a row may hold, on Linux, where
+  # it's quick. The database's own checks are in its migration and run when the project is set up.
+  stats-server:
+    name: Stats server
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server/supabase/functions/ingest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      - name: Format, lint, types and tests
+        run: |
+          deno fmt --check
+          deno lint
+          deno check *.ts
+          deno test --no-prompt
+
   # The Go server's tests and the app's build and tests run as two jobs at once (#146).
   go:
     name: Go server

@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { type Deps, makeHandler } from "./handler.ts";
+
+const env = {
+  url: "https://example.supabase.co",
+  publishableKeys: '{"default":"sb_publishable_test"}',
+  secretKeys: '{"default":"sb_secret_test"}',
+};
+
+const row = { type: "diagnostic", day: "2026-10-17", app_version: "1.15", ios_major: 26, iphone_family: "iPhone17", kind: "launch" };
+
+function setup(answer: () => Response = () => Response.json({ inserted: 1, refused: 0, capped: 0 })) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const lines: string[] = [];
+  const deps: Deps = {
+    env,
+    fetch: ((url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return Promise.resolve(answer());
+    }) as typeof fetch,
+    now: () => new Date("2026-10-17T12:00:00Z"),
+    log: (line) => lines.push(line),
+  };
+  return { handle: makeHandler(deps), calls, lines };
+}
+
+function post(body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request("https://example.supabase.co/functions/v1/ingest", {
+    method: "POST",
+    headers: { "apikey": "sb_publishable_test", "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.9", ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+Deno.test("a batch goes to the database with the secret key, and nothing about the sender", async () => {
+  const { handle, calls, lines } = setup();
+  const response = await handle(post({ rows: [row, { type: "nope" }] }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { inserted: 1, refused: 1, capped: 0 });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://example.supabase.co/rest/v1/rpc/ingest_stats");
+  const headers = calls[0].init.headers as Record<string, string>;
+  assert.equal(headers.apikey, "sb_secret_test");
+  assert.equal(headers.Authorization, undefined);
+  const sent = String(calls[0].init.body);
+  assert.ok(!sent.includes("203.0.113.9"));
+  assert.equal(JSON.parse(sent).batch.length, 1);
+  assert.ok(lines.every((line) => !line.includes("203.0.113.9")));
+});
+
+Deno.test("the publishable key is checked", async () => {
+  const { handle, calls } = setup();
+  assert.equal((await handle(post({ rows: [row] }, { apikey: "sb_publishable_other" }))).status, 401);
+  assert.equal((await handle(post({ rows: [row] }, { apikey: "" }))).status, 401);
+  assert.equal((await handle(post({ rows: [row] }, { apikey: "sb_secret_test" }))).status, 401);
+  assert.equal(calls.length, 0);
+});
+
+Deno.test("what isn't a batch is refused before the database", async () => {
+  const { handle, calls } = setup();
+  assert.equal((await handle(new Request("https://x/ingest", { method: "GET" }))).status, 405);
+  assert.equal((await handle(post("{", {}))).status, 400);
+  assert.equal((await handle(post({ rows: [row] }, { "Content-Type": "text/plain" }))).status, 415);
+  assert.equal((await handle(post({ rows: "x".repeat(600 * 1024) }))).status, 413);
+  assert.equal((await handle(post({ rows: Array(51).fill(row) }))).status, 400);
+  assert.equal(calls.length, 0);
+});
+
+Deno.test("a batch where nothing fits doesn't reach the database", async () => {
+  const { handle, calls } = setup();
+  const response = await handle(post({ rows: [{ ...row, ios_major: 3 }] }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { inserted: 0, refused: 1, capped: 0 });
+  assert.equal(calls.length, 0);
+});
+
+Deno.test("when the database fails, the app is told to try later", async () => {
+  const { handle } = setup(() => new Response("no", { status: 500 }));
+  assert.equal((await handle(post({ rows: [row] }))).status, 503);
+});
+
+Deno.test("without its keys, the function says it isn't set up", async () => {
+  const lines: string[] = [];
+  const handle = makeHandler({ env: { ...env, secretKeys: undefined }, fetch, now: () => new Date(), log: (line) => lines.push(line) });
+  assert.equal((await handle(post({ rows: [row] }))).status, 503);
+  assert.deepEqual(lines, ["ingest: not set up"]);
+});

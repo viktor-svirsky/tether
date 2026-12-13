@@ -113,6 +113,8 @@ enum DemoScenario: String, CaseIterable {
     /// Like `restoreBackup`, with Add a device closed a moment ago and a device that connected with its
     /// code since the server last read the handshakes: Restore reads them, and finds the list changed (#388).
     case restoreBackupNewDevice
+    /// Like `sharing`, with Home's note on anonymous stats (#431), a crash and a day's exits waiting.
+    case stats
 
     static let argument = "-TetherDemo"
 
@@ -194,7 +196,7 @@ struct DemoState {
         case .sharing, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice:
+             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .stats:
             var setup = WireGuardSetup.new()
             let ipad = setup.addPeer(name: "iPad")
             if scenario == .paused, let ipad { setup.pausePeer(ipad.id, .byYou) }
@@ -254,7 +256,7 @@ struct DemoState {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
         return ([.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
+                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .stats] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
 
     /// The demos with the proxy on.
@@ -268,6 +270,24 @@ struct DemoState {
 
     /// Home offers notifications at launch (M7).
     var offersNotifications: Bool { scenario == .askNotifications }
+
+    /// Home shows the note on anonymous stats (#431). A demo has nowhere to send, so only this one does.
+    var showsStatsNote: Bool { scenario == .stats }
+
+    /// The stats queue, in its own folder, emptied at each launch. `stats` starts with a crash and a
+    /// day's exits from the demo's day. Never the app's.
+    func statsQueue() -> StatsQueue {
+        let queue = StatsQueue(url: FileManager.default.temporaryDirectory.appendingPathComponent("TetherDemoStats/stats-queue.json"))
+        queue.delete()
+        guard scenario == .stats else { return queue }
+        let crash = StatsDiagnostic(StatsDiagnostic.Input(kind: .crash, end: DemoScenario.now, appVersion: "1.15",
+                                                          osVersion: "iPhone OS 26.1 (23B85)", deviceType: "iPhone17,1",
+                                                          exceptionType: 1, exceptionCode: 0, signal: 11))
+        let exits = StatsDailyExits(end: DemoScenario.now, appVersion: "1.15", osVersion: "iPhone OS 26.1 (23B85)", deviceType: "iPhone17,1",
+                                    background: .init(normal: 4, memoryPressure: 1), foreground: .init(normal: 2))
+        try? queue.append([crash.map(StatsRow.diagnostic), exits.map(StatsRow.dailyExits)].compactMap { $0 }, now: DemoScenario.now)
+        return queue
+    }
 
     /// The stop Home's note tells of (H3): 4:00 PM on the demo's day.
     var lastStop: LastStop? {

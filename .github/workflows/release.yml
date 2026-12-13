@@ -202,6 +202,9 @@ jobs:
         run: scripts/build-ipa.sh "$VERSION" "$RUNNER_TEMP/out"
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          # Where anonymous stats go (#431). Unset, the app sends nothing.
+          TETHER_STATS_URL: ${{ secrets.TETHER_STATS_URL }}
+          TETHER_STATS_KEY: ${{ secrets.TETHER_STATS_KEY }}
       - name: Write source.json
         run: scripts/make_source.py "$RUNNER_TEMP/out/Tether.ipa" "v$VERSION" > "$RUNNER_TEMP/out/source.json"
         env:

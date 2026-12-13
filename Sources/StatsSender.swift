@@ -1,0 +1,244 @@
+import Foundation
+
+/// Where stats go: the ingest function's address and its publishable key, from the build's
+/// Info.plist, which release.yml fills from the repository's secrets. A build from source, a Debug
+/// build or a demo has none, so it sends nothing.
+struct StatsConfig: Equatable, Sendable {
+    var url: URL
+    var key: String
+
+    static let urlKey = "TetherStatsURL"
+    static let keyKey = "TetherStatsKey"
+
+    /// Nil unless both are there: an https address with a host, and a key with no spaces.
+    init?(info: [String: Any]?) {
+        guard let text = info?[Self.urlKey] as? String, let key = info?[Self.keyKey] as? String else { return nil }
+        self.init(url: text, key: key)
+    }
+
+    init?(url text: String, key: String) {
+        guard let url = URL(string: text), url.scheme == "https", let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil,
+              key.range(of: #"^[A-Za-z0-9_.-]{8,256}$"#, options: .regularExpression) != nil else { return nil }
+        self.url = url
+        self.key = key
+    }
+}
+
+/// What a send came to.
+enum StatsSendResult: Equatable {
+    /// 2xx: the rows are deleted.
+    case sent(rows: Int)
+    /// 4xx other than 429: sending the same rows again won't help, so they're dropped.
+    case dropped(rows: Int, status: Int)
+    /// 429, 5xx or no answer: the rows stay, and the next try waits longer.
+    case failed
+    /// Nothing to do: off, no address, the note not seen yet, nothing waiting, or not time yet.
+    case notDue
+}
+
+/// One POST to the ingest function.
+protocol StatsTransport: Sendable {
+    /// The status code.
+    func post(_ body: Data, config: StatsConfig, userAgent: String) async throws -> Int
+}
+
+/// URLSession, ephemeral: no cookies, no cache, no credentials kept. Only the key, the content type
+/// and the User-Agent go with the body.
+struct URLSessionStatsTransport: StatsTransport, @unchecked Sendable {
+    var configuration: URLSessionConfiguration = .ephemeral
+
+    func post(_ body: Data, config: StatsConfig, userAgent: String) async throws -> Int {
+        // A copy, so the one given is never changed. Only read here, so the struct is safe to share.
+        let configuration = (configuration.copy() as? URLSessionConfiguration) ?? .ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = 20
+        configuration.timeoutIntervalForResource = 20
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        let (_, response) = try await session.upload(for: Self.request(config: config, userAgent: userAgent), from: body)
+        return (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+
+    /// Supabase's new keys go in `apikey`, never as a bearer token.
+    static func request(config: StatsConfig, userAgent: String) -> URLRequest {
+        var request = URLRequest(url: config.url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.httpShouldHandleCookies = false
+        request.setValue(config.key, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        return request
+    }
+}
+
+/// When the next send may go: about once a day, and after a failure 1 hour, 4 hours, then a day.
+enum StatsSchedule {
+    static let day: TimeInterval = 86_400
+    static let backoff: [TimeInterval] = [3_600, 4 * 3_600, 86_400]
+
+    static func afterFailure(_ failures: Int) -> TimeInterval {
+        backoff[min(max(failures, 1), backoff.count) - 1]
+    }
+
+    /// The most rows and bytes in one request, as the ingest function takes.
+    static let maxRows = 50
+    static let maxBytes = 512 * 1024
+
+    /// The oldest rows that fit in one request.
+    static func batch(_ rows: [StatsRow]) -> [StatsRow] {
+        var batch = Array(rows.prefix(maxRows))
+        while batch.count > 1, ((try? Stats.body(batch).count) ?? 0) > maxBytes { batch.removeLast() }
+        return batch
+    }
+}
+
+/// Stats on the iPhone (#431): the switch, the queue, and the daily send. What the Stats screen
+/// shows comes from here, and so does the request, with the same encoder.
+@MainActor
+final class StatsCenter {
+    let defaults: UserDefaults
+    let queue: StatsQueue
+    /// Nil in a build that has nowhere to send: it still keeps rows, so the Stats screen shows them.
+    let config: StatsConfig?
+    let userAgent: String
+    private let transport: StatsTransport
+    private let log: @MainActor (String) -> Void
+    /// Called before anything the screens show changes.
+    var willChange: (() -> Void)?
+
+    private(set) var rows: [StatsRow]
+    private var sending: Task<StatsSendResult, Never>?
+    /// A send asked for by a round and not begun yet, so the next round doesn't ask again.
+    private var starting = false
+    /// Turning stats off moves this on, so a send that was under way changes nothing when it returns.
+    private var generation = 0
+
+    init(defaults: UserDefaults, queue: StatsQueue, config: StatsConfig?, appVersion: String,
+         transport: StatsTransport = URLSessionStatsTransport(), log: @escaping @MainActor (String) -> Void = { _ in }) {
+        self.defaults = defaults
+        self.queue = queue
+        self.config = config
+        userAgent = "Tether/\(Stats.isVersion(appVersion) ? appVersion : "0")"
+        self.transport = transport
+        self.log = log
+        rows = Stats.isOn(in: defaults) ? queue.load() : []
+        if !Stats.isOn(in: defaults) { queue.delete() }
+    }
+
+    var isOn: Bool { Stats.isOn(in: defaults) }
+    var noteShown: Bool { defaults.bool(forKey: Stats.noteShownKey) }
+    var lastSent: Date? { defaults.object(forKey: Stats.lastSentKey) as? Date }
+    var lastSentRows: Int { defaults.integer(forKey: Stats.lastSentRowsKey) }
+
+    /// Off: nothing more is kept, what was waiting is deleted, a send under way is cancelled, and the
+    /// last send is forgotten. On again starts empty.
+    func setOn(_ on: Bool) {
+        guard on != isOn else { return }
+        willChange?()
+        defaults.set(on, forKey: Stats.onKey)
+        if !on {
+            generation += 1
+            sending?.cancel()
+            sending = nil
+            queue.delete()
+            rows = []
+            for key in [Stats.lastSentKey, Stats.lastSentRowsKey, Stats.nextSendKey, Stats.failuresKey] {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        log("stats \(on ? "on" : "off")")
+    }
+
+    /// Home's note was on screen: from now on, rows can be sent.
+    func markNoteShown() {
+        guard !noteShown else { return }
+        defaults.set(true, forKey: Stats.noteShownKey)
+    }
+
+    /// New rows, kept only while stats are on.
+    func add(_ new: [StatsRow], now: Date = Date()) {
+        guard isOn, !new.isEmpty else { return }
+        willChange?()
+        do {
+            rows = try queue.append(new, now: now)
+        } catch {
+            log("stats: couldn't keep \(new.count) rows: \(error)")
+        }
+    }
+
+    /// The JSON the next request carries, as the Stats screen shows it.
+    var nextBody: String {
+        let batch = StatsSchedule.batch(rows)
+        return (try? Stats.body(batch)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    /// Whether a send may go now: on, somewhere to send, the note seen, rows waiting, and its time.
+    func isDue(now: Date) -> Bool {
+        guard isOn, config != nil, noteShown, !rows.isEmpty, sending == nil else { return false }
+        guard let next = defaults.object(forKey: Stats.nextSendKey) as? Date else { return true }
+        return now >= next
+    }
+
+    /// From each watcher round: starts a send when one is due.
+    func sendIfDue(now: Date = Date()) {
+        guard !starting, isDue(now: now) else { return }
+        starting = true
+        Task {
+            await send(now: now)
+            starting = false
+        }
+    }
+
+    /// One request with the oldest rows. 2xx deletes them, 4xx other than 429 drops them, anything
+    /// else keeps them and waits 1 hour, 4 hours, then a day.
+    @discardableResult
+    func send(now: Date = Date()) async -> StatsSendResult {
+        guard isDue(now: now), let config else { return .notDue }
+        let batch = StatsSchedule.batch(rows)
+        guard let body = try? Stats.body(batch) else { return .notDue }
+        let started = generation
+        let transport = transport
+        let userAgent = userAgent
+        let task = Task<StatsSendResult, Never> {
+            guard let status = try? await transport.post(body, config: config, userAgent: userAgent) else { return .failed }
+            switch status {
+            case 200..<300: return .sent(rows: batch.count)
+            case 429, 500...: return .failed
+            case 400..<500: return .dropped(rows: batch.count, status: status)
+            default: return .failed
+            }
+        }
+        sending = task
+        let result = await task.value
+        // Turned off while it was on its way: the rows and the dates are already gone.
+        guard started == generation, isOn else { return .notDue }
+        sending = nil
+        willChange?()
+        switch result {
+        case let .sent(count):
+            rows = (try? queue.remove(batch)) ?? queue.load()
+            defaults.set(now, forKey: Stats.lastSentKey)
+            defaults.set(count, forKey: Stats.lastSentRowsKey)
+            defaults.set(0, forKey: Stats.failuresKey)
+            // More waiting than one request takes: the next round sends the rest.
+            defaults.set(rows.isEmpty ? now.addingTimeInterval(StatsSchedule.day) : now, forKey: Stats.nextSendKey)
+            log("stats: sent \(count) rows")
+        case let .dropped(count, status):
+            rows = (try? queue.remove(batch)) ?? queue.load()
+            defaults.set(0, forKey: Stats.failuresKey)
+            defaults.set(now.addingTimeInterval(StatsSchedule.day), forKey: Stats.nextSendKey)
+            log("stats: \(count) rows refused (\(status)), dropped")
+        case .failed:
+            let failures = defaults.integer(forKey: Stats.failuresKey) + 1
+            defaults.set(failures, forKey: Stats.failuresKey)
+            defaults.set(now.addingTimeInterval(StatsSchedule.afterFailure(failures)), forKey: Stats.nextSendKey)
+            log("stats: send failed, try \(failures)")
+        case .notDue:
+            break
+        }
+        return result
+    }
+}

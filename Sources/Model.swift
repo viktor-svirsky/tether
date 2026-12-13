@@ -35,6 +35,9 @@
 //   CopiedToast.swift   "Copied" for a moment after a copy, on every screen that copies
 //   DebugLog.swift      the log Settings shares, kept in a file, Foundation only
 //   LogRedaction.swift  what each line of that log leaves out, Foundation only
+//   Stats.swift         the anonymous stats' rows, as sent, and their words on screen, Foundation only;
+//     StatsQueue.swift keeps the rows waiting, StatsSender.swift sends them once a day (both Foundation only),
+//     StatsMetricKit.swift turns MetricKit's reports into rows, and StatsView.swift is the Stats screen
 //   DemoMode.swift      fake app state for the UI tests, Debug builds only
 //   Fakes.swift         the stand-in server, page and sound the tests and demos share, Debug builds only
 //   Shortcuts.swift     the Shortcuts actions; ShortcutReply.swift has what they say, Foundation only
@@ -116,6 +119,7 @@ final class Model: ObservableObject {
         if stopIgnored { notes.append(.stopIgnored) }
         // Only while it can still be answered: Allow in Settings answers it too.
         if offersNotifications, noticePermission == .notAsked { notes.append(.offerNotifications) }
+        if showsStatsNote { notes.append(.statsOn) }
         return notes
     }
 
@@ -132,8 +136,60 @@ final class Model: ObservableObject {
         case .offerNotifications:
             NoticeOffer.decline(in: settingsDefaults)
             offersNotifications = false
+        case .statsOn: settingsDefaults.set(true, forKey: Self.statsNoteDismissedKey)
         case .lowBattery, .staleConfig, .expiry: break // they go once they're no longer true
         }
+    }
+
+    // MARK: Anonymous stats (#430, #431)
+
+    /// The queue, the switch and the daily send. MetricKit fills it, see `StatsMetricKit`.
+    let stats: StatsCenter
+    private var metricKit: StatsMetricKit?
+    /// Home's note on stats was answered: Got it, or Turn off.
+    static let statsNoteDismissedKey = "stats.noteDismissed"
+    /// Home's note shows in a demo that asks for it, see `DemoState.showsStatsNote`.
+    private var demoShowsStatsNote = false
+
+    /// The note on Home, once: stats on, a build that sends them, and after the Local Network screen.
+    var showsStatsNote: Bool {
+        stats.isOn && (stats.config != nil || demoShowsStatsNote) && !showsLocalNetworkIntro
+            && !settingsDefaults.bool(forKey: Self.statsNoteDismissedKey)
+    }
+
+    /// The switch in Settings and on the Stats screen.
+    var statsOn: Bool { stats.isOn }
+
+    /// Off deletes what was waiting and stops MetricKit's reports, see `StatsCenter.setOn`.
+    func setStatsOn(_ on: Bool) {
+        stats.setOn(on)
+        if on { metricKit?.start() } else { metricKit?.stop() }
+    }
+
+    /// Turn off on Home's note: the switch goes off, and so does the note.
+    func turnStatsOffFromNote() {
+        settingsDefaults.set(true, forKey: Self.statsNoteDismissedKey)
+        setStatsOn(false)
+    }
+
+    /// Home's note came on screen: from now on, stats can be sent.
+    func statsNoteAppeared() {
+        stats.markNoteShown()
+    }
+
+    /// Home's What's sent opens the Stats screen.
+    @Published var showsStats = false
+
+    /// When the last batch went: "Today at 9:12 AM", "Never", or "Off".
+    var statsLastSent: String {
+        stats.isOn ? Format.lastConnected(stats.lastSent, now: screenNow, calendar: .current) : "Off"
+    }
+
+    /// MetricKit's reports, kept while stats are on, and a line in the log either way, so a phone can
+    /// show whether they come at all.
+    private func statsDelivered(_ rows: [StatsRow], line: String) {
+        Self.append(line)
+        stats.add(rows)
     }
 
     /// "Allow notifications" on Home's note (M7): the system's question, and the note goes.
@@ -183,6 +239,11 @@ final class Model: ObservableObject {
         #endif
         return DebugLog(directory: DebugLog.defaultDirectory, source: WireGuardServer.takeLog)
     }()
+
+    /// "1.1.0": the version people see, the one stats carry.
+    nonisolated static var shortVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+    }
 
     /// "1.1.0 (66)": the version people see, and the build number from the commit count.
     nonisolated static var version: String {
@@ -264,6 +325,14 @@ final class Model: ObservableObject {
         noticeCenter = SystemNoticeCenter(log: Self.append)
         #endif
         notifier = Notifier(defaults: settingsDefaults)
+        // Only a release build has somewhere to send, from release.yml (#431).
+        #if DEBUG
+        stats = StatsCenter(defaults: settingsDefaults, queue: demo?.statsQueue() ?? StatsQueue(url: StatsQueue.defaultURL),
+                            config: nil, appVersion: Self.shortVersion, log: Self.append)
+        #else
+        stats = StatsCenter(defaults: settingsDefaults, queue: StatsQueue(url: StatsQueue.defaultURL),
+                            config: StatsConfig(info: Bundle.main.infoDictionary), appVersion: Self.shortVersion, log: Self.append)
+        #endif
         Self.settleLocalNetworks(settingsDefaults, secrets: secrets) // before the session reads it (#230)
         poster = NoticePoster(center: noticeCenter)
         #if DEBUG
@@ -272,6 +341,7 @@ final class Model: ObservableObject {
         session = Self.session(secrets: secrets, settings: settingsDefaults)
         #endif
         session.willChange = { [weak self] in self?.objectWillChange.send() }
+        stats.willChange = { [weak self] in self?.objectWillChange.send() }
         #if DEBUG
         if let demo {
             self.demo = demo
@@ -282,10 +352,14 @@ final class Model: ObservableObject {
             staleConfigShown = session.showsStaleConfig
             if demo.scenario == .notifying { postDemoNoticeInBackground() }
             offersNotifications = demo.offersNotifications
+            demoShowsStatsNote = demo.showsStatsNote
             return // no watcher, sampler or scene observers
         }
         #endif
         refreshExpiryWarning()
+        let metricKit = StatsMetricKit { [weak self] rows, line in self?.statsDelivered(rows, line: line) }
+        self.metricKit = metricKit
+        if stats.isOn { metricKit.start() }
         let calls = SystemCalls()
         callWatch = CallWatch(calls: calls, cellular: Self.cellular, log: Self.append)
         session.callOn = { calls.calls.contains { !$0.ended } }
@@ -314,6 +388,7 @@ final class Model: ObservableObject {
                 self?.checkLocalNetworkWhenTheHotspotComesUp()
                 self?.publishWidgets()
                 self?.notify()
+                self?.stats.sendIfDue()
                 // The slack lets iOS wake the app for this together with other timers.
                 let interval = KeepAlivePolicy.watchInterval(sceneActive: self?.session.sceneActive ?? false)
                 try? await Task.sleep(for: interval.every, tolerance: interval.tolerance)
@@ -735,7 +810,7 @@ final class Model: ObservableObject {
     }
 
     /// Now, or the demo's clock in a demo.
-    private var screenNow: Date {
+    var screenNow: Date {
         #if DEBUG
         if demo != nil { return DemoScenario.now }
         #endif

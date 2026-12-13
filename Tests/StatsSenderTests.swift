@@ -1,0 +1,282 @@
+import XCTest
+@testable import TetherCore
+
+/// The queue on the iPhone, the switch, and the daily send (#431).
+@MainActor
+final class StatsSenderTests: XCTestCase {
+    private var directory: URL!
+    private var defaults: UserDefaults!
+    private let now = StatsTests.now
+    private let config = StatsConfig(url: "https://example.supabase.co/functions/v1/ingest", key: "sb_publishable_test")!
+
+    override func setUp() async throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("StatsSenderTests-\(UUID().uuidString)")
+        defaults = UserDefaults(suiteName: "StatsSenderTests")
+        defaults.removePersistentDomain(forName: "StatsSenderTests")
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: directory)
+        defaults.removePersistentDomain(forName: "StatsSenderTests")
+    }
+
+    private var queue: StatsQueue { StatsQueue(url: directory.appendingPathComponent("stats-queue.json")) }
+
+    private func center(_ transport: FakeStatsTransport = FakeStatsTransport(), nowhereToSend: Bool = false) -> StatsCenter {
+        StatsCenter(defaults: defaults, queue: queue, config: nowhereToSend ? nil : config, appVersion: "1.15", transport: transport)
+    }
+
+    // MARK: The queue
+
+    func testTheQueueKeepsRowsInOrderAndTakesAwayWhatWasSent() throws {
+        let crash = StatsTests.crash(), exits = StatsTests.exits()
+        try queue.append([crash, exits], now: now)
+        XCTAssertEqual(queue.load(), [crash, exits])
+        try queue.append([crash], now: now)
+        XCTAssertEqual(try queue.remove([crash]), [exits, crash], "one of the two crashes, the older")
+        XCTAssertEqual(try queue.remove([exits, crash]), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: queue.url.path), "an empty queue is no file")
+    }
+
+    func testRowsOlderThan14DaysAreDroppedUnsent() throws {
+        try queue.append([StatsTests.crash(day: "2026-10-02"), StatsTests.crash(day: "2026-10-03"), StatsTests.exits()], now: now)
+        XCTAssertEqual(queue.load().map(\.day), ["2026-10-03", "2026-10-17"])
+    }
+
+    func testAtMost200RowsTheNewestKept() throws {
+        let rows = (0..<230).map { StatsTests.crash(day: $0 < 30 ? "2026-10-10" : "2026-10-17") }
+        try queue.append(rows, now: now)
+        let kept = queue.load()
+        XCTAssertEqual(kept.count, StatsQueue.maxRows)
+        XCTAssertEqual(Set(kept.map(\.day)), ["2026-10-17"])
+    }
+
+    func testAtMost256KBTheNewestKept() throws {
+        func frame(_ i: Int) -> [String: Any] { ["binaryName": "Frame\(i)", "binaryUUID": UUID().uuidString, "offsetIntoBinaryTextSegment": i, "sampleCount": 1] }
+        let tree = try JSONSerialization.data(withJSONObject: ["callStacks": [["threadAttributed": true, "callStackRootFrames": (0..<400).map(frame)]]])
+        let big = StatsRow.diagnostic(StatsDiagnostic(StatsTests.input(stack: tree))!)
+        try queue.append(Array(repeating: big, count: 12) + [StatsTests.exits()], now: now)
+        let kept = queue.load()
+        XCTAssertLessThanOrEqual(try Stats.body(kept).count, StatsQueue.maxBytes)
+        XCTAssertEqual(kept.last, StatsTests.exits(), "the newest stays")
+        XCTAssertLessThan(kept.count, 13)
+    }
+
+    func testAnUnreadableOrForeignFileIsAnEmptyQueue() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("garbage".utf8).write(to: queue.url)
+        XCTAssertEqual(queue.load(), [])
+        try Data(#"{"rows":[{"type":"diagnostic","day":"2026-10-17","app_version":"10.0.0.1","ios_major":26,"iphone_family":"iPhone17","kind":"crash"}]}"#.utf8).write(to: queue.url)
+        XCTAssertEqual(queue.load(), [], "a row in a form the server doesn't take isn't kept")
+    }
+
+    // MARK: The switch
+
+    func testItIsOnUntilTurnedOff() {
+        XCTAssertTrue(Stats.isOn(in: defaults))
+        defaults.set(false, forKey: Stats.onKey)
+        XCTAssertFalse(Stats.isOn(in: defaults))
+    }
+
+    func testOffDeletesTheQueueAndTheLastSendAndKeepsNothingMore() async throws {
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        await stats.send(now: now)
+        stats.add([StatsTests.exits()], now: now)
+        XCTAssertNotNil(stats.lastSent)
+        stats.setOn(false)
+        XCTAssertEqual(stats.rows, [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: queue.url.path))
+        XCTAssertNil(stats.lastSent)
+        XCTAssertEqual(stats.lastSentRows, 0)
+        stats.add([StatsTests.crash()], now: now)
+        XCTAssertEqual(stats.rows, [], "nothing is kept while off")
+        XCTAssertEqual(queue.load(), [])
+        stats.setOn(true)
+        XCTAssertEqual(stats.rows, [], "on again starts empty")
+        XCTAssertTrue(stats.noteShown, "the note was seen, so it doesn't come back")
+    }
+
+    func testAQueueLeftFromWhenItWasOffIsDeletedAtLaunch() throws {
+        try queue.append([StatsTests.crash()], now: now)
+        defaults.set(false, forKey: Stats.onKey)
+        XCTAssertEqual(center().rows, [])
+        XCTAssertEqual(queue.load(), [])
+    }
+
+    // MARK: Sending
+
+    func testNothingIsSentBeforeTheNoteWasSeen() async {
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport)
+        stats.add([StatsTests.crash()], now: now)
+        XCTAssertEqual(await stats.send(now: now), .notDue)
+        XCTAssertEqual(transport.bodies.count, 0)
+        stats.markNoteShown()
+        XCTAssertEqual(await stats.send(now: now), .sent(rows: 1))
+        XCTAssertEqual(transport.bodies.count, 1)
+    }
+
+    func testABuildWithNowhereToSendKeepsRowsAndSendsNothing() async {
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport, nowhereToSend: true)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        XCTAssertEqual(stats.rows.count, 1, "the Stats screen still shows it")
+        XCTAssertEqual(await stats.send(now: now), .notDue)
+        XCTAssertEqual(transport.bodies.count, 0)
+    }
+
+    func testWhatsSentIsWhatTheScreenShows() async throws {
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash(), StatsTests.exits()], now: now)
+        let shown = stats.nextBody
+        await stats.send(now: now)
+        XCTAssertEqual(transport.bodies.first.map { String(decoding: $0, as: UTF8.self) }, shown)
+        XCTAssertEqual(transport.userAgents, ["Tether/1.15"])
+    }
+
+    func testASentBatchIsDeletedAndTheNextGoesADayLater() async {
+        let transport = FakeStatsTransport(statuses: [200, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        XCTAssertEqual(await stats.send(now: now), .sent(rows: 1))
+        XCTAssertEqual(stats.rows, [])
+        XCTAssertEqual(stats.lastSent, now)
+        XCTAssertEqual(stats.lastSentRows, 1)
+        stats.add([StatsTests.exits()], now: now)
+        XCTAssertFalse(stats.isDue(now: now.addingTimeInterval(StatsSchedule.day - 1)), "at most once a day")
+        XCTAssertTrue(stats.isDue(now: now.addingTimeInterval(StatsSchedule.day)))
+    }
+
+    func testFailuresKeepTheRowsAndWait1Hour4HoursThenADay() async {
+        let transport = FakeStatsTransport(statuses: [500, 429, -1, 503, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        var at = now
+        for wait in [3_600.0, 4 * 3_600, 86_400, 86_400] {
+            XCTAssertEqual(await stats.send(now: at), .failed)
+            XCTAssertEqual(stats.rows.count, 1)
+            XCTAssertFalse(stats.isDue(now: at.addingTimeInterval(wait - 1)))
+            at = at.addingTimeInterval(wait)
+            XCTAssertTrue(stats.isDue(now: at))
+        }
+        XCTAssertEqual(await stats.send(now: at), .sent(rows: 1))
+        XCTAssertEqual(defaults.integer(forKey: Stats.failuresKey), 0)
+    }
+
+    func testARefusedBatchIsDropped() async {
+        let transport = FakeStatsTransport(statuses: [400])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        XCTAssertEqual(await stats.send(now: now), .dropped(rows: 1, status: 400))
+        XCTAssertEqual(stats.rows, [])
+        XCTAssertEqual(queue.load(), [])
+        XCTAssertNil(stats.lastSent, "nothing was sent")
+    }
+
+    func testMoreThanOneRequestTakesGoesInTurns() async {
+        let transport = FakeStatsTransport(statuses: [200, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add((0..<70).map { _ in StatsTests.crash() }, now: now)
+        XCTAssertEqual(await stats.send(now: now), .sent(rows: StatsSchedule.maxRows))
+        XCTAssertTrue(stats.isDue(now: now), "the rest go at the next round")
+        XCTAssertEqual(await stats.send(now: now), .sent(rows: 20))
+    }
+
+    func testTurningOffWhileSendingChangesNothingWhenItReturns() async {
+        let transport = FakeStatsTransport(statuses: [200], delay: .milliseconds(200))
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        async let result = stats.send(now: now)
+        try? await Task.sleep(for: .milliseconds(50))
+        stats.setOn(false)
+        XCTAssertEqual(await result, .notDue)
+        XCTAssertNil(stats.lastSent)
+        XCTAssertEqual(queue.load(), [])
+    }
+
+    // MARK: The request
+
+    func testTheRequestCarriesOnlyTheKeyTheTypeAndTheUserAgent() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StatsURLProtocol.self]
+        StatsURLProtocol.status = 201
+        StatsURLProtocol.seen = nil
+        let status = try await URLSessionStatsTransport(configuration: configuration).post(Data("{}".utf8), config: config, userAgent: "Tether/1.15")
+        XCTAssertEqual(status, 201)
+        let request = try XCTUnwrap(StatsURLProtocol.seen)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url, config.url)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "apikey"), "sb_publishable_test")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"), "Supabase's new keys never go as a bearer token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Tether/1.15")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
+    }
+
+    func testTheAddressMustBeHTTPSAndTheKeyPlain() {
+        XCTAssertNil(StatsConfig(url: "http://example.supabase.co/functions/v1/ingest", key: "sb_publishable_test"))
+        XCTAssertNil(StatsConfig(url: "https://user:pw@example.supabase.co/x", key: "sb_publishable_test"))
+        XCTAssertNil(StatsConfig(url: "https://example.supabase.co/x", key: ""))
+        XCTAssertNil(StatsConfig(url: "https://example.supabase.co/x", key: "has space in it"))
+        XCTAssertNil(StatsConfig(info: [StatsConfig.urlKey: "", StatsConfig.keyKey: ""]), "a build from source")
+        XCTAssertNil(StatsConfig(info: [StatsConfig.urlKey: "$(TETHER_STATS_URL)", StatsConfig.keyKey: "$(TETHER_STATS_KEY)"]))
+        XCTAssertNil(StatsConfig(info: nil))
+        XCTAssertEqual(StatsConfig(info: [StatsConfig.urlKey: "https://a.supabase.co/functions/v1/ingest", StatsConfig.keyKey: "sb_publishable_x1"])?.key,
+                       "sb_publishable_x1")
+    }
+}
+
+/// Answers with the statuses given, one per post; -1 is no answer at all.
+final class FakeStatsTransport: StatsTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var statuses: [Int]
+    private let delay: Duration?
+    private(set) var bodies: [Data] = []
+    private(set) var userAgents: [String] = []
+
+    init(statuses: [Int] = [], delay: Duration? = nil) {
+        self.statuses = statuses
+        self.delay = delay
+    }
+
+    func post(_ body: Data, config: StatsConfig, userAgent: String) async throws -> Int {
+        if let delay { try? await Task.sleep(for: delay) }
+        let status: Int = lock.withLock {
+            bodies.append(body)
+            userAgents.append(userAgent)
+            return statuses.isEmpty ? 500 : statuses.removeFirst()
+        }
+        if status < 0 { throw URLError(.notConnectedToInternet) }
+        return status
+    }
+}
+
+/// Answers every request with `status`, and keeps the last one.
+final class StatsURLProtocol: URLProtocol {
+    nonisolated(unsafe) static var status = 200
+    nonisolated(unsafe) static var seen: URLRequest?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.seen = request
+        let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: "HTTP/1.1", headerFields: [:])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data())
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}

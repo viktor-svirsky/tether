@@ -1,0 +1,471 @@
+import Foundation
+
+// Anonymous stats (#430, #431): what Tether keeps on the iPhone and sends about once a day, to get
+// more stable. Only what's here can be sent: each row is a struct of enums, small numbers and a
+// version, plus a crash's call stack cut down to binaries and offsets. Nothing that names a device,
+// an address, a site or a person, and no ID. Foundation only, so `swift test` covers it; the
+// MetricKit side, which fills it, is StatsMetricKit.swift.
+
+/// The switch and what goes with it, in the settings' UserDefaults.
+enum Stats {
+    /// On unless turned off: absent reads as on.
+    static let onKey = "stats.on"
+    /// Home's note was on screen once. Nothing is sent before (#431).
+    static let noteShownKey = "stats.noteShown"
+    /// When the last batch went, and how many rows it had.
+    static let lastSentKey = "stats.lastSent"
+    static let lastSentRowsKey = "stats.lastSentRows"
+    /// When the next send may go, and how many failed in a row, for the backoff.
+    static let nextSendKey = "stats.nextSend"
+    static let failuresKey = "stats.failures"
+
+    static func isOn(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: onKey) as? Bool ?? true
+    }
+
+    /// "1.15" or "1.15.2": the only free text a row has, so anything else isn't sent.
+    static func isVersion(_ text: String) -> Bool {
+        text.range(of: #"^\d{1,3}\.\d{1,3}(\.\d{1,3})?$"#, options: .regularExpression) != nil
+    }
+
+    /// The day a row is from, in UTC: nothing finer than the day is kept.
+    static func day(_ date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    static func isDay(_ text: String) -> Bool {
+        text.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
+    }
+
+    /// iOS 26 to 40, the range the server takes. MetricKit says "iPhone OS 26.1 (23B85)".
+    static func iosMajor(_ osVersion: String) -> Int? {
+        guard let match = osVersion.range(of: #"\d+"#, options: .regularExpression), let major = Int(osVersion[match]),
+              (26...40).contains(major) else { return nil }
+        return major
+    }
+
+    /// "iPhone17,1" is "iPhone17": the family, not the model. Anything else, like a simulator, is "other".
+    static func iphoneFamily(_ deviceType: String) -> String {
+        guard deviceType.range(of: #"^iPhone\d{1,2},\d{1,2}$"#, options: .regularExpression) != nil,
+              let comma = deviceType.firstIndex(of: ",") else { return "other" }
+        return String(deviceType[..<comma])
+    }
+
+    static func isFamily(_ text: String) -> Bool {
+        text == "other" || text.range(of: #"^iPhone\d{1,2}$"#, options: .regularExpression) != nil
+    }
+
+    /// The one encoder for what's sent and what the Stats screen shows, so the two are the same bytes.
+    /// Compact: a deep call stack, pretty-printed, would be mostly spaces.
+    static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
+    }
+
+    /// A request's body: `{"rows": [...]}`.
+    static func body(_ rows: [StatsRow]) throws -> Data {
+        try encoder().encode(Batch(rows: rows))
+    }
+
+    struct Batch: Codable, Equatable, Sendable {
+        var rows: [StatsRow]
+    }
+}
+
+/// What every row says about where it's from: the version, the iOS major and the iPhone family.
+struct StatsSource: Equatable, Sendable {
+    var appVersion: String
+    var iosMajor: Int
+    var iphoneFamily: String
+
+    /// Nil when one of them isn't in the form the server takes.
+    init?(appVersion: String, osVersion: String, deviceType: String) {
+        guard Stats.isVersion(appVersion), let major = Stats.iosMajor(osVersion) else { return nil }
+        self.appVersion = appVersion
+        iosMajor = major
+        iphoneFamily = Stats.iphoneFamily(deviceType)
+    }
+
+    var isValid: Bool { Stats.isVersion(appVersion) && (26...40).contains(iosMajor) && Stats.isFamily(iphoneFamily) }
+}
+
+/// A row waiting to be sent: a MetricKit diagnostic, or a day's exits. Encoded flat, with `type`.
+enum StatsRow: Codable, Equatable, Sendable {
+    case diagnostic(StatsDiagnostic)
+    case dailyExits(StatsDailyExits)
+
+    private enum TypeKey: String, CodingKey { case type }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: TypeKey.self)
+        switch self {
+        case let .diagnostic(row):
+            try container.encode("diagnostic", forKey: .type)
+            try row.encode(to: encoder)
+        case let .dailyExits(row):
+            try container.encode("daily_exits", forKey: .type)
+            try row.encode(to: encoder)
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: TypeKey.self)
+        switch try container.decode(String.self, forKey: .type) {
+        case "diagnostic": self = try .diagnostic(StatsDiagnostic(from: decoder))
+        case "daily_exits": self = try .dailyExits(StatsDailyExits(from: decoder))
+        case let other:
+            throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "unknown row type \(other)")
+        }
+    }
+
+    var day: String {
+        switch self {
+        case let .diagnostic(row): row.day
+        case let .dailyExits(row): row.day
+        }
+    }
+
+    /// Every field in the form the server takes. A row that isn't is never kept.
+    var isValid: Bool {
+        switch self {
+        case let .diagnostic(row): row.isValid
+        case let .dailyExits(row): row.isValid
+        }
+    }
+}
+
+/// A crash, hang, CPU or disk-write exception, or a slow launch, from MetricKit.
+struct StatsDiagnostic: Codable, Equatable, Sendable {
+    enum Kind: String, Codable, CaseIterable, Sendable {
+        case crash, hang, cpu
+        case diskWrite = "disk_write"
+        case launch
+    }
+
+    enum HangLength: String, Codable, CaseIterable, Sendable {
+        case under1s = "lt1s"
+        case oneTo3s = "1-3s"
+        case threeTo10s = "3-10s"
+        case over10s = "gt10s"
+
+        init(seconds: Double) {
+            self = switch seconds {
+            case ..<1: .under1s
+            case ..<3: .oneTo3s
+            case ..<10: .threeTo10s
+            default: .over10s
+            }
+        }
+    }
+
+    var day: String
+    var appVersion: String
+    var iosMajor: Int
+    var iphoneFamily: String
+    var kind: Kind
+    var exceptionType: Int?
+    var exceptionCode: Int64?
+    var signal: Int?
+    var hangLength: HangLength?
+    var callStack: StatsCallStack?
+
+    enum CodingKeys: String, CodingKey {
+        case day, kind, signal
+        case appVersion = "app_version"
+        case iosMajor = "ios_major"
+        case iphoneFamily = "iphone_family"
+        case exceptionType = "exception_type"
+        case exceptionCode = "exception_code"
+        case hangLength = "hang_length"
+        case callStack = "call_stack"
+    }
+
+    /// What MetricKit gives, before it's cut down. Typed: the app maps MetricKit's own classes into it.
+    struct Input {
+        var kind: Kind
+        var end: Date
+        var appVersion: String
+        var osVersion: String
+        var deviceType: String
+        var exceptionType: Int64?
+        var exceptionCode: Int64?
+        var signal: Int64?
+        var hangSeconds: Double?
+        /// `MXCallStackTree.jsonRepresentation()`.
+        var callStackJSON: Data?
+    }
+
+    /// Nil when the version or iOS isn't one the server takes.
+    init?(_ input: Input) {
+        guard let source = StatsSource(appVersion: input.appVersion, osVersion: input.osVersion, deviceType: input.deviceType) else {
+            return nil
+        }
+        day = Stats.day(input.end)
+        appVersion = source.appVersion
+        iosMajor = source.iosMajor
+        iphoneFamily = source.iphoneFamily
+        kind = input.kind
+        exceptionType = input.exceptionType.flatMap { Int32(exactly: $0) }.map(Int.init)
+        exceptionCode = input.exceptionCode
+        signal = input.signal.flatMap { Int32(exactly: $0) }.map(Int.init)
+        hangLength = input.hangSeconds.map(HangLength.init(seconds:))
+        callStack = input.callStackJSON.flatMap { StatsCallStack(json: $0) }
+    }
+
+    var isValid: Bool {
+        Stats.isDay(day) && StatsSource.valid(appVersion, iosMajor, iphoneFamily)
+    }
+}
+
+/// A day's exits, from MetricKit's daily metrics: how many times iOS ended Tether, and why.
+struct StatsDailyExits: Codable, Equatable, Sendable {
+    var day: String
+    var appVersion: String
+    var iosMajor: Int
+    var iphoneFamily: String
+    var background: Background
+    var foreground: Foreground
+
+    enum CodingKeys: String, CodingKey {
+        case day, background, foreground
+        case appVersion = "app_version"
+        case iosMajor = "ios_major"
+        case iphoneFamily = "iphone_family"
+    }
+
+    /// `MXBackgroundExitData`'s counts.
+    struct Background: Codable, Equatable, Sendable {
+        var normal = 0
+        var abnormal = 0
+        var watchdog = 0
+        var cpuLimit = 0
+        var memoryLimit = 0
+        var memoryPressure = 0
+        var suspendedWithLockedFile = 0
+        var badAccess = 0
+        var illegalInstruction = 0
+        var taskAssertionTimeout = 0
+
+        enum CodingKeys: String, CodingKey {
+            case normal, abnormal, watchdog
+            case cpuLimit = "cpu_limit"
+            case memoryLimit = "memory_limit"
+            case memoryPressure = "memory_pressure"
+            case suspendedWithLockedFile = "suspended_with_locked_file"
+            case badAccess = "bad_access"
+            case illegalInstruction = "illegal_instruction"
+            case taskAssertionTimeout = "task_assertion_timeout"
+        }
+
+        var all: [Int] { [normal, abnormal, watchdog, cpuLimit, memoryLimit, memoryPressure, suspendedWithLockedFile, badAccess, illegalInstruction, taskAssertionTimeout] }
+        var total: Int { all.reduce(0, +) }
+        var unexpected: Int { total - normal }
+
+        func clamped() -> Background {
+            Background(normal: StatsDailyExits.clamp(normal), abnormal: StatsDailyExits.clamp(abnormal), watchdog: StatsDailyExits.clamp(watchdog),
+                       cpuLimit: StatsDailyExits.clamp(cpuLimit), memoryLimit: StatsDailyExits.clamp(memoryLimit),
+                       memoryPressure: StatsDailyExits.clamp(memoryPressure), suspendedWithLockedFile: StatsDailyExits.clamp(suspendedWithLockedFile),
+                       badAccess: StatsDailyExits.clamp(badAccess), illegalInstruction: StatsDailyExits.clamp(illegalInstruction),
+                       taskAssertionTimeout: StatsDailyExits.clamp(taskAssertionTimeout))
+        }
+    }
+
+    /// `MXForegroundExitData`'s counts.
+    struct Foreground: Codable, Equatable, Sendable {
+        var normal = 0
+        var abnormal = 0
+        var watchdog = 0
+        var memoryLimit = 0
+        var badAccess = 0
+        var illegalInstruction = 0
+
+        enum CodingKeys: String, CodingKey {
+            case normal, abnormal, watchdog
+            case memoryLimit = "memory_limit"
+            case badAccess = "bad_access"
+            case illegalInstruction = "illegal_instruction"
+        }
+
+        var all: [Int] { [normal, abnormal, watchdog, memoryLimit, badAccess, illegalInstruction] }
+        var total: Int { all.reduce(0, +) }
+        var unexpected: Int { total - normal }
+
+        func clamped() -> Foreground {
+            Foreground(normal: StatsDailyExits.clamp(normal), abnormal: StatsDailyExits.clamp(abnormal), watchdog: StatsDailyExits.clamp(watchdog),
+                       memoryLimit: StatsDailyExits.clamp(memoryLimit), badAccess: StatsDailyExits.clamp(badAccess),
+                       illegalInstruction: StatsDailyExits.clamp(illegalInstruction))
+        }
+    }
+
+    /// The most a count can be, as the server checks.
+    static let maxCount = 100_000
+
+    static func clamp(_ count: Int) -> Int { min(max(count, 0), maxCount) }
+
+    init?(end: Date, appVersion: String, osVersion: String, deviceType: String, background: Background, foreground: Foreground) {
+        guard let source = StatsSource(appVersion: appVersion, osVersion: osVersion, deviceType: deviceType) else { return nil }
+        day = Stats.day(end)
+        self.appVersion = source.appVersion
+        iosMajor = source.iosMajor
+        iphoneFamily = source.iphoneFamily
+        self.background = background.clamped()
+        self.foreground = foreground.clamped()
+    }
+
+    var isValid: Bool {
+        Stats.isDay(day) && StatsSource.valid(appVersion, iosMajor, iphoneFamily)
+            && (background.all + foreground.all).allSatisfy { (0...Self.maxCount).contains($0) }
+    }
+}
+
+extension StatsSource {
+    static func valid(_ version: String, _ major: Int, _ family: String) -> Bool {
+        Stats.isVersion(version) && (26...40).contains(major) && Stats.isFamily(family)
+    }
+}
+
+/// A call stack tree in MetricKit's own layout, so the usual tools symbolicate it against the
+/// release's dSYMs, but cut down to what that needs: each frame's binary UUID, its offset into the
+/// binary's text segment, how many samples it had, and the binary's name when it's a plain one.
+/// Addresses are left out (they carry where iOS put Tether in memory this run), and so is any key
+/// MetricKit adds later.
+struct StatsCallStack: Codable, Equatable, Sendable {
+    var callStackPerThread: Bool
+    var callStacks: [Thread]
+
+    struct Thread: Codable, Equatable, Sendable {
+        var threadAttributed: Bool
+        var callStackRootFrames: [Frame]
+    }
+
+    struct Frame: Codable, Equatable, Sendable {
+        var binaryName: String?
+        var binaryUUID: String?
+        var offsetIntoBinaryTextSegment: Int?
+        var sampleCount: Int?
+        var subFrames: [Frame]?
+    }
+
+    /// The most frames kept, the attributed thread's first, so a stack stays well under the server's 64 KB.
+    static let frameBudget = 300
+    /// The deepest a frame can sit.
+    static let maxDepth = 128
+
+    /// From `MXCallStackTree.jsonRepresentation()`, with or without its `callStackTree` wrapper. Nil
+    /// when it holds no frame.
+    init?(json: Data, frameBudget: Int = StatsCallStack.frameBudget) {
+        guard let object = try? JSONSerialization.jsonObject(with: json), var root = object as? [String: Any] else { return nil }
+        if let tree = root["callStackTree"] as? [String: Any] { root = tree }
+        let stacks = (root["callStacks"] as? [[String: Any]] ?? [])
+            // The thread the problem is in first, so it's the one kept when the budget runs out.
+            .sorted { ($0["threadAttributed"] as? Bool ?? false) && !($1["threadAttributed"] as? Bool ?? false) }
+        var budget = frameBudget
+        var threads: [Thread] = []
+        for stack in stacks {
+            guard budget > 0 else { break }
+            let frames = Self.frames(stack["callStackRootFrames"], depth: 0, budget: &budget)
+            if !frames.isEmpty {
+                threads.append(Thread(threadAttributed: stack["threadAttributed"] as? Bool ?? false, callStackRootFrames: frames))
+            }
+        }
+        guard !threads.isEmpty else { return nil }
+        callStackPerThread = root["callStackPerThread"] as? Bool ?? true
+        callStacks = threads
+    }
+
+    private static func frames(_ value: Any?, depth: Int, budget: inout Int) -> [Frame] {
+        guard depth < maxDepth, let list = value as? [[String: Any]] else { return [] }
+        var frames: [Frame] = []
+        for item in list {
+            guard budget > 0 else { break }
+            budget -= 1
+            let sub = Self.frames(item["subFrames"], depth: depth + 1, budget: &budget)
+            frames.append(Frame(binaryName: (item["binaryName"] as? String).flatMap(binaryName),
+                                binaryUUID: (item["binaryUUID"] as? String).flatMap(uuid),
+                                offsetIntoBinaryTextSegment: number(item["offsetIntoBinaryTextSegment"], upTo: 1 << 40),
+                                sampleCount: number(item["sampleCount"], upTo: 1_000_000),
+                                subFrames: sub.isEmpty ? nil : sub))
+        }
+        return frames
+    }
+
+    /// A binary's plain name, like "Tether", "UIKitCore" or "libswiftCore.dylib". Anything else, like
+    /// a path or a name with dots that could read as a hostname, is left out: the UUID is what counts.
+    static func binaryName(_ name: String) -> String? {
+        name.range(of: #"^[A-Za-z0-9_+-]{1,64}(\.dylib)?$"#, options: .regularExpression) != nil ? name : nil
+    }
+
+    static func uuid(_ text: String) -> String? {
+        UUID(uuidString: text)?.uuidString
+    }
+
+    private static func number(_ value: Any?, upTo limit: Int) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        let int = number.int64Value
+        guard Double(int) == number.doubleValue, int >= 0, int < Int64(limit) else { return nil }
+        return Int(int)
+    }
+}
+
+/// The Stats screen's words for a row: what it is and when, and a short line under it.
+extension StatsRow {
+    func title(now: Date) -> String {
+        switch self {
+        case let .diagnostic(row): "\(row.kind.word), \(Self.when(row.day, now: now))"
+        case let .dailyExits(row): "Day's exits, \(Self.when(row.day, now: now))"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case let .diagnostic(row):
+            var parts = ["Tether \(row.appVersion)", "iOS \(row.iosMajor)", row.iphoneFamily]
+            if let hang = row.hangLength { parts.append(hang.words) }
+            return parts.joined(separator: " · ")
+        case let .dailyExits(row):
+            let exits = row.background.total + row.foreground.total
+            let unexpected = row.background.unexpected + row.foreground.unexpected
+            return ["Tether \(row.appVersion)", "iOS \(row.iosMajor)", row.iphoneFamily,
+                    "\(exits) \(exits == 1 ? "exit" : "exits"), \(unexpected) unexpected"].joined(separator: " · ")
+        }
+    }
+
+    /// "today", "yesterday" or "October 3", by the UTC day the row has.
+    static func when(_ day: String, now: Date) -> String {
+        if day == Stats.day(now) { return "today" }
+        if day == Stats.day(now.addingTimeInterval(-86_400)) { return "yesterday" }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return day }
+        let style = Date.FormatStyle(locale: Locale(identifier: "en_US"), calendar: calendar, timeZone: calendar.timeZone)
+        return date.formatted(style.month(.wide).day())
+    }
+}
+
+extension StatsDiagnostic.Kind {
+    var word: String {
+        switch self {
+        case .crash: "Crash"
+        case .hang: "Hang"
+        case .cpu: "Too much CPU"
+        case .diskWrite: "Too many disk writes"
+        case .launch: "Slow launch"
+        }
+    }
+}
+
+extension StatsDiagnostic.HangLength {
+    var words: String {
+        switch self {
+        case .under1s: "under 1 s"
+        case .oneTo3s: "1 to 3 s"
+        case .threeTo10s: "3 to 10 s"
+        case .over10s: "over 10 s"
+        }
+    }
+}

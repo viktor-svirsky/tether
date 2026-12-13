@@ -26,11 +26,15 @@ if [[ -f $shallow ]] && grep -qxFf "$shallow" <(git rev-list HEAD); then
 fi
 
 xcodegen generate --quiet
+# Where anonymous stats go (#431), from release.yml. Without both, the app sends nothing. Only
+# whether they're set is printed: the key is public by nature, but the log needn't carry it.
+if [[ -n ${TETHER_STATS_URL:-} && -n ${TETHER_STATS_KEY:-} ]]; then echo "stats: on"; else echo "stats: nowhere to send"; fi
 # The whole log goes to out/xcodebuild.log, and a failed build prints its errors and its end (#146).
 log=$out/xcodebuild.log
 if ! xcodebuild archive -project Tether.xcodeproj -scheme Tether -configuration Release \
     -destination generic/platform=iOS -archivePath "$work/Tether.xcarchive" -derivedDataPath "$work/dd" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= MARKETING_VERSION="$version" \
+    TETHER_STATS_URL="${TETHER_STATS_URL:-}" TETHER_STATS_KEY="${TETHER_STATS_KEY:-}" \
     > "$log" 2>&1; then
     awk '/(^| )error: / && n++ < 20' "$log" >&2
     tail -20 "$log" >&2

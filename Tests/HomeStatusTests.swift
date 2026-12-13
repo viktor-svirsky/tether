@@ -55,10 +55,10 @@ final class HomeStatusTests: XCTestCase {
 
     /// Battery, stale config, expiry, then the notes, whatever order they come in.
     func testWarningsComeInOneOrder() {
-        let all: [HomeNote] = [.offerNotifications, .stopIgnored, .lastStop(stop), .expiry("x"), .staleConfig, .lowBattery("b")]
+        let all: [HomeNote] = [.statsOn, .offerNotifications, .stopIgnored, .lastStop(stop), .expiry("x"), .staleConfig, .lowBattery("b")]
         XCTAssertEqual(HomeNote.fold(all, expanded: true).shown,
-                       [.lowBattery("b"), .staleConfig, .expiry("x"), .lastStop(stop), .stopIgnored, .offerNotifications])
-        XCTAssertEqual(all.filter(\.isNote), [.offerNotifications, .stopIgnored, .lastStop(stop)])
+                       [.lowBattery("b"), .staleConfig, .expiry("x"), .lastStop(stop), .stopIgnored, .offerNotifications, .statsOn])
+        XCTAssertEqual(all.filter(\.isNote), [.statsOn, .offerNotifications, .stopIgnored, .lastStop(stop)])
     }
 
     /// One or two all show. Three or more fold behind "2 more" until it's tapped.
@@ -89,6 +89,7 @@ final class HomeStatusTests: XCTestCase {
         XCTAssertEqual(text(.lastStop(stop)), stop.text(now: now, calendar: calendar, locale: Locale(identifier: "en_US")))
         XCTAssertEqual(text(.stopIgnored), "Stop does nothing while Tether is open. To stop, turn off Personal Hotspot.")
         XCTAssertEqual(text(.offerNotifications), "Tether can tell you when a device connects or sharing stops.")
+        XCTAssertEqual(text(.statsOn), "Tether sends anonymous stats, like crashes and how sharing went, to get more stable. Never addresses, sites or device names.")
     }
 
     /// The warnings keep the identifiers the UI tests know them by.
@@ -99,5 +100,6 @@ final class HomeStatusTests: XCTestCase {
         XCTAssertEqual(HomeNote.lastStop(stop).id, "note.lastStop")
         XCTAssertEqual(HomeNote.stopIgnored.id, "note.stopIgnored")
         XCTAssertEqual(HomeNote.offerNotifications.id, "note.notifications")
+        XCTAssertEqual(HomeNote.statsOn.id, "note.stats")
     }
 }
