@@ -26,6 +26,21 @@ select pg_temp.check(public.ingest_stats(jsonb_build_array(
   pg_temp.diag() || '{"ios_major": 25}')),
   '{"inserted": 2, "refused": 5, "capped": 0}', 'a mixed batch');
 
+-- A stack too big for the table is left off, and the report kept.
+do $$
+declare
+  big jsonb := pg_temp.diag() || jsonb_build_object('call_stack', jsonb_build_object('callStacks',
+    (select jsonb_agg(md5(i::text || random()::text)) from generate_series(1, 2500) i)));
+  before bigint := (select count(*) from public.diagnostics);
+begin
+  if pg_column_size(big -> 'call_stack') < 65536 then raise exception 'the test stack is too small'; end if;
+  perform pg_temp.check(public.ingest_stats(jsonb_build_array(big)), '{"inserted": 1, "refused": 0, "capped": 0}', 'a big stack');
+  if (select call_stack from public.diagnostics order by id desc limit 1) is not null
+     or (select count(*) from public.diagnostics) <> before + 1 then
+    raise exception 'the big stack was kept, or the report wasn''t';
+  end if;
+end $$;
+
 -- More than 50 rows is no batch at all.
 do $$ begin
   perform public.ingest_stats((select jsonb_agg(pg_temp.exits()) from generate_series(1, 51)));

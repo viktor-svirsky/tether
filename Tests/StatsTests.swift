@@ -147,6 +147,28 @@ final class StatsTests: XCTestCase {
         XCTAssertEqual(plain.kind, .crash)
     }
 
+    func testAWideStackWithLongNamesKeepsFewerFramesToFitItsBytes() throws {
+        // 300 threads of one frame each, every name 64 characters: within the frame budget, but about
+        // 75 KB as JSON and more as the server's jsonb.
+        let name = String(repeating: "A", count: 64)
+        let threads = (0..<300).map { index in
+            ["threadAttributed": index == 150,
+             "callStackRootFrames": [["binaryName": name, "binaryUUID": UUID().uuidString,
+                                      "offsetIntoBinaryTextSegment": (1 << 40) - 1, "sampleCount": 999_999]]] as [String: Any]
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["callStackPerThread": true, "callStacks": threads])
+        let whole = try XCTUnwrap(StatsCallStack(json: data, maxBytes: .max))
+        XCTAssertGreaterThan(try Stats.encoder().encode(whole).count, StatsCallStack.maxBytes, "too big at the full budget")
+
+        let stack = try XCTUnwrap(StatsCallStack(json: data))
+        XCTAssertLessThanOrEqual(try Stats.encoder().encode(stack).count, StatsCallStack.maxBytes)
+        XCTAssertTrue(stack.callStacks.first?.threadAttributed ?? false, "the thread the problem is in is kept")
+        XCTAssertLessThan(stack.callStacks.count, 300)
+        XCTAssertGreaterThan(stack.callStacks.count, 100, "cut in proportion, not to almost nothing")
+        let row = try XCTUnwrap(StatsDiagnostic(Self.input(stack: data)))
+        XCTAssertEqual(row.callStack, stack)
+    }
+
     func testAStackWithNoFrameIsNone() {
         XCTAssertNil(StatsCallStack(json: Data("{}".utf8)))
         XCTAssertNil(StatsCallStack(json: Data("not json".utf8)))

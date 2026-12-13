@@ -9,6 +9,9 @@ export const maxRows = 50;
 export const maxCount = 100_000;
 export const frameBudget = 300;
 export const maxDepth = 128;
+/// The most a stack may take as JSON. The app keeps its own under 40 KB; the database stores it as
+/// jsonb, up to about a third bigger, under a 64 KB cap. A bigger one is left off and the report kept.
+export const maxStackBytes = 44 * 1024;
 /// The oldest a row's day may be (the app keeps rows 14 days) and the furthest ahead (time zones).
 export const daysBack = 15;
 export const daysAhead = 1;
@@ -149,6 +152,7 @@ export function validateRow(value: unknown, today: Date): Row | null {
     if (value.call_stack !== undefined && value.call_stack !== null) {
       callStack = validateCallStack(value.call_stack);
       if (callStack === null) return null;
+      if (new TextEncoder().encode(JSON.stringify(callStack)).length > maxStackBytes) callStack = null;
     }
     return {
       type: "diagnostic",

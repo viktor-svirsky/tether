@@ -350,19 +350,46 @@ struct StatsCallStack: Codable, Equatable, Sendable {
         var subFrames: [Frame]?
     }
 
-    /// The most frames kept, the attributed thread's first, so a stack stays well under the server's 64 KB.
+    /// The most frames kept, the attributed thread's first.
     static let frameBudget = 300
     /// The deepest a frame can sit.
     static let maxDepth = 128
+    /// The most a stack may take encoded. The server stores it as jsonb, which runs up to about a third
+    /// bigger than the JSON, under a 64 KB cap, so a stack past this keeps fewer frames.
+    static let maxBytes = 40 * 1024
 
-    /// From `MXCallStackTree.jsonRepresentation()`, with or without its `callStackTree` wrapper. Nil
-    /// when it holds no frame.
-    init?(json: Data, frameBudget: Int = StatsCallStack.frameBudget) {
+    /// From `MXCallStackTree.jsonRepresentation()`, with or without its `callStackTree` wrapper: at
+    /// most `frameBudget` frames, and fewer when that many would take more than `maxBytes`. Nil when it
+    /// holds no frame.
+    init?(json: Data, frameBudget: Int = StatsCallStack.frameBudget, maxBytes: Int = StatsCallStack.maxBytes) {
         guard let object = try? JSONSerialization.jsonObject(with: json), var root = object as? [String: Any] else { return nil }
         if let tree = root["callStackTree"] as? [String: Any] { root = tree }
         let stacks = (root["callStacks"] as? [[String: Any]] ?? [])
             // The thread the problem is in first, so it's the one kept when the budget runs out.
             .sorted { ($0["threadAttributed"] as? Bool ?? false) && !($1["threadAttributed"] as? Bool ?? false) }
+        let perThread = root["callStackPerThread"] as? Bool ?? true
+        var budget = frameBudget
+        while budget > 0 {
+            let threads = Self.threads(stacks, budget: budget)
+            guard !threads.isEmpty else { return nil }
+            let size = (try? Stats.encoder().encode(StatsCallStack(callStackPerThread: perThread, callStacks: threads)).count) ?? Int.max
+            if size <= maxBytes {
+                callStackPerThread = perThread
+                callStacks = threads
+                return
+            }
+            // Fewer frames, in proportion, and at least one fewer each time.
+            budget = min(budget - 1, budget * maxBytes / size)
+        }
+        return nil
+    }
+
+    private init(callStackPerThread: Bool, callStacks: [Thread]) {
+        self.callStackPerThread = callStackPerThread
+        self.callStacks = callStacks
+    }
+
+    private static func threads(_ stacks: [[String: Any]], budget frameBudget: Int) -> [Thread] {
         var budget = frameBudget
         var threads: [Thread] = []
         for stack in stacks {
@@ -372,9 +399,7 @@ struct StatsCallStack: Codable, Equatable, Sendable {
                 threads.append(Thread(threadAttributed: stack["threadAttributed"] as? Bool ?? false, callStackRootFrames: frames))
             }
         }
-        guard !threads.isEmpty else { return nil }
-        callStackPerThread = root["callStackPerThread"] as? Bool ?? true
-        callStacks = threads
+        return threads
     }
 
     private static func frames(_ value: Any?, depth: Int, budget: inout Int) -> [Frame] {

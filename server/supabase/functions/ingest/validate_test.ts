@@ -7,6 +7,7 @@ import {
   keysIn,
   maxDepth,
   maxRows,
+  maxStackBytes,
   validateBatch,
   validateRow,
 } from "./validate.ts";
@@ -143,6 +144,29 @@ Deno.test("a call stack over the frame budget or too deep is refused", () => {
   for (let depth = 0; depth < maxDepth; depth++) frame = { sampleCount: 1, subFrames: [frame] };
   const deep = { callStackPerThread: true, callStacks: [{ threadAttributed: true, callStackRootFrames: [frame] }] };
   assert.equal(validateRow(crash({ call_stack: deep }), today), null);
+});
+
+Deno.test("a stack too big for the database is left off and the report kept", () => {
+  // Inside the frame budget, but 300 threads with long names come to about 75 KB.
+  const frame = (index: number) => ({
+    binaryName: "A".repeat(64),
+    binaryUUID: `00000000-0000-4000-8000-${index.toString().padStart(12, "0")}`,
+    offsetIntoBinaryTextSegment: 2 ** 40 - 1,
+    sampleCount: 999_999,
+  });
+  const wide = {
+    callStackPerThread: true,
+    callStacks: Array.from({ length: frameBudget }, (_, index) => ({ threadAttributed: index === 0, callStackRootFrames: [frame(index)] })),
+  };
+  assert.ok(JSON.stringify(wide).length > maxStackBytes);
+  const row = validateRow(crash({ call_stack: wide }), today);
+  assert.notEqual(row, null);
+  assert.equal(row?.type === "diagnostic" ? row.call_stack : "not a diagnostic", null);
+  assert.equal(row?.type === "diagnostic" ? row.kind : "", "crash");
+
+  const fits = { callStackPerThread: true, callStacks: wide.callStacks.slice(0, 100) };
+  const kept = validateRow(crash({ call_stack: fits }), today);
+  assert.deepEqual(kept?.type === "diagnostic" ? kept.call_stack : null, fits);
 });
 
 Deno.test("a batch keeps the rows that fit and counts the rest", () => {

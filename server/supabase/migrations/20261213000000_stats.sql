@@ -43,7 +43,7 @@ revoke all on table public.diagnostics from anon, authenticated;
 revoke all on table public.daily_exits from anon, authenticated;
 
 -- Adds a batch the ingest function already checked. Checked again here, row by row: a row the
--- tables refuse is skipped, not the batch.
+-- tables refuse is skipped, not the batch, and a call stack too big to keep is left off its report.
 --
 -- Each table takes a fixed number of bytes a day, counted as the rows' own size: 2 MB of
 -- diagnostics and 512 KB of exits. The publishable key is in every release and the version is the
@@ -67,6 +67,7 @@ declare
   diagnostics_bytes bigint;
   exits_bytes bigint;
   size int;
+  stack jsonb;
 begin
   if jsonb_typeof(batch) <> 'array' or jsonb_array_length(batch) > 50 then
     raise exception 'a batch is an array of at most 50 rows';
@@ -88,10 +89,15 @@ begin
         raise check_violation;
       end if;
       if r ->> 'type' = 'diagnostic' then
+        -- A stack over the table's 64 KB is left off, not the report with it.
+        stack := nullif(r -> 'call_stack', 'null'::jsonb);
+        if pg_column_size(stack) >= 65536 then
+          stack := null;
+        end if;
         insert into public.diagnostics as d (day, app_version, ios_major, iphone_family, kind, exception_type, exception_code, signal, hang_length, call_stack)
         values ((r ->> 'day')::date, r ->> 'app_version', (r ->> 'ios_major')::smallint, r ->> 'iphone_family', r ->> 'kind',
                 (r ->> 'exception_type')::int, (r ->> 'exception_code')::bigint, (r ->> 'signal')::int, r ->> 'hang_length',
-                nullif(r -> 'call_stack', 'null'::jsonb))
+                stack)
         returning pg_column_size(d.*) into size;
         diagnostics_bytes := diagnostics_bytes + size;
       elsif r ->> 'type' = 'daily_exits' then

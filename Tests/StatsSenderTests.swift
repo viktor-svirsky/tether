@@ -58,6 +58,23 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: queue.url.path))
     }
 
+    func testAnOlderRowBehindANewerOneStillExpires() async throws {
+        // MetricKit can hand over an older report after a newer one, so the queue isn't in day order.
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash(day: "2026-10-17"), StatsTests.crash(day: "2026-10-03")], now: now)
+        XCTAssertEqual(stats.rows.map(\.day), ["2026-10-17", "2026-10-03"], "both still inside 14 days")
+        let nextDay = now.addingTimeInterval(86_400)
+        let result = await stats.send(now: nextDay)
+        XCTAssertEqual(result, .sent(rows: 1), "the newer one alone")
+        let body = try XCTUnwrap(transport.bodies.first)
+        let sent = try JSONDecoder().decode(Stats.Batch.self, from: body)
+        XCTAssertEqual(sent.rows.map(\.day), ["2026-10-17"])
+        XCTAssertEqual(stats.rows, [])
+        XCTAssertEqual(queue.load(), [])
+    }
+
     func testAtMost200RowsTheNewestKept() throws {
         let rows = (0..<230).map { StatsTests.crash(day: $0 < 30 ? "2026-10-10" : "2026-10-17") }
         try queue.append(rows, now: now)

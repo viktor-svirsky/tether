@@ -135,7 +135,9 @@ final class StatsCenter {
 
     /// Rows past 14 days leave the screen and the file, before anything is sent.
     func expire(now: Date) {
-        guard isOn, let first = rows.first, first.day < Stats.day(now.addingTimeInterval(-Double(StatsQueue.maxAgeDays) * 86_400)) else { return }
+        // Every row, since MetricKit can hand over an older report after a newer one.
+        let oldest = Stats.day(now.addingTimeInterval(-Double(StatsQueue.maxAgeDays) * 86_400))
+        guard isOn, rows.contains(where: { $0.day < oldest }) else { return }
         willChange?()
         rows = (try? queue.expire(now: now)) ?? StatsQueue.trim(rows, now: now)
     }
