@@ -362,6 +362,7 @@ final class Model: ObservableObject {
         }
         #endif
         refreshExpiryWarning()
+        ConfigFile.removeAll() // a config left by a crash while Add a device was open (#426)
         let metricKit = StatsMetricKit { [weak self] deliveries, line in self?.statsDelivered(deliveries, line: line) }
         self.metricKit = metricKit
         if stats.isOn { metricKit.start() }

@@ -151,6 +151,8 @@ jobs:
           persist-credentials: false # nothing here pushes with git, and the token shouldn't sit in .git/config
           fetch-depth: 0 # the build number is the commit count, and the tags give the last version
       - uses: ./.github/actions/build-tools
+        with:
+          go-cache: false # a release builds from nothing restored from an earlier run (#428)
       - name: Pick the version
         id: version
         env:
@@ -174,7 +176,7 @@ jobs:
           fi
           cat "$RUNNER_TEMP/changes.md"
       - name: Unit tests
-        # Go too: build-tools takes the newest Go 1.27.x now, which may be newer than CI's (#145).
+        # Go too, though build-tools pins the same Go as CI now (#145, #428).
         run: |
           go version
           xcodebuild -version

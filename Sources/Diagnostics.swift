@@ -61,6 +61,17 @@ enum Diagnostics {
         }).joined(separator: "\n\n")
     }
 
+    /// What a copy puts on the pasteboard, Copy all or one row (#425): each line through
+    /// `LogRedaction`, like the shared log, since the screen suggests it for a bug report. The last
+    /// connection error names where another device's traffic went, and on an IPv6-only carrier the
+    /// listening addresses hold the iPhone's own.
+    static func forCopy(_ text: String) -> String {
+        text.split(separator: "\n", omittingEmptySubsequences: false).map { LogRedaction.redact(String($0)) }.joined(separator: "\n")
+    }
+
+    /// How long a copy stays on the pasteboard. It's also kept off Universal Clipboard.
+    static let copyLasts: TimeInterval = 10 * 60
+
     private static func count(_ n: UInt64) -> String { n.formatted() }
 
     private static func text(_ s: String, none: String) -> String { s.isEmpty ? none : s }

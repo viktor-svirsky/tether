@@ -6,6 +6,9 @@ inputs:
   xcode:
     description: The Xcode version, as in /Applications/Xcode_<version>.app on the runner image
     default: "26.6"
+  go-cache:
+    description: Restore and save setup-go's module and build caches. The release job turns it off (#428).
+    default: "true"
 runs:
   using: composite
   steps:
@@ -14,13 +17,24 @@ runs:
       env:
         XCODE: ${{ inputs.xcode }}
       run: sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
+    # One exact Go, the same one go.mod's go line asks for, so a release builds with the Go its CI run
+    # passed with (#428). To bump it, change both: the check below fails when they differ. The weekly
+    # CI run's govulncheck reports a fix in a newer Go 1.27.x as a vulnerability in this one.
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        # go.mod says 1.27. The newest 1.27.x, so the app ships, and govulncheck checks, the
-        # patched standard library.
-        go-version: "1.27"
-        check-latest: true
+        go-version: "1.27.5"
+        check-latest: false
+        cache: ${{ inputs.go-cache }}
         cache-dependency-path: WireGuard/go.sum
+    - name: Check go.mod asks for the same Go
+      shell: bash
+      run: |
+        want=$(go env GOVERSION)
+        if ! grep -qx "go ${want#go}" WireGuard/go.mod; then
+            echo "::error::setup-go installed $want, but WireGuard/go.mod's go line is $(grep -m1 '^go ' WireGuard/go.mod). Bump both together."
+            exit 1
+        fi
+        echo "Go $want, as go.mod asks"
     # One XcodeGen, checked against its SHA-256, so a new release can't change the generated project
     # between a green CI run and a release. Dependabot doesn't see it. To bump it, pick a release on
     # https://github.com/yonaskolb/XcodeGen/releases and copy its version and the sha256 digest that
