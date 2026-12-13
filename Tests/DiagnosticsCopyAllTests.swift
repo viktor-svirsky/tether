@@ -40,4 +40,26 @@ final class DiagnosticsCopyAllTests: XCTestCase {
             }
         }
     }
+
+    /// #425: a copy goes through the log's redaction, line by line, so it can go into a public issue.
+    func testACopyShortensPublicAddressesLikeTheLog() {
+        let d = ServerDiagnostics(listening: ["172.20.10.1:51820", "[2607:fb91:1234:5678:9abc:def0:1234:5678]:51820"],
+                                  udpIn: 12, lastError: "TCP to 93.184.216.34:443: connection refused")
+        let text = Diagnostics.forCopy(Diagnostics.all(Diagnostics.sections(d, sharing: true), header: "Tether 1.14.0 (700), iOS 26.5.0, iPhone18,1"))
+        XCTAssertTrue(text.hasPrefix("Tether 1.14.0 (700), iOS 26.5.0, iPhone18,1\n\nWireGuard port\n"), text)
+        XCTAssertTrue(text.contains("Last connection error: TCP to 93.184.…:443: connection refused"), text)
+        XCTAssertFalse(text.contains("216.34"), text)
+        XCTAssertFalse(text.contains("1234:5678"), text)
+        XCTAssertTrue(text.contains("172.20.10.1:51820"), "the hotspot's own address says nothing about who it is")
+        XCTAssertTrue(text.contains("UDP in: 12"))
+    }
+
+    func testARowsCopyIsRedactedToo() {
+        XCTAssertEqual(Diagnostics.forCopy("UDP to 8.8.4.4:53: i/o timeout"), "UDP to 8.8.…:53: i/o timeout")
+        XCTAssertEqual(Diagnostics.forCopy("None yet"), "None yet")
+    }
+
+    func testACopyLastsTenMinutes() {
+        XCTAssertEqual(Diagnostics.copyLasts, 600)
+    }
 }
