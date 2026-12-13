@@ -98,6 +98,9 @@ for bin in "$appex" "$app"; do
     [[ $signed == *"<string>$group</string>"* ]] || { echo "$bin is signed without the app group $group" >&2; exit 1; }
 done
 
+# Each bundle carries a privacy manifest that declares what its executable links (#429).
+python3 "$root/scripts/check_privacy_manifest.py" "$app" "$appex"
+
 mkdir "$work/Payload"
 cp -R "$app" "$work/Payload/"
 rm -f "$out/Tether.ipa"
