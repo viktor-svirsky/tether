@@ -169,6 +169,10 @@ def check(bundle):
     manifest = plistlib.loads(manifest_path.read_bytes())
     executable = bundle / plistlib.loads((bundle / "Info.plist").read_bytes())["CFBundleExecutable"]
     symbols = undefined_symbols(executable)
+    if not symbols:
+        # Every executable imports something, if only from libSystem: an empty list means nm's
+        # output changed or it read the wrong file, and the check would pass without looking.
+        return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
     found = needed(symbols)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())] + list(shared(symbols))
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")

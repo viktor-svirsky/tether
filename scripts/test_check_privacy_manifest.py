@@ -1,6 +1,11 @@
 # Tests for check_privacy_manifest.py and the manifests themselves (#429). Run with
 # `python3 scripts/test_check_privacy_manifest.py`, CI runs them too.
+import os
 import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -134,6 +139,51 @@ class CheckTests(unittest.TestCase):
 
     def test_other_symbols_need_nothing(self):
         self.assertEqual(check.needed(["_write", "_socket", "_OBJC_CLASS_$_NSFileManager"]), {})
+
+
+@unittest.skipUnless(shutil.which("xcrun") or os.environ.get("CI"), "needs Xcode's command line tools")
+class BinaryTests(unittest.TestCase):
+    """The command on a bundle with a real executable, so a change in what nm prints can't make the
+    check pass without finding anything. On a Mac, and always in CI, which runs these on macOS."""
+
+    SOURCE = """
+    #include <stdint.h>
+    #include <sys/stat.h>
+    uint64_t mach_absolute_time(void);
+    int main(int argc, char **argv) {
+        struct stat st;
+        return stat(argv[0], &st) + (int)(mach_absolute_time() & 1);
+    }
+    """
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.bundle = self.dir / "Probe.app"
+        self.bundle.mkdir()
+        (self.dir / "probe.c").write_text(self.SOURCE)
+        subprocess.run(["xcrun", "clang", "-o", str(self.bundle / "Probe"), str(self.dir / "probe.c")], check=True)
+        (self.bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+
+    def run_check(self, *categories):
+        (self.bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(*categories)))
+        return subprocess.run([sys.executable, str(Path(check.__file__)), str(self.bundle)], capture_output=True, text=True)
+
+    def test_it_finds_what_a_real_executable_links(self):
+        self.assertEqual(check.needed(check.undefined_symbols(self.bundle / "Probe")), {
+            "NSPrivacyAccessedAPICategoryFileTimestamp": ["stat"],
+            "NSPrivacyAccessedAPICategorySystemBootTime": ["mach_absolute_time"],
+        })
+
+    def test_it_fails_a_bundle_that_doesnt_declare_what_it_links(self):
+        result = self.run_check("NSPrivacyAccessedAPICategorySystemBootTime")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Probe.app links stat but doesn't declare NSPrivacyAccessedAPICategoryFileTimestamp", result.stderr)
+
+    def test_it_passes_a_bundle_that_does(self):
+        result = self.run_check("NSPrivacyAccessedAPICategorySystemBootTime", "NSPrivacyAccessedAPICategoryFileTimestamp")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Probe.app: links NSPrivacyAccessedAPICategoryFileTimestamp (1), NSPrivacyAccessedAPICategorySystemBootTime (1)", result.stdout)
 
 
 class ManifestTests(unittest.TestCase):
