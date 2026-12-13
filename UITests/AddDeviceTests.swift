@@ -193,6 +193,19 @@ final class AddDeviceTests: TetherUITestCase {
         XCTAssertTrue(element("add.address").waitForExistence(timeout: 5))
     }
 
+    /// The code hides while Tether isn't active, for the app switcher's snapshot (#427), and comes
+    /// back when Tether does. A test can't read the snapshot, so this checks it isn't left hidden.
+    func testTheCodeShowsAgainAfterTheAppSwitcher() {
+        launch(.addDeviceScreen)
+        XCTAssertTrue(element("add.qr").waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.wait(for: .runningBackgroundSuspended, timeout: 5))
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        XCTAssertTrue(element("add.qr").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("add.qr").isHittable, "shown again once Tether is active")
+    }
+
     /// The whole walk from the code (#315): the sheet shows the code, a device scans it and connects a
     /// moment later, and the sheet moves on by itself to Connected and the name field.
     func testTheSheetGoesFromTheCodeToConnected() {
