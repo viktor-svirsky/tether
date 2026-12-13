@@ -24,10 +24,12 @@ struct StatsQueue {
         return batch.rows.filter(\.isValid)
     }
 
-    /// Adds rows, then trims: too old, too many, too big. Returns what's kept.
+    /// Adds rows, then trims: too old, too many, too big. Returns what's kept. While a send is on its
+    /// way nothing is trimmed (`trim: false`), so the rows it carries stay at the front until it returns.
     @discardableResult
-    func append(_ rows: [StatsRow], now: Date) throws -> [StatsRow] {
-        let kept = Self.trim(load() + rows.filter(\.isValid), now: now)
+    func append(_ rows: [StatsRow], now: Date, trim: Bool = true) throws -> [StatsRow] {
+        let all = load() + rows.filter(\.isValid)
+        let kept = trim ? Self.trim(all, now: now) : all
         try save(kept)
         return kept
     }
@@ -42,24 +44,19 @@ struct StatsQueue {
         return kept
     }
 
-    /// Takes away what was sent. It went out as the oldest rows, and meanwhile some of them may have
-    /// been dropped (too old, or past the caps) and new ones added at the end. So only the rows at the
-    /// front that are still the sent ones, in order, go; a new row that looks the same as a sent one
-    /// stays.
+    /// Takes away what was sent, then trims what waited behind it. It went out as the oldest rows, and
+    /// nothing was trimmed while it was on its way, so it's still the front of the queue. Only as many
+    /// rows at the front as are the sent ones, in order, go: a row that came in meanwhile, even one
+    /// just like a sent one, is behind them and stays.
     @discardableResult
-    func remove(_ sent: [StatsRow]) throws -> [StatsRow] {
+    func remove(_ sent: [StatsRow], now: Date) throws -> [StatsRow] {
         var rows = load()
-        var next = sent.startIndex
         var count = 0
-        for row in rows {
-            while next < sent.endIndex, sent[next] != row { next += 1 }
-            guard next < sent.endIndex else { break }
-            count += 1
-            next += 1
-        }
+        while count < sent.count, count < rows.count, rows[count] == sent[count] { count += 1 }
         rows.removeFirst(count)
-        try save(rows)
-        return rows
+        let kept = Self.trim(rows, now: now)
+        try save(kept)
+        return kept
     }
 
     /// The file goes, when stats are turned off.
@@ -84,11 +81,11 @@ struct StatsQueue {
     static func trim(_ rows: [StatsRow], now: Date) -> [StatsRow] {
         let oldest = Stats.day(now.addingTimeInterval(-Double(maxAgeDays) * 86_400))
         // "yyyy-MM-dd" sorts as the dates do.
-        var kept = Array(rows.filter { $0.day >= oldest }.suffix(maxRows))
-        while kept.count > 1, ((try? Stats.body(kept).count) ?? 0) > maxBytes {
-            kept.removeFirst()
-        }
-        if kept.count == 1, ((try? Stats.body(kept).count) ?? 0) > maxBytes { kept.removeAll() }
-        return kept
+        let kept = Array(rows.filter { $0.day >= oldest }.suffix(maxRows))
+        // Each row encoded once, the oldest taken off until the rest fit.
+        let sizes = Stats.sizes(kept)
+        var first = 0
+        while first < kept.count, Stats.bodySize(sizes[first...]) > maxBytes { first += 1 }
+        return Array(kept[first...])
     }
 }

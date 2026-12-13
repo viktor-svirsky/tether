@@ -89,9 +89,11 @@ enum StatsSchedule {
 
     /// The oldest rows that fit in one request.
     static func batch(_ rows: [StatsRow]) -> [StatsRow] {
-        var batch = Array(rows.prefix(maxRows))
-        while batch.count > 1, ((try? Stats.body(batch).count) ?? 0) > maxBytes { batch.removeLast() }
-        return batch
+        let batch = Array(rows.prefix(maxRows))
+        let sizes = Stats.sizes(batch)
+        var count = batch.count
+        while count > 1, Stats.bodySize(sizes[..<count]) > maxBytes { count -= 1 }
+        return Array(batch[..<count])
     }
 }
 
@@ -138,7 +140,8 @@ final class StatsCenter {
     func expire(now: Date) {
         // Every row, since MetricKit can hand over an older report after a newer one.
         let oldest = Stats.day(now.addingTimeInterval(-Double(StatsQueue.maxAgeDays) * 86_400))
-        guard isOn, rows.contains(where: { $0.day < oldest }) else { return }
+        // Not while a send is on its way: its rows stay at the front until it returns.
+        guard isOn, sending == nil, rows.contains(where: { $0.day < oldest }) else { return }
         willChange?()
         rows = (try? queue.expire(now: now)) ?? StatsQueue.trim(rows, now: now)
     }
@@ -186,7 +189,7 @@ final class StatsCenter {
         }
         willChange?()
         do {
-            rows = try queue.append(new, now: now)
+            rows = try queue.append(new, now: now, trim: sending == nil)
         } catch {
             log("stats: couldn't keep \(new.count) rows: \(error)")
         }
@@ -244,7 +247,7 @@ final class StatsCenter {
         willChange?()
         switch result {
         case let .sent(count):
-            rows = (try? queue.remove(batch)) ?? queue.load()
+            rows = (try? queue.remove(batch, now: now)) ?? queue.load()
             defaults.set(now, forKey: Stats.lastSentKey)
             defaults.set(count, forKey: Stats.lastSentRowsKey)
             defaults.set(0, forKey: Stats.failuresKey)
@@ -252,7 +255,7 @@ final class StatsCenter {
             defaults.set(rows.isEmpty ? now.addingTimeInterval(StatsSchedule.day) : now, forKey: Stats.nextSendKey)
             log("stats: sent \(count) rows")
         case let .dropped(count, status):
-            rows = (try? queue.remove(batch)) ?? queue.load()
+            rows = (try? queue.remove(batch, now: now)) ?? queue.load()
             defaults.set(0, forKey: Stats.failuresKey)
             defaults.set(now.addingTimeInterval(StatsSchedule.day), forKey: Stats.nextSendKey)
             log("stats: \(count) rows refused (\(status)), dropped")
@@ -260,6 +263,8 @@ final class StatsCenter {
             let failures = defaults.integer(forKey: Stats.failuresKey) + 1
             defaults.set(failures, forKey: Stats.failuresKey)
             defaults.set(now.addingTimeInterval(StatsSchedule.afterFailure(failures)), forKey: Stats.nextSendKey)
+            // What came in while it was on its way is trimmed now.
+            rows = (try? queue.expire(now: now)) ?? queue.load()
             log("stats: send failed, try \(failures)")
         case .notDue:
             break

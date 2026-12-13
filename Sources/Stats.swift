@@ -77,6 +77,19 @@ enum Stats {
     struct Batch: Codable, Equatable, Sendable {
         var rows: [StatsRow]
     }
+
+    /// Each row's size in a body, encoded once, so trimming to a size doesn't encode the whole body
+    /// again for each row it takes off. A row that can't be encoded counts as too big for any body.
+    static func sizes(_ rows: [StatsRow]) -> [Int] {
+        let encoder = encoder()
+        return rows.map { (try? encoder.encode($0).count) ?? Int(Int32.max) }
+    }
+
+    /// The size of `{"rows":[...]}` holding rows of these sizes: the same as `body(rows).count`.
+    static func bodySize(_ sizes: some Collection<Int>) -> Int {
+        // `{"rows":[` and `]}`, and a comma between rows.
+        11 + sizes.reduce(0, +) + max(sizes.count - 1, 0)
+    }
 }
 
 /// One MetricKit report's rows and when the time it covers began.

@@ -33,8 +33,8 @@ final class StatsSenderTests: XCTestCase {
         try queue.append([crash, exits], now: now)
         XCTAssertEqual(queue.load(), [crash, exits])
         try queue.append([crash], now: now)
-        XCTAssertEqual(try queue.remove([crash]), [exits, crash], "one of the two crashes, the older")
-        XCTAssertEqual(try queue.remove([exits, crash]), [])
+        XCTAssertEqual(try queue.remove([crash], now: now), [exits, crash], "one of the two crashes, the older")
+        XCTAssertEqual(try queue.remove([exits, crash], now: now), [])
         XCTAssertFalse(FileManager.default.fileExists(atPath: queue.url.path), "an empty queue is no file")
     }
 
@@ -75,18 +75,40 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(queue.load(), [])
     }
 
-    func testRemovingWhatWasSentKeepsWhatCameInMeanwhile() throws {
-        let a = StatsTests.crash(day: "2026-10-17"), b = StatsTests.crash(day: "2026-10-16"), c = StatsTests.exits()
-        // A was dropped while the batch [A, B] was on its way, and a report just like it came in.
-        try queue.append([b, a], now: now)
-        XCTAssertEqual(try queue.remove([a, b]), [a], "the new one stays")
-        // B was dropped from the middle of [A, B, C], and D came in.
-        let d = StatsTests.exits(day: "2026-10-16")
-        try queue.remove(queue.load())
-        try queue.append([a, c, d], now: now)
-        XCTAssertEqual(try queue.remove([a, b, c]), [d])
-        // Nothing of the batch left at the front: nothing goes.
-        XCTAssertEqual(try queue.remove([b]), [d])
+    func testRemovingWhatWasSentTakesOnlyItsRowsAtTheFrontThenTrims() throws {
+        let a = StatsTests.crash(), b = StatsTests.exits(), old = StatsTests.crash(day: "2026-10-02")
+        // Sent [a, b]; meanwhile a row just like a, and one already too old, came in untrimmed.
+        try queue.append([a, b], now: now)
+        try queue.append([a, old], now: now, trim: false)
+        XCTAssertEqual(queue.load(), [a, b, a, old])
+        XCTAssertEqual(try queue.remove([a, b], now: now), [a], "the new one stays, the old one goes")
+        // A front that isn't the batch: nothing that isn't it goes.
+        XCTAssertEqual(try queue.remove([b], now: now), [a])
+    }
+
+    func testARowJustLikeOneOnItsWayStaysAndTheCapsWaitForTheSend() async {
+        let transport = FakeStatsTransport(statuses: [200], delay: .milliseconds(200))
+        let stats = center(transport)
+        stats.markNoteShown()
+        let crash = StatsTests.crash()
+        stats.add([crash], from: now, now: now)
+        async let result = stats.send(now: now)
+        try? await Task.sleep(for: .milliseconds(50))
+        stats.add([crash, StatsTests.crash(day: "2026-10-02")], from: now, now: now)
+        XCTAssertEqual(stats.rows.count, 3, "nothing trimmed while it's on its way")
+        stats.expire(now: now)
+        XCTAssertEqual(stats.rows.count, 3)
+        let answer = await result
+        XCTAssertEqual(answer, .sent(rows: 1))
+        XCTAssertEqual(stats.rows, [crash], "the new one, and the old one gone")
+        XCTAssertEqual(queue.load(), [crash])
+    }
+
+    func testSizesAddUpToTheBody() throws {
+        let rows = [StatsTests.crash(), StatsTests.exits(), StatsTests.crash(day: "2026-10-16")]
+        for n in 0...rows.count {
+            XCTAssertEqual(Stats.bodySize(Stats.sizes(Array(rows.prefix(n)))), try Stats.body(Array(rows.prefix(n))).count)
+        }
     }
 
     func testAtMost200RowsTheNewestKept() throws {
