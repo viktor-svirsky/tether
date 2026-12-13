@@ -114,6 +114,33 @@ def bad_reasons(entry):
     wrong = [r for r in reasons if not isinstance(r, str) or r not in REASONS[category]]
     if wrong:
         return f"{category} has reasons that aren't Apple's for it: {', '.join(map(str, wrong))}"
+    if len(set(reasons)) < len(reasons):
+        return f"{category} lists a reason more than once"
+    return None
+
+
+# A collected data type's keys and their types, from Apple's NSPrivacyCollectedDataTypes reference.
+COLLECTED = {
+    "NSPrivacyCollectedDataType": str,
+    "NSPrivacyCollectedDataTypeLinked": bool,
+    "NSPrivacyCollectedDataTypeTracking": bool,
+    "NSPrivacyCollectedDataTypePurposes": list,
+}
+
+
+def bad_collected(entry, tracking):
+    """Why a collected data type isn't valid, or None when it is: Apple's four keys, each of its
+    type, at least one purpose, and not used for tracking when the bundle says it doesn't track."""
+    if not isinstance(entry, dict):
+        return "NSPrivacyCollectedDataTypes has an entry that isn't a dictionary"
+    name = entry.get("NSPrivacyCollectedDataType", "a collected data type")
+    if set(entry) != set(COLLECTED) or any(not isinstance(entry[k], t) for k, t in COLLECTED.items()):
+        return f"{name} doesn't have exactly {', '.join(COLLECTED)}, each of its type"
+    purposes = entry["NSPrivacyCollectedDataTypePurposes"]
+    if not purposes or not all(isinstance(p, str) for p in purposes):
+        return f"{name} has no list of purposes"
+    if entry["NSPrivacyCollectedDataTypeTracking"] and tracking is False:
+        return f"{name} is used for tracking while NSPrivacyTracking is false"
     return None
 
 
@@ -151,14 +178,22 @@ def problems(symbols, manifest, reviewed=None):
     # The other two keys can be left out, which declares nothing; when they're there, they're lists.
     # What data a bundle collects is checked by the tests of the manifests themselves, not here.
     collected = manifest.get("NSPrivacyCollectedDataTypes", [])
-    if not isinstance(collected, list) or not all(isinstance(c, dict) for c in collected):
-        out.append("NSPrivacyCollectedDataTypes isn't a list of dictionaries")
+    if not isinstance(collected, list):
+        out.append("NSPrivacyCollectedDataTypes isn't a list")
+    else:
+        out += filter(None, (bad_collected(c, manifest.get("NSPrivacyTracking")) for c in collected))
     if not isinstance(manifest.get("NSPrivacyAccessedAPITypes", []), list):
         out.append("NSPrivacyAccessedAPITypes isn't a list")
+    seen = set()
     for entry in entries(manifest):
         why = bad_reasons(entry) if isinstance(entry, dict) else "an entry that isn't a dictionary"
         if why:
             out.append(why)
+            continue
+        category = entry["NSPrivacyAccessedAPIType"]
+        if category in seen:
+            out.append(f"{category} is declared more than once")
+        seen.add(category)
     have = declared(manifest)
     for category, used in sorted(needed(symbols).items()):
         if category not in have:

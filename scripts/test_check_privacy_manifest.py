@@ -116,14 +116,54 @@ class CheckTests(unittest.TestCase):
             with self.subTest(domains=domains):
                 self.assertEqual(check.problems([], m), ["NSPrivacyTrackingDomains isn't a list of domains"])
 
-    def test_collected_data_types_must_be_a_list_of_dictionaries(self):
+    def test_collected_data_types_must_be_a_list(self):
         m = manifest()
         m["NSPrivacyCollectedDataTypes"] = []
         self.assertEqual(check.problems([], m), [])
-        for collected in [{}, "x", [1], [[]]]:
+        for collected in [{}, "x"]:
             m["NSPrivacyCollectedDataTypes"] = collected
             with self.subTest(collected=collected):
-                self.assertEqual(check.problems([], m), ["NSPrivacyCollectedDataTypes isn't a list of dictionaries"])
+                self.assertEqual(check.problems([], m), ["NSPrivacyCollectedDataTypes isn't a list"])
+
+    def test_a_collected_data_type_has_apples_four_keys(self):
+        good = {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeCrashData",
+            "NSPrivacyCollectedDataTypeLinked": False,
+            "NSPrivacyCollectedDataTypeTracking": False,
+            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+        }
+        m = manifest()
+        m["NSPrivacyCollectedDataTypes"] = [good]
+        self.assertEqual(check.problems([], m), [])
+        shape = ("NSPrivacyCollectedDataTypeCrashData doesn't have exactly NSPrivacyCollectedDataType, "
+                 "NSPrivacyCollectedDataTypeLinked, NSPrivacyCollectedDataTypeTracking, "
+                 "NSPrivacyCollectedDataTypePurposes, each of its type")
+        cases = {
+            "not a dictionary": ([1], "NSPrivacyCollectedDataTypes has an entry that isn't a dictionary"),
+            "a key missing": ({k: v for k, v in good.items() if k != "NSPrivacyCollectedDataTypeLinked"}, shape),
+            "an extra key": ({**good, "Note": "x"}, shape),
+            "a string for a bool": ({**good, "NSPrivacyCollectedDataTypeLinked": "no"}, shape),
+            "no purposes": ({**good, "NSPrivacyCollectedDataTypePurposes": []}, "NSPrivacyCollectedDataTypeCrashData has no list of purposes"),
+            "tracking": ({**good, "NSPrivacyCollectedDataTypeTracking": True},
+                         "NSPrivacyCollectedDataTypeCrashData is used for tracking while NSPrivacyTracking is false"),
+        }
+        for case, (entry, problem) in cases.items():
+            m["NSPrivacyCollectedDataTypes"] = entry if isinstance(entry, list) else [entry]
+            with self.subTest(case=case):
+                self.assertEqual(check.problems([], m), [problem])
+
+    def test_a_category_or_reason_listed_twice_is_a_problem(self):
+        disk = "NSPrivacyAccessedAPICategoryDiskSpace"
+        twice = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+            {"NSPrivacyAccessedAPIType": disk, "NSPrivacyAccessedAPITypeReasons": ["85F4.1"]},
+            {"NSPrivacyAccessedAPIType": disk, "NSPrivacyAccessedAPITypeReasons": ["E174.1"]}]}
+        self.assertEqual(check.problems([], twice), [f"{disk} is declared more than once"])
+        repeated = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+            {"NSPrivacyAccessedAPIType": disk, "NSPrivacyAccessedAPITypeReasons": ["85F4.1", "85F4.1"]}]}
+        self.assertEqual(check.problems(["_statfs"], repeated), [
+            f"{disk} lists a reason more than once",
+            f"links statfs but doesn't declare {disk}",
+        ])
 
     def test_a_category_linked_but_not_declared_is_a_problem(self):
         self.assertEqual(check.problems(["_statfs"], manifest()),
