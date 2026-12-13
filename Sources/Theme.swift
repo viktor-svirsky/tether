@@ -6,6 +6,7 @@ import UIKit
 enum Theme {
     static let paper = color(.paper)
     static let dot = color(.dot)
+    static let track = color(.track)
     static let ink = color(.ink)
     static let secondary = color(.secondary)
     static let card = color(.card)

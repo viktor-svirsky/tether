@@ -155,15 +155,16 @@ struct UsageCard: View {
     }
 }
 
-/// This month's data against the limit: a thin ink line on a faint track, like the board. At the
-/// limit the line is full, and the words under the card say what that means.
+/// This month's data against the limit: a thin ink line on a faint track, like the board, the track
+/// showing on the card in both modes (#410). At the limit the line is full, and the words under the
+/// card say what that means.
 private struct LimitMeter: View {
     let fraction: Double
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Rectangle().fill(Theme.dot)
+                Rectangle().fill(Theme.track)
                 Rectangle()
                     .fill(Theme.ink)
                     .frame(width: max(3, geometry.size.width * fraction))

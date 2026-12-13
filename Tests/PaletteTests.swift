@@ -76,6 +76,21 @@ final class PaletteTests: XCTestCase {
         }
     }
 
+    /// A meter's track shows on the card in both modes, as faint as light mode's, which reads, and
+    /// the ink line on it stands out like a mark (#410).
+    func testAMetersTrackShowsOnTheCardInBothModes() {
+        let light = Palette.color(.track, dark: false).contrast(with: Palette.color(.card, dark: false))
+        for dark in [false, true] {
+            let track = Palette.color(.track, dark: dark)
+            let ratio = track.contrast(with: Palette.color(.card, dark: dark))
+            XCTAssertGreaterThanOrEqual(ratio, light, dark ? "dark" : "light")
+            XCTAssertLessThan(ratio, 3, "a track, not a mark: \(dark ? "dark" : "light")")
+            XCTAssertGreaterThanOrEqual(Palette.color(.ink, dark: dark).contrast(with: track), 3, "ink on the track, \(dark ? "dark" : "light")")
+        }
+        // Dark greys a step apart barely show, so dark mode needs more than light's ratio.
+        XCTAssertGreaterThan(Palette.color(.track, dark: true).contrast(with: Palette.color(.card, dark: true)), 1.5)
+    }
+
     /// The card's edge shows in dark mode, where the card has no shadow.
     func testTheCardEdgeShowsInDarkMode() {
         XCTAssertGreaterThan(Palette.color(.cardEdge, dark: true).contrast(with: Palette.color(.card, dark: true)), 1.2)
