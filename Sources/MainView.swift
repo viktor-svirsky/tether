@@ -399,7 +399,7 @@ struct SpeedHistoryGraph: View {
     }
 
     private func plot(_ size: CGSize) -> some View {
-        let down = SpeedLine.points(frame.shown, \.down, top: frame.top, size: size)
+        let down = SpeedLine.line(SpeedLine.points(frame.shown, \.down, top: frame.top, size: size), size: size)
         let up = SpeedLine.dots(frame.shown, \.up, top: frame.top, size: size)
         let start = start
         return ZStack(alignment: .topLeading) {
