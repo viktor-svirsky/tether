@@ -44,7 +44,8 @@ struct HomeNotesSection: View {
     }
 }
 
-/// One warning or note: its mark and its words, in ink, and a note's links under them.
+/// One warning or note: its mark and its words, in ink, and a note's links under them. A warning is
+/// drawn like `WarningLabel`.
 private struct HomeNoteRow: View {
     @ObservedObject var model: Model
     let note: HomeNote
@@ -69,10 +70,14 @@ private struct HomeNoteRow: View {
                 }
             }
         } icon: {
+            // A warning's mark in ink like every other warning's, a note's in the secondary colour (#412).
             Image(systemName: icon)
-                .foregroundStyle(note.isNote ? Theme.secondary : Theme.danger)
+                .foregroundStyle(note.isNote ? Theme.secondary : Theme.ink)
                 .accessibilityHidden(true) // the words say it, and iOS 26 would read the symbol
         }
+        // The mark on the first line, and the words in the warnings' size (#412). The links set their own.
+        .labelStyle(.firstLine)
+        .font(.subheadline)
     }
 
     @ViewBuilder private var notificationLinks: some View {

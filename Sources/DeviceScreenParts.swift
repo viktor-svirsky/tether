@@ -29,19 +29,30 @@ struct DeviceScreenTitle: View {
     }
 }
 
-/// A problem on one of these screens. Problems use words, not a second colour, so the icon is ink.
-/// Same shape as `WarningLabel`, which the other screens still use.
-struct InkWarningLabel: View {
+/// A problem, drawn the same on every screen (#412): the triangle in ink on the first line of the
+/// words, the words in the subheadline size. Problems use words, not a second colour: red is the live
+/// dot's. `secondary` draws the words in the secondary colour, for a line under a row's own state.
+struct WarningLabel: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    var secondary = false
+
+    init(_ text: String, secondary: Bool = false) {
+        self.text = text
+        self.secondary = secondary
+    }
 
     var body: some View {
         Label {
-            Text(text).foregroundStyle(Theme.ink)
+            Text(text)
+                .foregroundStyle(secondary ? Theme.secondary : Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.ink)
-                .accessibilityHidden(true)
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Theme.ink)
+                .accessibilityHidden(true) // the words say it, and iOS 26 would read the symbol
         }
+        .labelStyle(.firstLine)
+        .font(.subheadline)
     }
 }
 

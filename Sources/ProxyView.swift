@@ -51,7 +51,7 @@ struct ProxyView: View {
         List {
             if let problem {
                 Section {
-                    InkWarningLabel(problem)
+                    WarningLabel(problem)
                         .accessibilityIdentifier("proxy.problem")
                 }
                 .paperRow()

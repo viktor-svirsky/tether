@@ -226,7 +226,8 @@ struct HomeDeviceRow: View {
             }
             .font(.subheadline)
             .foregroundStyle(Theme.secondary)
-            if let newConfig { OldAddressLabel(reason: newConfig).font(.footnote) }
+            // A step further down than the lines above, so it reads as its own line (#412).
+            if let newConfig { OldAddressLabel(reason: newConfig).padding(.top, 4) }
         }
         .frame(minHeight: 44)
     }

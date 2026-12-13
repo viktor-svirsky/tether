@@ -159,6 +159,21 @@ private struct LiveCard: ViewModifier {
     }
 }
 
+/// A label with its icon on the first line of the title, not centred on all of its lines, which left
+/// it floating beside a paragraph (#412).
+struct FirstLineLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+extension LabelStyle where Self == FirstLineLabelStyle {
+    static var firstLine: FirstLineLabelStyle { FirstLineLabelStyle() }
+}
+
 /// A switch drawn in ink. On: an ink track with a paper knob, so the knob stays visible in dark
 /// mode, where ink is light. Off: a secondary edge and knob. The whole row dims when disabled, like
 /// a system switch. Only the switch takes taps, padded to 44 by 44 points, so tapping the label
