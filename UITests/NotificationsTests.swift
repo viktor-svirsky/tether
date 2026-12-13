@@ -270,7 +270,7 @@ final class NotificationsTests: TetherUITestCase {
         let expires = reveal(element("settings.expires")).label
         XCTAssertNotNil(expires.range(of: #"^Stops opening.*\d"#, options: .regularExpression), expires)
         let footer = reveal(element("settings.expiresFooter")).label
-        XCTAssertNotNil(footer.range(of: #"^With a free Apple ID, Tether stops opening after 7 days\. Refresh it in SideStore or AltStore, or reinstall it, before then\. That date is from when Tether was installed on \S+ \S+\. A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date\.$"#,
+        XCTAssertNotNil(footer.range(of: #"^With a free Apple ID, Tether stops opening after 7 days\. Refresh it in SideStore or AltStore, or reinstall it, before then\. That date counts from \S+ \S+, when this copy of Tether was signed\. A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date\.$"#,
                                      options: .regularExpression), footer)
     }
 }

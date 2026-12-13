@@ -58,7 +58,7 @@ final class AppExpiryTests: XCTestCase {
         XCTAssertNil(warning(at(26, 12), at: at(23, 11)))
     }
 
-    /// The date is only right if Tether wasn't refreshed since it was installed, so the warning says so (#424).
+    /// The date is only right if Tether wasn't refreshed since this copy was signed, so the warning says so (#424).
     func testTheWarningSaysWhenInDaysAndSinceWhichDay() {
         XCTAssertEqual(warning(at(26), installed: at(19), at: at(23, 12)),
                        "Tether stops opening in 3 days if it hasn't been refreshed since Oct 19. Refresh it in SideStore or AltStore, or reinstall it, before then.")
@@ -72,12 +72,12 @@ final class AppExpiryTests: XCTestCase {
 
     func testAProfileWithoutItsDaySaysSinceItWasInstalled() {
         XCTAssertEqual(warning(at(26, 9), at: at(25, 22)),
-                       "Tether stops opening tomorrow if it hasn't been refreshed since it was installed. Refresh it in SideStore or AltStore, or reinstall it, before then.")
+                       "Tether stops opening tomorrow if it hasn't been refreshed since this copy was signed. Refresh it in SideStore or AltStore, or reinstall it, before then.")
     }
 
     func testTheInstallDayFollowsTheRegion() {
-        XCTAssertEqual(AppExpiry.installDay(at(19), calendar: utc, locale: us), "Oct 19")
-        XCTAssertEqual(AppExpiry.installDay(at(19), calendar: utc, locale: Locale(identifier: "en_GB")), "19 Oct")
+        XCTAssertEqual(AppExpiry.signedDay(at(19), calendar: utc, locale: us), "Oct 19")
+        XCTAssertEqual(AppExpiry.signedDay(at(19), calendar: utc, locale: Locale(identifier: "en_GB")), "19 Oct")
     }
 
     func testWhenIsNilWhileMoreThanThreeDaysAreLeft() {
@@ -90,9 +90,9 @@ final class AppExpiryTests: XCTestCase {
     func testEveryPlaceSaysTheSameWayOut() {
         XCTAssertEqual(AppExpiry.refresh, "Refresh it in SideStore or AltStore, or reinstall it, before then.")
         XCTAssertEqual(AppExpiry.about(created: at(19), calendar: utc, locale: us),
-                       "With a free Apple ID, Tether stops opening after 7 days. Refresh it in SideStore or AltStore, or reinstall it, before then. That date is from when Tether was installed on Oct 19. A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date.")
+                       "With a free Apple ID, Tether stops opening after 7 days. Refresh it in SideStore or AltStore, or reinstall it, before then. That date counts from Oct 19, when this copy of Tether was signed. A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date.")
         XCTAssertEqual(AppExpiry.about(created: nil, calendar: utc, locale: us),
-                       "With a free Apple ID, Tether stops opening after 7 days. Refresh it in SideStore or AltStore, or reinstall it, before then. That date is from when Tether was installed last. A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date.")
+                       "With a free Apple ID, Tether stops opening after 7 days. Refresh it in SideStore or AltStore, or reinstall it, before then. That date counts from when this copy of Tether was signed. A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date.")
         let notice = AppExpiry.notice(when: "tomorrow", created: at(19), calendar: utc, locale: us)
         XCTAssertEqual(notice.title, "Tether may stop opening tomorrow")
         XCTAssertEqual(notice.body, "It will if it hasn't been refreshed since Oct 19. Refresh it in SideStore or AltStore, or reinstall it, before then.")

@@ -7,7 +7,9 @@ import Foundation
 /// bundle. Since SideStore 0.6.0 and AltStore 2.2.0, a refresh installs a new profile on the iPhone
 /// and leaves the app, that file included, as it was (#424). iOS then goes by the newer profile, and
 /// Tether can't see it. So the date Tether knows is when it stops opening unless it was refreshed
-/// since it was installed, and everything that says it names that install day.
+/// since this copy was signed, and everything that says it names that day. The day is the profile's
+/// CreationDate: SideStore and AltStore sign Tether as they install it, but a build can also be
+/// installed days after it was signed, so it isn't called the install day.
 enum AppExpiry {
     /// How long before the date the main screen starts saying so.
     static let warnBefore: TimeInterval = 3 * 86_400
@@ -62,13 +64,13 @@ enum AppExpiry {
 
     /// "if it hasn't been refreshed since Dec 7": a refresh since then moved the date, out of Tether's sight.
     static func unless(_ created: Date?, calendar: Calendar = .current, locale: Locale = .current) -> String {
-        "if it hasn't been refreshed since \(installDay(created, calendar: calendar, locale: locale))"
+        "if it hasn't been refreshed since \(signedDay(created, calendar: calendar, locale: locale))"
     }
 
-    /// "Dec 7" in the US, "7 Dec" in the UK, or "it was installed" for a profile without the day.
-    static func installDay(_ created: Date?, calendar: Calendar = .current, locale: Locale = .current) -> String {
+    /// "Dec 7" in the US, "7 Dec" in the UK, or "this copy was signed" for a profile without the day.
+    static func signedDay(_ created: Date?, calendar: Calendar = .current, locale: Locale = .current) -> String {
         created.map { $0.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated).day()) }
-            ?? "it was installed"
+            ?? "this copy was signed"
     }
 
     /// What to do before it stops opening, the same on Home, in the notification and in Settings (L8).
@@ -76,8 +78,8 @@ enum AppExpiry {
 
     /// Settings > About, under when it stops opening.
     static func about(created: Date?, calendar: Calendar = .current, locale: Locale = .current) -> String {
-        let since = created.map { "on \(installDay($0, calendar: calendar, locale: locale))" } ?? "last"
-        return "With a free Apple ID, Tether stops opening after 7 days. \(refresh) That date is from when Tether was installed \(since). A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date."
+        let from = created.map { "from \(signedDay($0, calendar: calendar, locale: locale)), when this copy of Tether was signed" } ?? "from when this copy of Tether was signed"
+        return "With a free Apple ID, Tether stops opening after 7 days. \(refresh) That date counts \(from). A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date."
     }
 
     /// "today", "tomorrow" or "in 2 days", for the warning and the notification. Nil while more
