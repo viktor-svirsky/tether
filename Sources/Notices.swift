@@ -109,6 +109,8 @@ struct Notifier {
         /// The tunnel addresses with a recent handshake.
         var connected: Set<String>
         var expires: Date? = nil
+        /// When the installed profile was made, see `AppExpiry.Profile`.
+        var installed: Date? = nil
         /// Sharing stopped after a time with no device connected, see `IdleStop`, or at low battery.
         var idleStopped: IdleStopped? = nil
         /// Devices near or at their data limit this month, see `LimitAlert`.
@@ -308,8 +310,8 @@ struct Notifier {
         }
         guard NoticeKind.expiring.isOn(in: defaults) else { return [] }
         defaults.set(today, forKey: Self.expiryKey)
-        return [Notice(kind: .expiring, id: "expiry", title: "Tether stops opening \(when)",
-                       body: AppExpiry.refresh)]
+        let told = AppExpiry.notice(when: when, created: round.installed, calendar: calendar)
+        return [Notice(kind: .expiring, id: "expiry", title: told.title, body: told.body)]
     }
 }
 
