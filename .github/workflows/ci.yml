@@ -59,9 +59,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        with:
-          deno-version: v2.x
+      # Deno from npm, pinned with its hashes in server/package-lock.json, so no third-party action
+      # is needed. No install scripts: the package finds its binary without them.
+      - name: Install Deno
+        working-directory: server
+        run: |
+          npm ci --ignore-scripts
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Format, lint, types and tests
         run: |
           deno fmt --check
