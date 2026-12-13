@@ -32,6 +32,16 @@ struct StatsQueue {
         return kept
     }
 
+    /// Drops rows past 14 days from the file too, so none waits there or goes out after it expired,
+    /// also with nothing new coming in. Returns what's kept.
+    @discardableResult
+    func expire(now: Date) throws -> [StatsRow] {
+        let rows = load()
+        let kept = Self.trim(rows, now: now)
+        if kept != rows { try save(kept) }
+        return kept
+    }
+
     /// Takes away what was sent, each row once, leaving what came in meanwhile.
     @discardableResult
     func remove(_ sent: [StatsRow]) throws -> [StatsRow] {

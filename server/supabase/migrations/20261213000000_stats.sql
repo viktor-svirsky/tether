@@ -43,8 +43,10 @@ revoke all on table public.diagnostics from anon, authenticated;
 revoke all on table public.daily_exits from anon, authenticated;
 
 -- Adds a batch the ingest function already checked. Checked again here, row by row: a row the
--- tables refuse is skipped, not the batch. At most 20,000 rows a day per app version, so a flood
--- with the public key can't fill the database. Returns how many went in, were refused and were capped.
+-- tables refuse is skipped, not the batch. At most 20,000 rows a day per app version and 100,000 a
+-- day in all, since the version is the sender's to say, so a flood with the public key can't fill the
+-- database. Batches go in one at a time, so two at once can't both slip under a cap. Returns how
+-- many went in, were refused and were capped.
 create function public.ingest_stats(batch jsonb)
 returns jsonb
 language plpgsql
@@ -56,6 +58,8 @@ declare
   refused int := 0;
   capped int := 0;
   cap constant int := 20000;
+  total_cap constant int := 100000;
+  total int;
   version text;
   counted_version text;
   counted int := 0;
@@ -63,6 +67,11 @@ begin
   if jsonb_typeof(batch) <> 'array' or jsonb_array_length(batch) > 50 then
     raise exception 'a batch is an array of at most 50 rows';
   end if;
+  -- Held until this call's transaction ends: the counts below stay true while it inserts.
+  perform pg_advisory_xact_lock(hashtext('public.ingest_stats'));
+  select (select count(*) from public.diagnostics where received = current_date)
+       + (select count(*) from public.daily_exits where received = current_date)
+    into total;
   for r in select value from jsonb_array_elements(batch) loop
     version := r ->> 'app_version';
     if version is distinct from counted_version then
@@ -71,7 +80,7 @@ begin
         into counted;
       counted_version := version;
     end if;
-    if counted >= cap then
+    if counted >= cap or total >= total_cap then
       capped := capped + 1;
       continue;
     end if;
@@ -92,6 +101,7 @@ begin
       end if;
       inserted := inserted + 1;
       counted := counted + 1;
+      total := total + 1;
     exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range
                    or invalid_datetime_format or datetime_field_overflow then
       refused := refused + 1;

@@ -136,7 +136,10 @@ final class Model: ObservableObject {
         case .offerNotifications:
             NoticeOffer.decline(in: settingsDefaults)
             offersNotifications = false
-        case .statsOn: settingsDefaults.set(true, forKey: Self.statsNoteDismissedKey)
+        case .statsOn:
+            // Only UserDefaults changes, so Home is told by hand.
+            objectWillChange.send()
+            settingsDefaults.set(true, forKey: Self.statsNoteDismissedKey)
         case .lowBattery, .staleConfig, .expiry: break // they go once they're no longer true
         }
     }
@@ -328,7 +331,7 @@ final class Model: ObservableObject {
         // Only a release build has somewhere to send, from release.yml (#431).
         #if DEBUG
         stats = StatsCenter(defaults: settingsDefaults, queue: demo?.statsQueue() ?? StatsQueue(url: StatsQueue.defaultURL),
-                            config: nil, appVersion: Self.shortVersion, log: Self.append)
+                            config: nil, appVersion: Self.shortVersion, now: demo != nil ? DemoScenario.now : Date(), log: Self.append)
         #else
         stats = StatsCenter(defaults: settingsDefaults, queue: StatsQueue(url: StatsQueue.defaultURL),
                             config: StatsConfig(info: Bundle.main.infoDictionary), appVersion: Self.shortVersion, log: Self.append)

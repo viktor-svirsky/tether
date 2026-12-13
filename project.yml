@@ -18,6 +18,10 @@ settings:
     # passes them, from the repository's secrets, so a build from source has nowhere to send.
     TETHER_STATS_URL: ""
     TETHER_STATS_KEY: ""
+  configs:
+    # The release's symbols, for its crash stacks (build-ipa.sh keeps them).
+    Release:
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
 targets:
   Tether:
     type: application

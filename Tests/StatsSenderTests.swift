@@ -23,7 +23,7 @@ final class StatsSenderTests: XCTestCase {
     private var queue: StatsQueue { StatsQueue(url: directory.appendingPathComponent("stats-queue.json")) }
 
     private func center(_ transport: FakeStatsTransport = FakeStatsTransport(), nowhereToSend: Bool = false) -> StatsCenter {
-        StatsCenter(defaults: defaults, queue: queue, config: nowhereToSend ? nil : config, appVersion: "1.15", transport: transport)
+        StatsCenter(defaults: defaults, queue: queue, config: nowhereToSend ? nil : config, appVersion: "1.15", transport: transport, now: now)
     }
 
     // MARK: The queue
@@ -41,6 +41,21 @@ final class StatsSenderTests: XCTestCase {
     func testRowsOlderThan14DaysAreDroppedUnsent() throws {
         try queue.append([StatsTests.crash(day: "2026-10-02"), StatsTests.crash(day: "2026-10-03"), StatsTests.exits()], now: now)
         XCTAssertEqual(queue.load().map(\.day), ["2026-10-03", "2026-10-17"])
+    }
+
+    func testRowsThatExpireWhileWaitingAreNeitherSentNorKept() async throws {
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        let later = now.addingTimeInterval(16 * 86_400)
+        let relaunched = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", transport: transport, now: later)
+        XCTAssertEqual(relaunched.rows, [], "gone at the next launch")
+        let result = await stats.send(now: later)
+        XCTAssertEqual(result, .notDue, "and from a center that was already running")
+        XCTAssertEqual(stats.rows, [])
+        XCTAssertEqual(transport.bodies.count, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: queue.url.path))
     }
 
     func testAtMost200RowsTheNewestKept() throws {

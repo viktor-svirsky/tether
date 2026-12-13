@@ -117,15 +117,27 @@ final class StatsCenter {
     private var generation = 0
 
     init(defaults: UserDefaults, queue: StatsQueue, config: StatsConfig?, appVersion: String,
-         transport: StatsTransport = URLSessionStatsTransport(), log: @escaping @MainActor (String) -> Void = { _ in }) {
+         transport: StatsTransport = URLSessionStatsTransport(), now: Date = Date(),
+         log: @escaping @MainActor (String) -> Void = { _ in }) {
         self.defaults = defaults
         self.queue = queue
         self.config = config
         userAgent = "Tether/\(Stats.isVersion(appVersion) ? appVersion : "0")"
         self.transport = transport
         self.log = log
-        rows = Stats.isOn(in: defaults) ? queue.load() : []
-        if !Stats.isOn(in: defaults) { queue.delete() }
+        if Stats.isOn(in: defaults) {
+            rows = (try? queue.expire(now: now)) ?? queue.load()
+        } else {
+            rows = []
+            queue.delete()
+        }
+    }
+
+    /// Rows past 14 days leave the screen and the file, before anything is sent.
+    func expire(now: Date) {
+        guard isOn, let first = rows.first, first.day < Stats.day(now.addingTimeInterval(-Double(StatsQueue.maxAgeDays) * 86_400)) else { return }
+        willChange?()
+        rows = (try? queue.expire(now: now)) ?? StatsQueue.trim(rows, now: now)
     }
 
     var isOn: Bool { Stats.isOn(in: defaults) }
@@ -184,6 +196,7 @@ final class StatsCenter {
 
     /// From each watcher round: starts a send when one is due.
     func sendIfDue(now: Date = Date()) {
+        expire(now: now)
         guard !starting, isDue(now: now) else { return }
         starting = true
         Task {
@@ -196,6 +209,7 @@ final class StatsCenter {
     /// else keeps them and waits 1 hour, 4 hours, then a day.
     @discardableResult
     func send(now: Date = Date()) async -> StatsSendResult {
+        expire(now: now)
         guard isDue(now: now), let config else { return .notDue }
         let batch = StatsSchedule.batch(rows)
         guard let body = try? Stats.body(batch) else { return .notDue }

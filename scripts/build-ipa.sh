@@ -3,7 +3,7 @@
 # certificate). The release workflow runs it, and it works the same on any Mac with Xcode:
 #   scripts/build-ipa.sh 1.2.0 out/
 # Writes out/Tether.ipa and out/LICENSES.txt, the licenses of the code inside it (also in the app),
-# and out/xcodebuild.log.
+# out/Tether-dSYMs.zip, the symbols the stats' crash stacks are read with (#431), and out/xcodebuild.log.
 # The build number is the commit count (see project.yml), so it needs the full git history.
 set -euo pipefail
 
@@ -101,6 +101,15 @@ for bin in "$appex" "$app"; do
     signed=$(codesign -d --entitlements - --xml "$bin" 2>/dev/null) || signed=""
     [[ $signed == *"<string>$group</string>"* ]] || { echo "$bin is signed without the app group $group" >&2; exit 1; }
 done
+
+# The archive's own symbols, kept with the release: a crash stack names each binary by its UUID, and
+# only this build's dSYMs have those UUIDs, so a rebuild of the same version can't stand in for them.
+dsyms=$work/Tether.xcarchive/dSYMs
+[[ -d $dsyms/Tether.app.dSYM ]] || { echo "the archive has no Tether.app.dSYM" >&2; exit 1; }
+uuid=$(dwarfdump --uuid "$app/Tether" | awk '{print $2}')
+dwarfdump --uuid "$dsyms/Tether.app.dSYM" | grep -qF "$uuid" || { echo "Tether.app.dSYM isn't the app's ($uuid)" >&2; exit 1; }
+rm -f "$out/Tether-dSYMs.zip"
+(cd "$dsyms" && zip -qry "$out/Tether-dSYMs.zip" .)
 
 mkdir "$work/Payload"
 cp -R "$app" "$work/Payload/"

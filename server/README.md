@@ -28,7 +28,8 @@ Nobody reads the tables through the API: row-level security is on with no policy
    every row against the same rules as the app (`validate.ts`). A row that doesn't fit is refused on
    its own and the rest go in.
 3. It calls `public.ingest_stats` with the secret key from `SUPABASE_SECRET_KEYS`. The database checks
-   each row again and caps each app version at 20,000 rows a day, so the public key can't fill it.
+   each row again and takes at most 20,000 rows a day per app version and 100,000 in all, one batch
+   at a time, so the public key can't fill it.
 4. It answers `200` with how many went in, were refused and were over the cap. The app deletes the
    batch on any 2xx, drops it on a 4xx other than 429, and tries again later on a 429, 5xx or no answer.
 
