@@ -52,6 +52,16 @@ jobs:
     permissions:
       contents: read
     timeout-minutes: 10
+    # A throwaway Postgres for the migration and ingest_stats' tests. Its password never leaves the job.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
     defaults:
       run:
         working-directory: server/supabase/functions/ingest
@@ -72,6 +82,17 @@ jobs:
           deno lint
           deno check *.ts
           deno test --no-prompt
+      - name: Migration and database tests
+        working-directory: server/supabase
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          command -v psql || { sudo apt-get update && sudo apt-get install -y postgresql-client; }
+          sh tests/run.sh
 
   # The Go server's tests and the app's build and tests run as two jobs at once (#146).
   go:

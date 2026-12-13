@@ -7,7 +7,7 @@
 
 create table public.diagnostics (
   id bigint generated always as identity primary key,
-  -- The day it reached the server, for the per-day cap. The row's own day is `day`.
+  -- The day it reached the server, for the day's cap. The row's own day is `day`.
   received date not null default current_date,
   day date not null,
   app_version text not null check (app_version ~ '^\d{1,3}\.\d{1,3}(\.\d{1,3})?$'),
@@ -32,8 +32,8 @@ create table public.daily_exits (
   foreground jsonb not null check (jsonb_typeof(foreground) = 'object')
 );
 
-create index diagnostics_received_version on public.diagnostics (received, app_version);
-create index daily_exits_received_version on public.daily_exits (received, app_version);
+create index diagnostics_received on public.diagnostics (received);
+create index daily_exits_received on public.daily_exits (received);
 create index diagnostics_day on public.diagnostics (day);
 create index daily_exits_day on public.daily_exits (day);
 
@@ -43,10 +43,15 @@ revoke all on table public.diagnostics from anon, authenticated;
 revoke all on table public.daily_exits from anon, authenticated;
 
 -- Adds a batch the ingest function already checked. Checked again here, row by row: a row the
--- tables refuse is skipped, not the batch. At most 20,000 rows a day per app version and 100,000 a
--- day in all, since the version is the sender's to say, so a flood with the public key can't fill the
--- database. Batches go in one at a time, so two at once can't both slip under a cap. Returns how
--- many went in, were refused and were capped.
+-- tables refuse is skipped, not the batch.
+--
+-- Each table takes a fixed number of bytes a day, counted as the rows' own size: 2 MB of
+-- diagnostics and 512 KB of exits. The publishable key is in every release and the version is the
+-- sender's to say, so a cap per version or a count of rows wouldn't hold back a flood. A cap on
+-- bytes does: with crash reports kept 90 days and exits 180, the tables and their indexes stay under
+-- about 320 MB, and a free project goes read-only at 500 MB. A flood can still crowd out a day's real
+-- reports, but only that day's. Batches go in one at a time, so two at once can't both slip under a
+-- cap. Returns how many went in, were refused and were over the day's cap.
 create function public.ingest_stats(batch jsonb)
 returns jsonb
 language plpgsql
@@ -57,30 +62,24 @@ declare
   inserted int := 0;
   refused int := 0;
   capped int := 0;
-  cap constant int := 20000;
-  total_cap constant int := 100000;
-  total int;
-  version text;
-  counted_version text;
-  counted int := 0;
+  diagnostics_budget constant bigint := 2 * 1024 * 1024;
+  exits_budget constant bigint := 512 * 1024;
+  diagnostics_bytes bigint;
+  exits_bytes bigint;
+  size int;
 begin
   if jsonb_typeof(batch) <> 'array' or jsonb_array_length(batch) > 50 then
     raise exception 'a batch is an array of at most 50 rows';
   end if;
-  -- Held until this call's transaction ends: the counts below stay true while it inserts.
+  -- Held until this call's transaction ends: the sums below stay true while it inserts.
   perform pg_advisory_xact_lock(hashtext('public.ingest_stats'));
-  select (select count(*) from public.diagnostics where received = current_date)
-       + (select count(*) from public.daily_exits where received = current_date)
-    into total;
+  select coalesce(sum(pg_column_size(d.*)), 0) into diagnostics_bytes
+    from public.diagnostics d where d.received = current_date;
+  select coalesce(sum(pg_column_size(e.*)), 0) into exits_bytes
+    from public.daily_exits e where e.received = current_date;
   for r in select value from jsonb_array_elements(batch) loop
-    version := r ->> 'app_version';
-    if version is distinct from counted_version then
-      select (select count(*) from public.diagnostics d where d.received = current_date and d.app_version = version)
-           + (select count(*) from public.daily_exits e where e.received = current_date and e.app_version = version)
-        into counted;
-      counted_version := version;
-    end if;
-    if counted >= cap or total >= total_cap then
+    if (r ->> 'type' = 'diagnostic' and diagnostics_bytes >= diagnostics_budget)
+       or (r ->> 'type' = 'daily_exits' and exits_bytes >= exits_budget) then
       capped := capped + 1;
       continue;
     end if;
@@ -89,19 +88,21 @@ begin
         raise check_violation;
       end if;
       if r ->> 'type' = 'diagnostic' then
-        insert into public.diagnostics (day, app_version, ios_major, iphone_family, kind, exception_type, exception_code, signal, hang_length, call_stack)
-        values ((r ->> 'day')::date, version, (r ->> 'ios_major')::smallint, r ->> 'iphone_family', r ->> 'kind',
+        insert into public.diagnostics as d (day, app_version, ios_major, iphone_family, kind, exception_type, exception_code, signal, hang_length, call_stack)
+        values ((r ->> 'day')::date, r ->> 'app_version', (r ->> 'ios_major')::smallint, r ->> 'iphone_family', r ->> 'kind',
                 (r ->> 'exception_type')::int, (r ->> 'exception_code')::bigint, (r ->> 'signal')::int, r ->> 'hang_length',
-                nullif(r -> 'call_stack', 'null'::jsonb));
+                nullif(r -> 'call_stack', 'null'::jsonb))
+        returning pg_column_size(d.*) into size;
+        diagnostics_bytes := diagnostics_bytes + size;
       elsif r ->> 'type' = 'daily_exits' then
-        insert into public.daily_exits (day, app_version, ios_major, iphone_family, background, foreground)
-        values ((r ->> 'day')::date, version, (r ->> 'ios_major')::smallint, r ->> 'iphone_family', r -> 'background', r -> 'foreground');
+        insert into public.daily_exits as e (day, app_version, ios_major, iphone_family, background, foreground)
+        values ((r ->> 'day')::date, r ->> 'app_version', (r ->> 'ios_major')::smallint, r ->> 'iphone_family', r -> 'background', r -> 'foreground')
+        returning pg_column_size(e.*) into size;
+        exits_bytes := exits_bytes + size;
       else
         raise check_violation;
       end if;
       inserted := inserted + 1;
-      counted := counted + 1;
-      total := total + 1;
     exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range
                    or invalid_datetime_format or datetime_field_overflow then
       refused := refused + 1;

@@ -28,8 +28,10 @@ Nobody reads the tables through the API: row-level security is on with no policy
    every row against the same rules as the app (`validate.ts`). A row that doesn't fit is refused on
    its own and the rest go in.
 3. It calls `public.ingest_stats` with the secret key from `SUPABASE_SECRET_KEYS`. The database checks
-   each row again and takes at most 20,000 rows a day per app version and 100,000 in all, one batch
-   at a time, so the public key can't fill it.
+   each row again and takes at most 2 MB of crash reports and 512 KB of exits a day, one batch at a
+   time. With crash reports kept 90 days and exits 180, that keeps the tables and their indexes under
+   about 320 MB, so the public key can't push a free project past its 500 MB. A flood can still crowd
+   out one day's real reports. On a paid plan the two budgets at the top of `ingest_stats` can go up.
 4. It answers `200` with how many went in, were refused and were over the cap. The app deletes the
    batch on any 2xx, drops it on a 4xx other than 429, and tries again later on a 429, 5xx or no answer.
 
@@ -59,3 +61,10 @@ deno test
 ```
 
 CI runs them with `deno fmt --check`, `deno lint` and `deno check`.
+
+The migration and `ingest_stats` are tested against a plain Postgres 16 (CI starts one):
+
+```sh
+cd supabase
+PGHOST=localhost PGUSER=postgres PGDATABASE=postgres sh tests/run.sh
+```

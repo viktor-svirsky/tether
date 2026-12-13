@@ -1,0 +1,95 @@
+-- Run by run.sh, against a database with the migrations applied, as a superuser.
+\set ON_ERROR_STOP on
+create function pg_temp.diag(stack_kb int default 0) returns jsonb language sql as $$
+  select jsonb_build_object('type', 'diagnostic', 'day', current_date, 'app_version', '1.2.3', 'ios_major', 26,
+    'iphone_family', 'iPhone17', 'kind', 'crash', 'exception_type', 1, 'exception_code', 0, 'signal', 11,
+    'hang_length', null,
+    'call_stack', case when stack_kb = 0 then null else jsonb_build_object('callStacks', (
+      select jsonb_agg(md5(i::text || random()::text)) from generate_series(1, stack_kb * 1024 / 36) i)) end)
+$$;
+create function pg_temp.exits() returns jsonb language sql as $$
+  select jsonb_build_object('type', 'daily_exits', 'day', current_date, 'app_version', '1.2.3', 'ios_major', 26,
+    'iphone_family', 'iPhone17', 'background', '{"normal": 3, "abnormal": 0}'::jsonb, 'foreground', '{"normal": 1}'::jsonb)
+$$;
+create function pg_temp.check(got jsonb, want jsonb, what text) returns void language plpgsql as $$
+begin
+  if got is distinct from want then raise exception '%: got %, want %', what, got, want; end if;
+end $$;
+
+-- Good rows go in, and each bad one is refused on its own.
+select pg_temp.check(public.ingest_stats(jsonb_build_array(
+  pg_temp.diag(), pg_temp.exits(),
+  pg_temp.diag() || '{"app_version": "1.2.3; drop table x"}',
+  pg_temp.diag() || '{"type": "other"}',
+  pg_temp.exits() || jsonb_build_object('day', current_date - 16),
+  pg_temp.diag() || '{"day": "not a day"}',
+  pg_temp.diag() || '{"ios_major": 25}')),
+  '{"inserted": 2, "refused": 5, "capped": 0}', 'a mixed batch');
+
+-- More than 50 rows is no batch at all.
+do $$ begin
+  perform public.ingest_stats((select jsonb_agg(pg_temp.exits()) from generate_series(1, 51)));
+  raise exception 'took 51 rows';
+exception when raise_exception then
+  if sqlerrm = 'took 51 rows' then raise; end if;
+end $$;
+
+-- Big crash reports stop at the day's 2 MB, and exits still go in.
+do $$
+declare
+  result jsonb;
+  inserted int := 0;
+  capped int := 0;
+begin
+  for i in 1..3 loop
+    result := public.ingest_stats((select jsonb_agg(pg_temp.diag(48)) from generate_series(1, 30)));
+    inserted := inserted + (result ->> 'inserted')::int;
+    capped := capped + (result ->> 'capped')::int;
+  end loop;
+  if capped = 0 or inserted + capped <> 90 then raise exception 'no cap on diagnostics: % in, % capped', inserted, capped; end if;
+  if (select sum(pg_column_size(d.*)) from public.diagnostics d) > 2 * 1024 * 1024 + 65536 then
+    raise exception 'diagnostics passed their budget by more than a row';
+  end if;
+  perform pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.exits())),
+    '{"inserted": 1, "refused": 0, "capped": 0}', 'exits beside full diagnostics');
+  perform pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag())),
+    '{"inserted": 0, "refused": 0, "capped": 1}', 'a small report once the day is full');
+end $$;
+
+-- Exits stop at the day's 512 KB.
+do $$
+declare
+  result jsonb;
+  capped int := 0;
+begin
+  for i in 1..200 loop
+    result := public.ingest_stats((select jsonb_agg(pg_temp.exits()) from generate_series(1, 50)));
+    capped := capped + (result ->> 'capped')::int;
+  end loop;
+  if capped = 0 then raise exception 'no cap on exits'; end if;
+  if (select sum(pg_column_size(e.*)) from public.daily_exits e) > 512 * 1024 + 1024 then
+    raise exception 'exits passed their budget by more than a row';
+  end if;
+end $$;
+
+-- A new day starts a new budget.
+update public.diagnostics set received = current_date - 1;
+update public.daily_exits set received = current_date - 1;
+select pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag(48), pg_temp.exits())),
+  '{"inserted": 2, "refused": 0, "capped": 0}', 'the next day');
+
+-- Only the secret key's role may call it, and nobody else reads the tables.
+do $$
+begin
+  if has_function_privilege('anon', 'public.ingest_stats(jsonb)', 'execute')
+     or has_function_privilege('authenticated', 'public.ingest_stats(jsonb)', 'execute')
+     or not has_function_privilege('service_role', 'public.ingest_stats(jsonb)', 'execute') then
+    raise exception 'wrong execute grants';
+  end if;
+  if has_table_privilege('anon', 'public.diagnostics', 'select')
+     or has_table_privilege('anon', 'public.daily_exits', 'insert') then
+    raise exception 'anon can reach a table';
+  end if;
+end $$;
+
+\echo 'ingest_stats: all passed'
