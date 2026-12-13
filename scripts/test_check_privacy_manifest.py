@@ -13,7 +13,8 @@ def manifest(*categories, tracking=False):
     return {
         "NSPrivacyTracking": tracking,
         "NSPrivacyAccessedAPITypes": [
-            {"NSPrivacyAccessedAPIType": c, "NSPrivacyAccessedAPITypeReasons": ["X.1"]} for c in categories
+            {"NSPrivacyAccessedAPIType": c, "NSPrivacyAccessedAPITypeReasons": [sorted(check.REASONS[c])[0]]}
+            for c in categories
         ],
     }
 
@@ -39,7 +40,32 @@ class CheckTests(unittest.TestCase):
     def test_a_category_without_a_reason_doesnt_count(self):
         m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
             {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime", "NSPrivacyAccessedAPITypeReasons": []}]}
-        self.assertEqual(len(check.problems(["_mach_absolute_time"], m)), 1)
+        self.assertEqual(check.problems(["_mach_absolute_time"], m), [
+            "NSPrivacyAccessedAPICategorySystemBootTime has no list of reasons",
+            "links mach_absolute_time but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime",
+        ])
+
+    def test_reasons_must_be_a_list_of_the_categorys_own_codes(self):
+        disk = "NSPrivacyAccessedAPICategoryDiskSpace"
+        for reasons in [{"85F4.1": True}, "85F4.1", ["CA92.1"], ["85F4.2"], []]:
+            m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+                {"NSPrivacyAccessedAPIType": disk, "NSPrivacyAccessedAPITypeReasons": reasons}]}
+            with self.subTest(reasons=reasons):
+                self.assertNotIn(disk, check.declared(m))
+                self.assertEqual(len(check.problems(["_statfs"], m)), 2, "the bad reasons, and the undeclared category")
+        self.assertEqual(check.problems(["_statfs"], manifest(disk)), [])
+
+    def test_an_unknown_category_is_a_problem(self):
+        m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+            {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDisk", "NSPrivacyAccessedAPITypeReasons": ["85F4.1"]}]}
+        self.assertEqual(check.problems([], m), ["NSPrivacyAccessedAPICategoryDisk isn't a required-reason API category"])
+
+    def test_foundation_keys_put_an_executable_in_their_categories(self):
+        found = check.needed(["_NSURLContentModificationDateKey", "_NSFileModificationDate", "_NSURLVolumeAvailableCapacityKey", "_NSFileSystemFreeSize"])
+        self.assertEqual(found, {
+            "NSPrivacyAccessedAPICategoryFileTimestamp": ["NSFileModificationDate", "NSURLContentModificationDateKey"],
+            "NSPrivacyAccessedAPICategoryDiskSpace": ["NSFileSystemFreeSize", "NSURLVolumeAvailableCapacityKey"],
+        })
 
     def test_tracking_must_be_false(self):
         self.assertEqual(check.problems([], manifest(tracking=True)), ["NSPrivacyTracking isn't false"])
@@ -63,15 +89,18 @@ class ManifestTests(unittest.TestCase):
     def test_the_app_declares_user_defaults_file_timestamps_and_boot_time(self):
         m = self.load("Sources/PrivacyInfo.xcprivacy")
         self.assertIs(m["NSPrivacyTracking"], False)
-        self.assertEqual(m["NSPrivacyTrackingDomains"], [])
+        self.assertNotIn("NSPrivacyTrackingDomains", m, "only for tracking, which is off")
         self.assertEqual(m["NSPrivacyCollectedDataTypes"], [])
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
         self.assertEqual(types, self.REASONS)
+        self.assertEqual(check.problems([], m), [])
 
     def test_the_widgets_declare_the_app_groups_user_defaults(self):
         m = self.load("Widgets/PrivacyInfo.xcprivacy")
         self.assertIs(m["NSPrivacyTracking"], False)
+        self.assertNotIn("NSPrivacyTrackingDomains", m, "only for tracking, which is off")
         self.assertEqual(m["NSPrivacyCollectedDataTypes"], [])
+        self.assertEqual(check.problems([], m), [])
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
         self.assertEqual(types, {"NSPrivacyAccessedAPICategoryUserDefaults": {"1C8F.1"}})
 
