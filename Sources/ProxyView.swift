@@ -128,8 +128,7 @@ struct ProxyView: View {
         .watchesSpeed(model.deviceSpeed, of: proxy.id)
         .navigationTitle(ProxyStatus.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .paperBar()
         .dataLimitQuestions($limitQuestions, limitChoice)
     }
 

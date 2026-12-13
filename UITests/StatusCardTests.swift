@@ -203,6 +203,38 @@ final class StatusCardTests: TetherUITestCase {
         }
     }
 
+    /// Nor do the sheets: scrolled, Settings' big title doesn't show behind its bar (#415).
+    /// Also at the largest text size, where the ghost was larger and darker than the bar's title.
+    func testAScrolledSettingsSheetKeepsItsBarClear() throws {
+        for (appearance, arguments) in Self.appearances {
+            XCUIDevice.shared.appearance = appearance
+            launch(.sharing, arguments: arguments)
+            openSettings()
+            // The list's title, not the bar's: the bar keeps "Settings" for VoiceOver but doesn't show it.
+            let title = app.collectionViews.staticTexts["Settings"]
+            XCTAssertTrue(title.waitForExistence(timeout: 5), "Settings' title is missing")
+            try assertUnchanged(app.navigationBars["Settings"].frame, whenScrolling: title, appearance)
+            app.terminate()
+        }
+    }
+
+    /// Nor the Add a device sheet's WireGuard steps (#415).
+    func testAScrolledAddDeviceSheetKeepsItsBarClear() throws {
+        for (appearance, arguments) in Self.appearances {
+            XCUIDevice.shared.appearance = appearance
+            launch(.sharing, arguments: arguments)
+            openAddDevice()
+            try assertUnchanged(app.navigationBars["Use WireGuard"].frame, whenScrolling: element("add.step1"), appearance)
+            app.terminate()
+        }
+    }
+
+    /// Light, dark, and light at the largest text size.
+    private static let appearances: [(XCUIDevice.Appearance, [String])] = [
+        (.light, []), (.dark, []),
+        (.light, ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
+    ]
+
     /// Scrolls `under` up behind `strip` and checks the strip didn't change: nothing in it stands out
     /// from how it looked at rest more than the dot grid does. Skips where the screen can't scroll that far.
     private func assertUnchanged(_ strip: CGRect, whenScrolling under: XCUIElement, _ appearance: XCUIDevice.Appearance,

@@ -175,8 +175,7 @@ struct DeviceView: View {
         .navigationTitle(Binding(get: { current.name }, set: { model.renameWireGuardDevice(peer.id, to: $0) }))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .paperBar()
         .dataLimitQuestions($limitQuestions, limitChoice)
         .alert("Rename", isPresented: $renaming) {
             TextField("Name", text: $typedName)

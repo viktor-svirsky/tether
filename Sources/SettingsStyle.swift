@@ -207,9 +207,8 @@ enum PaperMotion {
 }
 
 extension View {
-    /// The bar of a paper screen: no visible title (the list's `PaperTitle` shows it) and no bar
-    /// background, so the paper and its dots run up to the top. `navigationTitle` still names the
-    /// screen for VoiceOver and the UI tests.
+    /// The bar of a paper screen: no visible title (the list's `PaperTitle` shows it), on `paperBar`.
+    /// `navigationTitle` still names the screen for VoiceOver and the UI tests.
     func paperNavigationBar(_ title: String) -> some View {
         navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -218,6 +217,13 @@ extension View {
                     Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
                 }
             }
-            .toolbarBackground(.hidden, for: .navigationBar)
+            .paperBar()
+    }
+
+    /// A navigation bar of plain paper, without the dots, so what scrolls under it never shows through:
+    /// a see-through bar showed what scrolled under it blurred behind the bar (#404, #415).
+    func paperBar() -> some View {
+        toolbarBackground(Theme.paper, for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
     }
 }

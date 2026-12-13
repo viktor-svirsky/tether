@@ -70,6 +70,8 @@ struct AddDeviceSheet: View {
                         .navigationTitle("Add a device")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar { closeButton }
+                        // Paper, so the question doesn't show blurred behind the bar once scrolled (#415).
+                        .paperBar()
                 }
             }
             .navigationDestination(for: AddDeviceWay.self) { way in
@@ -294,6 +296,7 @@ struct AddDeviceSheet: View {
         .navigationTitle(replacing.map { "New config for \($0.name)" } ?? "Use WireGuard")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { closeButton }
+        .paperBar()
         // It connected while another page showed: the keyboard comes up for its name here.
         .onAppear { if naming.device != nil, replacing == nil { nameFocused = true } }
         // iOS keeps the focused field's text above the keyboard, but on a slow device it can leave
@@ -719,6 +722,7 @@ struct AddDeviceSheet: View {
         .navigationTitle("Use the proxy")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { closeButton }
+        .paperBar()
         .onAppear { proxyProgress = ProxyProgress(at: model.proxyStats) }
         .onChange(of: model.proxyStats) { _, stats in
             let was = proxyProgress?.working
