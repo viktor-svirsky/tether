@@ -75,6 +75,20 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(queue.load(), [])
     }
 
+    func testRemovingWhatWasSentKeepsWhatCameInMeanwhile() throws {
+        let a = StatsTests.crash(day: "2026-10-17"), b = StatsTests.crash(day: "2026-10-16"), c = StatsTests.exits()
+        // A was dropped while the batch [A, B] was on its way, and a report just like it came in.
+        try queue.append([b, a], now: now)
+        XCTAssertEqual(try queue.remove([a, b]), [a], "the new one stays")
+        // B was dropped from the middle of [A, B, C], and D came in.
+        let d = StatsTests.exits(day: "2026-10-16")
+        try queue.remove(queue.load())
+        try queue.append([a, c, d], now: now)
+        XCTAssertEqual(try queue.remove([a, b, c]), [d])
+        // Nothing of the batch left at the front: nothing goes.
+        XCTAssertEqual(try queue.remove([b]), [d])
+    }
+
     func testAtMost200RowsTheNewestKept() throws {
         let rows = (0..<230).map { StatsTests.crash(day: $0 < 30 ? "2026-10-10" : "2026-10-17") }
         try queue.append(rows, now: now)
@@ -103,6 +117,29 @@ final class StatsSenderTests: XCTestCase {
     }
 
     // MARK: The switch
+
+    func testAReportAboutTimeBeforeStatsWereOnIsDropped() {
+        let stats = center()
+        XCTAssertEqual(stats.onSince, now, "on since the first launch that saw it on")
+        stats.add([StatsTests.crash()], from: now.addingTimeInterval(-3_600), now: now)
+        XCTAssertEqual(stats.rows, [], "from an hour before")
+        stats.add([StatsTests.crash()], from: now.addingTimeInterval(60), now: now)
+        XCTAssertEqual(stats.rows.count, 1)
+
+        stats.setOn(false, now: now.addingTimeInterval(120))
+        XCTAssertNil(stats.onSince)
+        let back = now.addingTimeInterval(7_200)
+        stats.setOn(true, now: back)
+        XCTAssertEqual(stats.onSince, back)
+        stats.add([StatsTests.crash()], from: back.addingTimeInterval(-60), now: back)
+        XCTAssertEqual(stats.rows, [], "a report that covers time while it was off")
+        stats.add([StatsTests.crash()], from: back.addingTimeInterval(60), now: back)
+        XCTAssertEqual(stats.rows.count, 1)
+
+        let relaunched = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15",
+                                     transport: FakeStatsTransport(), now: back.addingTimeInterval(86_400))
+        XCTAssertEqual(relaunched.onSince, back, "a relaunch keeps it")
+    }
 
     func testItIsOnUntilTurnedOff() {
         XCTAssertTrue(Stats.isOn(in: defaults))

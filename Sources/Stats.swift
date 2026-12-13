@@ -18,6 +18,9 @@ enum Stats {
     /// When the next send may go, and how many failed in a row, for the backoff.
     static let nextSendKey = "stats.nextSend"
     static let failuresKey = "stats.failures"
+    /// When stats were last turned on, or first seen on. A report about time before it is dropped, so
+    /// nothing from while they were off goes out (#431).
+    static let onSinceKey = "stats.onSince"
 
     static func isOn(in defaults: UserDefaults) -> Bool {
         defaults.object(forKey: onKey) as? Bool ?? true
@@ -74,6 +77,12 @@ enum Stats {
     struct Batch: Codable, Equatable, Sendable {
         var rows: [StatsRow]
     }
+}
+
+/// One MetricKit report's rows and when the time it covers began.
+struct StatsDelivery: Sendable {
+    var rows: [StatsRow]
+    var begin: Date
 }
 
 /// What every row says about where it's from: the version, the iOS major and the iPhone family.
@@ -306,8 +315,10 @@ struct StatsDailyExits: Codable, Equatable, Sendable {
 
     static func clamp(_ count: Int) -> Int { min(max(count, 0), maxCount) }
 
-    init?(end: Date, appVersion: String, osVersion: String, deviceType: String, background: Background, foreground: Foreground) {
-        guard let source = StatsSource(appVersion: appVersion, osVersion: osVersion, deviceType: deviceType) else { return nil }
+    /// Nil when the day spans more than one version of Tether, since its exits can't be told apart.
+    init?(end: Date, appVersion: String, osVersion: String, deviceType: String, background: Background, foreground: Foreground,
+          includesMultipleVersions: Bool = false) {
+        guard !includesMultipleVersions, let source = StatsSource(appVersion: appVersion, osVersion: osVersion, deviceType: deviceType) else { return nil }
         day = Stats.day(end)
         self.appVersion = source.appVersion
         iosMajor = source.iosMajor

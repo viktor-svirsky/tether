@@ -7,11 +7,12 @@ import MetricKit
 /// originals, with their process ID, region, bundle ID and build, are dropped. Added while stats are
 /// on, removed when they go off. MetricKit only reports on a real iPhone.
 final class StatsMetricKit: NSObject, MXMetricManagerSubscriber {
-    /// The rows, and a line for the log that says what came, on the main actor.
-    private let deliver: @MainActor @Sendable ([StatsRow], String) -> Void
+    /// Each report's rows with when its time began, so a report from before stats were on is dropped,
+    /// and a line for the log that says what came, on the main actor.
+    private let deliver: @MainActor @Sendable ([StatsDelivery], String) -> Void
     private var started = false
 
-    init(deliver: @escaping @MainActor @Sendable ([StatsRow], String) -> Void) {
+    init(deliver: @escaping @MainActor @Sendable ([StatsDelivery], String) -> Void) {
         self.deliver = deliver
     }
 
@@ -28,9 +29,10 @@ final class StatsMetricKit: NSObject, MXMetricManagerSubscriber {
     }
 
     func didReceive(_ payloads: [MXDiagnosticPayload]) {
-        var rows: [StatsRow] = []
+        var deliveries: [StatsDelivery] = []
         var counts: [StatsDiagnostic.Kind: Int] = [:]
         for payload in payloads {
+            var rows: [StatsRow] = []
             let end = payload.timeStampEnd
             func add(_ kind: StatsDiagnostic.Kind, _ diagnostics: [MXDiagnostic]?) {
                 for diagnostic in diagnostics ?? [] {
@@ -43,15 +45,17 @@ final class StatsMetricKit: NSObject, MXMetricManagerSubscriber {
             add(.cpu, payload.cpuExceptionDiagnostics)
             add(.diskWrite, payload.diskWriteExceptionDiagnostics)
             add(.launch, payload.appLaunchDiagnostics)
+            deliveries.append(StatsDelivery(rows: rows, begin: payload.timeStampBegin))
         }
         let said = StatsDiagnostic.Kind.allCases.map { "\($0.rawValue) \(counts[$0, default: 0])" }.joined(separator: ", ")
-        let line = "stats: MetricKit sent \(payloads.count) diagnostic reports (\(said)), \(rows.count) kept"
+        let kept = deliveries.reduce(0) { $0 + $1.rows.count }
+        let line = "stats: MetricKit sent \(payloads.count) diagnostic reports (\(said)), \(kept) kept"
         let deliver = deliver
-        Task { @MainActor in deliver(rows, line) }
+        Task { @MainActor in deliver(deliveries, line) }
     }
 
     func didReceive(_ payloads: [MXMetricPayload]) {
-        var rows: [StatsRow] = []
+        var deliveries: [StatsDelivery] = []
         for payload in payloads {
             guard let exits = payload.applicationExitMetrics, let meta = payload.metaData else { continue }
             let background = exits.backgroundExitData, foreground = exits.foregroundExitData
@@ -73,12 +77,15 @@ final class StatsMetricKit: NSObject, MXMetricManagerSubscriber {
                                   watchdog: foreground.cumulativeAppWatchdogExitCount,
                                   memoryLimit: foreground.cumulativeMemoryResourceLimitExitCount,
                                   badAccess: foreground.cumulativeBadAccessExitCount,
-                                  illegalInstruction: foreground.cumulativeIllegalInstructionExitCount))
-            if let row { rows.append(.dailyExits(row)) }
+                                  illegalInstruction: foreground.cumulativeIllegalInstructionExitCount),
+                // A day across an update can't say which version's exits are which.
+                includesMultipleVersions: payload.includesMultipleApplicationVersions)
+            if let row { deliveries.append(StatsDelivery(rows: [.dailyExits(row)], begin: payload.timeStampBegin)) }
         }
-        let line = "stats: MetricKit sent \(payloads.count) daily reports, \(rows.count) kept"
+        let kept = deliveries.reduce(0) { $0 + $1.rows.count }
+        let line = "stats: MetricKit sent \(payloads.count) daily reports, \(kept) kept"
         let deliver = deliver
-        Task { @MainActor in deliver(rows, line) }
+        Task { @MainActor in deliver(deliveries, line) }
     }
 
     /// The typed parts of one diagnostic. The call stack as MetricKit writes it, cut down later.

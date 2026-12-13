@@ -42,13 +42,22 @@ struct StatsQueue {
         return kept
     }
 
-    /// Takes away what was sent, each row once, leaving what came in meanwhile.
+    /// Takes away what was sent. It went out as the oldest rows, and meanwhile some of them may have
+    /// been dropped (too old, or past the caps) and new ones added at the end. So only the rows at the
+    /// front that are still the sent ones, in order, go; a new row that looks the same as a sent one
+    /// stays.
     @discardableResult
     func remove(_ sent: [StatsRow]) throws -> [StatsRow] {
         var rows = load()
-        for row in sent {
-            if let index = rows.firstIndex(of: row) { rows.remove(at: index) }
+        var next = sent.startIndex
+        var count = 0
+        for row in rows {
+            while next < sent.endIndex, sent[next] != row { next += 1 }
+            guard next < sent.endIndex else { break }
+            count += 1
+            next += 1
         }
+        rows.removeFirst(count)
         try save(rows)
         return rows
     }

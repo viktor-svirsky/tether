@@ -190,9 +190,11 @@ final class Model: ObservableObject {
 
     /// MetricKit's reports, kept while stats are on, and a line in the log either way, so a phone can
     /// show whether they come at all.
-    private func statsDelivered(_ rows: [StatsRow], line: String) {
+    private func statsDelivered(_ deliveries: [StatsDelivery], line: String) {
         Self.append(line)
-        stats.add(rows)
+        for delivery in deliveries {
+            stats.add(delivery.rows, from: delivery.begin)
+        }
     }
 
     /// "Allow notifications" on Home's note (M7): the system's question, and the note goes.
@@ -360,7 +362,7 @@ final class Model: ObservableObject {
         }
         #endif
         refreshExpiryWarning()
-        let metricKit = StatsMetricKit { [weak self] rows, line in self?.statsDelivered(rows, line: line) }
+        let metricKit = StatsMetricKit { [weak self] deliveries, line in self?.statsDelivered(deliveries, line: line) }
         self.metricKit = metricKit
         if stats.isOn { metricKit.start() }
         let calls = SystemCalls()

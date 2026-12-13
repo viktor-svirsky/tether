@@ -201,6 +201,14 @@ final class StatsTests: XCTestCase {
         XCTAssertEqual(row.background.abnormal, StatsDailyExits.maxCount)
     }
 
+    func testExitsFromADayThatSpansTwoVersionsAreLeftOut() {
+        XCTAssertNil(StatsDailyExits(end: Self.now, appVersion: "1.15", osVersion: "26.0", deviceType: "iPhone17,1",
+                                     background: .init(normal: 3), foreground: .init(), includesMultipleVersions: true),
+                     "the exits can't be put down to either version")
+        XCTAssertNotNil(StatsDailyExits(end: Self.now, appVersion: "1.15", osVersion: "26.0", deviceType: "iPhone17,1",
+                                        background: .init(normal: 3), foreground: .init()))
+    }
+
     // MARK: Nothing else gets in (#430's done-when)
 
     static let allowedKeys: Set<String> = [

@@ -126,6 +126,7 @@ final class StatsCenter {
         self.transport = transport
         self.log = log
         if Stats.isOn(in: defaults) {
+            if defaults.object(forKey: Stats.onSinceKey) == nil { defaults.set(now, forKey: Stats.onSinceKey) }
             rows = (try? queue.expire(now: now)) ?? queue.load()
         } else {
             rows = []
@@ -146,20 +147,23 @@ final class StatsCenter {
     var noteShown: Bool { defaults.bool(forKey: Stats.noteShownKey) }
     var lastSent: Date? { defaults.object(forKey: Stats.lastSentKey) as? Date }
     var lastSentRows: Int { defaults.integer(forKey: Stats.lastSentRowsKey) }
+    var onSince: Date? { defaults.object(forKey: Stats.onSinceKey) as? Date }
 
     /// Off: nothing more is kept, what was waiting is deleted, a send under way is cancelled, and the
-    /// last send is forgotten. On again starts empty.
-    func setOn(_ on: Bool) {
+    /// last send is forgotten. On again starts empty, and takes no report about time before it.
+    func setOn(_ on: Bool, now: Date = Date()) {
         guard on != isOn else { return }
         willChange?()
         defaults.set(on, forKey: Stats.onKey)
-        if !on {
+        if on {
+            defaults.set(now, forKey: Stats.onSinceKey)
+        } else {
             generation += 1
             sending?.cancel()
             sending = nil
             queue.delete()
             rows = []
-            for key in [Stats.lastSentKey, Stats.lastSentRowsKey, Stats.nextSendKey, Stats.failuresKey] {
+            for key in [Stats.lastSentKey, Stats.lastSentRowsKey, Stats.nextSendKey, Stats.failuresKey, Stats.onSinceKey] {
                 defaults.removeObject(forKey: key)
             }
         }
@@ -172,9 +176,14 @@ final class StatsCenter {
         defaults.set(true, forKey: Stats.noteShownKey)
     }
 
-    /// New rows, kept only while stats are on.
-    func add(_ new: [StatsRow], now: Date = Date()) {
+    /// New rows, kept only while stats are on. `begin` is when the time the report covers began:
+    /// rows about time before stats were last turned on are dropped, since some of it was off.
+    func add(_ new: [StatsRow], from begin: Date? = nil, now: Date = Date()) {
         guard isOn, !new.isEmpty else { return }
+        if let begin, let onSince, begin < onSince {
+            log("stats: \(new.count) rows from before stats were on, dropped")
+            return
+        }
         willChange?()
         do {
             rows = try queue.append(new, now: now)
