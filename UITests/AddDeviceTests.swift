@@ -194,16 +194,25 @@ final class AddDeviceTests: TetherUITestCase {
     }
 
     /// The code hides while Tether isn't active, for the app switcher's snapshot (#427), and comes
-    /// back when Tether does. A test can't read the snapshot, so this checks it isn't left hidden.
-    func testTheCodeShowsAgainAfterTheAppSwitcher() {
+    /// back when Tether does. A test can't read the snapshot, so this checks it isn't left hidden: the
+    /// card's white background stays either way, so the code's black modules are read from the pixels.
+    func testTheCodeShowsAgainAfterTheAppSwitcher() throws {
         launch(.addDeviceScreen)
-        XCTAssertTrue(element("add.qr").waitForExistence(timeout: 5))
+        let code = element("add.qr")
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
+        waitUntilStill(code)
+        XCTAssertGreaterThan(textContrast(of: code), 3, "the code shows before leaving")
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.wait(for: .runningBackgroundSuspended, timeout: 5))
+        let left = app.wait(for: .runningBackground, timeout: 10) || app.wait(for: .runningBackgroundSuspended, timeout: 5)
+        if onIPhoneDuo, !left, app.state == .runningForeground {
+            throw XCTSkip("the iPhone Duo simulator's Home button leaves Tether on screen")
+        }
+        XCTAssertTrue(left, "Tether left the screen")
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        XCTAssertTrue(element("add.qr").waitForExistence(timeout: 5))
-        XCTAssertTrue(element("add.qr").isHittable, "shown again once Tether is active")
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
+        waitUntilStill(code)
+        XCTAssertGreaterThan(textContrast(of: code), 3, "the code shows again once Tether is active, not a blank card")
     }
 
     /// The whole walk from the code (#315): the sheet shows the code, a device scans it and connects a
