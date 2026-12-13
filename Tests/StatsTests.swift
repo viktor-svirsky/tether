@@ -129,14 +129,22 @@ final class StatsTests: XCTestCase {
             if depth > 0 { item["subFrames"] = [frame(depth - 1)] }
             return item
         }
-        let threads = (0..<20).map { ["threadAttributed": $0 == 7, "callStackRootFrames": [frame(300)]] as [String: Any] }
+        func count(_ frames: [StatsCallStack.Frame]) -> Int { frames.reduce(0) { $0 + 1 + count($1.subFrames ?? []) } }
+        func depth(_ frames: [StatsCallStack.Frame]) -> Int { frames.map { 1 + depth($0.subFrames ?? []) }.max() ?? 0 }
+        // 200 frames deep is past maxDepth, and still inside the nesting JSONSerialization reads.
+        let threads = (0..<20).map { ["threadAttributed": $0 == 7, "callStackRootFrames": [frame(200)]] as [String: Any] }
         let data = try JSONSerialization.data(withJSONObject: ["callStackPerThread": true, "callStacks": threads])
         let stack = try XCTUnwrap(StatsCallStack(json: data))
+        XCTAssertLessThanOrEqual(stack.callStacks.first.map { depth($0.callStackRootFrames) } ?? 0, StatsCallStack.maxDepth)
         XCTAssertTrue(stack.callStacks.first?.threadAttributed ?? false)
-        func count(_ frames: [StatsCallStack.Frame]) -> Int { frames.reduce(0) { $0 + 1 + count($1.subFrames ?? []) } }
         XCTAssertLessThanOrEqual(stack.callStacks.reduce(0) { $0 + count($1.callStackRootFrames) }, StatsCallStack.frameBudget)
         let row = try XCTUnwrap(StatsDiagnostic(Self.input(stack: data)))
         XCTAssertLessThan(try Stats.encoder().encode(row.callStack).count, 60_000, "under the server's 64 KB")
+
+        // Deeper than JSONSerialization reads: the report still goes, without its stack.
+        let tooDeep = try JSONSerialization.data(withJSONObject: ["callStacks": [["threadAttributed": true, "callStackRootFrames": [frame(300)]]]])
+        let plain = try XCTUnwrap(StatsDiagnostic(Self.input(stack: tooDeep)))
+        XCTAssertEqual(plain.kind, .crash)
     }
 
     func testAStackWithNoFrameIsNone() {
