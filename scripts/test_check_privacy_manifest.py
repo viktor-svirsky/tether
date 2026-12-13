@@ -28,16 +28,39 @@ class CheckTests(unittest.TestCase):
             "NSPrivacyAccessedAPICategoryUserDefaults": ["OBJC_CLASS_$_NSUserDefaults"],
         })
 
-    def test_getattrlist_needs_either_of_its_two_categories(self):
+    def test_getattrlist_needs_a_reviewed_category(self):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         for symbol in ["_getattrlist", "_fgetattrlist", "_getattrlistat"]:
+            plain = symbol[1:]
             with self.subTest(symbol=symbol):
                 self.assertEqual(check.needed([symbol]), {}, "it doesn't settle a category by itself")
-                self.assertEqual(check.problems([symbol], manifest(timestamp)), [])
-                self.assertEqual(check.problems([symbol], manifest(disk)), [])
-                self.assertEqual(check.problems([symbol], manifest(timestamp, disk)), [])
-                self.assertEqual(check.problems([symbol], manifest("NSPrivacyAccessedAPICategoryUserDefaults")),
-                                 [f"links {symbol[1:]} but declares none of {disk} or {timestamp}"])
+                unreviewed = [f"links {plain}, which can be {disk} or {timestamp}: read its calls and say which in REVIEWED"]
+                self.assertEqual(check.problems([symbol], manifest(timestamp, disk)), unreviewed,
+                                 "declaring both doesn't stand in for reading the call")
+                self.assertEqual(check.problems([symbol], manifest(timestamp), {}), unreviewed)
+                self.assertEqual(check.problems([symbol], manifest(timestamp), {plain: [timestamp]}), [])
+                self.assertEqual(check.problems([symbol], manifest(disk), {plain: [disk]}), [])
+                self.assertEqual(check.problems([symbol], manifest(timestamp, disk), {plain: [timestamp, disk]}), [])
+
+    def test_an_unrelated_declaration_doesnt_cover_a_reviewed_getattrlist(self):
+        timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
+        # stat's file timestamp declaration is there, but the call reads volume capacity.
+        self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp), {"getattrlist": [disk]}),
+                         [f"links getattrlist for {disk} but doesn't declare it"])
+        self.assertEqual(check.problems(["_getattrlist"], manifest(timestamp, disk), {"getattrlist": [timestamp, disk]}), [])
+
+    def test_a_reviewed_category_must_be_one_of_the_symbols(self):
+        boot = "NSPrivacyAccessedAPICategorySystemBootTime"
+        self.assertEqual(check.problems(["_getattrlist"], manifest(boot), {"getattrlist": [boot]}),
+                         [f"has {boot} for getattrlist in REVIEWED, which isn't one of its categories"])
+
+    def test_each_bundle_has_a_reviewed_entry(self):
+        self.assertEqual(set(check.REVIEWED), {"Tether.app", "TetherWidgets.appex"})
+        for bundle, symbols in check.REVIEWED.items():
+            for symbol, categories in symbols.items():
+                with self.subTest(bundle=bundle, symbol=symbol):
+                    self.assertIn(symbol, check.SHARED)
+                    self.assertTrue(set(categories) <= set(check.SHARED[symbol]))
 
     def test_getattrlistbulk_is_only_a_file_timestamp_api(self):
         self.assertEqual(check.needed(["_getattrlistbulk"]), {"NSPrivacyAccessedAPICategoryFileTimestamp": ["getattrlistbulk"]})

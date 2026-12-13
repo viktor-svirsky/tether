@@ -11,9 +11,13 @@ like ProcessInfo.systemUptime, has no symbol of its own, so those are declared b
 keys, like URLResourceKey.contentModificationDateKey, are exported constants, so they have symbols.
 
 A category counts as declared only when its reasons are a nonempty list of Apple's codes for that
-category that an app like Tether can use. getattrlist and its variants are in two categories, file
-timestamp and disk space, so a bundle that links one has to declare at least one of the two: which
-one depends on what the call reads, and the bundle's author picks it.
+category that an app like Tether can use.
+
+getattrlist and its variants are in two categories, file timestamp and disk space, and which one a
+call falls in depends on the attributes it asks for, which the symbol doesn't show. So a bundle
+that links one needs an entry in REVIEWED, made by someone who read the call, that names the
+categories it falls in, and the manifest has to declare each of them. An unrelated declaration, like
+file timestamps for stat, doesn't cover it.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
@@ -46,6 +50,13 @@ CATEGORIES = {
 SHARED = {
     symbol: ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategoryFileTimestamp")
     for symbol in ("getattrlist", "fgetattrlist", "getattrlistat")
+}
+
+# Bundle: for each shared symbol it links, the categories its calls fall in, from reading them.
+# Neither bundle links one today; add an entry when one does, and the check fails until then.
+REVIEWED = {
+    "Tether.app": {},
+    "TetherWidgets.appex": {},
 }
 
 # Category: the reason codes Apple approves for it, from the NSPrivacyAccessedAPITypeReasons
@@ -113,8 +124,10 @@ def declared(manifest):
     }
 
 
-def problems(symbols, manifest):
-    """What's wrong, as lines to print. Empty when the manifest covers what the executable links."""
+def problems(symbols, manifest, reviewed=None):
+    """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
+    reviewed is the bundle's entry in REVIEWED."""
+    reviewed = reviewed or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
     out = []
@@ -131,8 +144,16 @@ def problems(symbols, manifest):
         if category not in have:
             out.append(f"links {', '.join(used)} but doesn't declare {category}")
     for symbol, categories in shared(symbols).items():
-        if not have.intersection(categories):
-            out.append(f"links {symbol} but declares none of {' or '.join(categories)}")
+        picked = reviewed.get(symbol)
+        if not picked:
+            out.append(f"links {symbol}, which can be {' or '.join(categories)}: "
+                       "read its calls and say which in REVIEWED")
+            continue
+        for category in sorted(picked):
+            if category not in categories:
+                out.append(f"has {category} for {symbol} in REVIEWED, which isn't one of its categories")
+            elif category not in have:
+                out.append(f"links {symbol} for {category} but doesn't declare it")
     return out
 
 
@@ -151,7 +172,7 @@ def check(bundle):
     found = needed(symbols)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())] + list(shared(symbols))
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
-    return [f"{bundle.name} {p}" for p in problems(symbols, manifest)]
+    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, REVIEWED.get(bundle.name))]
 
 
 def main(bundles):
