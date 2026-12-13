@@ -19,6 +19,19 @@ final class AddDeviceTests: TetherUITestCase {
         assertNowhere(element("add.hint"))
     }
 
+    /// The button lines up with the status card's title and the devices, not 16 points past them on
+    /// each side (#414).
+    func testTheButtonLinesUpWithTheRestOfTheMainScreen() {
+        for scenario in [Scenario.noDevices, .sharing] {
+            launch(scenario)
+            let button = reveal(element("add.open")).frame, title = element("status.title").frame
+            let window = app.windows.firstMatch.frame
+            XCTAssertEqual(button.minX, title.minX, accuracy: 1, "\(scenario): its left edge")
+            XCTAssertEqual(window.maxX - button.maxX, title.minX - window.minX, accuracy: 1, "\(scenario): its right edge")
+            app.terminate()
+        }
+    }
+
     /// The first question says WireGuard is free and recommended, and the proxy is for a device
     /// that can't take an app (H4).
     func testTheFirstQuestionRecommendsWireGuard() {

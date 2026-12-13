@@ -25,7 +25,8 @@ struct AddDeviceSection: View {
                 }
             }
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+            // The rows' own side margins, so the button lines up with the card and the devices (#414).
+            .listRowInsets(.vertical, 0)
         } else if let problem = model.wireGuardReadyProblem {
             Section {
                 WarningLabel(problem)
