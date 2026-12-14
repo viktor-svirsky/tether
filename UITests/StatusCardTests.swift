@@ -62,7 +62,7 @@ final class StatusCardTests: TetherUITestCase {
         XCTAssertEqual(label(of: "status.title"), "Tether can't save its keys")
         XCTAssertEqual(label(of: "wireguard.problem"), "It tries again by itself. If this stays, share the log in a GitHub issue.")
         XCTAssertEqual(reveal(element("wireguard.shareLog")).label, "Share the log")
-        XCTAssertEqual(reveal(element("wireguard.issues")).label, Copy.issuesLink)
+        XCTAssertEqual(reveal(element("wireguard.issues")).label, Copy.issuesLinkLabel)
         assertNowhere(element("wireguard.reset"))
     }
 

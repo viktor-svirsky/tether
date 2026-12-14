@@ -107,6 +107,9 @@ struct ShareLogLinks: View {
             }
             // Plain, or a tap anywhere in the card opens GitHub.
             .buttonStyle(.plain)
+            .accessibilityLabel(Copy.issuesLinkLabel)
+            // Voice Control answers to the address on screen too.
+            .accessibilityInputLabels([Copy.issuesLinkLabel, Copy.issuesLink])
             .accessibilityHint("Opens GitHub")
             .accessibilityIdentifier("\(id).issues")
         }

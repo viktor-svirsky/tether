@@ -6,6 +6,11 @@ name: UI tests
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: Only these tests, by class or class/test, separated by spaces (like AddDeviceTests AccessibilityTests/testQRCodeProblemPassesTheStructuralAudit). Empty runs them all.
+        required: false
+        default: ""
 
 defaults:
   run:
@@ -44,14 +49,21 @@ jobs:
           id=$(xcrun simctl create "Tether CI $GITHUB_RUN_ID" "$DEVICE" "com.apple.CoreSimulator.SimRuntime.iOS-${IOS//./-}")
           echo "SIM=$id" >> "$GITHUB_ENV"
       - name: UI tests
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
+          only=()
+          for test in $ONLY; do
+            [[ $test =~ ^[A-Za-z0-9_]+(/[A-Za-z0-9_]+)?$ ]] || { echo "::error::Not a test: $test"; exit 1; }
+            only+=("-only-testing:TetherUITests/$test")
+          done
           xcodegen generate --quiet
           # Every test's line, with its time, as it finishes (grep holds back its output in a pipe
           # without --line-buffered), so a slow or stuck run shows where. A test that hangs fails
           # after 10 minutes instead of using up the job's time.
           xcodebuild test -project Tether.xcodeproj -scheme Tether -destination "id=$SIM" \
             -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/UITests.xcresult" \
-            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 "${only[@]}" \
             | grep --line-buffered -E "Test Case .* (passed|failed)|Executed [0-9]+ tests|error:|TEST (SUCCEEDED|FAILED)|Audit issue:"
       # The result bundle has a screenshot of every failure. Open it in Xcode.
       - name: Keep the results of a failed run

@@ -55,6 +55,8 @@ enum Copy {
 
     /// Where to send the log, under Share the log (M9).
     static let issuesLink = "github.com/viktor-svirsky/tether/issues"
+    /// What VoiceOver reads for `issuesLink`: the audit finds the address itself not human-readable.
+    static let issuesLinkLabel = "Tether's issues on GitHub"
 
     /// What every copy button and copied row says for a moment (L4).
     static let copied = "Copied"
