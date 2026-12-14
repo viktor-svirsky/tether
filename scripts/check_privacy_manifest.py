@@ -12,7 +12,8 @@ It reads the executable's undefined symbols (`nm -u`), which cover the C functio
 Swift call directly, the Objective-C classes Swift uses, like NSUserDefaults, and SwiftUI's
 AppStorage, which reaches UserDefaults inside SwiftUI. Foundation's keys, like URLResourceKey.contentModificationDateKey, are
 exported constants, so they have symbols. An API that's an Objective-C method, like
-ProcessInfo.systemUptime, has none, so for those it reads the executable's selector names (SELECTORS).
+ProcessInfo.systemUptime, has none, so for those it reads the executable's selector names, with the
+class they belong to (SELECTORS).
 
 A category counts as declared only when its reasons are a nonempty list of Apple's codes for that
 category that an app like Tether can use.
@@ -39,7 +40,14 @@ from pathlib import Path
 # Apple's APIs that are Objective-C methods: ProcessInfo.systemUptime, UIDocument.fileModificationDate
 # and UITextInputMode.activeInputModes. They have no symbol, but a call keeps its selector's name in
 # the executable's __TEXT,__objc_methname section, so the check reads that and counts it as a symbol.
-SELECTORS = {"systemUptime", "fileModificationDate", "activeInputModes"}
+# A selector doesn't say whose method it is, and Tether's own class could have one by the same name,
+# so it counts only when the executable also links Apple's class, as reaching ProcessInfo.processInfo
+# or subclassing UIDocument does. Selector: the class.
+SELECTORS = {
+    "systemUptime": "OBJC_CLASS_$_NSProcessInfo",
+    "fileModificationDate": "OBJC_CLASS_$_UIDocument",
+    "activeInputModes": "OBJC_CLASS_$_UITextInputMode",
+}
 
 # Mach-O's header magic numbers and the segment load command, from <mach-o/loader.h> and
 # <mach-o/fat.h>.
@@ -477,7 +485,13 @@ def slice_method_names(data, label):
 
 def selectors(executable):
     """The selectors in SELECTORS that the executable sends, as @selector(name)."""
-    return [f"@selector({s})" for s in sorted(SELECTORS & method_names(executable))]
+    return [f"@selector({s})" for s in sorted(set(SELECTORS) & method_names(executable))]
+
+
+def apple_calls(found, symbols):
+    """The selectors in found, from selectors(), whose Apple class the symbols link: see SELECTORS."""
+    names = {name(s) for s in symbols}
+    return [f for f in found if SELECTORS[f[len("@selector("):-1]] in names]
 
 
 def check(bundle, app_group=False):
@@ -492,7 +506,7 @@ def check(bundle, app_group=False):
         # Every executable imports something, if only from libSystem: an empty list means nm's
         # output changed or it read the wrong file, and the check would pass without looking.
         return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
-    symbols = symbols + selectors(executable)
+    symbols = symbols + apple_calls(selectors(executable), symbols)
     review, inputs = REVIEWED.get(bundle.name), BUNDLE_INPUTS.get(bundle.name, ())
     found = needed(symbols, review, inputs=inputs)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]

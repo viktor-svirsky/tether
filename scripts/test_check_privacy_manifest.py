@@ -394,8 +394,18 @@ class CheckTests(unittest.TestCase):
                 with self.subTest(case=case), self.assertRaises(ValueError):
                     check.selectors(exe)
 
+    def test_a_selector_counts_only_with_apples_class(self):
+        found = ["@selector(activeInputModes)", "@selector(fileModificationDate)", "@selector(systemUptime)"]
+        self.assertEqual(check.apple_calls(found, ["_write"]), [], "Tether's own methods by those names")
+        self.assertEqual(check.apple_calls(found, ["_OBJC_CLASS_$_UIDocument"]), ["@selector(fileModificationDate)"])
+        self.assertEqual(check.apple_calls(found, ["_OBJC_CLASS_$_NSProcessInfo", "_OBJC_CLASS_$_UITextInputMode"]),
+                         ["@selector(activeInputModes)", "@selector(systemUptime)"])
+        # Another class doesn't stand in for the method's own.
+        self.assertEqual(check.apple_calls(["@selector(systemUptime)"], ["_OBJC_CLASS_$_UIDocument"]), [])
+        self.assertEqual(check.apple_calls([], ["_OBJC_CLASS_$_UIDocument"]), [])
+
     def test_a_bundle_that_calls_system_uptime_declares_boot_time(self):
-        linked = subprocess.CompletedProcess([], 0, stdout="_write\n", stderr="")
+        linked = subprocess.CompletedProcess([], 0, stdout="_write\n_OBJC_CLASS_$_NSProcessInfo\n", stderr="")
         with tempfile.TemporaryDirectory() as d:
             bundle = Path(d) / "Probe.app"
             bundle.mkdir()
@@ -406,6 +416,11 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual(check.check(bundle), [
                     "Probe.app links @selector(systemUptime) but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime"])
                 (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest("NSPrivacyAccessedAPICategorySystemBootTime")))
+                self.assertEqual(check.check(bundle), [])
+            # Without ProcessInfo the selector is some other class's method, and needs nothing.
+            linked.stdout = "_write\n"
+            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest()))
+            with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO):
                 self.assertEqual(check.check(bundle), [])
 
     def test_swiftuis_app_storage_is_user_defaults(self):
@@ -832,10 +847,21 @@ class BinaryTests(unittest.TestCase):
         source = 'import Foundation\nprint(ProcessInfo.processInfo.systemUptime)\n'
         bundle = self.swift_bundle(source, "Uptime")
         self.assertIn("@selector(systemUptime)", check.selectors(bundle / "Uptime"))
+        self.assertIn("OBJC_CLASS_$_NSProcessInfo", map(check.name, check.undefined_symbols(bundle / "Uptime")))
         result = self.run_check(bundle=bundle)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("Uptime.appex links @selector(systemUptime) but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime",
                       result.stderr)
+
+    def test_an_own_method_with_an_apple_selectors_name_isnt_a_call(self):
+        # The selector is in __objc_methname, but the class is Tether's, not UIDocument.
+        source = ("import Foundation\nfinal class Note: NSObject {\n    @objc dynamic var fileModificationDate = Date()\n}\n"
+                  "print(Note().fileModificationDate)\n")
+        bundle = self.swift_bundle(source, "Note")
+        self.assertIn("@selector(fileModificationDate)", check.selectors(bundle / "Note"))
+        result = self.run_check(bundle=bundle)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("fileModificationDate", result.stdout + result.stderr)
 
     def test_a_string_with_a_selectors_name_isnt_a_call(self):
         # The same letters as a log message land in __cstring, not __objc_methname.
