@@ -383,8 +383,9 @@ class CheckTests(unittest.TestCase):
         # DEFAULTS_STORES comes from reading the code: the files project.yml compiles into each
         # bundle, shared ones included. A suite is the group's only when it's SharedGroup's, named by
         # the group's id, and the bundle's own when it's the demo's TetherDemo; any other suite has to
-        # be read and added here. UserDefaults.standard, and AppStorage, which the app gives its
-        # settings store (see below), are the bundle's own.
+        # be read and added here. UserDefaults.standard is the bundle's own, and so is each AppStorage,
+        # by the store it's given: none is UserDefaults.standard, and the settings store is the app's
+        # own (see below). A store this doesn't know has to be read and added.
         suites = {"id": "app group", "Self.settingsSuite": "own"}
         self.assertEqual(re.search(r'settingsSuite = "([^"]+)"', swift_code(ROOT / "Sources" / "DemoMode.swift")).group(1),
                          "TetherDemo")
@@ -398,7 +399,10 @@ class CheckTests(unittest.TestCase):
                         self.assertIsNotNone(suite)
                         self.assertIn(suite.group(1), suites)
                         used.add(suites.get(suite.group(1)))
-                if re.search(r"\bUserDefaults\.standard\b|\bAppStorage\b", masked(code)):
+                for args in calls(code, "AppStorage"):
+                    with self.subTest(bundle=bundle, file=path.name, args=args):
+                        used.add(app_storage_store(path, args))
+                if re.search(r"\bUserDefaults\.standard\b", masked(code)):
                     used.add("own")
             with self.subTest(bundle=bundle):
                 self.assertEqual(check.DEFAULTS_STORES.get(bundle, set()), used)
@@ -437,10 +441,12 @@ class CheckTests(unittest.TestCase):
                             '_b = AppStorage(\n    wrappedValue: f(1), // first\n    "k",\n    store: store\n)\n'
                             'let c = MyAppStorage(x); d.AppStorage(y); e.SwiftUI.AppStorage(z)\n'
                             '_f = SwiftUI.AppStorage(wrappedValue: 0, "g", store: SharedGroup.defaults)\n'
-                            '@SwiftUI.AppStorage("h") var h = 0; _i = SwiftUI\n    .AppStorage (wrappedValue: 0, "i")\n')
+                            '@SwiftUI.AppStorage("h") var h = 0; _i = SwiftUI\n    .AppStorage (wrappedValue: 0, "i")\n'
+                            'let j = Foundation.UserDefaults(suiteName: "j"); let k = Foundation.AppStorage(x)\n')
             self.assertEqual(calls(swift_code(path), "AppStorage"),
                              ['"k"', 'wrappedValue: f(1), "k", store: store',
-                              'wrappedValue: 0, "g", store: SharedGroup.defaults', '"h"', 'wrappedValue: 0, "i"'])
+                              'wrappedValue: 0, "g", store: SharedGroup.defaults', '"h"', 'wrappedValue: 0, "i"', 'x'])
+            self.assertEqual(calls(swift_code(path), "UserDefaults"), ['suiteName: "j"'])
             # A // or a parenthesis inside a string is the string's, and so is a quote inside an
             # interpolation; a raw string and a nested comment end where Swift ends them.
             path.write_text('_a = AppStorage(wrappedValue: URL(string: "https://example.com")!, "u", store: model.settingsDefaults)\n'
@@ -455,6 +461,17 @@ class CheckTests(unittest.TestCase):
         # The UI tests list their sources inline.
         self.assertIn(ROOT / "Sources" / "Copy.swift", target_swift_files("TetherUITests"))
 
+    def test_each_app_storage_counts_by_its_store(self):
+        here = Path("Widgets/W.swift")
+        self.assertEqual(app_storage_store(here, '"k"'), "own")
+        self.assertEqual(app_storage_store(here, 'wrappedValue: 0, "k", store: SharedGroup.defaults'), "app group")
+        self.assertEqual(app_storage_store(here, 'wrappedValue: 0, "k", store: .standard'), "own")
+        self.assertEqual(app_storage_store(Path("Sources/SettingsView.swift"), 'wrappedValue: 0, "k", store: model.settingsDefaults'), "own")
+        self.assertEqual(app_storage_store(Path("Sources/NotificationsView.swift"), 'wrappedValue: true, kind.key, store: store'), "own")
+        for path, args in [(here, 'wrappedValue: 0, "k", store: store'), (here, 'wrappedValue: 0, "k", store: other')]:
+            with self.subTest(args=args), self.assertRaises(AssertionError):
+                app_storage_store(path, args)
+
     def test_the_source_scan_leaves_out_what_a_target_excludes(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -463,7 +480,7 @@ class CheckTests(unittest.TestCase):
                 (root / f).write_text("")
             (root / "project.yml").write_text(
                 "name: P\ntargets:\n  App:\n    sources:\n      - path: S\n  W:\n    type: app-extension\n    sources:\n"
-                "      - path: W\n        excludes: [Samples, C.swift]\n\n      - path: W\n        excludes:\n          - \"*.swift\"\n"
+                "      - path: \"W\"\n        excludes: [Samples, C.swift]\n\n      - path: 'W'\n        excludes:\n          - \"*.swift\"\n"
                 "\n      - S/E.swift\n    settings: {}\n")
             self.assertEqual([f.relative_to(root).as_posix() for f in target_swift_files("W", root)],
                              ["W/A.swift", "W/D.swift", "S/E.swift"])
@@ -1009,6 +1026,23 @@ class BinaryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("Defaults.appex links UserDefaults but DEFAULTS_STORES doesn't say which stores it uses", result.stderr)
 
+def app_storage_store(path, args):
+    """Which defaults store an AppStorage call uses, by the store it's given: the bundle's own or the
+    app group's. NoticeSwitch's store is its init's parameter, which its caller gives the settings
+    store, so store: store counts as the app's own only there. Fails on a store it doesn't know."""
+    store = re.search(r"(?:^|, )store: (.+)$", args)
+    if store is None:
+        return "own"  # UserDefaults.standard
+    given = store.group(1)
+    known = {"SharedGroup.defaults": "app group", "model.settingsDefaults": "own", ".standard": "own",
+             "UserDefaults.standard": "own"}
+    if given == "store" and path.name == "NotificationsView.swift":
+        return "own"
+    if given not in known:
+        raise AssertionError(f"{path.name}: AppStorage with store: {given}, which the test doesn't know")
+    return known[given]
+
+
 def swift_segments(text):
     """Swift text split into ("code", s), ("string", s) and ("comment", s) parts, in order. Strings
     keep their delimiters and any \\(...) inside them, so a // or ( in a string, a quote inside an
@@ -1097,10 +1131,10 @@ def masked(code):
 
 def calls(code, callee):
     """The arguments of each call to callee, whitespace collapsed, however the call is wrapped, and
-    whether or not it names its module: AppStorage( and SwiftUI.AppStorage(, but not d.AppStorage(.
-    Parentheses inside a string don't count."""
+    whether or not it names its module: AppStorage(, SwiftUI.AppStorage( and Foundation.UserDefaults(,
+    but not d.AppStorage(. Parentheses inside a string don't count."""
     out, mask = [], masked(code)
-    for match in re.finditer(rf"(?<![\w.])(?:SwiftUI\s*\.\s*)?{re.escape(callee)}\s*\(", mask):
+    for match in re.finditer(rf"(?<![\w.])(?:(?:SwiftUI|Foundation)\s*\.\s*)?{re.escape(callee)}\s*\(", mask):
         depth, at = 1, match.end()
         while depth and at < len(mask):
             depth += {"(": 1, ")": -1}.get(mask[at], 0)
@@ -1146,7 +1180,7 @@ def target_swift_files(target, root=ROOT):
             indent, item = len(line) - len(line.lstrip()), line.strip()
             if item.startswith("- ") and indent == (item_indent or indent):
                 item_indent = indent
-                entries.append((item[2:].removeprefix("path:").strip(), []))
+                entries.append((item[2:].removeprefix("path:").strip().strip('"\''), []))
             elif item.startswith("excludes:") and entries:
                 entries[-1][1].extend(yaml_list(body, i, "excludes"))
     files = []
