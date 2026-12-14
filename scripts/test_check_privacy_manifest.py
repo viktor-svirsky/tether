@@ -301,6 +301,10 @@ class EntryShapeTests(unittest.TestCase):
             "Info.plist that's an array": (plistlib.dumps(good), ["CFBundleExecutable"]),
             "Info.plist without the executable": (plistlib.dumps(good), {}),
             "executable name that isn't a string": (plistlib.dumps(good), {"CFBundleExecutable": 7}),
+            "executable outside the bundle": (plistlib.dumps(good), {"CFBundleExecutable": "../X"}),
+            "executable by absolute path": (plistlib.dumps(good), {"CFBundleExecutable": sys.executable}),
+            "executable that's the bundle itself": (plistlib.dumps(good), {"CFBundleExecutable": "."}),
+            "empty executable name": (plistlib.dumps(good), {"CFBundleExecutable": ""}),
         }
         with tempfile.TemporaryDirectory() as d:
             bundles = []
@@ -317,6 +321,23 @@ class EntryShapeTests(unittest.TestCase):
             with self.subTest(case=case):
                 self.assertIn(f"B{i}.app can't be checked", result.stderr)
         self.assertIn("isn't a readable plist (ExpatError", result.stderr)
+        self.assertIn("CFBundleExecutable '../X' isn't a file name in the bundle", result.stderr)
+
+    def test_the_executable_is_a_file_in_the_bundle(self):
+        with tempfile.TemporaryDirectory() as d:
+            bundle = Path(d) / "B.app"
+            bundle.mkdir()
+            (Path(d) / "X").write_bytes(b"")
+            (bundle / "Real").write_bytes(b"")
+            self.assertEqual(check.bundle_executable(bundle, "Real"), bundle / "Real")
+            (bundle / "Link").symlink_to(Path(d) / "X")
+            (bundle / "Dir").mkdir()
+            for name in ["Link", "Dir", "Missing"]:
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "isn't a file in the bundle"):
+                    check.bundle_executable(bundle, name)
+            for name in ["../X", str(Path(d) / "X"), "Dir/Real", ".", "..", "", None]:
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "isn't a file name in the bundle"):
+                    check.bundle_executable(bundle, name)
 
     def test_when_nm_fails_its_stderr_names_the_bundle(self):
         failed = subprocess.CompletedProcess([], 1, stdout="", stderr="nm: error: Probe: truncated or malformed object\n")
@@ -325,6 +346,7 @@ class EntryShapeTests(unittest.TestCase):
             bundle.mkdir()
             (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest()))
             (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+            (bundle / "Probe").write_bytes(b"not a Mach-O file")
             with mock.patch.object(check.subprocess, "run", return_value=failed), \
                     mock.patch("sys.stderr", new_callable=io.StringIO) as err:
                 self.assertEqual(check.main([str(bundle)]), 1)

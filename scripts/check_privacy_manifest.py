@@ -286,13 +286,26 @@ def undefined_symbols(executable):
     return run.stdout.split()
 
 
+def bundle_executable(bundle, name):
+    """The bundle's own executable. CFBundleExecutable is a file name at the bundle's top level, so a
+    path, like ../Other or /usr/bin/true, would have nm read some other binary and pass this bundle
+    without looking at it."""
+    if not isinstance(name, str) or not name or name in (".", "..") or "/" in name or "\0" in name:
+        raise ValueError(f"CFBundleExecutable {name!r} isn't a file name in the bundle")
+    executable = bundle / name
+    # A symlink could lead out of the bundle too.
+    if executable.is_symlink() or not executable.is_file():
+        raise ValueError(f"CFBundleExecutable {name!r} isn't a file in the bundle")
+    return executable
+
+
 def check(bundle, app_group=False):
     bundle = Path(bundle)
     manifest_path = bundle / "PrivacyInfo.xcprivacy"
     if not manifest_path.is_file():
         return [f"{bundle.name} has no PrivacyInfo.xcprivacy"]
     manifest = read_plist(manifest_path)
-    executable = bundle / read_plist(bundle / "Info.plist")["CFBundleExecutable"]
+    executable = bundle_executable(bundle, read_plist(bundle / "Info.plist")["CFBundleExecutable"])
     symbols = undefined_symbols(executable)
     if not symbols:
         # Every executable imports something, if only from libSystem: an empty list means nm's
