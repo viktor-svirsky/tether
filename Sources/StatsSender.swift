@@ -294,6 +294,13 @@ final class StatsCenter {
         }
     }
 
+    /// The rows as the Stats screen lists them: by day, newest first, and on the same day the one that
+    /// came in later first. MetricKit can hand over an older report after a newer one, so the order
+    /// they came in, which is the order they're sent in, isn't the days' order.
+    var newestFirst: [StatsRow] {
+        rows.enumerated().sorted { ($0.element.day, $0.offset) > ($1.element.day, $1.offset) }.map(\.element)
+    }
+
     /// The JSON the next request carries, as the Stats screen shows it.
     var nextBody: String {
         let batch = StatsSchedule.batch(rows)

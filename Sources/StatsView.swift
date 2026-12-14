@@ -17,7 +17,7 @@ struct StatsView: View {
 
     var body: some View {
         let stats = model.stats
-        let rows = Array(stats.rows.reversed()) // newest first
+        let rows = stats.newestFirst
         List {
             PaperTitle(Copy.statsTitle)
             Section {

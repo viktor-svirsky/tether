@@ -303,8 +303,20 @@ final class StatsSenderTests: XCTestCase {
         stats.setOn(false)
         let answer = await result
         XCTAssertEqual(answer, .notDue)
+        XCTAssertEqual(transport.cancelled, 1, "the request itself is cancelled")
         XCTAssertNil(stats.lastSent)
         XCTAssertEqual(queue.load(), [])
+    }
+
+    func testTheScreenListsRowsByTheirDayNewestFirstWhateverOrderTheyCameIn() {
+        // MetricKit can hand over an older report after a newer one.
+        let stats = center()
+        let newer = StatsTests.crash(day: "2026-10-17"), older = StatsTests.crash(day: "2026-10-10"), exits = StatsTests.exits(day: "2026-10-17")
+        stats.add([newer], now: now)
+        stats.add([older], now: now)
+        stats.add([exits], now: now)
+        XCTAssertEqual(stats.rows, [newer, older, exits], "the queue keeps them as they came, which is the order they're sent in")
+        XCTAssertEqual(stats.newestFirst, [exits, newer, older], "the screen shows them by day, and the later one first on the same day")
     }
 
     // MARK: The request
@@ -367,6 +379,8 @@ final class FakeStatsTransport: StatsTransport, @unchecked Sendable {
     private let delay: Duration?
     private(set) var bodies: [Data] = []
     private(set) var userAgents: [String] = []
+    /// Posts whose task was cancelled while they waited.
+    private(set) var cancelled = 0
 
     init(statuses: [Int] = [], delay: Duration? = nil) {
         self.statuses = statuses
@@ -374,7 +388,10 @@ final class FakeStatsTransport: StatsTransport, @unchecked Sendable {
     }
 
     func post(_ body: Data, config: StatsConfig, userAgent: String) async throws -> Int {
-        if let delay { try? await Task.sleep(for: delay) }
+        if let delay {
+            try? await Task.sleep(for: delay)
+            if Task.isCancelled { lock.withLock { cancelled += 1 } }
+        }
         let status: Int = lock.withLock {
             bodies.append(body)
             userAgents.append(userAgent)
