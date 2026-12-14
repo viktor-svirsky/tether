@@ -1,6 +1,5 @@
 # Tests for check_privacy_manifest.py and the manifests themselves (#429). Run with
 # `python3 scripts/test_check_privacy_manifest.py`, CI runs them too.
-import fnmatch
 import io
 import os
 import plistlib
@@ -521,16 +520,39 @@ class CheckTests(unittest.TestCase):
     def test_the_source_scan_leaves_out_what_a_target_excludes(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            for f in ["W/A.swift", "W/Samples/B.swift", "W/C.swift", "W/D.swift", "S/E.swift"]:
+            for f in ["W/A.swift", "W/Samples/B.swift", "W/C.swift", "W/D.swift", "W/Deep/E.swift",
+                      "W/Deep/More/F.swift", "W/.G.swift", "S/E.swift"]:
                 (root / f).parent.mkdir(parents=True, exist_ok=True)
                 (root / f).write_text("")
             (root / "project.yml").write_text(
-                "name: P\ntargets:\n  App:\n    sources:\n      - path: S\n  W:\n    type: app-extension\n    sources:\n"
-                "      - path: \"W\"\n        excludes: [Samples, C.swift]\n\n      - path: 'W'\n        excludes:\n          - \"*.swift\"\n"
-                "\n      - S/E.swift\n    settings: {}\n")
-            self.assertEqual([f.relative_to(root).as_posix() for f in target_swift_files("W", root)],
-                             ["W/A.swift", "W/D.swift", "S/E.swift"])
-            self.assertEqual([f.relative_to(root).as_posix() for f in target_swift_files("App", root)], ["S/E.swift"])
+                "name: P\ntargets:\n  App:\n    sources: [S] # the app\n  W:\n    type: app-extension\n"
+                "# a note at the left edge\n    sources:\n"
+                "      - path: \"W\" # the widgets\n        excludes: [Samples, \"C.swift\"] # not these\n\n"
+                "  # a note between sources\n      - S/E.swift # shared\n    settings: {}\n")
+            files = lambda target: [f.relative_to(root).as_posix() for f in target_swift_files(target, root)]
+            self.assertEqual(files("W"), ["W/.G.swift", "W/A.swift", "W/D.swift", "W/Deep/E.swift",
+                                          "W/Deep/More/F.swift", "S/E.swift"])
+            self.assertEqual(files("App"), ["S/E.swift"])
+            # * stays within its folder and skips a leading dot, as Bash's does, and ** crosses folders.
+            for patterns, left in [(["*.swift"], ["W/.G.swift", "W/Deep/E.swift", "W/Deep/More/F.swift", "W/Samples/B.swift"]),
+                                   (["**/*.swift"], ["W/.G.swift"]),
+                                   (["Deep/**"], ["W/.G.swift", "W/A.swift", "W/C.swift", "W/D.swift", "W/Samples/B.swift"]),
+                                   (["?.swift", "Deep/*"], ["W/.G.swift", "W/Samples/B.swift"]),
+                                   (["[AB].swift", "[!A-C]*"], ["W/.G.swift", "W/C.swift"]),
+                                   (["Deep/**/F.swift"], ["W/.G.swift", "W/A.swift", "W/C.swift", "W/D.swift", "W/Deep/E.swift",
+                                                         "W/Samples/B.swift"])]:
+                with self.subTest(patterns=patterns):
+                    (root / "project.yml").write_text(
+                        "targets:\n  W:\n    sources:\n      - path: W\n        excludes:\n"
+                        + "".join(f"          - \"{p}\" # one\n        # a note\n" for p in patterns) + "    settings: {}\n")
+                    self.assertEqual(files("W"), left)
+            # What the scan can't read the way XcodeGen does fails rather than leaving files out.
+            for sources in ["      - path: W\n        includes: [A.swift]\n", "      - path: Gone\n",
+                            "      - path: W\n        excludes: [\"{A,B}.swift\"]\n", "      - path: W\n        optional: true\n"]:
+                with self.subTest(sources=sources):
+                    (root / "project.yml").write_text("targets:\n  W:\n    sources:\n" + sources)
+                    with self.assertRaises(AssertionError):
+                        target_swift_files("W", root)
 
     def test_tethers_code_gets_its_defaults_in_ways_the_check_sees(self):
         # The check can't see a UserDefaults read only through objectForKey: after it's passed in, so
@@ -1224,53 +1246,118 @@ def go_files(root=ROOT):
                   if not f.name.endswith("_test.go") and "build" not in f.relative_to(root / "WireGuard").parts)
 
 
+def yaml_value(text):
+    """A YAML scalar as XcodeGen reads it: a comment after it left off, and its quotes."""
+    out, quote = [], None
+    for i, c in enumerate(text):
+        if quote:
+            quote = None if c == quote else quote
+        elif c in "\"'":
+            quote = c
+        elif c == "#" and (i == 0 or text[i - 1].isspace()):
+            break
+        out.append(c)
+    return "".join(out).strip().strip("\"'")
+
+
+def is_comment(line):
+    return not line.strip() or line.strip().startswith("#")
+
+
 def yaml_list(lines, at, key):
     """The items of key's list, inline ([a, b]) or one per line (- a), starting at lines[at]."""
-    inline = lines[at].split(f"{key}:", 1)[1].strip()
+    inline = yaml_value(lines[at].split(f"{key}:", 1)[1])
     if inline:
-        return [e.strip().strip('"\'') for e in inline.strip("[]").split(",") if e.strip()]
+        return [yaml_value(e) for e in inline.strip("[]").split(",") if yaml_value(e)]
     indent = len(lines[at]) - len(lines[at].lstrip())
     items = []
     for line in lines[at + 1:]:
-        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+        if is_comment(line):
+            continue
+        if len(line) - len(line.lstrip()) <= indent:
             break
         if line.strip().startswith("- "):
-            items.append(line.strip()[2:].strip().strip('"\''))
+            items.append(yaml_value(line.strip()[2:]))
     return items
+
+
+def glob_regex(pattern):
+    """A regex for an excludes pattern as XcodeGen reads it, with Bash 4's globbing: * and ? stay
+    within a folder and don't match a leading dot, [...] is a set, and a ** folder is any number of
+    folders. Anything else is a mistake in the scan, so it fails."""
+    parts = []
+    for segment in pattern.strip("/").split("/"):
+        if segment == "**":
+            parts.append(None)
+            continue
+        if "**" in segment or "{" in segment:
+            raise AssertionError(f"the scan doesn't read the pattern {pattern!r}")
+        out, i = "(?!\\.)" if segment[0] in "*?[" else "", 0
+        while i < len(segment):
+            c = segment[i]
+            if c == "*":
+                out += "[^/]*"
+            elif c == "?":
+                out += "[^/]"
+            elif c == "[":
+                close = segment.index("]", i + 2)
+                body = segment[i + 1:close]
+                out += "[" + ("^" + body[1:] if body[0] in "!^" else body).replace("\\", "\\\\") + "]"
+                i = close
+            else:
+                out += re.escape(c)
+            i += 1
+        parts.append(out)
+    regex = ""
+    for n, part in enumerate(parts):
+        last = n == len(parts) - 1
+        if part is None:
+            regex += ".*" if last else "(?:[^/]+/)*"
+        else:
+            regex += part + ("" if last else "/")
+    return re.compile(regex)
+
+
+def excluded(relative, patterns):
+    """Whether a file at relative, under its source's path, is one of patterns or in a folder that is."""
+    paths = [relative.as_posix(), *(p.as_posix() for p in relative.parents if p.as_posix() != ".")]
+    return any(glob_regex(pattern).fullmatch(path) for pattern in patterns for path in paths)
 
 
 def target_swift_files(target, root=ROOT):
     """The Swift files project.yml compiles into a target: each folder's, less what it excludes, and
-    each file it names."""
+    each file it names. A source it can't read the way XcodeGen does, or that isn't there, fails, so
+    a file XcodeGen compiles is never left out of the scan."""
     lines = (root / "project.yml").read_text().splitlines()
     start = lines.index("targets:")
     body = lines[lines.index(f"  {target}:", start) + 1:]
-    body = body[:next((i for i, l in enumerate(body) if l.strip() and not l.startswith("    ")), len(body))]
+    body = body[:next((i for i, l in enumerate(body) if not is_comment(l) and not l.startswith("    ")), len(body))]
     at = next(i for i, l in enumerate(body) if l.strip().startswith("sources:"))
     entries = []  # (path, excludes)
-    inline = body[at].split("sources:", 1)[1].strip()
-    if inline:
+    if yaml_value(body[at].split("sources:", 1)[1]):
         entries = [(e, []) for e in yaml_list(body, at, "sources")]
     else:
         item_indent = None
         for i, line in enumerate(body[at + 1:], at + 1):
-            if not line.strip():
-                continue  # XcodeGen reads on past a blank line, so the scan does too
+            if is_comment(line):
+                continue  # XcodeGen reads on past a blank line or a note, so the scan does too
             if not line.startswith("      "):
                 break
             indent, item = len(line) - len(line.lstrip()), line.strip()
             if item.startswith("- ") and indent == (item_indent or indent):
                 item_indent = indent
-                entries.append((item[2:].removeprefix("path:").strip().strip('"\''), []))
+                entries.append((yaml_value(item[2:].removeprefix("path:")), []))
             elif item.startswith("excludes:") and entries:
                 entries[-1][1].extend(yaml_list(body, i, "excludes"))
+            elif item.startswith(("includes:", "optional:", "type:")):
+                raise AssertionError(f"the scan doesn't read {item!r} in {target}'s sources")
     files = []
     for entry, excludes in entries:
         path = root / entry
+        if not path.exists():
+            raise AssertionError(f"{target}'s source {entry!r} isn't there")
         if path.is_dir():
-            files += [f for f in sorted(path.rglob("*.swift"))
-                      if not any(fnmatch.fnmatch(part, e) for e in excludes
-                                 for part in [f.relative_to(path).as_posix(), *map(str, f.relative_to(path).parents)])]
+            files += [f for f in sorted(path.rglob("*.swift")) if not excluded(f.relative_to(path), excludes)]
         elif path.suffix == ".swift":
             files.append(path)
     return files
