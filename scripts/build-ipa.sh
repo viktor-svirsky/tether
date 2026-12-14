@@ -103,7 +103,8 @@ done
 # plistlib skips XML elements it doesn't know, so the check below is no proof of that on its own.
 # macOS's plutil by its path, since a Swift toolchain on PATH can bring another one.
 /usr/bin/plutil -lint "$app/PrivacyInfo.xcprivacy" "$appex/PrivacyInfo.xcprivacy"
-python3 "$root/scripts/check_privacy_manifest.py" "$app" "$appex"
+# Both are signed into the app group, read back above, so each one's defaults need its reason.
+python3 "$root/scripts/check_privacy_manifest.py" --app-group "$app" "$appex"
 
 mkdir "$work/Payload"
 cp -R "$app" "$work/Payload/"

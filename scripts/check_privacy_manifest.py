@@ -2,9 +2,11 @@
 """Checks that each bundle's PrivacyInfo.xcprivacy declares the required-reason API categories its
 executable links (#429).
 
-    python3 scripts/check_privacy_manifest.py path/to/Tether.app path/to/TetherWidgets.appex
+    python3 scripts/check_privacy_manifest.py [--app-group] path/to/Tether.app path/to/TetherWidgets.appex
 
-build-ipa.sh runs it on the built app and widget extension. It reads the executable's undefined
+build-ipa.sh runs it on the built app and widget extension, with --app-group once it has read the
+group back from both signatures. Then a bundle that links UserDefaults has to give 1C8F.1, Apple's
+reason for defaults shared within an app group, which is how the widgets read the app's state. It reads the executable's undefined
 symbols (`nm -u`), which cover the C functions the Go server and Swift call directly and the
 Objective-C classes Swift uses, like NSUserDefaults. An API reached through an Objective-C method,
 like ProcessInfo.systemUptime, has no symbol of its own, so those are declared by hand. Foundation's
@@ -54,6 +56,9 @@ SHARED = {
 
 # Bundle: for each shared symbol it links, the categories its calls fall in, from reading them.
 # Neither bundle links one today; add an entry when one does, and the check fails until then.
+# Apple's reason for UserDefaults shared within an app group: the widgets read what the app writes.
+APP_GROUP_REASON = "1C8F.1"
+
 REVIEWED = {
     "Tether.app": {},
     "TetherWidgets.appex": {},
@@ -186,9 +191,20 @@ def declared(manifest):
     }
 
 
-def problems(symbols, manifest, reviewed=None):
+def reasons_for(manifest, category):
+    """The reasons a manifest gives for a category, from its valid entries."""
+    return {
+        r
+        for entry in entries(manifest)
+        if isinstance(entry, dict) and bad_reasons(entry) is None and entry["NSPrivacyAccessedAPIType"] == category
+        for r in entry["NSPrivacyAccessedAPITypeReasons"]
+    }
+
+
+def problems(symbols, manifest, reviewed=None, app_group=False):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
-    reviewed is the bundle's entry in REVIEWED."""
+    reviewed is the bundle's entry in REVIEWED. app_group says the bundle is signed into an app
+    group, so its UserDefaults, if it links them, needs the app group reason too."""
     reviewed = reviewed or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
@@ -233,6 +249,9 @@ def problems(symbols, manifest, reviewed=None):
     for category, used in sorted(needed(symbols).items()):
         if category not in have:
             out.append(f"links {', '.join(used)} but doesn't declare {category}")
+    defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
+    if app_group and defaults in needed(symbols) and defaults in have and APP_GROUP_REASON not in reasons_for(manifest, defaults):
+        out.append(f"is in an app group and links UserDefaults but doesn't give {APP_GROUP_REASON} for {defaults}")
     for symbol, categories in shared(symbols).items():
         picked = reviewed.get(symbol)
         if not picked:
@@ -267,7 +286,7 @@ def undefined_symbols(executable):
     return run.stdout.split()
 
 
-def check(bundle):
+def check(bundle, app_group=False):
     bundle = Path(bundle)
     manifest_path = bundle / "PrivacyInfo.xcprivacy"
     if not manifest_path.is_file():
@@ -282,17 +301,19 @@ def check(bundle):
     found = needed(symbols)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())] + list(shared(symbols))
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
-    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, REVIEWED.get(bundle.name))]
+    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, REVIEWED.get(bundle.name), app_group)]
 
 
-def main(bundles):
+def main(args):
+    app_group = "--app-group" in args
+    bundles = [a for a in args if a != "--app-group"]
     if not bundles:
-        print("usage: check_privacy_manifest.py <bundle>...", file=sys.stderr)
+        print("usage: check_privacy_manifest.py [--app-group] <bundle>...", file=sys.stderr)
         return 2
     errors = []
     for b in bundles:
         try:
-            errors += check(b)
+            errors += check(b, app_group)
         # Any malformed plist, like an Info.plist that's an array or a CFBundleExecutable that isn't
         # a string, is this bundle's problem, and the others still get checked.
         except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError) as e:

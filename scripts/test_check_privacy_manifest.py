@@ -100,6 +100,25 @@ class CheckTests(unittest.TestCase):
                     "links statfs but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace",
                 ])
 
+    def test_a_bundle_in_an_app_group_gives_the_app_group_reason_for_defaults(self):
+        defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
+        def with_reasons(*reasons):
+            return {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+                {"NSPrivacyAccessedAPIType": defaults, "NSPrivacyAccessedAPITypeReasons": list(reasons)}]}
+        links = ["_OBJC_CLASS_$_NSUserDefaults"]
+        missing = f"is in an app group and links UserDefaults but doesn't give 1C8F.1 for {defaults}"
+        self.assertEqual(check.problems(links, with_reasons("CA92.1"), app_group=True), [missing])
+        self.assertEqual(check.problems(links, with_reasons("CA92.1"), app_group=False), [])
+        self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), app_group=True), [])
+        self.assertEqual(check.problems(links, with_reasons("1C8F.1"), app_group=True), [])
+        # A bundle that doesn't link UserDefaults has no defaults to share.
+        self.assertEqual(check.problems(["_write"], {"NSPrivacyTracking": False}, app_group=True), [])
+
+    def test_app_group_alone_is_no_bundle(self):
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            self.assertEqual(check.main(["--app-group"]), 2)
+        self.assertIn("usage", err.getvalue())
+
     def test_keys_that_arent_apples_are_a_problem(self):
         m = manifest()
         m["NSPrivacyTrackingDomain"] = []
@@ -387,6 +406,17 @@ class BinaryTests(unittest.TestCase):
         result = self.run_check("NSPrivacyAccessedAPICategoryUserDefaults", bundle=bundle)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_app_group_needs_its_reason_in_a_swift_executable(self):
+        bundle = self.swift_bundle()
+        for reasons, ok in [(["CA92.1"], False), (["CA92.1", "1C8F.1"], True)]:
+            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+                {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": reasons}]}))
+            result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
+            with self.subTest(reasons=reasons):
+                self.assertEqual(result.returncode, 0 if ok else 1, result.stdout + result.stderr)
+                if not ok:
+                    self.assertIn("Defaults.appex is in an app group and links UserDefaults but doesn't give 1C8F.1", result.stderr)
+
 
 class ManifestTests(unittest.TestCase):
     """The files in the repo: valid, no tracking, nothing collected, and the reasons Apple lists."""
@@ -408,6 +438,7 @@ class ManifestTests(unittest.TestCase):
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
         self.assertEqual(types, self.REASONS)
         self.assertEqual(check.problems([], m), [])
+        self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults"], m, app_group=True), [])
 
     # Apple's plutil, which is macOS's own. Swift's toolchain ships another plutil for Linux, with
     # other arguments, so finding one on PATH isn't enough.
@@ -425,7 +456,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIs(m["NSPrivacyTracking"], False)
         self.assertNotIn("NSPrivacyTrackingDomains", m, "only for tracking, which is off")
         self.assertEqual(m["NSPrivacyCollectedDataTypes"], [])
-        self.assertEqual(check.problems([], m), [])
+        self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults"], m, app_group=True), [])
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
         self.assertEqual(types, {"NSPrivacyAccessedAPICategoryUserDefaults": {"1C8F.1"}})
 
