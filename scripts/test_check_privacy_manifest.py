@@ -1153,7 +1153,8 @@ class WidgetSourceTests(unittest.TestCase):
                 stack.append(("code", 0))
                 i += len(escape) + 1
             elif text.startswith(escape, i):
-                i += len(escape) + 1
+                # An escaped character is skipped, but an escaped line break is left for the line count.
+                i += len(escape) + (not text.startswith("\n", i + len(escape)))
             elif text.startswith(('"""' if multiline else '"') + "#" * hashes, i):
                 stack.pop()
                 i += (3 if multiline else 1) + hashes
@@ -1161,11 +1162,19 @@ class WidgetSourceTests(unittest.TestCase):
                 i += 1
         return out
 
+    @staticmethod
+    def lines(text):
+        """text's lines as Swift breaks them, at \\n, \\r\\n or \\r and nowhere else, so a character
+        splitlines() would also break at, like U+2028, stays inside its line."""
+        out = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        return out[:-1] if out[-1] == "" else out
+
     @classmethod
     def code(cls, text):
         """text's lines less those that are only a // comment, which hide nothing a build runs."""
-        comments = cls.comment_lines(text)
-        return [line for number, line in enumerate(text.splitlines()) if number not in comments]
+        lines = cls.lines(text)
+        comments = cls.comment_lines("\n".join(lines))
+        return [line for number, line in enumerate(lines) if number not in comments]
 
     def files(self):
         """The files the generated project compiles for the widget target, as paths in the checkout."""
@@ -1274,6 +1283,12 @@ class WidgetSourceTests(unittest.TestCase):
         # A comment inside an interpolation spans to its line's end, and the string goes on after it.
         nested = 'let u = """\n\\(a // x\n)\n// in the string\n"""\n// gone\n'
         self.assertEqual(self.code(nested), ['let u = """', "\\(a // x", ")", "// in the string", '"""'])
+        # A line break escaped at the end of a multiline string's line is still a line.
+        joined = 'let w = """\na \\\nb\n"""\nlet x = 1\n// gone\n'
+        self.assertEqual(self.code(joined), ['let w = """', "a \\", "b", '"""', "let x = 1"])
+        # Swift breaks lines at \r too, and not at U+2028, which a comment or string can hold.
+        self.assertEqual(self.code('// a\u2028b\r\nlet y = "\u2028"\r// gone\rlet z = 1'),
+                         ['let y = "\u2028"', "let z = 1"])
         # A one-line string ends with its line, so a comment on the next is still one.
         self.assertEqual(self.code('let v = "open\n// gone\n/* kept */\n'), ['let v = "open', "/* kept */"])
 
