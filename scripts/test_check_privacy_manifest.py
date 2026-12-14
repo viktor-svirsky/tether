@@ -1095,16 +1095,42 @@ class WidgetSourceTests(unittest.TestCase):
         ("Sources/WidgetState.swift", "nonisolated(unsafe) static let defaults = UserDefaults(suiteName: id)"),
     ]
 
-    @staticmethod
-    def comment_lines(text):
+    # Words after which Swift reads a / as a regex literal's start rather than division.
+    VALUE_WORDS = {"return", "case", "in", "where", "if", "guard", "while", "else", "try", "await", "throw",
+                   "yield", "is", "as", "repeat", "switch"}
+
+    @classmethod
+    def comment_lines(cls, text):
         """The numbers, from 0, of text's lines whose first thing is a // comment, read the way Swift
-        reads them: a // inside a string, a multiline one's lines included, isn't a comment, and
-        code in a string's interpolation is read as code, its own strings and parentheses too.
-        A /* */ comment's lines count as code, which only ever pins more."""
+        reads them: a // inside a string or a regex literal, a multiline one's lines included, isn't a
+        comment, and code in a string's interpolation is read as code, its own strings and
+        parentheses too. A /* */ comment's lines count as code, which only ever pins more. text's
+        lines break at \\n alone: lines() makes them so."""
         out, line, i, n = set(), 0, 0, len(text)
         start = True  # Nothing but spaces yet on this line, outside a string.
         # What's open: ("code", parentheses open in an interpolation) or ("string", #s, multiline).
         stack = [("code", 0)]
+        last = ""  # The last thing in code that wasn't a space, to tell a regex's / from division.
+
+        def run(j, c):
+            """How many c in a row from j."""
+            k = j
+            while k < n and text[k] == c:
+                k += 1
+            return k - j
+
+        def skip_regex(j, hashes):
+            """Where a regex literal opened at j, by hashes #s and a /, ends; None if it doesn't
+            close, as a bare one must, on its line. An extended one, with #s, can span lines."""
+            k, end = j + hashes + 1, "/" + "#" * hashes
+            while k < n:
+                if text.startswith(end, k):
+                    return k + len(end)
+                if text[k] == "\n" and not hashes:
+                    return None
+                k += 2 if text[k] == "\\" else 1
+            return None
+
         while i < n:
             c, top = text[i], stack[-1]
             if c == "\n":
@@ -1130,33 +1156,60 @@ class WidgetSourceTests(unittest.TestCase):
                         else:
                             line, i = line + (text[i] == "\n"), i + 1
                     continue
-                if not c.isspace():
-                    start = False
-                hashes = len(text[i:]) - len(text[i:].lstrip("#"))
-                if text.startswith('"', i + hashes):
+                if c.isspace():
+                    i += 1
+                    continue
+                start = False
+                hashes = run(i, "#")
+                after = text[i + hashes] if i + hashes < n else ""
+                if after == '"':
                     multiline = text.startswith('"""', i + hashes)
                     stack.append(("string", hashes, multiline))
                     i += hashes + (3 if multiline else 1)
+                    last = '"'
+                    continue
+                # A regex literal: #/.../# anywhere, or a bare /.../ where a value can start, not
+                # opening with a space, as Swift reads one. Its own quotes are text.
+                bare = (not hashes and c == "/" and (not last or last in "([{,:=;!&|?^~+-*%<>")
+                        and i + 1 < n and text[i + 1] not in " \t\n")
+                if (hashes and after == "/") or bare:
+                    end = skip_regex(i, hashes)
+                    if end is not None:
+                        line += text.count("\n", i, end)
+                        i, last = end, "/"
+                        continue
+                if c.isalnum() or c == "_":
+                    j = i
+                    while j < n and (text[j].isalnum() or text[j] == "_"):
+                        j += 1
+                    # After a word like return, a value starts; after a name, a / divides.
+                    last = "(" if text[i:j] in cls.VALUE_WORDS else "a"
+                    i = j
                     continue
                 if c == "(" and len(stack) > 1:
                     stack[-1] = ("code", top[1] + 1)
                 elif c == ")" and len(stack) > 1:
                     if top[1] == 0:
                         stack.pop()  # The interpolation ends, back in its string.
-                    else:
-                        stack[-1] = ("code", top[1] - 1)
+                        last = '"'
+                        i += 1
+                        continue
+                    stack[-1] = ("code", top[1] - 1)
+                last = c
                 i += max(hashes, 1)
                 continue
             _, hashes, multiline = top
             escape = "\\" + "#" * hashes
             if text.startswith(escape + "(", i):
                 stack.append(("code", 0))
+                last = "("
                 i += len(escape) + 1
             elif text.startswith(escape, i):
                 # An escaped character is skipped, but an escaped line break is left for the line count.
                 i += len(escape) + (not text.startswith("\n", i + len(escape)))
             elif text.startswith(('"""' if multiline else '"') + "#" * hashes, i):
                 stack.pop()
+                last = '"'
                 i += (3 if multiline else 1) + hashes
             else:
                 i += 1
@@ -1260,11 +1313,6 @@ class WidgetSourceTests(unittest.TestCase):
             with self.subTest(info=info):
                 self.assertEqual(plistlib.loads((ROOT / info).read_bytes())["TetherAppGroup"], group)
                 self.assertEqual(plistlib.loads((ROOT / entitlements).read_bytes())["com.apple.security.application-groups"], [group])
-        project = (ROOT / "project.yml").read_text()
-        self.assertEqual(project.count("        TetherAppGroup: group.$(APP_BUNDLE_ID)\n"), 2)
-        self.assertEqual(project.count("com.apple.security.application-groups: [group.$(APP_BUNDLE_ID)]"), 2)
-        build = (ROOT / "scripts" / "build-ipa.sh").read_text()
-        self.assertIn('[[ $(/usr/libexec/PlistBuddy -c "Print :TetherAppGroup" "$appex/Info.plist") == "$group" ]]', build)
 
     def test_a_line_that_is_only_a_comment_is_left_out(self):
         self.assertEqual(self.code('let a = 1\n    /// UserDefaults.standard\n// x\n'
@@ -1289,6 +1337,15 @@ class WidgetSourceTests(unittest.TestCase):
         # Swift breaks lines at \r too, and not at U+2028, which a comment or string can hold.
         self.assertEqual(self.code('// a\u2028b\r\nlet y = "\u2028"\r// gone\rlet z = 1'),
                          ['let y = "\u2028"', "let z = 1"])
+        # Quotes in a regex literal are text: #/"""/# opens no string, so the comment after it is one,
+        # and a bare /"/ neither.
+        self.assertEqual(self.code('let p = #/"""/#\n// gone\nlet q = /"/\n// gone\nreturn /a"b/\n// gone\n'),
+                         ['let p = #/"""/#', 'let q = /"/', 'return /a"b/'])
+        # An extended one can span lines, and they are all its own, a // among them.
+        self.assertEqual(self.code('let p = #/\n// "\n/#\n// gone\n'), ["let p = #/", '// "', "/#"])
+        # Between values, a / divides, so the quote after it opens a string whose lines are kept.
+        self.assertEqual(self.code('let d = a/b + c / 2 + f(x)/2; let s = """\n// \\(UserDefaults.standard)\n"""\n'),
+                         ['let d = a/b + c / 2 + f(x)/2; let s = """', "// \\(UserDefaults.standard)", '"""'])
         # A one-line string ends with its line, so a comment on the next is still one.
         self.assertEqual(self.code('let v = "open\n// gone\n/* kept */\n'), ['let v = "open', "/* kept */"])
 

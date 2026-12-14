@@ -87,6 +87,13 @@ group=$(/usr/libexec/PlistBuddy -c "Print :TetherAppGroup" "$app/Info.plist")
 # their privacy manifest gives only its reason, so it has to be the one they're signed into.
 [[ $(/usr/libexec/PlistBuddy -c "Print :TetherAppGroup" "$appex/Info.plist") == "$group" ]] \
     || { echo "the widget extension's TetherAppGroup isn't $group, the app's" >&2; exit 1; }
+# SharedGroup takes a signer's ALTAppGroups over TetherAppGroup, so neither plist may ship one: a
+# signer adds it when it signs, for the group it signs both bundles into.
+for plist in "$app/Info.plist" "$appex/Info.plist"; do
+    if /usr/libexec/PlistBuddy -c "Print :ALTAppGroups" "$plist" >/dev/null 2>&1; then
+        echo "$plist has ALTAppGroups, which only a signer adds" >&2; exit 1
+    fi
+done
 for file in Widgets/TetherWidgets.entitlements Sources/Tether.entitlements; do
     sed 's/group\.\$(APP_BUNDLE_ID)/'"$group"'/' "$file" > "$work/$(basename "$file")"
     # A file that no longer names the group that way would be signed in with the placeholder.
