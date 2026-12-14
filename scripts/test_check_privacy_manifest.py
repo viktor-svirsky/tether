@@ -1,5 +1,6 @@
 # Tests for check_privacy_manifest.py and the manifests themselves (#429). Run with
 # `python3 scripts/test_check_privacy_manifest.py`, CI runs them too.
+import io
 import os
 import plistlib
 import shutil
@@ -7,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import check_privacy_manifest as check
@@ -118,11 +120,13 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.problems([], {}), ["NSPrivacyTracking isn't false"])
 
     def test_tracking_domains_only_with_tracking(self):
+        # The key belongs only to a manifest that tracks, so with tracking off it's left out, even empty.
         m = manifest()
-        m["NSPrivacyTrackingDomains"] = []
-        self.assertEqual(check.problems([], m), [])
-        m["NSPrivacyTrackingDomains"] = ["ads.example.com"]
-        self.assertEqual(check.problems([], m), ["NSPrivacyTrackingDomains lists domains while NSPrivacyTracking is false"])
+        for domains in [[], ["ads.example.com"]]:
+            m["NSPrivacyTrackingDomains"] = domains
+            with self.subTest(domains=domains):
+                self.assertEqual(check.problems([], m),
+                                 ["NSPrivacyTrackingDomains is there while NSPrivacyTracking is false: leave it out"])
         for domains in ["ads.example.com", {"a": 1}, [1]]:
             m["NSPrivacyTrackingDomains"] = domains
             with self.subTest(domains=domains):
@@ -156,6 +160,16 @@ class CheckTests(unittest.TestCase):
             "an extra key": ({**good, "Note": "x"}, shape),
             "a string for a bool": ({**good, "NSPrivacyCollectedDataTypeLinked": "no"}, shape),
             "no purposes": ({**good, "NSPrivacyCollectedDataTypePurposes": []}, "NSPrivacyCollectedDataTypeCrashData has no list of purposes"),
+            "a data type that isn't Apple's": ({**good, "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeCrashDatta"},
+                                               "NSPrivacyCollectedDataTypeCrashDatta isn't one of Apple's collected data types"),
+            "a purpose that isn't Apple's": ({**good, "NSPrivacyCollectedDataTypePurposes": [
+                "NSPrivacyCollectedDataTypePurposeAppFunctionality", "NSPrivacyCollectedDataTypePurposeAppFunctionalty"]},
+                "NSPrivacyCollectedDataTypeCrashData has purposes that aren't Apple's: NSPrivacyCollectedDataTypePurposeAppFunctionalty"),
+            "a purpose that isn't a string": ({**good, "NSPrivacyCollectedDataTypePurposes": [7]},
+                                              "NSPrivacyCollectedDataTypeCrashData has purposes that aren't Apple's: 7"),
+            "a purpose twice": ({**good, "NSPrivacyCollectedDataTypePurposes": [
+                "NSPrivacyCollectedDataTypePurposeAnalytics", "NSPrivacyCollectedDataTypePurposeAnalytics"]},
+                "NSPrivacyCollectedDataTypeCrashData lists a purpose more than once"),
             "tracking": ({**good, "NSPrivacyCollectedDataTypeTracking": True},
                          "NSPrivacyCollectedDataTypeCrashData is used for tracking while NSPrivacyTracking is false"),
         }
@@ -280,6 +294,23 @@ class EntryShapeTests(unittest.TestCase):
                 self.assertIn(f"B{i}.app can't be checked", result.stderr)
         self.assertIn("isn't a readable plist (ExpatError", result.stderr)
 
+    def test_when_nm_fails_its_stderr_names_the_bundle(self):
+        failed = subprocess.CompletedProcess([], 1, stdout="", stderr="nm: error: Probe: truncated or malformed object\n")
+        with tempfile.TemporaryDirectory() as d:
+            bundle = Path(d) / "Probe.app"
+            bundle.mkdir()
+            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest()))
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+            with mock.patch.object(check.subprocess, "run", return_value=failed), \
+                    mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+                self.assertEqual(check.main([str(bundle)]), 1)
+        self.assertIn("Probe.app can't be checked", err.getvalue())
+        self.assertIn("nm failed on Probe with status 1: nm: error: Probe: truncated or malformed object", err.getvalue())
+        failed.stderr = ""
+        with self.assertRaisesRegex(ValueError, "nm failed on Probe with status 1: nothing on stderr"), \
+                mock.patch.object(check.subprocess, "run", return_value=failed):
+            check.undefined_symbols(Path("Probe"))
+
 
 @unittest.skipUnless(shutil.which("xcrun") or os.environ.get("CI"), "needs Xcode's command line tools")
 class BinaryTests(unittest.TestCase):
@@ -371,6 +402,15 @@ class ManifestTests(unittest.TestCase):
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
         self.assertEqual(types, self.REASONS)
         self.assertEqual(check.problems([], m), [])
+
+    @unittest.skipUnless(shutil.which("plutil"), "plutil comes with macOS")
+    def test_plutil_reads_both_manifests(self):
+        # plistlib skips XML elements it doesn't know, so the loads above don't prove Apple's tools
+        # accept the files. TN3181 checks them with plutil -lint, as build-ipa.sh does.
+        for path in ["Sources/PrivacyInfo.xcprivacy", "Widgets/PrivacyInfo.xcprivacy"]:
+            with self.subTest(path=path):
+                run = subprocess.run(["plutil", "-lint", str(ROOT / path)], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_the_widgets_declare_the_app_groups_user_defaults(self):
         m = self.load("Widgets/PrivacyInfo.xcprivacy")

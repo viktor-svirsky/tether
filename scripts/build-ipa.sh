@@ -98,7 +98,10 @@ for bin in "$appex" "$app"; do
     [[ $signed == *"<string>$group</string>"* ]] || { echo "$bin is signed without the app group $group" >&2; exit 1; }
 done
 
-# Each bundle carries a privacy manifest that declares what its executable links (#429).
+# Each bundle carries a privacy manifest that declares what its executable links (#429). plutil
+# -lint first, as TN3181 says, to check each is a valid plist the way Apple's tools read it: Python's
+# plistlib skips XML elements it doesn't know, so the check below is no proof of that on its own.
+plutil -lint "$app/PrivacyInfo.xcprivacy" "$appex/PrivacyInfo.xcprivacy"
 python3 "$root/scripts/check_privacy_manifest.py" "$app" "$appex"
 
 mkdir "$work/Payload"

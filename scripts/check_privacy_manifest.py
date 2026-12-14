@@ -129,18 +129,43 @@ COLLECTED = {
     "NSPrivacyCollectedDataTypePurposes": list,
 }
 
+# Apple's identifiers for a collected data type and for its purposes, from the
+# NSPrivacyCollectedDataType and NSPrivacyCollectedDataTypePurposes references. Xcode builds the
+# privacy report from these, so a misspelled one would leave it out.
+DATA_TYPES = {f"NSPrivacyCollectedDataType{t}" for t in (
+    "Name", "EmailAddress", "PhoneNumber", "PhysicalAddress", "OtherUserContactInfo",
+    "Health", "Fitness", "PaymentInfo", "CreditInfo", "OtherFinancialInfo",
+    "PreciseLocation", "CoarseLocation", "SensitiveInfo", "Contacts",
+    "EmailsOrTextMessages", "PhotosorVideos", "AudioData", "GameplayContent", "CustomerSupport",
+    "OtherUserContent", "BrowsingHistory", "SearchHistory", "UserID", "DeviceID", "PurchaseHistory",
+    "ProductInteraction", "AdvertisingData", "OtherUsageData", "CrashData", "PerformanceData",
+    "OtherDiagnosticData", "EnvironmentScanning", "Hands", "Head", "OtherDataTypes",
+)}
+PURPOSES = {f"NSPrivacyCollectedDataTypePurpose{p}" for p in (
+    "ThirdPartyAdvertising", "DeveloperAdvertising", "Analytics", "ProductPersonalization",
+    "AppFunctionality", "Other",
+)}
+
 
 def bad_collected(entry, tracking):
     """Why a collected data type isn't valid, or None when it is: Apple's four keys, each of its
-    type, at least one purpose, and not used for tracking when the bundle says it doesn't track."""
+    type, one of Apple's data types, at least one purpose, each one of Apple's and none listed
+    twice, and not used for tracking when the bundle says it doesn't track."""
     if not isinstance(entry, dict):
         return "NSPrivacyCollectedDataTypes has an entry that isn't a dictionary"
     name = entry.get("NSPrivacyCollectedDataType", "a collected data type")
     if set(entry) != set(COLLECTED) or any(not isinstance(entry[k], t) for k, t in COLLECTED.items()):
         return f"{name} doesn't have exactly {', '.join(COLLECTED)}, each of its type"
+    if name not in DATA_TYPES:
+        return f"{name} isn't one of Apple's collected data types"
     purposes = entry["NSPrivacyCollectedDataTypePurposes"]
-    if not purposes or not all(isinstance(p, str) for p in purposes):
+    if not purposes:
         return f"{name} has no list of purposes"
+    wrong = [str(p) for p in purposes if not (isinstance(p, str) and p in PURPOSES)]
+    if wrong:
+        return f"{name} has purposes that aren't Apple's: {', '.join(wrong)}"
+    if len(set(purposes)) < len(purposes):
+        return f"{name} lists a purpose more than once"
     if entry["NSPrivacyCollectedDataTypeTracking"] and tracking is False:
         return f"{name} is used for tracking while NSPrivacyTracking is false"
     return None
@@ -175,12 +200,13 @@ def problems(symbols, manifest, reviewed=None):
     # Apple's default is false too, but Tether says it outright: it doesn't track.
     if manifest.get("NSPrivacyTracking") is not False:
         out.append("NSPrivacyTracking isn't false")
-    # Tracking domains go with tracking, so with it off there are none, and the key is best left out.
+    # Tracking domains go with tracking. For a bundle that doesn't track, TN3181's fix is to remove
+    # the key, so with tracking off it's left out, and here it's a problem even when its list is empty.
     domains = manifest.get("NSPrivacyTrackingDomains", [])
     if not isinstance(domains, list) or not all(isinstance(d, str) for d in domains):
         out.append("NSPrivacyTrackingDomains isn't a list of domains")
-    elif domains and manifest.get("NSPrivacyTracking") is False:
-        out.append("NSPrivacyTrackingDomains lists domains while NSPrivacyTracking is false")
+    elif "NSPrivacyTrackingDomains" in manifest and manifest.get("NSPrivacyTracking") is False:
+        out.append("NSPrivacyTrackingDomains is there while NSPrivacyTracking is false: leave it out")
     # The other two keys can be left out, which declares nothing, and so does an empty list: a
     # bundle that collects nothing and links no required-reason API has nothing to list.
     # What data a bundle collects is checked by the tests of the manifests themselves, not here.
@@ -230,7 +256,13 @@ def read_plist(path):
 
 
 def undefined_symbols(executable):
-    return subprocess.run(["xcrun", "nm", "-u", "-j", str(executable)], check=True, capture_output=True, text=True).stdout.split()
+    """The executable's undefined symbols. When nm fails, what it said on stderr, like a file it
+    couldn't open or a format it couldn't read, comes out in a ValueError naming the file."""
+    run = subprocess.run(["xcrun", "nm", "-u", "-j", str(executable)], capture_output=True, text=True)
+    if run.returncode != 0:
+        said = run.stderr.strip() or "nothing on stderr"
+        raise ValueError(f"nm failed on {executable.name} with status {run.returncode}: {said}")
+    return run.stdout.split()
 
 
 def check(bundle):
