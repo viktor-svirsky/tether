@@ -78,8 +78,11 @@ private struct HomeNoteRow: View {
                 .foregroundStyle(note.isNote ? Theme.secondary : Theme.danger)
                 .accessibilityHidden(true) // the words say it, and iOS 26 would read the symbol
         }
-        // Nothing is sent until the note has been in sight once, not on a tap (#431).
-        .onAppear { if note == .statsOn { model.statsNote(onScreen: true) } }
+        // Nothing is sent until the note has been in sight once, or answered (#431). In sight means
+        // most of it in the list's visible part, not only made: a list makes rows before they scroll in.
+        .onScrollVisibilityChange(threshold: 0.8) { visible in
+            if note == .statsOn { model.statsNote(onScreen: visible) }
+        }
         .onDisappear { if note == .statsOn { model.statsNote(onScreen: false) } }
     }
 

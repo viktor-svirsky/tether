@@ -137,8 +137,9 @@ final class Model: ObservableObject {
             NoticeOffer.decline(in: settingsDefaults)
             offersNotifications = false
         case .statsOn:
-            // Only UserDefaults changes, so Home is told by hand.
+            // Only UserDefaults changes, so Home is told by hand. Answered is seen, however quickly.
             objectWillChange.send()
+            stats.markNoteShown()
             settingsDefaults.set(true, forKey: Self.statsNoteDismissedKey)
         case .lowBattery, .staleConfig, .expiry: break // they go once they're no longer true
         }
@@ -171,11 +172,13 @@ final class Model: ObservableObject {
 
     /// Turn off on Home's note: the switch goes off, and so does the note.
     func turnStatsOffFromNote() {
+        // Answered is seen: turned on again later, stats can be sent without the note, which is gone.
+        stats.markNoteShown()
         settingsDefaults.set(true, forKey: Self.statsNoteDismissedKey)
         setStatsOn(false)
     }
 
-    /// Home's note is on screen, and whether something covers Home or the app is in the background.
+    /// Home's note is in the list's visible part, and whether something covers Home or the app is in the background.
     /// Only a note in sight for a second counts as seen, and only then can stats be sent (#431).
     private var statsNoteOnScreen = false
     private var homeCovered = true
