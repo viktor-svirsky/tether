@@ -533,7 +533,8 @@ def check(bundle, app_group=False):
         return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
     symbols = symbols + selectors(executable)
     found = needed(symbols)
-    linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
+    # Each category with what put the bundle in it, so a reader can check the reasons against them.
+    linked = [f"{c} ({', '.join(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
     out = [f"doesn't link {category}, which LINKS says it does" for category in sorted(LINKS.get(bundle.name, set()) - set(found))]
     out += problems(symbols, manifest, BUNDLE_REASONS.get(bundle.name), app_group, bundle.name in GROUP_ONLY)

@@ -195,7 +195,7 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual(check.check(bundle), [f"Probe.app links getattrlist but doesn't declare {disk}{BOTH}"])
                 (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(timestamp, disk)))
                 self.assertEqual(check.check(bundle), [])
-            self.assertIn(f"Probe.app: links {disk} (1), {timestamp} (1)", out.getvalue())
+            self.assertIn(f"Probe.app: links {disk} (getattrlist), {timestamp} (getattrlist)", out.getvalue())
 
     def test_user_defaults_count_by_their_own_selectors(self):
         defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
@@ -840,7 +840,7 @@ class BinaryTests(unittest.TestCase):
     def test_it_passes_a_bundle_that_does(self):
         result = self.run_check("NSPrivacyAccessedAPICategorySystemBootTime", "NSPrivacyAccessedAPICategoryFileTimestamp")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Probe.app: links NSPrivacyAccessedAPICategoryFileTimestamp (1), NSPrivacyAccessedAPICategorySystemBootTime (1)", result.stdout)
+        self.assertIn("Probe.app: links NSPrivacyAccessedAPICategoryFileTimestamp (stat), NSPrivacyAccessedAPICategorySystemBootTime (mach_absolute_time)", result.stdout)
 
     def test_it_finds_user_defaults_in_a_swift_executable(self):
         bundle = self.swift_bundle()
