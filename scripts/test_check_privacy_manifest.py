@@ -5,7 +5,6 @@ import json
 import os
 import plistlib
 import posixpath
-import re
 import shutil
 import struct
 import subprocess
@@ -1219,6 +1218,27 @@ class WidgetSourceTests(unittest.TestCase):
                 i += 1
         return out
 
+    # The widget target's one script phase as the generated project has it: project.yml's version
+    # script (&version), which sets the built Info.plist's version and build number from git.
+    VERSION_SCRIPT = {
+        "shellPath": "/bin/sh",
+        "inputPaths": ["$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)"],
+        "shellScript": (
+            'count=$(git -C "$SRCROOT" rev-list --count HEAD) || exit 1\n'
+            'case $count in\n'
+            '  \'\'|*[!0-9]*) echo "error: the build number from git is \'$count\', not a commit count" >&2; exit 1 ;;\n'
+            'esac\n'
+            'version=$MARKETING_VERSION\n'
+            'if [ -z "$version" ]; then\n'
+            '  tag=$(git -C "$SRCROOT" describe --tags --abbrev=0 --match \'v[0-9]*\' --exclude \'v*[!0-9.]*\' 2>/dev/null) || tag=v0.0\n'
+            '  version=${tag#v}\n'
+            'fi\n'
+            '/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $count" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"\n'
+            '# An empty MARKETING_VERSION leaves the key out, and replace adds it.\n'
+            'plutil -replace CFBundleShortVersionString -string "$version" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"\n'
+        ),
+    }
+
     @staticmethod
     def lines(text):
         """text's lines as Swift breaks them, at \\n, \\r\\n or \\r and nowhere else, so a character
@@ -1279,15 +1299,12 @@ class WidgetSourceTests(unittest.TestCase):
             if phase["isa"] == "PBXFrameworksBuildPhase":
                 self.assertFalse(phase.get("files"), f"{target} links frameworks or libraries")
             if phase["isa"] == "PBXShellScriptBuildPhase":
-                # A script may edit the built Info.plist, as the version script does, and nothing else
-                # of the build's: no outputs, and no other file in the build folder.
-                self.assertFalse(phase.get("outputPaths") or phase.get("outputFileListPaths"),
-                                 f"{target}'s script {phase.get('name')} makes files")
-                script = phase.get("shellScript", "")
-                self.assertFalse(re.search(r"\$\{?TARGET_BUILD_DIR\}?/(?!\$\{?INFOPLIST_PATH\b)", script),
-                                 f"{target}'s script {phase.get('name')} reaches into the build beyond its Info.plist")
-                self.assertFalse(re.search(r"\b(swiftc|swift-frontend|clang|cc|ld|libtool|lipo|xcrun|codesign|install_name_tool)\b",
-                                           script), f"{target}'s script {phase.get('name')} builds or changes code")
+                # The one script is project.yml's version script, as reviewed: it sets the built
+                # Info.plist's version and build number, and nothing else.
+                self.assertEqual({k: phase.get(k) for k in ("shellPath", "shellScript", "inputPaths")}, self.VERSION_SCRIPT,
+                                 f"{target}'s script {phase.get('name')} isn't the reviewed version script")
+                self.assertFalse(phase.get("outputPaths") or phase.get("outputFileListPaths") or phase.get("inputFileListPaths"),
+                                 f"{target}'s script {phase.get('name')} declares files of its own")
         # The target's settings and the project's, which it inherits.
         lists = [targets[0]["buildConfigurationList"]] + [
             o["buildConfigurationList"] for o in objects.values() if o.get("isa") == "PBXProject"]
@@ -1328,8 +1345,8 @@ class WidgetSourceTests(unittest.TestCase):
             "compile": {"isa": "PBXSourcesBuildPhase", "files": ["b1", "b2", "b3", "b4"]},
             "copied": {"isa": "PBXResourcesBuildPhase", "files": ["b5"]},
             "linked": {"isa": "PBXFrameworksBuildPhase", "files": []},
-            "version": {"isa": "PBXShellScriptBuildPhase", "name": "Version", "outputPaths": [], "shellScript":
-                        'n=$(git rev-list --count HEAD)\nPlistBuddy -c "Set :CFBundleVersion $n" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"\n'},
+            "version": {"isa": "PBXShellScriptBuildPhase", "name": "Version", "outputPaths": [], "inputFileListPaths": [],
+                        **self.VERSION_SCRIPT},
             "settings": {"isa": "XCConfigurationList", "buildConfigurations": ["debug"]},
             "debug": {"isa": "XCBuildConfiguration", "buildSettings": {"PRODUCT_BUNDLE_IDENTIFIER": "x"}},
             "project settings": {"isa": "XCConfigurationList", "buildConfigurations": ["project debug"]},
@@ -1355,8 +1372,10 @@ class WidgetSourceTests(unittest.TestCase):
                                 ("baseConfigurationReference", "file", "debug"),
                                 ("buildRules", ["rule"], "widgets target"),
                                 ("outputPaths", ["$(DERIVED_FILE_DIR)/More.swift"], "version"),
-                                ("shellScript", 'cp More.o "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"', "version"),
-                                ("shellScript", "xcrun swiftc More.swift", "version"),
+                                ("shellScript", self.VERSION_SCRIPT["shellScript"] + "./helper.sh\n", "version"),
+                                ("shellPath", "/usr/bin/python3", "version"),
+                                ("inputPaths", ["$(SRCROOT)/More.swift"], "version"),
+                                ("inputFileListPaths", ["More.xcfilelist"], "version"),
                                 ("isa", "PBXCopyFilesBuildPhase", "linked")]:
             with self.subTest(key=key):
                 saved = objects[isa].get(key)
