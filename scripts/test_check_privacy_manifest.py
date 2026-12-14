@@ -1446,15 +1446,23 @@ class WidgetSourceTests(unittest.TestCase):
     @staticmethod
     def linked(text):
         """What a link map lists under # Object files:, each as written: a path, an archive's member
-        as path(member.o), or linker synthesized."""
-        out, reading = [], False
+        as path(member.o), or linker synthesized. A line there that isn't one numbered input, or a
+        map without the list, fails: an input this can't read would be an input nothing checked."""
+        out, reading, found = [], False, False
         for line in text.splitlines():
             if line.startswith("# Object files:"):
-                reading = True
+                if found:
+                    raise AssertionError("the link map lists its object files twice")
+                reading = found = True
             elif reading and line.startswith("#"):
-                break
-            elif reading and (m := re.match(r"\[\s*\d+\] (.+)$", line)):
-                out.append(m.group(1))
+                reading = False
+            elif reading and line.strip():
+                m = re.fullmatch(r"\[\s*(\d+)\] (\S.*)", line)
+                if not m or int(m.group(1)) != len(out):
+                    raise AssertionError(f"a line in the link map's object files that isn't the next input: {line!r}")
+                out.append(m.group(2))
+        if not found:
+            raise AssertionError("the link map has no # Object files: list")
         return out
 
     def unread(self, inputs, sources, developer):
@@ -1502,6 +1510,16 @@ class WidgetSourceTests(unittest.TestCase):
                 self.assertEqual(self.unread(inputs + [extra], sources, dev), [extra])
         with self.assertRaisesRegex(AssertionError, "share a name"):
             self.unread(inputs, sources + [ROOT / "Widgets" / "WidgetState.swift"], dev)
+        # Every line of the list is an input this read, in order, or the map fails.
+        files = text.index("# Sections:")
+        for bad in ["[  7]libsuite.a", "  [  7] /usr/local/lib/libsuite.a", "[  9] /usr/local/lib/libsuite.a",
+                    "[  x] /usr/local/lib/libsuite.a", "/usr/local/lib/libsuite.a", "[  7] "]:
+            with self.subTest(line=bad), self.assertRaisesRegex(AssertionError, "isn't the next input"):
+                self.linked(text[:files] + bad + "\n" + text[files:])
+        with self.assertRaisesRegex(AssertionError, "no # Object files"):
+            self.linked(text.replace("# Object files:", "# Objects:"))
+        with self.assertRaisesRegex(AssertionError, "twice"):
+            self.linked(text + "# Object files:\n[  0] /usr/local/lib/libsuite.a\n")
         for bad in ["", "/", "Developer"]:
             with self.subTest(developer=bad), self.assertRaisesRegex(AssertionError, "Xcode's folder"):
                 self.unread(inputs, sources, bad)
@@ -1663,6 +1681,20 @@ class WidgetSourceTests(unittest.TestCase):
             if any(word in line.lower() for word in self.WORDS)
         ]
         self.assertEqual(found, self.PINNED)
+
+    def test_nothing_else_decides_whether_the_group_is_there(self):
+        # Nothing else in the widgets' code decides whether the group is there: available is read
+        # where defaults is opened and where WidgetState.load gives up, and nowhere else.
+        self.assertEqual([
+            (path.relative_to(ROOT).as_posix(), line.strip())
+            for path in self.files()
+            for line in self.code(path.read_text())
+            if "available" in line or "containerurl" in line.lower()
+        ], [
+            ("Sources/WidgetState.swift", "guard SharedGroup.available else { return WidgetState(problem: noGroup) }"),
+            ("Sources/WidgetState.swift", "static let available = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil"),
+            ("Sources/WidgetState.swift", "nonisolated(unsafe) static let defaults = available ? UserDefaults(suiteName: id) : nil"),
+        ])
 
     def test_the_one_suite_is_shared_groups(self):
         # The one suite they open is SharedGroup's, whose name WidgetStateTests checks is the group the
