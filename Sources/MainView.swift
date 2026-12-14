@@ -191,8 +191,8 @@ private extension DeviceStatus {
 }
 
 /// A device on Home, like the board: a dash and the name, what it used on the right, and its state
-/// in words under it, after the live dot when it's connected. One that isn't connected is drawn in
-/// the secondary colour. Where the two don't fit on one line, as "3.12 GB of 10 GB this month" with a
+/// in words under it, after the live dot when it's connected, and at the end the mark that it opens a
+/// screen. One that isn't connected is drawn in the secondary colour. Where the two don't fit on one line, as "3.12 GB of 10 GB this month" with a
 /// long name, and always at the accessibility text sizes, the use goes under the name, or the name
 /// would break inside words.
 struct HomeDeviceRow: View {
@@ -205,6 +205,16 @@ struct HomeDeviceRow: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        HStack(spacing: 10) {
+            lines.frame(maxWidth: .infinity, alignment: .leading)
+            // It opens the device's screen, where its problems are fixed. The system's chevron is hidden:
+            // its grey is the system's, not the paper's (#411).
+            RowMarkView(mark: .page)
+        }
+        .frame(minHeight: 44)
+    }
+
+    private var lines: some View {
         VStack(alignment: .leading, spacing: 4) {
             if textSize.isAccessibilitySize {
                 stacked
@@ -226,9 +236,9 @@ struct HomeDeviceRow: View {
             }
             .font(.subheadline)
             .foregroundStyle(Theme.secondary)
-            if let newConfig { OldAddressLabel(reason: newConfig).font(.footnote) }
+            // A step further down than the lines above, so it reads as its own line (#412).
+            if let newConfig { OldAddressLabel(reason: newConfig).padding(.top, 4) }
         }
-        .frame(minHeight: 44)
     }
 
     private var stacked: some View {
@@ -399,7 +409,7 @@ struct SpeedHistoryGraph: View {
     }
 
     private func plot(_ size: CGSize) -> some View {
-        let down = SpeedLine.points(frame.shown, \.down, top: frame.top, size: size)
+        let down = SpeedLine.line(SpeedLine.points(frame.shown, \.down, top: frame.top, size: size), size: size)
         let up = SpeedLine.dots(frame.shown, \.up, top: frame.top, size: size)
         let start = start
         return ZStack(alignment: .topLeading) {

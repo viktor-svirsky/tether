@@ -10,7 +10,7 @@ final class SettingsLocalNetworksTests: TetherUITestCase {
         launch(.sharing)
         openSettings()
         let toggle = reveal(app.switches["localNetworks.toggle"].firstMatch)
-        XCTAssertEqual(toggle.label, "The iPhone's Wi-Fi and VPN networks")
+        XCTAssertEqual(toggle.label, Copy.localNetworksSetting)
         XCTAssertTrue(sectionHeader("Your devices").exists)
         // One (i) for the section shows the DNS help and this one.
         XCTAssertEqual(showHelp("newDevices", "localNetworks.footer").label, Self.footer)

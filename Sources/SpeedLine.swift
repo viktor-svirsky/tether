@@ -26,6 +26,15 @@ enum SpeedLine {
         }
     }
 
+    /// The download line as drawn: the samples' points, or with fewer than two, a flat line across the
+    /// whole width, at the one sample or at 0 with none yet. So a graph that just opened looks idle,
+    /// with the live dot at its right end, rather than blank until the first readings (#409).
+    static func line(_ points: [CGPoint], size: CGSize) -> [CGPoint] {
+        guard points.count < 2 else { return points }
+        let y = points.last?.y ?? size.height
+        return [CGPoint(x: 0, y: y), CGPoint(x: size.width, y: y)]
+    }
+
     struct Segment: Equatable {
         let control1: CGPoint
         let control2: CGPoint

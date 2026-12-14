@@ -1447,7 +1447,8 @@ final class HotspotSession {
             readyReason = reason
             if let reason { log("WireGuard: the code for the next device can't be saved: \(reason)") }
         }
-        let readyProblem = reason.map { _ in "The code for the next device can't be saved. Tether tries again by itself. If this stays, share the log from Settings." }
+        // Each screen adds where to share the log from: Home has the button (#408).
+        let readyProblem = reason.map { _ in "The code for the next device can't be saved. Tether tries again by itself." }
         if readyProblem != wireGuardReadyProblem { wireGuardReadyProblem = readyProblem }
     }
 

@@ -290,6 +290,18 @@ final class AccessibilityTests: TetherUITestCase {
         try audit()
     }
 
+    /// The old-address warning under a device's row on Home, now secondary text with an ink
+    /// triangle (#412), keeps its contrast in both appearances.
+    func testTheOldAddressWarningOnARowPassesTheAudit() throws {
+        for appearance in [XCUIDevice.Appearance.light, .dark] {
+            XCUIDevice.shared.appearance = appearance
+            launch(.oldAddress)
+            reveal(element("device.Windows PC"))
+            try audit()
+            app.terminate()
+        }
+    }
+
     func testDarkModeWaitingScreen() {
         XCUIDevice.shared.appearance = .dark
         launch(.waiting)

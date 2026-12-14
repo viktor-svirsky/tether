@@ -29,19 +29,30 @@ struct DeviceScreenTitle: View {
     }
 }
 
-/// A problem on one of these screens. Problems use words, not a second colour, so the icon is ink.
-/// Same shape as `WarningLabel`, which the other screens still use.
-struct InkWarningLabel: View {
+/// A problem, drawn the same on every screen (#412): the triangle in ink on the first line of the
+/// words, the words in the subheadline size. Problems use words, not a second colour: red is the live
+/// dot's. `secondary` draws the words in the secondary colour, for a line under a row's own state.
+struct WarningLabel: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    var secondary = false
+
+    init(_ text: String, secondary: Bool = false) {
+        self.text = text
+        self.secondary = secondary
+    }
 
     var body: some View {
         Label {
-            Text(text).foregroundStyle(Theme.ink)
+            Text(text)
+                .foregroundStyle(secondary ? Theme.secondary : Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.ink)
-                .accessibilityHidden(true)
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Theme.ink)
+                .accessibilityHidden(true) // the words say it, and iOS 26 would read the symbol
         }
+        .labelStyle(.firstLine)
+        .font(.subheadline)
     }
 }
 
@@ -155,15 +166,16 @@ struct UsageCard: View {
     }
 }
 
-/// This month's data against the limit: a thin ink line on a faint track, like the board. At the
-/// limit the line is full, and the words under the card say what that means.
+/// This month's data against the limit: a thin ink line on a faint track, like the board, the track
+/// showing on the card in both modes (#410). At the limit the line is full, and the words under the
+/// card say what that means.
 private struct LimitMeter: View {
     let fraction: Double
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Rectangle().fill(Theme.dot)
+                Rectangle().fill(Theme.track)
                 Rectangle()
                     .fill(Theme.ink)
                     .frame(width: max(3, geometry.size.width * fraction))

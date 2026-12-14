@@ -56,7 +56,7 @@ struct DeviceView: View {
                 // On top, where a rename is made, and the screen a failed removal stays on.
                 if let problem {
                     Section {
-                        InkWarningLabel(problem)
+                        WarningLabel(problem)
                             .accessibilityIdentifier("device.problem")
                     }
                     .paperRow()
@@ -64,7 +64,7 @@ struct DeviceView: View {
                 }
                 if let newConfig {
                     Section {
-                        InkWarningLabel(newConfig == .nameNotAnswered
+                        WarningLabel(newConfig == .nameNotAnswered
                                         ? "Its config uses this iPhone's name, which isn't answering on the hotspot, so it can't connect."
                                         : "Its config points at an old address of this iPhone, so it can't connect.")
                             .accessibilityIdentifier("device.oldAddress")
@@ -175,8 +175,7 @@ struct DeviceView: View {
         .navigationTitle(Binding(get: { current.name }, set: { model.renameWireGuardDevice(peer.id, to: $0) }))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
-        .toolbarBackground(Theme.paper, for: .navigationBar)
-        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .paperBar()
         .dataLimitQuestions($limitQuestions, limitChoice)
         .alert("Rename", isPresented: $renaming) {
             TextField("Name", text: $typedName)
@@ -267,19 +266,14 @@ extension DeviceView {
 }
 
 /// Under a device's row on the main screen: its config points at an old address of this iPhone,
-/// see `HotspotSession.needsNewConfig`. The text keeps the label colour, since orange or grey text on
-/// the grouped background fails the contrast audit. The icon carries the orange.
+/// see `HotspotSession.needsNewConfig`. A warning like the others (#412), its words in the secondary
+/// colour like the row's state above it.
 struct OldAddressLabel: View {
     var reason = HotspotSession.NewConfig.oldAddress
 
     var body: some View {
-        Label {
-            Text(reason == .nameNotAnswered ? "Its config uses this iPhone's name, which isn't answering. \(Copy.giveNewConfig)."
-                 : "Its config points at an old address. \(Copy.giveNewConfig).")
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-        }
+        WarningLabel(reason == .nameNotAnswered ? "Its config uses this iPhone's name, which isn't answering. \(Copy.giveNewConfig)."
+                     : "Its config points at an old address. \(Copy.giveNewConfig).", secondary: true)
     }
 }
 
@@ -304,21 +298,6 @@ struct DeviceStatusLabel: View {
             }
             .accessibilityHidden(true)
             Text(text ?? status.label)
-        }
-    }
-}
-
-/// A problem on a list row, with the orange warning icon the main screen uses.
-struct WarningLabel: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Label {
-            Text(text)
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                .accessibilityHidden(true) // the text says it all, and iOS 26 would read the symbol
         }
     }
 }

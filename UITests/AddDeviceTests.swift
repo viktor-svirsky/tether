@@ -19,6 +19,43 @@ final class AddDeviceTests: TetherUITestCase {
         assertNowhere(element("add.hint"))
     }
 
+    /// The button lines up with the status card's title and the devices, not 16 points past them on
+    /// each side (#414). Read from the pixels: alone in its row, the button takes the whole cell's frame,
+    /// margins and all, so its frame can't tell where the capsule is drawn.
+    func testTheButtonLinesUpWithTheRestOfTheMainScreen() throws {
+        for scenario in [Scenario.noDevices, .sharing] {
+            launch(scenario)
+            // The title while it's on screen, before the list scrolls to the button.
+            let titleElement = element("status.title")
+            XCTAssertTrue(titleElement.waitForExistence(timeout: 5))
+            waitUntilStill(titleElement)
+            let title = titleElement.frame
+            let button = reveal(element("add.open"))
+            waitUntilStill(button)
+            let capsule = try drawnEdges(at: button.frame.midY)
+            let window = app.windows.firstMatch.frame
+            XCTAssertEqual(capsule.minX, title.minX, accuracy: 1, "\(scenario): its left edge")
+            XCTAssertEqual(window.maxX - capsule.maxX, title.minX - window.minX, accuracy: 1, "\(scenario): its right edge")
+            app.terminate()
+        }
+    }
+
+    /// Where the drawing starts and ends across the screen at `y`, in points: the first and last pixel
+    /// that stands out from the paper at the screen's edges, which only the dot grid's faint dots share.
+    private func drawnEdges(at y: CGFloat) throws -> (minX: CGFloat, maxX: CGFloat) {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let scale = CGFloat(image.width) / app.windows.firstMatch.frame.width
+        let line = try XCTUnwrap(image.cropping(to: CGRect(x: 0, y: (y * scale).rounded(), width: CGFloat(image.width), height: 1)))
+        let px = try XCTUnwrap(ContrastReading.pixels(line))
+        // The paper: the commonest colour in the first and last 8 points, outside every margin.
+        let edge = Int(8 * scale)
+        let counts = Dictionary((px.prefix(edge) + px.suffix(edge)).map { ($0, 1) }, uniquingKeysWith: +)
+        let paper = try XCTUnwrap(counts.max { $0.value < $1.value }?.key)
+        let drawn = px.indices.filter { ContrastReading.contrast(px[$0], paper) >= 3 }
+        let first = try XCTUnwrap(drawn.first, "nothing drawn at y \(y)"), last = try XCTUnwrap(drawn.last)
+        return (CGFloat(first) / scale, CGFloat(last + 1) / scale)
+    }
+
     /// The first question says WireGuard is free and recommended, and the proxy is for a device
     /// that can't take an app (H4).
     func testTheFirstQuestionRecommendsWireGuard() {
@@ -381,12 +418,15 @@ final class AddDeviceTests: TetherUITestCase {
         XCTAssertTrue(reveal(element("device.Den"), maxSwipes: 30).exists)
     }
 
-    /// The devices it has still connect, so it's sharing. Only the next device has to wait.
+    /// The devices it has still connect, so it's sharing. Only the next device has to wait. The log
+    /// to share is right there, as on the WireGuard problem's card (#408).
     func testAQRCodeThatCantBeSavedSaysWhyAndOffersNoButton() {
         launch(.qrCodeUnsaved)
         XCTAssertEqual(label(of: "status.title"), "Sharing")
-        XCTAssertEqual(reveal(staticText("add.problem")).label, "The code for the next device can't be saved. Tether tries again by itself. If this stays, share the log from Settings.")
-        XCTAssertTrue(sectionHeader("ADD ANOTHER DEVICE").exists)
+        XCTAssertEqual(reveal(staticText("add.problem")).label, "The code for the next device can't be saved. Tether tries again by itself. If this stays, share the log.")
+        XCTAssertTrue(sectionHeader("Add another device").exists)
+        XCTAssertEqual(reveal(element("add.shareLog")).label, "Share the log")
+        XCTAssertEqual(reveal(element("add.issues")).label, Copy.issuesLinkLabel)
         XCTAssertTrue(reveal(element("device.iPad")).exists)
         assertNowhere(element("add.open"), element("wireguard.problem"))
     }

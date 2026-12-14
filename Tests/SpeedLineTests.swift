@@ -139,4 +139,26 @@ final class SpeedLineTests: XCTestCase {
         XCTAssertEqual(step.slide, 0)
         XCTAssertEqual(step.stretch, 1)
     }
+
+    /// With no samples yet, as on a device's screen that just opened, the line lies flat on the bottom
+    /// across the whole width, with the live dot at its right end, like Home's idle line (#409).
+    func testNoSamplesDrawAFlatLineOnTheBottom() {
+        let size = CGSize(width: 300, height: 100)
+        let points = SpeedLine.points([], \.down, top: SpeedLine.top([]), size: size)
+        XCTAssertEqual(SpeedLine.line(points, size: size), [CGPoint(x: 0, y: 100), CGPoint(x: 300, y: 100)])
+    }
+
+    /// One sample is a flat line at its height, ending where the dot is.
+    func testOneSampleDrawsAFlatLineAtIt() {
+        let size = CGSize(width: 300, height: 100)
+        let points = SpeedLine.points(samples([500]), \.down, top: 1_000, size: size)
+        XCTAssertEqual(SpeedLine.line(points, size: size), [CGPoint(x: 0, y: 50), CGPoint(x: 300, y: 50)])
+    }
+
+    /// Two samples or more are drawn as they are.
+    func testSamplesAreDrawnAsTheyAre() {
+        let size = CGSize(width: 300, height: 100)
+        let points = SpeedLine.points(samples([0, 500, 1_000]), \.down, top: 1_000, size: size)
+        XCTAssertEqual(SpeedLine.line(points, size: size), points)
+    }
 }
