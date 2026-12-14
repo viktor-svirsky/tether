@@ -196,16 +196,40 @@ class CheckTests(unittest.TestCase):
     def test_it_says_which_bundles_rest_on_the_source_audit(self):
         # build-ipa.sh runs WidgetSourceTests only for a GROUP_ONLY bundle: one that gives CA92.1 too
         # declares its own store and needs no proof it has none.
-        self.assertEqual(check.main(["--group-only", "TetherWidgets.appex"]), 0)
-        self.assertEqual(check.main(["--group-only", "Tether.app"]), 1)
+        def answer(*args):
+            with mock.patch("sys.stdout", new_callable=io.StringIO) as out, \
+                    mock.patch("sys.stderr", new_callable=io.StringIO):
+                return check.main(["--group-only", *args]), out.getvalue()
+        self.assertEqual(answer("TetherWidgets.appex"), (0, "yes\n"))
+        self.assertEqual(answer("Tether.app"), (0, "no\n"))
         with mock.patch.object(check, "GROUP_ONLY", set()):
-            self.assertEqual(check.main(["--group-only", "TetherWidgets.appex"]), 1)
-        with mock.patch("sys.stderr", new_callable=io.StringIO):
-            self.assertEqual(check.main(["--group-only"]), 2)
-            self.assertEqual(check.main(["--group-only", "a", "b"]), 2)
-        # And the script asks before it runs the audit.
+            self.assertEqual(answer("TetherWidgets.appex"), (0, "no\n"))
+        self.assertEqual(answer(), (2, ""))
+        self.assertEqual(answer("a", "b"), (2, ""))
+        run = subprocess.run([sys.executable, str(Path(check.__file__)), "--group-only", "TetherWidgets.appex"],
+                             capture_output=True, text=True)
+        self.assertEqual((run.returncode, run.stdout), (0, "yes\n"))
+
+    def test_the_build_runs_the_source_audit_unless_the_answer_is_no(self):
+        # build-ipa.sh's lines that ask, run as they are, with python3 answering each way: only a
+        # plain no skips the audit, and a crash, a usage error or odd output stops the build.
         script = (ROOT / "scripts" / "build-ipa.sh").read_text()
-        self.assertLess(script.index("--group-only TetherWidgets.appex"), script.index("WidgetSourceTests\n"))
+        start = script.index("grouponly=$(")
+        decide = script[start:script.index("if [[ $grouponly == yes ]]; then", start)]
+        self.assertLess(start, script.index("WidgetSourceTests\n"))
+        if not shutil.which("bash"):
+            self.skipTest("needs bash")
+        cases = {
+            "echo yes": (0, "audit"), "echo no": (0, "skip"),
+            "exit 1": (1, ""), "echo no; exit 1": (1, ""), "exit 2": (1, ""), "echo maybe": (1, ""),
+            "echo; echo no": (1, ""), "true": (1, ""),
+        }
+        for python, (status, said) in cases.items():
+            with self.subTest(python=python):
+                run = subprocess.run(["bash", "-c", f"python3() {{ {python}; }}\nroot=.\n{decide}"
+                                      "if [[ $grouponly == yes ]]; then echo audit; else echo skip; fi"],
+                                     capture_output=True, text=True)
+                self.assertEqual((run.returncode, run.stdout.strip()), (status, said), run.stderr)
 
     def test_check_fails_a_bundle_whose_selectors_it_stops_reading(self):
         # The class import alone links UserDefaults, so LINKS can't catch selectors going unread in an

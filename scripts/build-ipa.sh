@@ -128,11 +128,11 @@ one() { # The one file under the build named $1.
     [[ -n $found && $found != *$'\n'* ]] || { echo "the build has no one $1: '$found'" >&2; exit 1; }
     echo "$found"
 }
-# 0 is GROUP_ONLY and 1 isn't. Anything else is the check failing, which mustn't read as "skip it".
-grouponly=0
-python3 "$root/scripts/check_privacy_manifest.py" --group-only TetherWidgets.appex || grouponly=$?
-(( grouponly <= 1 )) || { echo "can't tell whether the widgets are GROUP_ONLY" >&2; exit 1; }
-if (( grouponly == 0 )); then
+# It prints yes or no. Anything else, or a failed run, is the check failing, which mustn't read as
+# "skip it".
+grouponly=$(python3 "$root/scripts/check_privacy_manifest.py" --group-only TetherWidgets.appex) || grouponly=failed
+[[ $grouponly == yes || $grouponly == no ]] || { echo "can't tell whether the widgets are GROUP_ONLY: '$grouponly'" >&2; exit 1; }
+if [[ $grouponly == yes ]]; then
     swiftfiles=$(one TetherWidgets.SwiftFileList)
     linkmap=$(one 'TetherWidgets-LinkMap-*-arm64.txt')
     developer=$(xcode-select -p)
