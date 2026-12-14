@@ -134,6 +134,10 @@ final class StatsCenter {
     /// Rows past 14 days are off the screen but still on the file, since rewriting it failed. Nothing
     /// is sent until the file is trimmed too, since a send takes its batch off the file's front.
     private var expiryOwed = false
+    /// While the file can't be trimmed: how many of the rows a day's send owes are off the screen and
+    /// still on the file. The count kept in the settings goes by the file, and drops only once the file
+    /// is trimmed, so it isn't taken off twice.
+    private var owedOffScreen = 0
 
     init(defaults: UserDefaults, queue: StatsQueue, config: StatsConfig?, appVersion: String,
          transport: StatsTransport = URLSessionStatsTransport(), now: Date = Date(),
@@ -261,25 +265,36 @@ final class StatsCenter {
     /// Trims the file, and the screen with it. When the file can't be rewritten, the screen is trimmed
     /// alone, and nothing is sent until the file is.
     private func expireFile(now: Date) {
-        let file = owedRows == nil ? [] : queue.load()
+        let file = queue.load()
         do {
             rows = try queue.expire(now: now)
             expiryOwed = false
+            trimOwed(file, now: now)
         } catch {
-            let onFile = queue.load()
-            rows = StatsQueue.trim(onFile, now: now)
-            expiryOwed = rows != onFile
+            rows = StatsQueue.trim(file, now: now)
+            expiryOwed = rows != file
+            owedOffScreen = owedRows.map { $0 - Self.owedKept(file, owed: $0, now: now) } ?? 0
             log("stats: couldn't trim the queue: \(error)")
         }
-        trimOwed(file, now: now)
     }
 
     /// The queue was just trimmed from `untrimmed`, whose first rows are what a day's send still
     /// owes: it now owes those that were kept. By position, the way the trim keeps them, so a row that
     /// came in later stays later even when it's just like an owed one.
+    /// Called only once the file is written, trimmed.
     private func trimOwed(_ untrimmed: [StatsRow], now: Date) {
+        owedOffScreen = 0
         guard let owed = owedRows else { return }
-        setOwed(StatsQueue.kept(untrimmed, now: now).filter { $0 < owed }.count)
+        setOwed(Self.owedKept(untrimmed, owed: owed, now: now))
+    }
+
+    private static func owedKept(_ untrimmed: [StatsRow], owed: Int, now: Date) -> Int {
+        StatsQueue.kept(untrimmed, now: now).filter { $0 < owed }.count
+    }
+
+    /// How many of the rows on the screen, from the front, a day's send owes, or nil between days.
+    private var owedOnScreen: Int? {
+        owedRows.map { min(max($0 - owedOffScreen, 0), rows.count) }
     }
 
     private func setOwed(_ owed: Int) {
@@ -317,6 +332,7 @@ final class StatsCenter {
             clearQueue()
             rows = []
             expiryOwed = false
+            owedOffScreen = 0
             for key in [Stats.lastSentKey, Stats.lastSentRowsKey, Stats.nextSendKey, Stats.failuresKey, Stats.owedKey, Stats.onSinceKey] {
                 defaults.removeObject(forKey: key)
             }
@@ -391,7 +407,7 @@ final class StatsCenter {
     /// What the next request takes. A day's send takes what was waiting when it began, in as many
     /// requests as that needs; rows that come in meanwhile, at the queue's end, wait for the next day.
     private var nextBatch: [StatsRow] {
-        StatsSchedule.batch(Array(rows.prefix(min(owedRows ?? rows.count, rows.count))))
+        StatsSchedule.batch(Array(rows.prefix(owedOnScreen ?? rows.count)))
     }
 
     /// Whether a send may go now: on, somewhere to send, the note seen, rows waiting, and its time.
@@ -418,7 +434,7 @@ final class StatsCenter {
     func send(now: Date = Date()) async -> StatsSendResult {
         expire(now: now)
         guard isDue(now: now), let config else { return .notDue }
-        let owed = min(owedRows ?? rows.count, rows.count)
+        let owed = owedOnScreen ?? rows.count
         let batch = nextBatch
         guard let body = try? Stats.body(batch) else { return .notDue }
         let started = generation

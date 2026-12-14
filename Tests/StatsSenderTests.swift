@@ -465,6 +465,37 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertFalse(stats.isDue(now: now), "and the rest wait for the next day")
     }
 
+    func testAnExpiryThatCantBeWrittenDoesntTakeTheOwedRowsOffTwice() async throws {
+        let transport = FakeStatsTransport(statuses: [200, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add((0..<60).map { _ in StatsTests.crash(day: "2026-10-03") } + (0..<10).map { _ in StatsTests.crash() }, now: now)
+        _ = await stats.send(now: now)
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20, "10 old ones and 10 new ones")
+        let late = StatsTests.exits()
+        stats.add([late], now: now)
+
+        // Two days on the 10 old ones expire, but the file can't be rewritten.
+        let later = now.addingTimeInterval(2 * 86_400)
+        try readOnlyFolder()
+        stats.expire(now: later)
+        XCTAssertEqual(stats.rows.count, 11, "off the screen")
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20, "but the count goes by the file, which still has them")
+        XCTAssertFalse(stats.isDue(now: later), "and nothing goes until the file is trimmed")
+        let shown = try JSONDecoder().decode(Stats.Batch.self, from: Data(stats.nextBody.utf8)).rows
+        XCTAssertEqual(shown.count, 10, "the screen shows what's owed, not the late row")
+        stats.expire(now: later)
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20, "a second try that fails changes nothing")
+
+        try writable()
+        stats.expire(now: later)
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 10, "taken off once, when the file is trimmed")
+        let result = await stats.send(now: later)
+        XCTAssertEqual(result, .sent(rows: 10))
+        XCTAssertEqual(stats.rows, [late], "the late row waits")
+        XCTAssertFalse(stats.isDue(now: later))
+    }
+
     func testTurningOffForgetsWhatADaysSendStillOwed() async {
         let transport = FakeStatsTransport(statuses: [200])
         let stats = center(transport)
