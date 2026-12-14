@@ -1,9 +1,9 @@
 # Tests for check_privacy_manifest.py and the manifests themselves (#429). Run with
 # `python3 scripts/test_check_privacy_manifest.py`, CI runs them too.
-import fnmatch
 import io
 import os
 import plistlib
+import re
 import shutil
 import struct
 import subprocess
@@ -868,7 +868,10 @@ class BinaryTests(unittest.TestCase):
                               result.stderr)
                 result = self.run_check("NSPrivacyAccessedAPICategoryUserDefaults")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertEqual(self.check_in_group(self.bundle), [f"Probe.app {GROUP}"])
+                # In an app group its code has to say which defaults it reads, and then give their reasons.
+                self.assertEqual(self.check_in_group(self.bundle), [f"Probe.app {UNREAD}"])
+                with mock.patch.dict(check.BUNDLE_REASONS, {"Probe.app": READ_BOTH}):
+                    self.assertEqual(self.check_in_group(self.bundle), [f"Probe.app {NEEDS_GROUP}"])
 
     def test_it_finds_system_uptime_in_a_swift_executable(self):
         # ProcessInfo.systemUptime is an Objective-C property: no symbol, only its selector's name.
@@ -935,13 +938,17 @@ class BinaryTests(unittest.TestCase):
         source = self.APP_STORAGE.replace('@AppStorage("k")', '@AppStorage("k", store: UserDefaults(suiteName: "group.probe"))')
         self.assertIn('store: UserDefaults(suiteName: "group.probe")', source)
         bundle = self.swift_bundle(source, "Shared")
-        # The binary can't show the store, so the group's reason alone isn't enough.
-        self.write_reasons(bundle, "1C8F.1")
-        self.assertEqual(self.check_in_group(bundle), [f"Shared.appex {OWN}"])
-        self.write_reasons(bundle, "CA92.1", "1C8F.1")
-        self.assertEqual(self.check_in_group(bundle), [])
+        # Its code read to use the group's suite, but the binary can't show the store, so the group's
+        # reason alone isn't enough.
+        with mock.patch.dict(check.BUNDLE_REASONS, {"Shared.appex": READ_BOTH}):
+            self.write_reasons(bundle, "1C8F.1")
+            self.assertEqual(self.check_in_group(bundle), [f"Shared.appex {OWN}"])
+            self.write_reasons(bundle, "CA92.1", "1C8F.1")
+            self.assertEqual(self.check_in_group(bundle), [])
+        # The command has no reading of it, so in an app group it asks for one.
         result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"Shared.appex {UNREAD}", result.stderr)
 
     def write_reasons(self, bundle, *reasons):
         (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(with_reasons(*reasons)))
@@ -1108,6 +1115,26 @@ targets:
         and one that starts a line can't be inside code, so dropping it hides nothing a build runs."""
         return [line for line in text.splitlines() if not line.lstrip().startswith("//")]
 
+    @staticmethod
+    def excluded(inside, pattern):
+        """Whether an excludes pattern takes out the file at inside, a path from its source folder,
+        matched the way a glob is: * and ? stay within one folder, and **/ crosses any number. So
+        Flags.swift is only the file at the top, not Nested/Flags.swift. Brackets are matched as
+        they're written, so a pattern this doesn't read excludes less, and the scan reads more."""
+        out, i = "", 0
+        while i < len(pattern):
+            if pattern.startswith("**/", i):
+                out, i = out + "(?:.*/)?", i + 3
+            elif pattern.startswith("**", i):
+                out, i = out + ".*", i + 2
+            elif pattern[i] == "*":
+                out, i = out + "[^/]*", i + 1
+            elif pattern[i] == "?":
+                out, i = out + "[^/]", i + 1
+            else:
+                out, i = out + re.escape(pattern[i]), i + 1
+        return re.fullmatch(out, inside) is not None
+
     def fixture(self, project=PROJECT, files=()):
         """A copy of a project in a temporary folder, with project.yml and empty files."""
         top = Path(tempfile.mkdtemp())
@@ -1167,7 +1194,7 @@ targets:
             found = sorted(f for f in root.rglob("*") if f.is_file()) if root.is_dir() else [root]
             for f in found:
                 inside = f.relative_to(root).as_posix() if root.is_dir() else f.name
-                if f.suffix in self.CODE and not any(fnmatch.fnmatch(inside, x) or fnmatch.fnmatch(f.name, x) for x in excludes):
+                if f.suffix in self.CODE and not any(self.excluded(inside, x) for x in excludes):
                     out.append(f)
         return out
 
@@ -1202,6 +1229,24 @@ targets:
             (top / "project.yml").write_text(project.replace("      - Sources/Copy.swift\n", broken))
             with self.subTest(entry=broken), self.assertRaises(AssertionError):
                 self.files(top)
+
+    def test_an_exclude_matches_from_its_source_folder(self):
+        for inside, pattern, out in [
+            ("Flags.swift", "Flags.swift", True), ("Nested/Flags.swift", "Flags.swift", False),
+            ("Nested/Flags.swift", "*/Flags.swift", True), ("Flags.swift", "*.swift", True),
+            ("Nested/Flags.swift", "*.swift", False), ("Nested/Deep/Flags.swift", "**/*.swift", True),
+            ("Flags.swift", "**/*.swift", True), ("Old/A/B.m", "Old/**", True), ("Flags.swift", "Flag?.swift", True),
+            ("Nested/s.swift", "Nested?s.swift", False), ("a.swift", "[ab].swift", False), ("[ab].swift", "[ab].swift", True),
+        ]:
+            with self.subTest(inside=inside, pattern=pattern):
+                self.assertIs(self.excluded(inside, pattern), out)
+        # In a target: excluding the top's Flags.swift still reads the nested one.
+        top = self.fixture(self.PROJECT.replace("excludes: [PrivacyInfo.xcprivacy]", "excludes: [PrivacyInfo.xcprivacy, Flags.swift]"),
+                           files=["Widgets/TetherWidgets.swift", "Widgets/Flags.swift", "Widgets/Nested/Flags.swift",
+                                  "Widgets/PrivacyInfo.xcprivacy", "Sources/TetherShared.swift", "Sources/WidgetState.swift",
+                                  "Sources/Copy.swift"])
+        self.assertEqual([f.relative_to(top).as_posix() for f in self.files(top)][:2],
+                         ["Widgets/Nested/Flags.swift", "Widgets/TetherWidgets.swift"])
 
     def test_the_widgets_ask_for_the_group_they_are_signed_into(self):
         # build-ipa.sh signs both bundles into the app's TetherAppGroup and checks the widgets'
