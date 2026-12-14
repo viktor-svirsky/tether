@@ -331,6 +331,7 @@ def problems(symbols, manifest, reasons=None, app_group=False, group_only=False)
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
     reasons is the bundle's entry in BUNDLE_REASONS, app_group says it's signed into one, and
     group_only that it's in GROUP_ONLY."""
+    reviewed = reasons is not None
     reasons = reasons or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
@@ -417,6 +418,21 @@ def problems(symbols, manifest, reasons=None, app_group=False, group_only=False)
         missing = sorted(missing)
         if category in linked and category in have and missing:
             out.append(f"links {category} but doesn't give {', '.join(missing)}, its reasons in BUNDLE_REASONS")
+    # The reasons read from the code are the whole set: a reason or a category the manifest adds
+    # beyond them is one nobody checked against the code, linked or not.
+    if reviewed:
+        for category in sorted(have):
+            if category not in reasons:
+                out.append(f"declares {category}, which its reasons in BUNDLE_REASONS don't cover")
+                continue
+            extra = reasons_for(manifest, category) - set(reasons[category])
+            if category == defaults:
+                extra.discard(APP_GROUP_REASON)  # Said above already.
+            if extra:
+                out.append(f"gives {', '.join(sorted(extra))} for {category}, beyond its reasons in BUNDLE_REASONS")
+    if group_only:
+        for category in sorted(have - {defaults}):
+            out.append(f"declares {category}, but GROUP_ONLY covers only {defaults}")
     return out
 
 
@@ -566,6 +582,11 @@ def main(args):
         return 2
     errors = []
     for b in bundles:
+        # Each bundle's reasons rest on a reading of its code: its entry in BUNDLE_REASONS, or the
+        # source audit behind GROUP_ONLY. A bundle with neither has nothing behind its manifest.
+        name = Path(b).name
+        if name not in BUNDLE_REASONS and name not in GROUP_ONLY:
+            errors.append(f"{name} is in neither BUNDLE_REASONS nor GROUP_ONLY, so no reading of its code backs its reasons")
         try:
             errors += check(b, app_group)
         # Any malformed plist, like an Info.plist that's an array or a CFBundleExecutable that isn't

@@ -1,5 +1,6 @@
 # Tests for check_privacy_manifest.py and the manifests themselves (#429). Run with
 # `python3 scripts/test_check_privacy_manifest.py`, CI runs them too.
+import copy
 import io
 import json
 import os
@@ -523,17 +524,69 @@ class CheckTests(unittest.TestCase):
                 m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
                     {"NSPrivacyAccessedAPIType": category, "NSPrivacyAccessedAPITypeReasons": [wrong]}]}
                 self.assertEqual(check.problems([symbol], m, reasons=app),
-                                 [f"links {category} but doesn't give {right}, its reasons in BUNDLE_REASONS"])
+                                 [f"links {category} but doesn't give {right}, its reasons in BUNDLE_REASONS",
+                                  f"gives {wrong} for {category}, beyond its reasons in BUNDLE_REASONS"])
                 m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = [right]
                 self.assertEqual(check.problems([symbol], m, reasons=app), [])
+
+    def test_a_reviewed_bundle_gives_only_its_reviewed_reasons(self):
+        # BUNDLE_REASONS is the whole set read from the code: a packaged manifest that adds a reason,
+        # or a category, fails even when that reason is Apple's and nothing links the category.
+        app = check.BUNDLE_REASONS["Tether.app"]
+        packaged = plistlib.loads((ROOT / "Sources" / "PrivacyInfo.xcprivacy").read_bytes())
+        links = ["_OBJC_CLASS_$_NSUserDefaults", "_stat", "_mach_absolute_time"]
+        self.assertEqual(check.problems(links, packaged, app, app_group=True), [])
+        for category, extra in [("NSPrivacyAccessedAPICategoryUserDefaults", "AC6B.1"),
+                                ("NSPrivacyAccessedAPICategoryFileTimestamp", "3B52.1"),
+                                ("NSPrivacyAccessedAPICategorySystemBootTime", "8FFB.1")]:
+            for linked in (links, ["_write"]):
+                with self.subTest(category=category, linked=linked):
+                    m = copy.deepcopy(packaged)
+                    entry = next(e for e in m["NSPrivacyAccessedAPITypes"] if e["NSPrivacyAccessedAPIType"] == category)
+                    entry["NSPrivacyAccessedAPITypeReasons"].append(extra)
+                    self.assertEqual(check.problems(linked, m, app, app_group=True),
+                                     [f"gives {extra} for {category}, beyond its reasons in BUNDLE_REASONS"])
+        disk = "NSPrivacyAccessedAPICategoryDiskSpace"
+        m = copy.deepcopy(packaged)
+        m["NSPrivacyAccessedAPITypes"].append({"NSPrivacyAccessedAPIType": disk, "NSPrivacyAccessedAPITypeReasons": ["E174.1"]})
+        self.assertEqual(check.problems(links, m, app, app_group=True),
+                         [f"declares {disk}, which its reasons in BUNDLE_REASONS don't cover"])
+        # An empty entry in BUNDLE_REASONS reviews nothing, so every category is outside it.
+        self.assertEqual(check.problems([], with_reasons("CA92.1"), {}),
+                         ["declares NSPrivacyAccessedAPICategoryUserDefaults, which its reasons in BUNDLE_REASONS don't cover"])
+        # With no entry, the bundle's reasons are checked against Apple's alone, as for a probe.
+        self.assertEqual(check.problems([], with_reasons("CA92.1")), [])
+
+    def test_a_group_only_bundle_declares_only_user_defaults(self):
+        packaged = plistlib.loads((ROOT / "Widgets" / "PrivacyInfo.xcprivacy").read_bytes())
+        links = ["_OBJC_CLASS_$_NSUserDefaults", "@selector(initWithSuiteName:)", "@selector(dataForKey:)"]
+        self.assertEqual(check.problems(links, packaged, app_group=True, group_only=True), [])
+        boot = "NSPrivacyAccessedAPICategorySystemBootTime"
+        m = copy.deepcopy(packaged)
+        m["NSPrivacyAccessedAPITypes"].append({"NSPrivacyAccessedAPIType": boot, "NSPrivacyAccessedAPITypeReasons": ["35F9.1"]})
+        problem = f"declares {boot}, but GROUP_ONLY covers only NSPrivacyAccessedAPICategoryUserDefaults"
+        self.assertEqual(check.problems(links, m, app_group=True, group_only=True), [problem])
+        self.assertEqual(check.problems(links + ["_mach_absolute_time"], m, app_group=True, group_only=True), [problem])
+
+    def test_the_command_checks_only_reviewed_bundles(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(check, "check", return_value=[]) as checked, \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            names = [str(Path(d) / n) for n in ("Tether.app", "TetherWidgets.appex")]
+            self.assertEqual(check.main(["--app-group", *names]), 0)
+            self.assertEqual(checked.call_count, 2)
+            self.assertEqual(check.main(["--app-group", *names, str(Path(d) / "Other.appex")]), 1)
+        self.assertEqual(err.getvalue(), "error: Other.appex is in neither BUNDLE_REASONS nor GROUP_ONLY, "
+                                         "so no reading of its code backs its reasons\n")
 
     def test_reasons_cover_a_category_reached_through_getattrlist(self):
         timestamps = "NSPrivacyAccessedAPICategoryFileTimestamp"
         m = manifest(timestamps, "NSPrivacyAccessedAPICategoryDiskSpace")
         m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = ["DDA9.1"]
-        needs = {timestamps: {"C617.1"}}
+        disk = "NSPrivacyAccessedAPICategoryDiskSpace"
+        needs = {timestamps: {"C617.1"}, disk: set(m["NSPrivacyAccessedAPITypes"][1]["NSPrivacyAccessedAPITypeReasons"])}
         self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs),
-                         [f"links {timestamps} but doesn't give C617.1, its reasons in BUNDLE_REASONS"])
+                         [f"links {timestamps} but doesn't give C617.1, its reasons in BUNDLE_REASONS",
+                          f"gives DDA9.1 for {timestamps}, beyond its reasons in BUNDLE_REASONS"])
         m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = ["C617.1"]
         self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs), [])
 
