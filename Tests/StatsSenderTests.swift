@@ -292,6 +292,21 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(stats.nextBody, String(decoding: try Stats.body([exits]), as: UTF8.self), "and then the next one")
     }
 
+    func testARowThatCameInDuringASendWaitsADayLikeOneThatCameAfter() async {
+        let transport = FakeStatsTransport(statuses: [200], delay: .seconds(1))
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        async let result = stats.send(now: now)
+        await transport.waitUntilBegun()
+        stats.add([StatsTests.exits()], now: now)
+        let answer = await result
+        XCTAssertEqual(answer, .sent(rows: 1))
+        XCTAssertEqual(stats.rows.count, 1, "the new one is waiting")
+        XCTAssertFalse(stats.isDue(now: now.addingTimeInterval(StatsSchedule.day - 1)), "not straight away: at most once a day")
+        XCTAssertTrue(stats.isDue(now: now.addingTimeInterval(StatsSchedule.day)))
+    }
+
     func testASentBatchIsDeletedAndTheNextGoesADayLater() async {
         let transport = FakeStatsTransport(statuses: [200, 200])
         let stats = center(transport)

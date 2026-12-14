@@ -382,6 +382,9 @@ final class StatsCenter {
         guard isDue(now: now), let config else { return .notDue }
         let batch = StatsSchedule.batch(rows)
         guard let body = try? Stats.body(batch) else { return .notDue }
+        // Rows that didn't fit this request go in the next round. Rows that come in while it's out
+        // don't count: they wait for the next day like any other.
+        let leftOver = rows.count > batch.count
         let started = generation
         let transport = transport
         let userAgent = userAgent
@@ -409,7 +412,7 @@ final class StatsCenter {
             defaults.set(count, forKey: Stats.lastSentRowsKey)
             defaults.set(0, forKey: Stats.failuresKey)
             // More waiting than one request takes: the next round sends the rest.
-            defaults.set(rows.isEmpty ? now.addingTimeInterval(StatsSchedule.day) : now, forKey: Stats.nextSendKey)
+            defaults.set(leftOver && !rows.isEmpty ? now : now.addingTimeInterval(StatsSchedule.day), forKey: Stats.nextSendKey)
             log("stats: sent \(count) rows")
         case let .dropped(count, status):
             removeSent(batch, now: now)
