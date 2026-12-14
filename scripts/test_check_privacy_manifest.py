@@ -5,6 +5,7 @@ import json
 import os
 import plistlib
 import posixpath
+import re
 import shutil
 import struct
 import subprocess
@@ -1326,6 +1327,73 @@ class WidgetSourceTests(unittest.TestCase):
             out.append(path(objects[b]["fileRef"]))
             self.assertTrue(out[-1].endswith(".swift"), f"{out[-1]}: compiled, but not Swift this can read")
         return sorted(out)
+
+    OBJECTS = "/TetherWidgets.build/Objects-normal/arm64/"
+
+    @staticmethod
+    def linked(text):
+        """What a link map lists under # Object files:, each as written: a path, an archive's member
+        as path(member.o), or linker synthesized."""
+        out, reading = [], False
+        for line in text.splitlines():
+            if line.startswith("# Object files:"):
+                reading = True
+            elif reading and line.startswith("#"):
+                break
+            elif reading and (m := re.match(r"\[\s*\d+\] (.+)$", line)):
+                out.append(m.group(1))
+        return out
+
+    def unread(self, inputs, sources, developer):
+        """The inputs a link map lists that are neither Xcode's own, from its SDKs and toolchain, nor
+        an object compiled from one of sources, the files this read."""
+        stems = [posixpath.splitext(posixpath.basename(str(s)))[0] for s in sources]
+        # Xcode names each Swift file's object after it, so two files with one name would share one.
+        self.assertEqual(len(stems), len(set(stems)), "two compiled files share a name")
+        out = []
+        for i in inputs:
+            # The developer folder may be a link to the one the linker names, or the other way round.
+            if i == "linker synthesized" or any(i.startswith(d.rstrip("/") + "/") for d in (developer, os.path.realpath(developer))):
+                continue
+            head, name = posixpath.split(i)
+            if (head + "/").endswith(self.OBJECTS) and name.endswith(".o") and name[:-2] in stems:
+                continue
+            out.append(i)
+        return out
+
+    def test_it_reads_a_link_map(self):
+        dev = "/Applications/Xcode.app/Contents/Developer"
+        objects = "/tmp/dd/Build/Intermediates.noindex/ArchiveIntermediates/Tether/IntermediateBuildFilesPath/Tether.build/Release-iphoneos" + self.OBJECTS
+        text = (f"# Path: /tmp/TetherWidgets\n# Arch: arm64\n# Object files:\n[  0] linker synthesized\n"
+                f"[  1] {objects}WidgetState.o\n[  2] {objects}TetherWidgets.o\n"
+                f"[  3] {dev}/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/WidgetKit.framework/WidgetKit.tbd\n"
+                f"[  4] {dev}/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/libswiftCompatibility56.a(Task.o)\n"
+                f"# Sections:\n# Address\tSize\tSegment\tSection\n[  5] not an input\n")
+        inputs = self.linked(text)
+        self.assertEqual(len(inputs), 5)
+        sources = [ROOT / "Sources" / "WidgetState.swift", ROOT / "Widgets" / "TetherWidgets.swift"]
+        self.assertEqual(self.unread(inputs, sources, dev), [])
+        # An object from a file this didn't read, an object from elsewhere that has a read file's
+        # name, and a library from outside Xcode are each code this never saw.
+        for extra in [f"{objects}GeneratedCode.o", "/tmp/other/Objects-normal/arm64/WidgetState.o",
+                      "/usr/local/lib/libsuite.a(suite.o)", f"{objects}WidgetState.swift"]:
+            with self.subTest(extra=extra):
+                self.assertEqual(self.unread(inputs + [extra], sources, dev), [extra])
+        with self.assertRaisesRegex(AssertionError, "share a name"):
+            self.unread(inputs, sources + [ROOT / "Widgets" / "WidgetState.swift"], dev)
+
+    def test_the_widget_links_only_what_this_read(self):
+        """The widget's own link map, which build-ipa.sh has Xcode write: everything in the executable
+        it ships comes from Xcode or from a file the tests above read."""
+        path = os.environ.get("TETHER_WIDGET_LINK_MAP")
+        if not path:
+            # build-ipa.sh sets both, so a build never skips this.
+            self.assertNotEqual(os.environ.get("TETHER_GENERATED_PROJECT"), "1", "build-ipa.sh gives the widget's link map")
+            self.skipTest("needs the widget's link map: build-ipa.sh runs this with TETHER_WIDGET_LINK_MAP")
+        inputs = self.linked(Path(path).read_text(errors="replace"))
+        self.assertTrue([i for i in inputs if self.OBJECTS in i], f"{path}: no objects of the widget's own")
+        self.assertEqual(self.unread(inputs, self.files(), os.environ["TETHER_DEVELOPER_DIR"]), [],
+                         "the widget links code that no test here read")
 
     def test_it_reads_what_a_generated_project_compiles(self):
         objects = {

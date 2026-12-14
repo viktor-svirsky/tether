@@ -31,6 +31,7 @@ log=$out/xcodebuild.log
 if ! xcodebuild archive -project Tether.xcodeproj -scheme Tether -configuration Release \
     -destination generic/platform=iOS -archivePath "$work/Tether.xcarchive" -derivedDataPath "$work/dd" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= MARKETING_VERSION="$version" \
+    LD_GENERATE_MAP_FILE=YES \
     > "$log" 2>&1; then
     awk '/(^| )error: / && n++ < 20' "$log" >&2
     tail -20 "$log" >&2
@@ -117,8 +118,12 @@ done
 # Both are signed into the app group, read back above, so each one's defaults need its reason. The
 # widgets give only the group's: their executable can't show which suite they open, so first read
 # their source for it (WidgetSourceTests). TETHER_GENERATED_PROJECT=1 has it take the files the
-# widgets compile from the project generated above.
-TETHER_GENERATED_PROJECT=1 python3 "$root/scripts/test_check_privacy_manifest.py" WidgetSourceTests
+# widgets compile from the project generated above. LD_GENERATE_MAP_FILE had the linker list what went
+# into each executable, and the widgets' list has to hold nothing but those files and Xcode's own.
+linkmaps=$(find "$work/dd" -name 'TetherWidgets-LinkMap-*-arm64.txt')
+[[ -n $linkmaps && $linkmaps != *$'\n'* ]] || { echo "the widgets have no one link map: '$linkmaps'" >&2; exit 1; }
+TETHER_GENERATED_PROJECT=1 TETHER_WIDGET_LINK_MAP=$linkmaps TETHER_DEVELOPER_DIR=$(xcode-select -p) \
+    python3 "$root/scripts/test_check_privacy_manifest.py" WidgetSourceTests
 python3 "$root/scripts/check_privacy_manifest.py" --app-group "$app" "$appex"
 
 mkdir "$work/Payload"
