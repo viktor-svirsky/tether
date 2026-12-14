@@ -6,9 +6,11 @@ executable links (#429).
 
 build-ipa.sh runs it on the built app and widget extension, with --app-group once it has read the
 group back from both signatures. Then a bundle that links UserDefaults has to give 1C8F.1, Apple's
-reason for defaults shared within an app group, which is how the widgets read the app's state. It reads the executable's undefined
-symbols (`nm -u`), which cover the C functions the Go server and Swift call directly and the
-Objective-C classes Swift uses, like NSUserDefaults. An API reached through an Objective-C method,
+reason for defaults shared within an app group, which is how the widgets read the app's state.
+
+It reads the executable's undefined symbols (`nm -u`), which cover the C functions the Go server and
+Swift call directly, the Objective-C classes Swift uses, like NSUserDefaults, and SwiftUI's
+AppStorage, which reaches UserDefaults inside SwiftUI. An API reached through an Objective-C method,
 like ProcessInfo.systemUptime, has no symbol of its own, so those are declared by hand. Foundation's
 keys, like URLResourceKey.contentModificationDateKey, are exported constants, so they have symbols.
 
@@ -46,6 +48,13 @@ CATEGORIES = {
         "NSFileSystemFreeSize", "NSFileSystemSize",
     },
     "NSPrivacyAccessedAPICategoryUserDefaults": {"OBJC_CLASS_$_NSUserDefaults"},
+}
+
+# Swift's mangled symbols name their types inside one long string, so these are found by a part of
+# it: SwiftUI's AppStorage reads and writes UserDefaults inside SwiftUI, and a bundle that uses only
+# that links no NSUserDefaults of its own. Category: {part of the mangled name: what to print}.
+MANGLED = {
+    "NSPrivacyAccessedAPICategoryUserDefaults": {"7SwiftUI10AppStorageV": "SwiftUI.AppStorage"},
 }
 
 # Symbol: the categories it can be in. Linking one needs at least one of them declared.
@@ -90,7 +99,12 @@ def needed(symbols):
     """Each category the symbols put an executable in, with the symbols that did. Symbols in SHARED
     are left out, because they don't settle a category by themselves: see shared()."""
     names = {name(s) for s in symbols}
-    return {category: sorted(names & apis) for category, apis in CATEGORIES.items() if names & apis}
+    found = {category: sorted(names & apis) for category, apis in CATEGORIES.items() if names & apis}
+    for category, parts in MANGLED.items():
+        for part, label in parts.items():
+            if any(s.startswith(("_$s", "$s")) and part in s for s in symbols):
+                found.setdefault(category, []).append(label)
+    return found
 
 
 def shared(symbols):

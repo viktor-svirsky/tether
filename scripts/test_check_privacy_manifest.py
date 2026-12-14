@@ -100,6 +100,17 @@ class CheckTests(unittest.TestCase):
                     "links statfs but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace",
                 ])
 
+    def test_swiftuis_app_storage_is_user_defaults(self):
+        # A bundle that reaches UserDefaults only through @AppStorage links SwiftUI's type, not NSUserDefaults.
+        app_storage = "_$s7SwiftUI10AppStorageVMa"
+        self.assertEqual(check.needed([app_storage]), {"NSPrivacyAccessedAPICategoryUserDefaults": ["SwiftUI.AppStorage"]})
+        self.assertEqual(check.needed([app_storage, "_OBJC_CLASS_$_NSUserDefaults"]),
+                         {"NSPrivacyAccessedAPICategoryUserDefaults": ["OBJC_CLASS_$_NSUserDefaults", "SwiftUI.AppStorage"]})
+        self.assertEqual(check.problems([app_storage], {"NSPrivacyTracking": False}),
+                         ["links SwiftUI.AppStorage but doesn't declare NSPrivacyAccessedAPICategoryUserDefaults"])
+        # Only a Swift symbol: the same letters in a C name aren't SwiftUI's type.
+        self.assertEqual(check.needed(["_x7SwiftUI10AppStorageV"]), {})
+
     def test_a_bundle_in_an_app_group_gives_the_app_group_reason_for_defaults(self):
         defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
         def with_reasons(*reasons):
@@ -389,12 +400,22 @@ class BinaryTests(unittest.TestCase):
         subprocess.run(["xcrun", "clang", "-o", str(self.bundle / "Probe"), str(self.dir / "probe.c")], check=True)
         (self.bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
 
-    def swift_bundle(self):
-        bundle = self.dir / "Defaults.appex"
+    # @AppStorage reaches UserDefaults inside SwiftUI, so the executable links SwiftUI's type instead.
+    APP_STORAGE = """
+    import SwiftUI
+    struct Flag: View {
+        @AppStorage("k") var on = false
+        var body: some View { Text(on ? "on" : "off") }
+    }
+    print(Flag().on)
+    """
+
+    def swift_bundle(self, source=None, name="Defaults"):
+        bundle = self.dir / f"{name}.appex"
         bundle.mkdir()
-        (self.dir / "defaults.swift").write_text(self.SWIFT)
-        subprocess.run(["xcrun", "swiftc", "-o", str(bundle / "Defaults"), str(self.dir / "defaults.swift")], check=True)
-        (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Defaults"}))
+        (self.dir / f"{name}.swift").write_text(source or self.SWIFT)
+        subprocess.run(["xcrun", "swiftc", "-o", str(bundle / name), str(self.dir / f"{name}.swift")], check=True)
+        (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": name}))
         return bundle
 
     def run_check(self, *categories, bundle=None):
@@ -427,6 +448,14 @@ class BinaryTests(unittest.TestCase):
         self.assertIn("Defaults.appex links OBJC_CLASS_$_NSUserDefaults but doesn't declare NSPrivacyAccessedAPICategoryUserDefaults", result.stderr)
         result = self.run_check("NSPrivacyAccessedAPICategoryUserDefaults", bundle=bundle)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_it_finds_app_storage_in_a_swift_executable(self):
+        bundle = self.swift_bundle(self.APP_STORAGE, "Storage")
+        found = check.needed(check.undefined_symbols(bundle / "Storage"))
+        self.assertIn("SwiftUI.AppStorage", found.get("NSPrivacyAccessedAPICategoryUserDefaults", []), found)
+        result = self.run_check(bundle=bundle)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("doesn't declare NSPrivacyAccessedAPICategoryUserDefaults", result.stderr)
 
     def test_app_group_needs_its_reason_in_a_swift_executable(self):
         bundle = self.swift_bundle()
