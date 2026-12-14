@@ -68,6 +68,14 @@ SHARED = {
 # Apple's reason for UserDefaults shared within an app group: the widgets read what the app writes.
 APP_GROUP_REASON = "1C8F.1"
 
+# Bundle: for a category it links, the reasons its manifest has to give, from reading its calls, when
+# the symbol alone can't tell which reason applies. The app keeps its own settings in
+# UserDefaults.standard and @AppStorage (CopiedToast, Model, SettingsView), which is CA92.1; the
+# widgets read only the app group's defaults, which --app-group covers.
+BUNDLE_REASONS = {
+    "Tether.app": {"NSPrivacyAccessedAPICategoryUserDefaults": {"CA92.1"}},
+}
+
 REVIEWED = {
     "Tether.app": {},
     "TetherWidgets.appex": {},
@@ -215,11 +223,13 @@ def reasons_for(manifest, category):
     }
 
 
-def problems(symbols, manifest, reviewed=None, app_group=False):
+def problems(symbols, manifest, reviewed=None, app_group=False, reasons=None):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
     reviewed is the bundle's entry in REVIEWED. app_group says the bundle is signed into an app
-    group, so its UserDefaults, if it links them, needs the app group reason too."""
+    group, so its UserDefaults, if it links them, needs the app group reason too. reasons is the
+    bundle's entry in BUNDLE_REASONS."""
     reviewed = reviewed or {}
+    reasons = reasons or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
     out = []
@@ -266,6 +276,10 @@ def problems(symbols, manifest, reviewed=None, app_group=False):
     defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
     if app_group and defaults in needed(symbols) and defaults in have and APP_GROUP_REASON not in reasons_for(manifest, defaults):
         out.append(f"is in an app group and links UserDefaults but doesn't give {APP_GROUP_REASON} for {defaults}")
+    for category, wanted in sorted(reasons.items()):
+        missing = sorted(set(wanted) - reasons_for(manifest, category))
+        if category in needed(symbols) and category in have and missing:
+            out.append(f"links {category} but doesn't give {', '.join(missing)}, its reasons in BUNDLE_REASONS")
     for symbol, categories in shared(symbols).items():
         picked = reviewed.get(symbol)
         if not picked:
@@ -328,7 +342,7 @@ def check(bundle, app_group=False):
     found = needed(symbols)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())] + list(shared(symbols))
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
-    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, REVIEWED.get(bundle.name), app_group)]
+    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, REVIEWED.get(bundle.name), app_group, BUNDLE_REASONS.get(bundle.name))]
 
 
 def main(args):

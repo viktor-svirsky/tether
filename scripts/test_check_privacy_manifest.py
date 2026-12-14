@@ -125,6 +125,21 @@ class CheckTests(unittest.TestCase):
         # A bundle that doesn't link UserDefaults has no defaults to share.
         self.assertEqual(check.problems(["_write"], {"NSPrivacyTracking": False}, app_group=True), [])
 
+    def test_a_bundle_gives_the_reasons_its_calls_need(self):
+        defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
+        def with_reasons(*reasons):
+            return {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+                {"NSPrivacyAccessedAPIType": defaults, "NSPrivacyAccessedAPITypeReasons": list(reasons)}]}
+        links = ["_OBJC_CLASS_$_NSUserDefaults"]
+        app = check.BUNDLE_REASONS["Tether.app"]
+        # The app's own settings, in UserDefaults.standard, need CA92.1 beside the app group's 1C8F.1.
+        self.assertEqual(check.problems(links, with_reasons("1C8F.1"), app_group=True, reasons=app),
+                         [f"links {defaults} but doesn't give CA92.1, its reasons in BUNDLE_REASONS"])
+        self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), app_group=True, reasons=app), [])
+        # A bundle that doesn't link UserDefaults owes no reason for it.
+        self.assertEqual(check.problems(["_write"], {"NSPrivacyTracking": False}, reasons=app), [])
+        self.assertNotIn("TetherWidgets.appex", check.BUNDLE_REASONS, "the widgets use only the app group's defaults")
+
     def test_app_group_alone_is_no_bundle(self):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
             self.assertEqual(check.main(["--app-group"]), 2)
@@ -489,7 +504,8 @@ class ManifestTests(unittest.TestCase):
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
         self.assertEqual(types, self.REASONS)
         self.assertEqual(check.problems([], m), [])
-        self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults"], m, app_group=True), [])
+        self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults"], m, app_group=True,
+                                        reasons=check.BUNDLE_REASONS["Tether.app"]), [])
 
     # Apple's plutil, which is macOS's own. Swift's toolchain ships another plutil for Linux, with
     # other arguments, so finding one on PATH isn't enough.
