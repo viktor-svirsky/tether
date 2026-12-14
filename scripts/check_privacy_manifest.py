@@ -20,11 +20,13 @@ A category counts as declared only when its reasons are a nonempty list of Apple
 category that an app like Tether can use.
 
 The check has no exceptions, so what it reads can't go stale. Where a symbol can't say which
-category a call falls in, it errs toward declaring more, and the code has a way around it:
+category a call falls in, the check either counts it anyway or has the bundle say, from reading its
+code, and fails a bundle that doesn't:
 - getattrlist and its variants are in two categories, file timestamp and disk space, and which one a
   call falls in depends on the attributes it asks for, which the symbol doesn't show. So a bundle that
-  links one has to declare both. Code that needs only one can call stat or statfs instead, which say.
-  Neither bundle links one today.
+  links one has to say which, from reading those calls, in GETATTRLIST_CATEGORIES, and declare just
+  those, since Apple wants the declared reasons to match the use. One that doesn't say fails, however
+  much it declares, so a new call is read before it ships. Neither bundle links one today.
 - A selector doesn't say whose method it is, so it counts as a call to Apple's. A class of Tether's
   that has a method by one of those names can give it another Objective-C name with @objc(...).
   Another of Apple's classes can share one too: boolForKey: is NSUbiquitousKeyValueStore's as well
@@ -119,6 +121,10 @@ MANGLED = {
 # The symbols in two categories, and their categories: see the top.
 SHARED = {"getattrlist", "fgetattrlist", "getattrlistat"}
 SHARED_CATEGORIES = ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategoryFileTimestamp")
+# Bundle: which of SHARED_CATEGORIES its getattrlist calls fall in, from the attributes they ask for.
+# Neither bundle links getattrlist today, so there's no entry, and one that starts to fails until
+# someone reads the calls and adds it.
+GETATTRLIST_CATEGORIES = {}
 
 # Apple's reason for UserDefaults shared within an app group: the widgets read what the app writes.
 APP_GROUP_REASON = "1C8F.1"
@@ -175,13 +181,13 @@ def name(symbol):
     return symbol.split("$", 1)[0]
 
 
-def needed(symbols):
+def needed(symbols, shared=SHARED_CATEGORIES):
     """Each category the symbols put an executable in, with the symbols that did. A shared symbol
-    puts it in both its categories."""
+    puts it in the categories shared says, both unless the bundle has said which."""
     names = {name(s) for s in symbols}
     found = {category: sorted(names & apis) for category, apis in CATEGORIES.items() if names & apis}
     for symbol in sorted(names & SHARED):
-        for category in SHARED_CATEGORIES:
+        for category in shared:
             found[category] = sorted(set(found.get(category, [])) | {symbol})
     for category, parts in MANGLED.items():
         for part, label in parts.items():
@@ -292,11 +298,11 @@ def reasons_for(manifest, category):
     }
 
 
-def problems(symbols, manifest, app_group=False, reasons=None, stores=None):
+def problems(symbols, manifest, app_group=False, reasons=None, stores=None, attributes=None):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
     app_group says the bundle is signed into an app group, so its UserDefaults, if it links them,
     needs the app group reason too. reasons is the bundle's entry in BUNDLE_REASONS, and stores its
-    entry in APP_STORAGE_STORES."""
+    entry in APP_STORAGE_STORES, and attributes its entry in GETATTRLIST_CATEGORIES."""
     reasons = reasons or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
@@ -338,7 +344,14 @@ def problems(symbols, manifest, app_group=False, reasons=None, stores=None):
             out.append(f"{category} is declared more than once")
         seen.add(category)
     have = declared(manifest)
-    linked = needed(symbols)
+    shared = sorted({name(s) for s in symbols} & SHARED)
+    if shared and not attributes:
+        out.append(f"links {', '.join(shared)}, which reads file dates or disk space by the attributes it asks for, "
+                   "but GETATTRLIST_CATEGORIES doesn't say which")
+    elif shared and not set(attributes) <= set(SHARED_CATEGORIES):
+        out.append(f"has a getattrlist category GETATTRLIST_CATEGORIES doesn't know: {sorted(attributes)!r}")
+        attributes = None
+    linked = needed(symbols, attributes or SHARED_CATEGORIES)
     for category, used in sorted(linked.items()):
         if category not in have:
             out.append(f"links {', '.join(used)} but doesn't declare {category}")
@@ -485,11 +498,12 @@ def check(bundle, app_group=False):
         # output changed or it read the wrong file, and the check would pass without looking.
         return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
     symbols = symbols + selectors(executable)
-    found = needed(symbols)
+    attributes = GETATTRLIST_CATEGORIES.get(bundle.name)
+    found = needed(symbols, attributes or SHARED_CATEGORIES)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
     return [f"{bundle.name} {p}" for p in problems(symbols, manifest, app_group, BUNDLE_REASONS.get(bundle.name),
-                                                     APP_STORAGE_STORES.get(bundle.name))]
+                                                     APP_STORAGE_STORES.get(bundle.name), attributes)]
 
 
 def main(args):

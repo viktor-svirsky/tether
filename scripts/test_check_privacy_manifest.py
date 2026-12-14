@@ -72,24 +72,60 @@ class CheckTests(unittest.TestCase):
             "NSPrivacyAccessedAPICategoryUserDefaults": ["OBJC_CLASS_$_NSUserDefaults"],
         })
 
-    def test_getattrlist_needs_both_its_categories(self):
+    def test_getattrlist_needs_its_categories_said(self):
         # Which category a call is in depends on the attributes it asks for, which the symbol doesn't
-        # show and a later call can change, so linking one needs both declared.
+        # show, so a bundle that links one fails until GETATTRLIST_CATEGORIES says which, from reading
+        # the calls, and then has to declare just those.
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         for symbol in ["_getattrlist", "_fgetattrlist", "_getattrlistat"]:
             plain = symbol[1:]
+            unsaid = (f"links {plain}, which reads file dates or disk space by the attributes it asks for, "
+                      "but GETATTRLIST_CATEGORIES doesn't say which")
             with self.subTest(symbol=symbol):
                 self.assertEqual(check.needed([symbol]), {disk: [plain], timestamp: [plain]})
-                self.assertEqual(check.problems([symbol], manifest(timestamp)),
-                                 [f"links {plain} but doesn't declare {disk}"])
-                self.assertEqual(check.problems([symbol], manifest(disk)),
+                self.assertEqual(check.needed([symbol], [timestamp]), {timestamp: [plain]})
+                # Unsaid, declaring both isn't enough, and declaring one is short of the other too.
+                self.assertEqual(check.problems([symbol], manifest(timestamp, disk)), [unsaid])
+                self.assertEqual(check.problems([symbol], manifest(timestamp), attributes=set()),
+                                 [unsaid, f"links {plain} but doesn't declare {disk}"])
+                # Said, it needs just those.
+                self.assertEqual(check.problems([symbol], manifest(timestamp), attributes={timestamp}), [])
+                self.assertEqual(check.problems([symbol], manifest(disk), attributes={disk}), [])
+                self.assertEqual(check.problems([symbol], manifest(disk), attributes={timestamp}),
                                  [f"links {plain} but doesn't declare {timestamp}"])
-                self.assertEqual(check.problems([symbol], manifest(timestamp, disk)), [])
+                self.assertEqual(check.problems([symbol], manifest(timestamp, disk), attributes={timestamp, disk}), [])
+                self.assertEqual(check.problems([symbol], manifest(timestamp), attributes={timestamp, disk}),
+                                 [f"links {plain} but doesn't declare {disk}"])
+        # A category that isn't one of getattrlist's is a mistake in the entry, and both are needed then.
+        self.assertEqual(check.problems(["_getattrlist"], manifest(timestamp), attributes={"NSPrivacyAccessedAPICategoryUserDefaults"}),
+                         ["has a getattrlist category GETATTRLIST_CATEGORIES doesn't know: "
+                          "['NSPrivacyAccessedAPICategoryUserDefaults']", f"links getattrlist but doesn't declare {disk}"])
+        # A bundle that doesn't link one owes nothing, whatever the entry says.
+        self.assertEqual(check.problems(["_stat"], manifest(timestamp)), [])
+        self.assertEqual(check.problems(["_stat"], manifest(timestamp), attributes={"x"}), [])
+        self.assertEqual(check.GETATTRLIST_CATEGORIES, {}, "neither bundle links getattrlist today")
 
     def test_stats_declaration_doesnt_cover_getattrlist_reading_disk_space(self):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
-        self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp)),
+        self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp), attributes={timestamp, disk}),
                          [f"links getattrlist but doesn't declare {disk}"])
+        self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp), attributes={timestamp}), [])
+
+    def test_check_reads_a_bundles_getattrlist_entry(self):
+        timestamp = "NSPrivacyAccessedAPICategoryFileTimestamp"
+        linked = subprocess.CompletedProcess([], 0, stdout="_getattrlist\n", stderr="")
+        with tempfile.TemporaryDirectory() as d:
+            bundle = Path(d) / "Probe.app"
+            bundle.mkdir()
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+            (bundle / "Probe").write_bytes(macho({}))
+            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(timestamp)))
+            with mock.patch.object(check.subprocess, "run", return_value=linked), \
+                    mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                self.assertEqual(len(check.check(bundle)), 2)
+                with mock.patch.dict(check.GETATTRLIST_CATEGORIES, {"Probe.app": {timestamp}}):
+                    self.assertEqual(check.check(bundle), [])
+            self.assertIn(f"Probe.app: links {timestamp} (1)", out.getvalue())
 
     def test_user_defaults_count_by_their_own_selectors(self):
         defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
@@ -409,10 +445,10 @@ class CheckTests(unittest.TestCase):
         m = manifest(timestamps, "NSPrivacyAccessedAPICategoryDiskSpace")
         m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = ["DDA9.1"]
         needs = {timestamps: {"C617.1"}}
-        self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs),
+        self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs, attributes={timestamps}),
                          [f"links {timestamps} but doesn't give C617.1, its reasons in BUNDLE_REASONS"])
         m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = ["C617.1"]
-        self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs), [])
+        self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs, attributes={timestamps}), [])
 
     def test_app_group_alone_is_no_bundle(self):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
