@@ -3,6 +3,7 @@
 import io
 import os
 import plistlib
+import re
 import shutil
 import struct
 import subprocess
@@ -315,14 +316,15 @@ class CheckTests(unittest.TestCase):
 
     def test_each_bundle_that_uses_app_storage_says_its_store(self):
         # APP_STORAGE_STORES comes from reading the code, so it has an entry exactly for the bundles
-        # whose code uses AppStorage, and every store it names is one the check knows.
-        def uses(folder):
-            return any("AppStorage" in line.split("//", 1)[0]
-                       for path in (ROOT / folder).rglob("*.swift") for line in path.read_text().splitlines())
-        for folder, bundle in [("Sources", "Tether.app"), ("Widgets", "TetherWidgets.appex")]:
+        # whose code uses AppStorage, the files project.yml compiles into each, shared ones included,
+        # and every store it names is one the check knows.
+        def uses(target):
+            return any("AppStorage" in swift_code(path) for path in target_swift_files(target))
+        for target, bundle in [("Tether", "Tether.app"), ("TetherWidgets", "TetherWidgets.appex")]:
             with self.subTest(bundle=bundle):
-                self.assertEqual(bundle in check.APP_STORAGE_STORES, uses(folder))
-        self.assertTrue(uses("Sources"))
+                self.assertEqual(bundle in check.APP_STORAGE_STORES, uses(target))
+        self.assertTrue(uses("Tether"))
+        self.assertIn(ROOT / "Sources" / "WidgetState.swift", target_swift_files("TetherWidgets"))
         for stores in check.APP_STORAGE_STORES.values():
             self.assertTrue(stores)
             self.assertLessEqual(stores, set(check.STORE_REASONS))
@@ -331,20 +333,29 @@ class CheckTests(unittest.TestCase):
         # Every @AppStorage in the app is made with store: model.settingsDefaults, or a store passed
         # down from it, so none falls back to a store the code doesn't name. settingsDefaults is
         # UserDefaults.standard, or the demo's suite of the app's own, never the app group's.
-        made = [(path.name, line.strip()) for path in sorted((ROOT / "Sources").rglob("*.swift"))
-                for line in path.read_text().splitlines() if "AppStorage(" in line.split("//", 1)[0]]
+        files = target_swift_files("Tether")
+        made = [(path.name, args) for path in files for args in calls(swift_code(path), "AppStorage")]
         self.assertTrue(made)
-        for file, line in made:
-            with self.subTest(file=file, line=line):
-                self.assertRegex(line, r"store: (model\.settingsDefaults|store)\)$")
-        passed = [line.strip() for path in (ROOT / "Sources").rglob("*.swift")
-                  for line in path.read_text().splitlines() if "NoticeSwitch(kind:" in line]
-        self.assertEqual(passed, ["NoticeSwitch(kind: kind, store: model.settingsDefaults)"])
+        for file, args in made:
+            with self.subTest(file=file, args=args):
+                self.assertRegex(args, r"(^|,) ?store: (model\.settingsDefaults|store)$")
+        passed = [args for path in files for args in calls(swift_code(path), "NoticeSwitch")]
+        self.assertEqual(passed, ["kind: kind, store: model.settingsDefaults"])
         model = (ROOT / "Sources" / "Model.swift").read_text()
         self.assertEqual(sorted(set(l.strip() for l in model.splitlines() if l.strip().startswith("settingsDefaults ="))),
                          ["settingsDefaults = .standard", "settingsDefaults = demo?.settingsDefaults() ?? .standard"])
         demo = (ROOT / "Sources" / "DemoMode.swift").read_text()
         self.assertNotIn("group.", demo.split("settingsSuite", 1)[1].split("\n", 1)[0])
+
+    def test_the_source_scan_reads_calls_however_theyre_written(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "S.swift"
+            path.write_text('@AppStorage("k") var a = 1 // AppStorage(note)\n/* AppStorage(old) */\n'
+                            '_b = AppStorage(\n    wrappedValue: f(1), // first\n    "k",\n    store: store\n)\n'
+                            'let c = MyAppStorage(x); d.AppStorage(y)\n')
+            self.assertEqual(calls(swift_code(path), "AppStorage"), ['"k"', 'wrappedValue: f(1), "k", store: store'])
+        # The UI tests list their sources inline.
+        self.assertIn(ROOT / "Sources" / "Copy.swift", target_swift_files("TetherUITests"))
 
     def test_tethers_code_gets_its_defaults_in_ways_the_check_sees(self):
         # The check can't see a UserDefaults read only through objectForKey: after it's passed in, so
@@ -879,6 +890,49 @@ class BinaryTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0 if ok else 1, result.stdout + result.stderr)
                 if not ok:
                     self.assertIn("Defaults.appex is in an app group and links UserDefaults but doesn't give 1C8F.1", result.stderr)
+
+
+def swift_code(path):
+    """A Swift file's text without its comments, so a note that names an API doesn't count as a use."""
+    text = re.sub(r"/\*.*?\*/", " ", path.read_text(), flags=re.S)
+    return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
+
+
+def calls(code, callee):
+    """The arguments of each call to callee, whitespace collapsed, however the call is wrapped."""
+    out = []
+    for match in re.finditer(rf"(?<![\w.]){re.escape(callee)}\(", code):
+        depth, at = 1, match.end()
+        while depth and at < len(code):
+            depth += {"(": 1, ")": -1}.get(code[at], 0)
+            at += 1
+        out.append(" ".join(code[match.end():at - 1].split()))
+    return out
+
+
+def target_swift_files(target):
+    """The Swift files project.yml compiles into a target: each folder's and each file it names."""
+    lines = (ROOT / "project.yml").read_text().splitlines()
+    start = lines.index("targets:")
+    body = lines[lines.index(f"  {target}:", start) + 1:]
+    body = body[:next((i for i, l in enumerate(body) if l.strip() and not l.startswith("    ")), len(body))]
+    at = next(i for i, l in enumerate(body) if l.strip().startswith("sources:"))
+    entries = []
+    inline = body[at].split("sources:", 1)[1].strip()
+    if inline:
+        entries = [e.strip() for e in inline.strip("[]").split(",")]
+    else:
+        for line in body[at + 1:]:
+            if not line.startswith("      "):
+                break
+            item = line.strip()
+            if item.startswith("- "):
+                entries.append(item[2:].removeprefix("path:").strip())
+    files = []
+    for entry in entries:
+        path = ROOT / entry
+        files += sorted(path.rglob("*.swift")) if path.is_dir() else [path] if path.suffix == ".swift" else []
+    return files
 
 
 class ManifestTests(unittest.TestCase):
