@@ -137,15 +137,6 @@ class CheckTests(unittest.TestCase):
         for name in ["Tether.app", "TetherWidgets.appex"]:
             self.assertTrue(check.DEFAULTS_STORES.get(name) or check.BUNDLE_REASONS.get(name), name)
 
-    def test_both_bundles_list_the_app_groups_defaults(self):
-        self.assertEqual(check.DEFAULTS_STORES, {"Tether.app": {"own", "app group"}, "TetherWidgets.appex": {"app group"}})
-        # Both compile the file that keeps the widgets' state in the group's suite.
-        state = ROOT / "Sources" / "WidgetState.swift"
-        self.assertIn("static let defaults = UserDefaults(suiteName: id)", swift_code(state))
-        self.assertIn('"TetherAppGroup"', swift_code(state))
-        for target in ["Tether", "TetherWidgets"]:
-            self.assertIn(state, target_swift_files(target))
-
     def test_check_counts_getattrlist_in_both_categories(self):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         linked = subprocess.CompletedProcess([], 0, stdout="_getattrlist\n", stderr="")
@@ -382,69 +373,6 @@ class CheckTests(unittest.TestCase):
                 self.assertNotIn(generic, check.SELECTORS)
                 self.assertEqual(check.needed([f"@selector({generic})"]), {})
 
-    def test_each_bundle_lists_the_defaults_stores_its_code_uses(self):
-        # DEFAULTS_STORES comes from reading the code: the files project.yml compiles into each
-        # bundle, shared ones included. A suite is the group's only when it's SharedGroup's, made in
-        # WidgetState.swift from the group's id, and the bundle's own only when it's the demo's
-        # TetherDemo, made in DemoMode.swift; any other suite, or one of those names made in another
-        # file, has to be read and added here. UserDefaults.standard is the bundle's own, and so is each AppStorage,
-        # by the store it's given: none is UserDefaults.standard, and the settings store is the app's
-        # own (see below). A store this doesn't know has to be read and added.
-        suites = {("Sources/WidgetState.swift", "id"): "app group", ("Sources/DemoMode.swift", "Self.settingsSuite"): "own"}
-        self.assertEqual(re.search(r'settingsSuite = "([^"]+)"', swift_code(ROOT / "Sources" / "DemoMode.swift")).group(1),
-                         "TetherDemo")
-        for target, bundle in [("Tether", "Tether.app"), ("TetherWidgets", "TetherWidgets.appex")]:
-            used = set()
-            for path in target_swift_files(target):
-                code = swift_code(path)
-                made = calls(code, "UserDefaults")
-                with self.subTest(bundle=bundle, file=path.name):
-                    # .init(suiteName:) or UserDefaults.init(suiteName:) would make a suite the scan
-                    # can't tie to UserDefaults, so every suiteName: is one of these calls'.
-                    self.assertEqual(suite_labels(code), sum(a.startswith("suiteName:") for a in made),
-                                     "make each suite as UserDefaults(suiteName: ...)")
-                for args in made:
-                    suite = re.fullmatch(r"suiteName: (.+)", args)
-                    with self.subTest(bundle=bundle, file=path.name, args=args):
-                        self.assertIsNotNone(suite)
-                        made = (path.relative_to(ROOT).as_posix(), suite.group(1))
-                        self.assertIn(made, suites)
-                        used.add(suites.get(made))
-                for args in calls(code, "AppStorage"):
-                    with self.subTest(bundle=bundle, file=path.name, args=args):
-                        used.add(app_storage_store(path, args))
-                if re.search(r"\bUserDefaults\.standard\b", masked(code)):
-                    used.add("own")
-            with self.subTest(bundle=bundle):
-                self.assertEqual(check.DEFAULTS_STORES.get(bundle, set()), used)
-        for stores in check.DEFAULTS_STORES.values():
-            self.assertTrue(stores)
-            self.assertLessEqual(stores, set(check.STORE_REASONS))
-
-    def test_the_apps_app_storage_uses_its_own_settings_store(self):
-        # Every @AppStorage in the app is made with store: model.settingsDefaults, but NoticeSwitch's,
-        # whose store is its init's parameter, which its one caller passes model.settingsDefaults. So
-        # none falls back to a store the code doesn't name. settingsDefaults is UserDefaults.standard,
-        # or the demo's suite of the app's own, never the app group's.
-        files = target_swift_files("Tether")
-        made = [(path.name, args) for path in files for args in calls(swift_code(path), "AppStorage")]
-        self.assertTrue(made)
-        stores = [(file, re.search(r"(?:^|, )store: (.+)$", args)) for file, args in made]
-        self.assertTrue(all(store for _, store in stores), made)
-        other = [(file, store.group(1)) for file, store in stores if store.group(1) != "model.settingsDefaults"]
-        self.assertEqual(other, [("NotificationsView.swift", "store")])
-        notices = swift_code(ROOT / "Sources" / "NotificationsView.swift")
-        switch = notices[notices.index("struct NoticeSwitch"):]
-        self.assertIn("init(kind: NoticeKind, store: UserDefaults) {", switch)
-        self.assertNotRegex(masked(notices), r"\b(let|var)\s+store\b|\bstore\s*=[^=]")
-        passed = [args for path in files for args in calls(swift_code(path), "NoticeSwitch")]
-        self.assertEqual(passed, ["kind: kind, store: model.settingsDefaults"])
-        model = (ROOT / "Sources" / "Model.swift").read_text()
-        self.assertEqual(sorted(set(l.strip() for l in model.splitlines() if l.strip().startswith("settingsDefaults ="))),
-                         ["settingsDefaults = .standard", "settingsDefaults = demo?.settingsDefaults() ?? .standard"])
-        demo = (ROOT / "Sources" / "DemoMode.swift").read_text()
-        self.assertNotIn("group.", demo.split("settingsSuite", 1)[1].split("\n", 1)[0])
-
     def test_the_source_scan_reads_calls_however_theyre_written(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "S.swift"
@@ -541,16 +469,6 @@ class CheckTests(unittest.TestCase):
                     (root / "project.yml").write_text("targets:\n  W:\n    sources:\n" + sources)
                     with self.assertRaises(AssertionError):
                         target_swift_files("W", root)
-
-    def test_tethers_code_gets_its_defaults_in_ways_the_check_sees(self):
-        # The check can't see a UserDefaults read only through objectForKey: after it's passed in, so
-        # every one Tether's code makes comes from .standard or a suite, which it sees where it's made.
-        other = [f"{path.relative_to(ROOT)}:{number}"
-                 for folder in ["Sources", "Widgets"] for path in sorted((ROOT / folder).rglob("*.swift"))
-                 for number, line in enumerate(path.read_text().splitlines(), 1)
-                 if any(made in line.split("//", 1)[0] for made in ["UserDefaults()", "UserDefaults.init", "NSUserDefaults"])]
-        self.assertEqual(other, [])
-        self.assertTrue(list((ROOT / "Sources").rglob("*.swift")))
 
     def test_a_bundle_gives_the_reasons_its_calls_need(self):
         app = check.BUNDLE_REASONS["Tether.app"]
@@ -733,6 +651,110 @@ class CheckTests(unittest.TestCase):
 
 # A plist plistlib starts to read as XML and fails on with ExpatError, not ValueError.
 BROKEN_XML = b'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>a</string></dict></plist>'
+
+
+class SourceTests(unittest.TestCase):
+    """What DEFAULTS_STORES says, checked against the code each bundle compiles. build-ipa.sh runs
+    these before it checks the built bundles, so a direct build can't ship a manifest the code has
+    outgrown."""
+
+    def test_both_bundles_list_the_app_groups_defaults(self):
+        self.assertEqual(check.DEFAULTS_STORES, {"Tether.app": {"own", "app group"}, "TetherWidgets.appex": {"app group"}})
+        # Both compile the file that keeps the widgets' state in the group's suite.
+        state = ROOT / "Sources" / "WidgetState.swift"
+        self.assertIn("static let defaults = UserDefaults(suiteName: id)", swift_code(state))
+        self.assertIn('"TetherAppGroup"', swift_code(state))
+        for target in ["Tether", "TetherWidgets"]:
+            self.assertIn(state, target_swift_files(target))
+
+    def test_each_bundle_lists_the_defaults_stores_its_code_uses(self):
+        # DEFAULTS_STORES comes from reading the code: the files project.yml compiles into each
+        # bundle, shared ones included. A suite is the group's only when it's SharedGroup's, made in
+        # WidgetState.swift from the group's id, and the bundle's own only when it's the demo's
+        # TetherDemo, made in DemoMode.swift; any other suite, or one of those names made in another
+        # file, has to be read and added here. UserDefaults.standard is the bundle's own, and so is each AppStorage,
+        # by the store it's given: none is UserDefaults.standard, and the settings store is the app's
+        # own (see below). A store this doesn't know has to be read and added.
+        suites = {("Sources/WidgetState.swift", "id"): "app group", ("Sources/DemoMode.swift", "Self.settingsSuite"): "own"}
+        self.assertEqual(re.search(r'settingsSuite = "([^"]+)"', swift_code(ROOT / "Sources" / "DemoMode.swift")).group(1),
+                         "TetherDemo")
+        for target, bundle in [("Tether", "Tether.app"), ("TetherWidgets", "TetherWidgets.appex")]:
+            used = set()
+            for path in target_swift_files(target):
+                code = swift_code(path)
+                made = calls(code, "UserDefaults")
+                with self.subTest(bundle=bundle, file=path.name):
+                    # .init(suiteName:) or UserDefaults.init(suiteName:) would make a suite the scan
+                    # can't tie to UserDefaults, so every suiteName: is one of these calls'.
+                    self.assertEqual(suite_labels(code), sum(a.startswith("suiteName:") for a in made),
+                                     "make each suite as UserDefaults(suiteName: ...)")
+                for args in made:
+                    suite = re.fullmatch(r"suiteName: (.+)", args)
+                    with self.subTest(bundle=bundle, file=path.name, args=args):
+                        self.assertIsNotNone(suite)
+                        made = (path.relative_to(ROOT).as_posix(), suite.group(1))
+                        self.assertIn(made, suites)
+                        used.add(suites.get(made))
+                for args in calls(code, "AppStorage"):
+                    with self.subTest(bundle=bundle, file=path.name, args=args):
+                        used.add(app_storage_store(path, args))
+                if re.search(r"\bUserDefaults\.standard\b", masked(code)):
+                    used.add("own")
+            with self.subTest(bundle=bundle):
+                self.assertEqual(check.DEFAULTS_STORES.get(bundle, set()), used)
+        for stores in check.DEFAULTS_STORES.values():
+            self.assertTrue(stores)
+            self.assertLessEqual(stores, set(check.STORE_REASONS))
+
+    def test_the_apps_app_storage_uses_its_own_settings_store(self):
+        # Every @AppStorage in the app is made with store: model.settingsDefaults, but NoticeSwitch's,
+        # whose store is its init's parameter, which its one caller passes model.settingsDefaults. So
+        # none falls back to a store the code doesn't name. settingsDefaults is UserDefaults.standard,
+        # or the demo's suite of the app's own, never the app group's.
+        files = target_swift_files("Tether")
+        made = [(path.name, args) for path in files for args in calls(swift_code(path), "AppStorage")]
+        self.assertTrue(made)
+        stores = [(file, re.search(r"(?:^|, )store: (.+)$", args)) for file, args in made]
+        self.assertTrue(all(store for _, store in stores), made)
+        other = [(file, store.group(1)) for file, store in stores if store.group(1) != "model.settingsDefaults"]
+        self.assertEqual(other, [("NotificationsView.swift", "store")])
+        notices = swift_code(ROOT / "Sources" / "NotificationsView.swift")
+        switch = notices[notices.index("struct NoticeSwitch"):]
+        self.assertIn("init(kind: NoticeKind, store: UserDefaults) {", switch)
+        self.assertNotRegex(masked(notices), r"\b(let|var)\s+store\b|\bstore\s*=[^=]")
+        passed = [args for path in files for args in calls(swift_code(path), "NoticeSwitch")]
+        self.assertEqual(passed, ["kind: kind, store: model.settingsDefaults"])
+        model = (ROOT / "Sources" / "Model.swift").read_text()
+        self.assertEqual(sorted(set(l.strip() for l in model.splitlines() if l.strip().startswith("settingsDefaults ="))),
+                         ["settingsDefaults = .standard", "settingsDefaults = demo?.settingsDefaults() ?? .standard"])
+        demo = (ROOT / "Sources" / "DemoMode.swift").read_text()
+        self.assertNotIn("group.", demo.split("settingsSuite", 1)[1].split("\n", 1)[0])
+
+    def test_tethers_code_gets_its_defaults_in_ways_the_check_sees(self):
+        # The check can't see a UserDefaults read only through objectForKey: after it's passed in, so
+        # every one Tether's code makes comes from .standard or a suite, which it sees where it's made.
+        other = [f"{path.relative_to(ROOT)}:{number}"
+                 for folder in ["Sources", "Widgets"] for path in sorted((ROOT / folder).rglob("*.swift"))
+                 for number, line in enumerate(path.read_text().splitlines(), 1)
+                 if any(made in line.split("//", 1)[0] for made in ["UserDefaults()", "UserDefaults.init", "NSUserDefaults"])]
+        self.assertEqual(other, [])
+        self.assertTrue(list((ROOT / "Sources").rglob("*.swift")))
+
+
+class BuildTests(unittest.TestCase):
+    def test_the_build_audits_the_code_before_it_checks_the_bundles(self):
+        # A direct build-ipa.sh run, outside CI, runs SourceTests too, before the check that relies on
+        # DEFAULTS_STORES, and stops when they fail (set -e).
+        script = (ROOT / "scripts" / "build-ipa.sh").read_text()
+        audit = '(cd "$root/scripts" && python3 -B -m unittest -q test_check_privacy_manifest.SourceTests)'
+        self.assertIn("set -euo pipefail", script)
+        self.assertIn(audit, script)
+        self.assertLess(script.index(audit), script.index('python3 "$root/scripts/check_privacy_manifest.py"'))
+        self.assertTrue([n for n in dir(SourceTests) if n.startswith("test_")])
+        # The audit runs the way the build runs it, from scripts/, and passes.
+        run = subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", "test_check_privacy_manifest.SourceTests"],
+                             cwd=ROOT / "scripts", capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
 
 class EntryShapeTests(unittest.TestCase):
