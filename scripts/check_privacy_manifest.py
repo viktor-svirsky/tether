@@ -69,11 +69,19 @@ SHARED = {
 APP_GROUP_REASON = "1C8F.1"
 
 # Bundle: for a category it links, the reasons its manifest has to give, from reading its calls, when
-# the symbol alone can't tell which reason applies. The app keeps its own settings in
-# UserDefaults.standard and @AppStorage (CopiedToast, Model, SettingsView), which is CA92.1; the
-# widgets read only the app group's defaults, which --app-group covers.
+# the symbol alone can't tell which reason applies. In Apple's words, for the app:
+# - CA92.1, defaults "only accessible to the app itself": its own settings in UserDefaults.standard
+#   and @AppStorage (CopiedToast, Model, SettingsView).
+# - C617.1, metadata "of files inside the app container": the log's size, in Caches (DebugLog).
+# - 35F9.1, boot time "to measure the amount of time that has elapsed between events that occurred
+#   within the app or to perform calculations to enable timers": the Go runtime's clock.
+# The widgets read only the app group's defaults, which --app-group covers.
 BUNDLE_REASONS = {
-    "Tether.app": {"NSPrivacyAccessedAPICategoryUserDefaults": {"CA92.1"}},
+    "Tether.app": {
+        "NSPrivacyAccessedAPICategoryUserDefaults": {"CA92.1"},
+        "NSPrivacyAccessedAPICategoryFileTimestamp": {"C617.1"},
+        "NSPrivacyAccessedAPICategorySystemBootTime": {"35F9.1"},
+    },
 }
 
 REVIEWED = {

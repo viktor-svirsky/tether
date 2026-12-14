@@ -140,6 +140,24 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.problems(["_write"], {"NSPrivacyTracking": False}, reasons=app), [])
         self.assertNotIn("TetherWidgets.appex", check.BUNDLE_REASONS, "the widgets use only the app group's defaults")
 
+    def test_the_app_gives_its_log_and_timer_reasons(self):
+        # The log's size is a file in the app's container (C617.1), not a timestamp shown to the
+        # person (DDA9.1), and the Go runtime's clock times things inside the app (35F9.1), not
+        # absolute timestamps (8FFB.1).
+        app = check.BUNDLE_REASONS["Tether.app"]
+        cases = {
+            "NSPrivacyAccessedAPICategoryFileTimestamp": ("_stat", "DDA9.1", "C617.1"),
+            "NSPrivacyAccessedAPICategorySystemBootTime": ("_mach_absolute_time", "8FFB.1", "35F9.1"),
+        }
+        for category, (symbol, wrong, right) in cases.items():
+            with self.subTest(category=category):
+                m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+                    {"NSPrivacyAccessedAPIType": category, "NSPrivacyAccessedAPITypeReasons": [wrong]}]}
+                self.assertEqual(check.problems([symbol], m, reasons=app),
+                                 [f"links {category} but doesn't give {right}, its reasons in BUNDLE_REASONS"])
+                m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = [right]
+                self.assertEqual(check.problems([symbol], m, reasons=app), [])
+
     def test_reasons_cover_a_category_reached_only_through_a_reviewed_getattrlist(self):
         timestamps = "NSPrivacyAccessedAPICategoryFileTimestamp"
         m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
@@ -515,7 +533,7 @@ class ManifestTests(unittest.TestCase):
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
         self.assertEqual(types, self.REASONS)
         self.assertEqual(check.problems([], m), [])
-        self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults"], m, app_group=True,
+        self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults", "_stat", "_mach_absolute_time"], m, app_group=True,
                                         reasons=check.BUNDLE_REASONS["Tether.app"]), [])
 
     # Apple's plutil, which is macOS's own. Swift's toolchain ships another plutil for Linux, with
