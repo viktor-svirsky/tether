@@ -138,6 +138,9 @@ final class StatsCenter {
     /// still on the file. The count kept in the settings goes by the file, and drops only once the file
     /// is trimmed, so it isn't taken off twice.
     private var owedOffScreen = 0
+    /// The file is there but can't be read yet, as before the first unlock after a restart. Nothing is
+    /// sent, and nothing is counted off what a day's send owes, until it can be; each round tries again.
+    private var unread = false
 
     init(defaults: UserDefaults, queue: StatsQueue, config: StatsConfig?, appVersion: String,
          transport: StatsTransport = URLSessionStatsTransport(), now: Date = Date(),
@@ -203,7 +206,8 @@ final class StatsCenter {
             log("stats: the queue from before is deleted")
         }
         if defaults.string(forKey: Stats.sentNotRemovedKey) != nil {
-            let file = queue.load()
+            // Not from a file that can't be read yet, which would look as if the sent rows weren't there.
+            guard let file = queue.read() else { return false }
             if let sent = sentRows(in: file) {
                 guard let kept = try? queue.remove(sent, now: now) else { return false }
                 rows = kept
@@ -257,7 +261,7 @@ final class StatsCenter {
             willChange?()
             guard settle(now: now) else { return }
         }
-        guard expiryOwed || rows.contains(where: { $0.day < oldest }) else { return }
+        guard expiryOwed || unread || rows.contains(where: { $0.day < oldest }) else { return }
         willChange?()
         expireFile(now: now)
     }
@@ -265,7 +269,12 @@ final class StatsCenter {
     /// Trims the file, and the screen with it. When the file can't be rewritten, the screen is trimmed
     /// alone, and nothing is sent until the file is.
     private func expireFile(now: Date) {
-        let file = queue.load()
+        guard let file = queue.read() else {
+            if !unread { log("stats: the queue can't be read yet") }
+            unread = true
+            return
+        }
+        unread = false
         do {
             rows = try queue.expire(now: now)
             expiryOwed = false
@@ -285,7 +294,18 @@ final class StatsCenter {
     private func trimOwed(_ untrimmed: [StatsRow], now: Date) {
         owedOffScreen = 0
         guard let owed = owedRows else { return }
-        setOwed(Self.owedKept(untrimmed, owed: owed, now: now))
+        let kept = Self.owedKept(untrimmed, owed: owed, now: now)
+        setOwed(kept)
+        if kept == 0 { closeDaysSend(now: now) }
+    }
+
+    /// The trim took the last of what a day's send owed, so that send is over: what's left waits for
+    /// the next day, as it would after a send that went through, and not for the next request of this
+    /// one or a failed request's retry.
+    private func closeDaysSend(now: Date) {
+        let next = defaults.object(forKey: Stats.nextSendKey) as? Date ?? .distantPast
+        defaults.set(max(next, now.addingTimeInterval(StatsSchedule.day)), forKey: Stats.nextSendKey)
+        defaults.set(0, forKey: Stats.failuresKey)
     }
 
     private static func owedKept(_ untrimmed: [StatsRow], owed: Int, now: Date) -> Int {
@@ -333,6 +353,7 @@ final class StatsCenter {
             rows = []
             expiryOwed = false
             owedOffScreen = 0
+            unread = false
             for key in [Stats.lastSentKey, Stats.lastSentRowsKey, Stats.nextSendKey, Stats.failuresKey, Stats.owedKey, Stats.onSinceKey] {
                 defaults.removeObject(forKey: key)
             }
@@ -382,7 +403,11 @@ final class StatsCenter {
             return
         }
         let trim = sending == nil
-        let file = owedRows == nil || !trim ? [] : queue.load()
+        // Not onto a file that can't be read yet, since writing would leave only the new rows on it.
+        guard let file = queue.read() else {
+            log("stats: couldn't keep \(new.count) rows: the queue can't be read yet")
+            return
+        }
         do {
             rows = try queue.append(new, now: now, trim: trim)
             if trim { trimOwed(file + new.filter(\.isValid), now: now) }
@@ -412,7 +437,7 @@ final class StatsCenter {
 
     /// Whether a send may go now: on, somewhere to send, the note seen, rows waiting, and its time.
     func isDue(now: Date) -> Bool {
-        guard isOn, config != nil, noteShown, !rows.isEmpty, sending == nil, !unsettled, !expiryOwed else { return false }
+        guard isOn, config != nil, noteShown, !rows.isEmpty, sending == nil, !unsettled, !expiryOwed, !unread else { return false }
         guard let next = defaults.object(forKey: Stats.nextSendKey) as? Date else { return true }
         return now >= next
     }

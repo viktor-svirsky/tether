@@ -510,6 +510,72 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertFalse(stats.isDue(now: now), "and the rest wait for the next day")
     }
 
+    func testWhenTheCapTakesTheLastOwedRowsTheNewOnesWaitForTheNextDay() async {
+        let transport = FakeStatsTransport(statuses: [200, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add((0..<70).map { _ in StatsTests.crash() }, now: now)
+        let first = await stats.send(now: now)
+        XCTAssertEqual(first, .sent(rows: StatsSchedule.maxRows))
+        XCTAssertTrue(stats.isDue(now: now), "20 still owed")
+        stats.add((0..<StatsQueue.maxRows).map { _ in StatsTests.exits() }, now: now)
+        XCTAssertNil(defaults.object(forKey: Stats.owedKey), "the cap took the 20 owed")
+        XCTAssertFalse(stats.isDue(now: now), "so the day's send is over, and the new rows don't go with it")
+        XCTAssertFalse(stats.isDue(now: now.addingTimeInterval(StatsSchedule.day - 1)))
+        XCTAssertTrue(stats.isDue(now: now.addingTimeInterval(StatsSchedule.day)))
+    }
+
+    func testWhenAFailedSendsRowsExpireARowThatCameInMeanwhileWaitsForTheNextDay() async {
+        let transport = FakeStatsTransport(statuses: [500, 200], delay: .milliseconds(100))
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash(day: "2026-10-03")], now: now)
+        async let first = stats.send(now: now)
+        await transport.waitUntilBegun()
+        let late = StatsTests.crash()
+        stats.add([late], now: now)
+        let firstResult = await first
+        XCTAssertEqual(firstResult, .failed)
+        // The row that failed passes 14 days before it's tried again.
+        let retryAt = now.addingTimeInterval(StatsSchedule.day)
+        let retry = await stats.send(now: retryAt)
+        XCTAssertEqual(retry, .notDue, "the late row doesn't go in the failed send's place")
+        XCTAssertEqual(stats.rows, [late])
+        XCTAssertEqual(defaults.integer(forKey: Stats.failuresKey), 0, "that send is over")
+        XCTAssertFalse(stats.isDue(now: retryAt.addingTimeInterval(StatsSchedule.day - 1)))
+        let next = await stats.send(now: retryAt.addingTimeInterval(StatsSchedule.day))
+        XCTAssertEqual(next, .sent(rows: 1))
+    }
+
+    func testAFileThatCantBeReadYetKeepsWhatsOwedAndHoldsTheSend() async throws {
+        try XCTSkipIf(getuid() == 0, "root reads anything")
+        let transport = FakeStatsTransport(statuses: [200, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add((0..<70).map { _ in StatsTests.crash() }, now: now)
+        _ = await stats.send(now: now)
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20)
+        // The iPhone restarts, and the app is woken before the first unlock.
+        let path = queue.url.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path) }
+        XCTAssertNil(queue.read())
+        let relaunched = center(transport)
+        XCTAssertEqual(relaunched.rows, [])
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20, "what's owed isn't counted off a file that can't be read")
+        relaunched.add([StatsTests.exits()], now: now)
+        relaunched.expire(now: now)
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20)
+        XCTAssertFalse(relaunched.isDue(now: now))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+        relaunched.expire(now: now)
+        XCTAssertEqual(relaunched.rows.count, 20, "read once it can be, and the file wasn't written over with the new row")
+        let result = await relaunched.send(now: now)
+        XCTAssertEqual(result, .sent(rows: 20))
+        XCTAssertEqual(queue.load(), [])
+    }
+
     func testAnExpiryThatCantBeWrittenDoesntTakeTheOwedRowsOffTwice() async throws {
         let transport = FakeStatsTransport(statuses: [200, 200])
         let stats = center(transport)

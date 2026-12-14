@@ -27,8 +27,19 @@ struct StatsQueue {
     /// The rows, oldest first. A file that can't be read is treated as empty, and a row in a form the
     /// server doesn't take is skipped.
     func load() -> [StatsRow] {
-        guard let data = try? Data(contentsOf: url),
-              let batch = try? JSONDecoder().decode(Stats.Batch.self, from: data) else { return [] }
+        read() ?? []
+    }
+
+    /// The rows, or nil when the file is there and can't be read yet, as before the iPhone's first
+    /// unlock after a restart. No file, or one in a form this app didn't write, is an empty queue.
+    func read() -> [StatsRow]? {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            return FileManager.default.fileExists(atPath: url.path) ? nil : []
+        }
+        guard let batch = try? JSONDecoder().decode(Stats.Batch.self, from: data) else { return [] }
         return batch.rows.filter(\.isValid)
     }
 
