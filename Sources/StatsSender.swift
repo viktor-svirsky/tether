@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Where stats go: the ingest function's address and its publishable key, from the build's
@@ -155,19 +156,35 @@ final class StatsCenter {
 
     /// Whether a cleanup the file still owes is pending: a stale file, or a sent batch on it.
     private var unsettled: Bool {
-        defaults.bool(forKey: Stats.staleQueueKey) || defaults.data(forKey: Stats.sentNotRemovedKey) != nil
+        defaults.bool(forKey: Stats.staleQueueKey) || defaults.string(forKey: Stats.sentNotRemovedKey) != nil
     }
 
     /// What's waiting while the file can't be put right: nothing from a stale file, and a file's rows
     /// without the batch the server already took.
     private var unsettledRows: [StatsRow] {
         guard !defaults.bool(forKey: Stats.staleQueueKey) else { return [] }
-        return StatsQueue.after(sentNotRemoved, in: queue.load())
+        let rows = queue.load()
+        return Array(rows.dropFirst(sentRows(in: rows)?.count ?? 0))
     }
 
-    private var sentNotRemoved: [StatsRow] {
-        guard let data = defaults.data(forKey: Stats.sentNotRemovedKey) else { return [] }
-        return (try? JSONDecoder().decode(Stats.Batch.self, from: data))?.rows ?? []
+    /// The mark for a batch the server took: its row count and its body's SHA-256. Not the rows, since
+    /// the settings go into backups and the queue's file doesn't.
+    static func sentMark(_ batch: [StatsRow]) -> String? {
+        (try? Stats.body(batch)).map { "\(batch.count) \(digest($0))" }
+    }
+
+    private static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The rows at the front of `rows` that the mark names, or nil when they aren't there.
+    private func sentRows(in rows: [StatsRow]) -> [StatsRow]? {
+        guard let mark = defaults.string(forKey: Stats.sentNotRemovedKey) else { return nil }
+        let parts = mark.split(separator: " ")
+        guard parts.count == 2, let count = Int(parts[0]), count <= rows.count else { return nil }
+        let front = Array(rows.prefix(count))
+        guard let body = try? Stats.body(front), Self.digest(body) == parts[1] else { return nil }
+        return front
     }
 
     /// Does what the file still owes before anything reads it: deletes a stale one, and takes a sent
@@ -178,11 +195,17 @@ final class StatsCenter {
             defaults.removeObject(forKey: Stats.staleQueueKey)
             log("stats: the queue from before is deleted")
         }
-        if defaults.data(forKey: Stats.sentNotRemovedKey) != nil {
-            guard let kept = try? queue.remove(sentNotRemoved, now: now) else { return false }
+        if defaults.string(forKey: Stats.sentNotRemovedKey) != nil {
+            if let sent = sentRows(in: queue.load()) {
+                guard let kept = try? queue.remove(sent, now: now) else { return false }
+                rows = kept
+                log("stats: the sent rows are off the queue")
+            } else {
+                // Only this center writes the file, and not while the mark stands, so this is a file
+                // that changed under it. Nothing on it can be told apart as sent.
+                log("stats: the sent rows weren't at the queue's front")
+            }
             defaults.removeObject(forKey: Stats.sentNotRemovedKey)
-            rows = kept
-            log("stats: the sent rows are off the queue")
         }
         return true
     }
@@ -205,7 +228,7 @@ final class StatsCenter {
         do {
             rows = try queue.remove(batch, now: now)
         } catch {
-            defaults.set(try? Stats.body(batch), forKey: Stats.sentNotRemovedKey)
+            defaults.set(Self.sentMark(batch), forKey: Stats.sentNotRemovedKey)
             rows = StatsQueue.after(batch, in: rows)
             log("stats: couldn't take \(batch.count) sent rows off the queue: \(error)")
         }

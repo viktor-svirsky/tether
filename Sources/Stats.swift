@@ -21,7 +21,8 @@ enum Stats {
     /// When stats were last turned on, or first seen on. A report about time before it is dropped, so
     /// nothing from while they were off goes out (#431).
     static let onSinceKey = "stats.onSince"
-    /// The rows of a batch the server took, as a body, while taking them off the queue's file failed.
+    /// A batch the server took, while taking it off the queue's file failed: its row count and SHA-256,
+    /// never the rows themselves, see `StatsCenter.sentMark`.
     /// Until they're off, nothing is sent, so they don't go twice.
     static let sentNotRemovedKey = "stats.sentNotRemoved"
     /// The queue's file should be gone, since stats were turned off, and deleting it failed. Until it's

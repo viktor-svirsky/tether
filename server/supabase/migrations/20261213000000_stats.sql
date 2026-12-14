@@ -45,13 +45,15 @@ revoke all on table public.daily_exits from anon, authenticated;
 -- Adds a batch the ingest function already checked. Checked again here, row by row: a row the
 -- tables refuse is skipped, not the batch, and a call stack too big to keep is left off its report.
 --
--- Each table takes a fixed number of bytes a day, counted as the rows' own size: 2 MB of
--- diagnostics and 512 KB of exits. The publishable key is in every release and the version is the
+-- Each table takes a fixed number of bytes a day, counted as each row's own size plus 64 bytes for
+-- what a row costs beside it (its header, its line pointer and its two index entries): 1 MB of
+-- diagnostics and 256 KB of exits. The publishable key is in every release and the version is the
 -- sender's to say, so a cap per version or a count of rows wouldn't hold back a flood. A cap on
--- bytes does: with crash reports kept 90 days and exits 180, the tables and their indexes stay under
--- about 320 MB, and a free project goes read-only at 500 MB. A flood can still crowd out a day's real
--- reports, but only that day's. Batches go in one at a time, so two at once can't both slip under a
--- cap. Returns how many went in, were refused and were over the day's cap.
+-- bytes does: with diagnostics kept 90 days and exits 180, that counts to about 135 MB, and even at
+-- twice that on disk, for pages, TOAST and rows waiting for vacuum, the tables stay well under the
+-- 500 MB at which a free project goes read-only. A flood can still crowd out a day's real reports,
+-- but only that day's. Batches go in one at a time, so two at once can't both slip under a cap.
+-- Returns how many went in, were refused and were over the day's cap.
 create function public.ingest_stats(batch jsonb)
 returns jsonb
 language plpgsql
@@ -62,8 +64,9 @@ declare
   inserted int := 0;
   refused int := 0;
   capped int := 0;
-  diagnostics_budget constant bigint := 2 * 1024 * 1024;
-  exits_budget constant bigint := 512 * 1024;
+  diagnostics_budget constant bigint := 1024 * 1024;
+  exits_budget constant bigint := 256 * 1024;
+  row_overhead constant int := 64;
   diagnostics_bytes bigint;
   exits_bytes bigint;
   size int;
@@ -74,9 +77,9 @@ begin
   end if;
   -- Held until this call's transaction ends: the sums below stay true while it inserts.
   perform pg_advisory_xact_lock(hashtext('public.ingest_stats'));
-  select coalesce(sum(pg_column_size(d.*)), 0) into diagnostics_bytes
+  select coalesce(sum(pg_column_size(d.*) + row_overhead), 0) into diagnostics_bytes
     from public.diagnostics d where d.received = current_date;
-  select coalesce(sum(pg_column_size(e.*)), 0) into exits_bytes
+  select coalesce(sum(pg_column_size(e.*) + row_overhead), 0) into exits_bytes
     from public.daily_exits e where e.received = current_date;
   for r in select value from jsonb_array_elements(batch) loop
     if (r ->> 'type' = 'diagnostic' and diagnostics_bytes >= diagnostics_budget)
@@ -99,12 +102,12 @@ begin
                 (r ->> 'exception_type')::int, (r ->> 'exception_code')::bigint, (r ->> 'signal')::int, r ->> 'hang_length',
                 stack)
         returning pg_column_size(d.*) into size;
-        diagnostics_bytes := diagnostics_bytes + size;
+        diagnostics_bytes := diagnostics_bytes + size + row_overhead;
       elsif r ->> 'type' = 'daily_exits' then
         insert into public.daily_exits as e (day, app_version, ios_major, iphone_family, background, foreground)
         values ((r ->> 'day')::date, r ->> 'app_version', (r ->> 'ios_major')::smallint, r ->> 'iphone_family', r -> 'background', r -> 'foreground')
         returning pg_column_size(e.*) into size;
-        exits_bytes := exits_bytes + size;
+        exits_bytes := exits_bytes + size + row_overhead;
       else
         raise check_violation;
       end if;

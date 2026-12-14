@@ -63,7 +63,7 @@ exception when raise_exception then
   if sqlerrm = 'took 51 rows' then raise; end if;
 end $$;
 
--- Big crash reports stop at the day's 2 MB, and exits still go in.
+-- Big crash reports stop at the day's 1 MB, and exits still go in.
 do $$
 declare
   result jsonb;
@@ -76,7 +76,7 @@ begin
     capped := capped + (result ->> 'capped')::int;
   end loop;
   if capped = 0 or inserted + capped <> 90 then raise exception 'no cap on diagnostics: % in, % capped', inserted, capped; end if;
-  if (select sum(pg_column_size(d.*)) from public.diagnostics d) > 2 * 1024 * 1024 + 65536 then
+  if (select sum(pg_column_size(d.*) + 64) from public.diagnostics d) > 1024 * 1024 + 65536 + 64 then
     raise exception 'diagnostics passed their budget by more than a row';
   end if;
   perform pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.exits())),
@@ -85,7 +85,7 @@ begin
     '{"inserted": 0, "refused": 0, "capped": 1}', 'a small report once the day is full');
 end $$;
 
--- Exits stop at the day's 512 KB.
+-- Exits stop at the day's 256 KB, counting 64 bytes a row beside its own size.
 do $$
 declare
   result jsonb;
@@ -96,7 +96,7 @@ begin
     capped := capped + (result ->> 'capped')::int;
   end loop;
   if capped = 0 then raise exception 'no cap on exits'; end if;
-  if (select sum(pg_column_size(e.*)) from public.daily_exits e) > 512 * 1024 + 1024 then
+  if (select sum(pg_column_size(e.*) + 64) from public.daily_exits e) > 256 * 1024 + 1024 then
     raise exception 'exits passed their budget by more than a row';
   end if;
 end $$;

@@ -55,6 +55,29 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertFalse(String(decoding: try Stats.body(queue.load()), as: UTF8.self).contains("10.0.0.7"))
     }
 
+    func testTheQueueIsLeftOutOfBackups() throws {
+        try queue.append([StatsTests.crash()], now: now)
+        XCTAssertEqual(try queue.url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        try queue.append([StatsTests.exits()], now: now)
+        XCTAssertEqual(try queue.url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true,
+                       "and still after the next write, which is a new file")
+    }
+
+    func testAMarkThatDoesntMatchTheFilesFrontIsDroppedAndNothingIsTakenOff() async throws {
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        let crash = StatsTests.crash(), exits = StatsTests.exits()
+        stats.add([crash, exits], now: now)
+        defaults.set(StatsCenter.sentMark([exits]), forKey: Stats.sentNotRemovedKey)
+        XCTAssertFalse(stats.isDue(now: now), "nothing goes while a mark stands")
+        stats.expire(now: now)
+        XCTAssertNil(defaults.string(forKey: Stats.sentNotRemovedKey))
+        XCTAssertEqual(queue.load(), [crash, exits], "the front isn't the marked batch, so it stays")
+        let result = await stats.send(now: now)
+        XCTAssertEqual(result, .sent(rows: 2))
+    }
+
     func testRowsOlderThan14DaysAreDroppedUnsent() throws {
         try queue.append([StatsTests.crash(day: "2026-10-02"), StatsTests.crash(day: "2026-10-03"), StatsTests.exits()], now: now)
         XCTAssertEqual(queue.load().map(\.day), ["2026-10-03", "2026-10-17"])
@@ -567,7 +590,9 @@ extension StatsSenderTests {
         XCTAssertEqual(result, .sent(rows: 2), "the server took them")
         XCTAssertEqual(stats.rows, [], "so they're off the screen")
         XCTAssertEqual(queue.load(), [crash, exits], "though still on the file")
-        XCTAssertNotNil(defaults.data(forKey: Stats.sentNotRemovedKey))
+        let mark = try XCTUnwrap(defaults.string(forKey: Stats.sentNotRemovedKey))
+        XCTAssertEqual(mark, StatsCenter.sentMark([crash, exits]))
+        XCTAssertNotNil(mark.wholeMatch(of: #/2 [0-9a-f]{64}/#), "a count and a hash, not the rows: the settings go into backups")
         XCTAssertTrue(lines.lines.contains { $0.hasPrefix("stats: couldn't take 2 sent rows off the queue") })
 
         let later = now.addingTimeInterval(2 * 86_400)
@@ -586,7 +611,7 @@ extension StatsSenderTests {
         try writable()
         stats.expire(now: later)
         XCTAssertEqual(queue.load(), [])
-        XCTAssertNil(defaults.data(forKey: Stats.sentNotRemovedKey))
+        XCTAssertNil(defaults.string(forKey: Stats.sentNotRemovedKey))
         stats.add([exits], now: later)
         XCTAssertEqual(stats.rows, [exits])
         let next = await stats.send(now: later)

@@ -28,10 +28,11 @@ Nobody reads the tables through the API: row-level security is on with no policy
    every row against the same rules as the app (`validate.ts`). A row that doesn't fit is refused on
    its own and the rest go in.
 3. It calls `public.ingest_stats` with the secret key from `SUPABASE_SECRET_KEYS`. The database checks
-   each row again and takes at most 2 MB of crash reports and 512 KB of exits a day, one batch at a
-   time. With diagnostic reports kept 90 days and exits 180, that keeps the tables and their indexes under
-   about 320 MB, so the public key can't push a free project past its 500 MB. A flood can still crowd
-   out one day's real reports. On a paid plan the two budgets at the top of `ingest_stats` can go up.
+   each row again and takes at most 1 MB of diagnostic reports and 256 KB of exits a day, counting
+   64 bytes a row for what Postgres keeps beside it, one batch at a time. With diagnostic reports kept
+   90 days and exits 180, that counts to about 135 MB, and stays well under a free project's 500 MB
+   even at twice that on disk, so the public key can't push the project past it. A flood can still
+   crowd out one day's real reports. On a paid plan the two budgets at the top of `ingest_stats` can go up.
 4. It answers `200` with how many went in, were refused and were over the cap. The app deletes the
    batch on any 2xx, drops it on a 4xx other than 429, and tries again later on a 429, 5xx or no answer.
 

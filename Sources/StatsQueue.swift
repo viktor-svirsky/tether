@@ -1,7 +1,7 @@
 import Foundation
 
 /// The rows waiting to be sent (#431): one JSON file, `stats-queue.json` in Application Support,
-/// readable after the first unlock so a background round can add to it. At most 200 rows or 256 KB,
+/// readable after the first unlock so a background round can add to it, and left out of backups. At most 200 rows or 256 KB,
 /// the oldest dropped first, and rows older than 14 days are dropped unsent.
 struct StatsQueue {
     let url: URL
@@ -80,6 +80,13 @@ struct StatsQueue {
         #else
         try Stats.body(rows).write(to: url, options: .atomic)
         #endif
+        // Not in the iPhone's backups: what's waiting stays on this iPhone, and goes once it's sent or
+        // turned off. Set after every write, since an atomic write is a new file. A failure here
+        // doesn't undo the write, so it doesn't fail it.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var file = url
+        try? file.setResourceValues(values)
     }
 
     /// Rows from within the last 14 days, at most 200, and at most 256 KB encoded: the newest kept.
