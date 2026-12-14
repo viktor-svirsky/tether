@@ -30,24 +30,51 @@ struct StatsQueue {
         read() ?? []
     }
 
-    /// The rows, or nil when the file is there and can't be read yet, as before the iPhone's first
-    /// unlock after a restart. No file, or one in a form this app didn't write, is an empty queue.
+    /// The rows, or nil when the file can't be read yet, as before the iPhone's first unlock after a
+    /// restart. Only a file the error says isn't there is an empty queue, so a folder that can't be
+    /// looked into isn't taken for one with nothing in it. A file in a form this app didn't write is
+    /// an empty queue too.
     func read() -> [StatsRow]? {
         let data: Data
         do {
             data = try Data(contentsOf: url)
         } catch {
-            return FileManager.default.fileExists(atPath: url.path) ? nil : []
+            return Self.isMissing(error) ? [] : nil
         }
         guard let batch = try? JSONDecoder().decode(Stats.Batch.self, from: data) else { return [] }
         return batch.rows.filter(\.isValid)
+    }
+
+    /// The file can't be read yet, so nothing on it is changed.
+    struct Unreadable: Error {}
+
+    /// What every change to the file starts from: the rows as they're on it, never a file that can't
+    /// be read taken as empty, which would write over or delete what's on it.
+    private func snapshot() throws -> [StatsRow] {
+        guard let rows = read() else { throw Unreadable() }
+        return rows
+    }
+
+    /// Whether `error` says the file, or a folder on its way, isn't there.
+    static func isMissing(_ error: Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSCocoaErrorDomain,
+           [CocoaError.fileNoSuchFile.rawValue, CocoaError.fileReadNoSuchFile.rawValue].contains(error.code) {
+            return true
+        }
+        if error.domain == NSPOSIXErrorDomain, error.code == Int(ENOENT) { return true }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError,
+           underlying.domain == NSPOSIXErrorDomain, underlying.code == Int(ENOENT) {
+            return true
+        }
+        return false
     }
 
     /// Adds rows, then trims: too old, too many, too big. Returns what's kept. While a send is on its
     /// way nothing is trimmed (`trim: false`), so the rows it carries stay at the front until it returns.
     @discardableResult
     func append(_ rows: [StatsRow], now: Date, trim: Bool = true) throws -> [StatsRow] {
-        let all = load() + rows.filter(\.isValid)
+        let all = try snapshot() + rows.filter(\.isValid)
         let kept = trim ? Self.trim(all, now: now) : all
         try save(kept)
         return kept
@@ -57,7 +84,7 @@ struct StatsQueue {
     /// also with nothing new coming in. Returns what's kept.
     @discardableResult
     func expire(now: Date) throws -> [StatsRow] {
-        let rows = load()
+        let rows = try snapshot()
         let kept = Self.trim(rows, now: now)
         if kept != rows { try save(kept) }
         return kept
@@ -69,7 +96,7 @@ struct StatsQueue {
     /// just like a sent one, is behind them and stays.
     @discardableResult
     func remove(_ sent: [StatsRow], now: Date) throws -> [StatsRow] {
-        let kept = Self.trim(Self.after(sent, in: load()), now: now)
+        let kept = Self.trim(Self.after(sent, in: try snapshot()), now: now)
         try save(kept)
         return kept
     }
@@ -87,9 +114,7 @@ struct StatsQueue {
     func delete() throws {
         do {
             try FileManager.default.removeItem(at: url)
-        } catch let error as CocoaError where error.code == .fileNoSuchFile {
-            return
-        } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT) {
+        } catch let error where Self.isMissing(error) {
             return
         }
     }

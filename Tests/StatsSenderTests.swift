@@ -584,6 +584,53 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(queue.load(), [])
     }
 
+    func testAFolderThatCantBeLookedIntoIsntAnEmptyQueue() throws {
+        try XCTSkipIf(getuid() == 0, "root reads anything")
+        let stats = center()
+        let crash = StatsTests.crash()
+        stats.add([crash], now: now)
+        XCTAssertEqual(StatsQueue(url: directory.appendingPathComponent("none/stats-queue.json")).read(), [], "no folder is no file")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: directory.path)
+        addTeardownBlock { [directory] in
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory!.path)
+        }
+        XCTAssertNil(queue.read(), "the file is there, though it can't be seen")
+        XCTAssertThrowsError(try queue.append([StatsTests.exits()], now: now))
+        XCTAssertThrowsError(try queue.expire(now: now))
+        XCTAssertThrowsError(try queue.remove([crash], now: now))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        XCTAssertEqual(queue.load(), [crash], "and none of them changed it")
+    }
+
+    func testASentBatchWhoseFileCantBeReadWhenItsBackIsTakenOffOnceItCanBe() async throws {
+        try XCTSkipIf(getuid() == 0, "root reads anything")
+        let transport = FakeStatsTransport(statuses: [200, 200], held: true)
+        let stats = center(transport)
+        stats.markNoteShown()
+        let sent = StatsTests.crash()
+        stats.add([sent], now: now)
+        async let result = stats.send(now: now)
+        await transport.waitUntilBegun()
+        let late = StatsTests.exits()
+        stats.add([late], now: now)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: directory.path)
+        addTeardownBlock { [directory] in
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory!.path)
+        }
+        transport.release()
+        let answer = await result
+        XCTAssertEqual(answer, .sent(rows: 1))
+        XCTAssertNotNil(defaults.string(forKey: Stats.sentNotRemovedKey), "remembered, not taken off a file read as empty")
+        XCTAssertEqual(stats.rows, [late])
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        XCTAssertEqual(queue.load(), [sent, late], "the file was left as it was")
+        stats.expire(now: now)
+        XCTAssertNil(defaults.string(forKey: Stats.sentNotRemovedKey))
+        XCTAssertEqual(queue.load(), [late], "the sent row is off once the file can be read, and the late one stays")
+        XCTAssertEqual(transport.bodies.count, 1, "and it isn't sent again")
+    }
+
     func testAnExpiryThatCantBeWrittenDoesntTakeTheOwedRowsOffTwice() async throws {
         let transport = FakeStatsTransport(statuses: [200, 200])
         let stats = center(transport)
