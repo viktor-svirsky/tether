@@ -1397,6 +1397,20 @@ final class HotspotSessionTests: XCTestCase {
                         "WireGuard: the code for the next device can't be saved: Full()"])
     }
 
+    /// The problem says what failed and that Tether tries again, and leaves where to share the log
+    /// to the screen that shows it, which has the button (#408). Gone once a later try saves one.
+    func testTheNextCodesProblemSaysWhatFailed() {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        secrets.savesFail = true
+        session.openAddWindow()
+        XCTAssertEqual(session.wireGuardReadyProblem, "The code for the next device can't be saved. Tether tries again by itself.")
+        secrets.savesFail = false
+        session.syncWithHotspot()
+        XCTAssertNil(session.wireGuardReadyProblem)
+    }
+
     func testARenameThatCantBeSavedSaysSoUntilAChangeSaves() throws {
         makeSession()
         let peer = try XCTUnwrap(devices.connectReady())

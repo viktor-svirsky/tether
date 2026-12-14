@@ -229,6 +229,36 @@ final class StatusCardTests: TetherUITestCase {
         }
     }
 
+    /// A row that opens something ends in a mark that says what (#411): Home's device rows and
+    /// Settings' Diagnostics, Help and Share the log. A row that only shows more on the spot, like
+    /// the wake help, has none. Read from the row's trailing end, where only the mark is drawn.
+    func testRowsThatOpenSomethingEndInAMark() throws {
+        launch(.sharing)
+        try assertMark(true, at: reveal(element("device.iPad")), "a device's row")
+        openSettings()
+        for (id, marked) in [("settings.diagnostics", true), ("settings.help", true), ("settings.log", true), ("settings.wake", false)] {
+            try assertMark(marked, at: reveal(element(id)), id)
+        }
+    }
+
+    /// Whether anything stands out from the paper at the row's trailing end: the mark is in the
+    /// secondary colour, well above the dot grid's 1.2:1, and nothing else is drawn there.
+    private func assertMark(_ marked: Bool, at row: XCUIElement, _ name: String,
+                            file: StaticString = #filePath, line: UInt = #line) throws {
+        waitUntilStill(row)
+        let f = row.frame
+        let end = CGRect(x: f.maxX - 56, y: f.minY + 4, width: 56, height: max(f.height - 8, 1))
+        let px = try pixels(of: end)
+        let counts = Dictionary(px.map { ($0, 1) }, uniquingKeysWith: +)
+        let paper = try XCTUnwrap(counts.max { $0.value < $1.value }?.key)
+        let drawn = px.filter { ContrastReading.contrast($0, paper) >= 3 }.count
+        if marked {
+            XCTAssertGreaterThan(drawn, 10, "\(name) has no mark at its end", file: file, line: line)
+        } else {
+            XCTAssertEqual(drawn, 0, "\(name) has a mark, but it opens nothing", file: file, line: line)
+        }
+    }
+
     /// Light, dark, and light at the largest text size.
     private static let appearances: [(XCUIDevice.Appearance, [String])] = [
         (.light, []), (.dark, []),
