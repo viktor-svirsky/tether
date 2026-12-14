@@ -48,12 +48,13 @@ defaults, so it doesn't give 1C8F.1. The check can't see which keys a bundle rea
 the managed configuration keys alone, doesn't stand in for CA92.1.
 
 The one exception is a bundle in GROUP_ONLY, whose code was read to reach UserDefaults only through
-its app group's suite: it gives 1C8F.1 alone. That holds only while its executable shows nothing
-else, so it has to be signed into an app group, and every UserDefaults symbol it links has to be in
-GROUP_ONLY_SYMBOLS: the class, initWithSuiteName: and the key getters and setters. Anything that can
-reach another store, like standardUserDefaults, AppStorage, addSuiteNamed: or a domain method,
-fails the build. What the executable can't show, the name a suite is opened with, the tests pin
-from the widgets' source (WidgetSourceTests in test_check_privacy_manifest.py).
+its app group's suite: it gives 1C8F.1 and no other reason. That holds only while its executable
+shows nothing else, so it has to be signed into an app group, and every UserDefaults symbol it links
+has to be in GROUP_ONLY_SYMBOLS: the class, initWithSuiteName: and the key getters and setters.
+Anything that can reach another store, like standardUserDefaults, AppStorage, addSuiteNamed: or a
+domain method, fails the build. What the executable can't show, the name a suite is opened with,
+WidgetSourceTests in test_check_privacy_manifest.py reads from the source the widget target
+compiles, and build-ipa.sh runs it before this check.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
@@ -374,8 +375,10 @@ def problems(symbols, manifest, reasons=None, app_group=False, group_only=False)
         if app_group and APP_GROUP_REASON not in given:
             out.append(f"is signed into an app group but doesn't give {APP_GROUP_REASON}, "
                        f"the group's defaults' reason, for {defaults}")
-    if group_only and OWN_DEFAULTS_REASON in given:
-        out.append(f"gives {OWN_DEFAULTS_REASON} for {defaults} but reaches UserDefaults only through its app group's suite")
+    # 1C8F.1 alone: any other reason would say it reads another store, or keys it doesn't.
+    if group_only and given - {APP_GROUP_REASON}:
+        out.append(f"gives {', '.join(sorted(given - {APP_GROUP_REASON}))} for {defaults} but reaches UserDefaults "
+                   "only through its app group's suite")
     if not app_group and APP_GROUP_REASON in given:
         out.append(f"gives {APP_GROUP_REASON} for {defaults} but isn't signed into an app group")
     for category, wanted in sorted(reasons.items()):

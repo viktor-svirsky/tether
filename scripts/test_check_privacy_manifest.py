@@ -1,5 +1,6 @@
 # Tests for check_privacy_manifest.py and the manifests themselves (#429). Run with
 # `python3 scripts/test_check_privacy_manifest.py`, CI runs them too.
+import fnmatch
 import io
 import os
 import plistlib
@@ -15,6 +16,7 @@ from pathlib import Path
 import check_privacy_manifest as check
 
 ROOT = Path(__file__).resolve().parent.parent
+READ_TEXT = Path.read_text
 
 
 # The UserDefaults problems, as problems() words them.
@@ -367,6 +369,11 @@ class CheckTests(unittest.TestCase):
         # Its own defaults' reason would say it has some.
         self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), app_group=True, group_only=True), [NOT_OWN])
         self.assertEqual(check.problems(links, with_reasons("CA92.1"), app_group=True, group_only=True), [GROUP, NOT_OWN])
+        # Nor any other reason: the managed configuration's says it reads keys it doesn't.
+        self.assertEqual(check.problems(links, with_reasons("1C8F.1", "AC6B.1"), app_group=True, group_only=True),
+                         [NOT_OWN.replace("CA92.1", "AC6B.1")])
+        self.assertEqual(check.problems(links, with_reasons("AC6B.1", "CA92.1", "1C8F.1"), app_group=True, group_only=True),
+                         [NOT_OWN.replace("CA92.1", "AC6B.1, CA92.1")])
         # Outside an app group a suite is the bundle's own, so it can't be group-only there.
         self.assertEqual(check.problems(links, with_reasons("1C8F.1"), group_only=True), [UNGROUPED, OUTSIDE])
         # Undeclared, the missing category is the problem, as for any bundle.
@@ -1023,18 +1030,6 @@ class WidgetSourceTests(unittest.TestCase):
     new one, fails here until someone reads it: one that opens another store takes the widgets out
     of GROUP_ONLY, and their manifest gives CA92.1 too."""
 
-    # The widget target's sources in project.yml, as XcodeGen reads them.
-    SOURCES = """\
-    sources:
-      - path: Widgets
-        excludes: [PrivacyInfo.xcprivacy]
-      - path: Widgets/PrivacyInfo.xcprivacy
-        buildPhase: resources
-      - Sources/TetherShared.swift
-      - Sources/WidgetState.swift
-      - Sources/Copy.swift
-"""
-
     # Words that every way of reaching defaults has in it, in any case: UserDefaults, NSUserDefaults,
     # @AppStorage and its store, a suite or domain, CFPreferences, .standard.
     WORDS = ("defaults", "appstorage", "suite", "domain", "preferences", "standard")
@@ -1051,24 +1046,94 @@ class WidgetSourceTests(unittest.TestCase):
         ("Sources/WidgetState.swift", "/// The signature really carries the group. Without it `UserDefaults(suiteName:)` still gives a"),
     ]
 
-    # Every file in Widgets: a new one, Swift, Objective-C or C, isn't in the inventory below until
-    # someone adds it, and then its lines are read like the others.
-    WIDGETS = ["Info.plist", "PrivacyInfo.xcprivacy", "TetherWidgets.entitlements", "TetherWidgets.swift"]
+    # What a target compiles: Swift, Objective-C, C and C++, and their headers.
+    CODE = {".swift", ".m", ".mm", ".c", ".cc", ".cpp", ".h", ".hpp"}
+
+    def sources(self):
+        """The widget target's sources key in project.yml, as (path, excludes, build phase), for the
+        shapes it uses: a path alone, or path with excludes and buildPhase. Anything else fails, so
+        an entry this can't read can't be left out of the scan."""
+        lines = [line.split(" #", 1)[0].rstrip() for line in (ROOT / "project.yml").read_text().splitlines()]
+        lines = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
+        start = lines.index("  TetherWidgets:")
+        end = next((i for i in range(start + 1, len(lines)) if not lines[i].startswith("   ")), len(lines))
+        target = lines[start + 1:end]
+        indent = lambda line: len(line) - len(line.lstrip())
+        keys = [i for i, line in enumerate(target) if indent(line) == 4]
+        self.assertEqual([target[i] for i in keys].count("    sources:"), 1, "one sources key, as a block list")
+        first = target.index("    sources:") + 1
+        body = target[first:next((i for i in keys if i >= first), len(target))]
+        entries = []
+        for line in body:
+            text = line.strip()
+            if text.startswith("- "):
+                text = text[2:].strip()
+                entries.append({} if text.startswith("path:") else {"path": text.strip("\"'")})
+            self.assertTrue(entries, line)
+            if ":" in text and not text.startswith(("- ", "/")):
+                key, value = (part.strip() for part in text.split(":", 1))
+                self.assertIn(key, {"path", "excludes", "buildPhase"}, f"a sources key this can't read: {line}")
+                if key == "excludes":
+                    self.assertTrue(value.startswith("[") and value.endswith("]"), f"excludes as a flow list: {line}")
+                    value = [v.strip().strip("\"'") for v in value[1:-1].split(",") if v.strip()]
+                else:
+                    value = value.strip("\"'")
+                self.assertNotIn(key, entries[-1], line)
+                entries[-1][key] = value
+        for entry in entries:
+            self.assertIn("path", entry, entries)
+        return [(e["path"], e.get("excludes", []), e.get("buildPhase")) for e in entries]
 
     def files(self):
-        return [ROOT / "Widgets" / "TetherWidgets.swift"] + [ROOT / "Sources" / n for n in ("TetherShared.swift", "WidgetState.swift", "Copy.swift")]
+        """The code the widget target compiles, from sources(): each path that isn't only copied as a
+        resource, a folder read through, less its excludes."""
+        out = []
+        for path, excludes, phase in self.sources():
+            if phase == "resources":
+                continue
+            self.assertIsNone(phase, f"{path} is in a build phase this can't read")
+            root = ROOT / path
+            self.assertTrue(root.exists(), path)
+            found = sorted(f for f in root.rglob("*") if f.is_file()) if root.is_dir() else [root]
+            for f in found:
+                inside = f.relative_to(root).as_posix() if root.is_dir() else f.name
+                if f.suffix in self.CODE and not any(fnmatch.fnmatch(inside, x) or fnmatch.fnmatch(f.name, x) for x in excludes):
+                    out.append(f)
+        return out
 
-    def test_the_widget_target_builds_these_sources(self):
+    def test_the_widget_target_compiles_these_sources(self):
+        self.assertEqual(self.sources(), [
+            ("Widgets", ["PrivacyInfo.xcprivacy"], None), ("Widgets/PrivacyInfo.xcprivacy", [], "resources"),
+            ("Sources/TetherShared.swift", [], None), ("Sources/WidgetState.swift", [], None), ("Sources/Copy.swift", [], None),
+        ])
+        self.assertEqual([f.relative_to(ROOT).as_posix() for f in self.files()],
+                         ["Widgets/TetherWidgets.swift", "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift"])
+
+    def project(self, text):
+        """project.yml reads as text."""
+        return mock.patch("pathlib.Path.read_text", autospec=True,
+                          side_effect=lambda path, *a, **k: text if path == ROOT / "project.yml" else READ_TEXT(path, *a, **k))
+
+    def test_it_reads_whatever_the_widget_target_would_compile(self):
+        # A source added after the others, code of another language in Widgets, or a reformatted
+        # list is read; a picture or a resource isn't; an entry it can't read fails.
         project = (ROOT / "project.yml").read_text()
-        target = project[project.index("\n  TetherWidgets:\n") + 1:]
-        lines = target.splitlines(keepends=True)
-        self.assertEqual(lines[:3], ["  TetherWidgets:\n", "    type: app-extension\n", "    platform: iOS\n"])
-        # The whole sources key: from it to the target's next key, so nothing can follow Copy.swift.
-        start = lines.index("    sources:\n")
-        end = next(i for i in range(start + 1, len(lines)) if lines[i].startswith("    ") and not lines[i].startswith("     "))
-        self.assertEqual("".join(lines[start:end]), self.SOURCES)
-        self.assertEqual(sorted(p.relative_to(ROOT / "Widgets").as_posix() for p in (ROOT / "Widgets").rglob("*") if p.is_file()),
-                         self.WIDGETS)
+        extra = Path(tempfile.mkdtemp(dir=ROOT / "Widgets"))
+        self.addCleanup(shutil.rmtree, extra)
+        for name in ("Flags.m", "Icon.png"):
+            (extra / name).write_text("")
+        rel = extra.relative_to(ROOT / "Widgets").as_posix()
+        appended = project.replace("      - Sources/Copy.swift\n", "      - Sources/Copy.swift\n      - \"Sources/Model.swift\"  # more\n")
+        self.assertNotEqual(appended, project)
+        with self.project(appended):
+            names = [f.relative_to(ROOT).as_posix() for f in self.files()]
+        self.assertIn("Sources/Model.swift", names)
+        self.assertIn(f"Widgets/{rel}/Flags.m", names)
+        self.assertNotIn(f"Widgets/{rel}/Icon.png", names)
+        for broken in ["      - Sources/Copy.swift\n        type: folder\n", "      - path: Sources/Copy.swift\n        includes: [a]\n"]:
+            text = project.replace("      - Sources/Copy.swift\n", broken)
+            with self.subTest(entry=broken), self.project(text), self.assertRaises(AssertionError):
+                self.files()
 
     def test_the_widgets_ask_for_the_group_they_are_signed_into(self):
         # build-ipa.sh signs both bundles into the app's TetherAppGroup and checks the widgets'
