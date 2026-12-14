@@ -352,8 +352,12 @@ class CheckTests(unittest.TestCase):
             path = Path(d) / "S.swift"
             path.write_text('@AppStorage("k") var a = 1 // AppStorage(note)\n/* AppStorage(old) */\n'
                             '_b = AppStorage(\n    wrappedValue: f(1), // first\n    "k",\n    store: store\n)\n'
-                            'let c = MyAppStorage(x); d.AppStorage(y)\n')
-            self.assertEqual(calls(swift_code(path), "AppStorage"), ['"k"', 'wrappedValue: f(1), "k", store: store'])
+                            'let c = MyAppStorage(x); d.AppStorage(y); e.SwiftUI.AppStorage(z)\n'
+                            '_f = SwiftUI.AppStorage(wrappedValue: 0, "g", store: SharedGroup.defaults)\n'
+                            '@SwiftUI.AppStorage("h") var h = 0; _i = SwiftUI\n    .AppStorage (wrappedValue: 0, "i")\n')
+            self.assertEqual(calls(swift_code(path), "AppStorage"),
+                             ['"k"', 'wrappedValue: f(1), "k", store: store',
+                              'wrappedValue: 0, "g", store: SharedGroup.defaults', '"h"', 'wrappedValue: 0, "i"'])
         # The UI tests list their sources inline.
         self.assertIn(ROOT / "Sources" / "Copy.swift", target_swift_files("TetherUITests"))
 
@@ -899,9 +903,10 @@ def swift_code(path):
 
 
 def calls(code, callee):
-    """The arguments of each call to callee, whitespace collapsed, however the call is wrapped."""
+    """The arguments of each call to callee, whitespace collapsed, however the call is wrapped, and
+    whether or not it names its module: AppStorage( and SwiftUI.AppStorage(, but not d.AppStorage(."""
     out = []
-    for match in re.finditer(rf"(?<![\w.]){re.escape(callee)}\(", code):
+    for match in re.finditer(rf"(?<![\w.])(?:SwiftUI\s*\.\s*)?{re.escape(callee)}\s*\(", code):
         depth, at = 1, match.end()
         while depth and at < len(code):
             depth += {"(": 1, ")": -1}.get(code[at], 0)
