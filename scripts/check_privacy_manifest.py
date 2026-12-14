@@ -40,13 +40,20 @@ Tether's code gets every UserDefaults from UserDefaults.standard or UserDefaults
 those it sees, wherever they're passed afterwards.
 
 UserDefaults has a reason for each store: CA92.1 for a bundle's own defaults, UserDefaults.standard
-or a suite only it uses, and 1C8F.1 for a suite its app group shares. The executable can't say which
-a bundle uses: a suite's initWithSuiteName: is the same for both kinds, and SwiftUI's AppStorage
-doesn't show its store at all. Reading the source to say so can't keep up with every way Swift can
-spell a store, so, as with getattrlist, a bundle that links UserDefaults counts as using both it
-could: it gives CA92.1, and 1C8F.1 too when it's signed into an app group. One that isn't can't use
-a group's defaults, so it doesn't give 1C8F.1. The check can't see which keys a bundle reads, so
-AC6B.1, for the managed configuration keys alone, doesn't stand in for CA92.1.
+or a suite only it uses, and 1C8F.1 for a suite its app group shares. The executable can't always say
+which a bundle uses: a suite's initWithSuiteName: is the same for both kinds, and SwiftUI's AppStorage
+doesn't show its store at all. So a bundle that links UserDefaults counts as using both it could: it
+gives CA92.1, and 1C8F.1 too when it's signed into an app group. One that isn't can't use a group's
+defaults, so it doesn't give 1C8F.1. The check can't see which keys a bundle reads, so AC6B.1, for
+the managed configuration keys alone, doesn't stand in for CA92.1.
+
+The one exception is a bundle in GROUP_ONLY, whose code was read to reach UserDefaults only through
+its app group's suite: it gives 1C8F.1 alone. That holds only while its executable shows nothing
+else, so it has to be signed into an app group, and every UserDefaults symbol it links has to be in
+GROUP_ONLY_SYMBOLS: the class, initWithSuiteName: and the key getters and setters. Anything that can
+reach another store, like standardUserDefaults, AppStorage, addSuiteNamed: or a domain method,
+fails the build. What the executable can't show, the name a suite is opened with, the tests pin
+from the widgets' source (WidgetSourceTests in test_check_privacy_manifest.py).
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
@@ -126,6 +133,21 @@ SHARED_CATEGORIES = ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessed
 # itself", and 1C8F.1 is shared within the app group, as the widgets' state is.
 OWN_DEFAULTS_REASON = "CA92.1"
 APP_GROUP_REASON = "1C8F.1"
+
+# Bundles whose code reaches UserDefaults only through their app group's suite: the widgets read and
+# write their state in SharedGroup.defaults (Sources/WidgetState.swift) and nowhere else. See the top.
+GROUP_ONLY = {"TetherWidgets.appex"}
+
+# The UserDefaults symbols a GROUP_ONLY bundle may link: the class, opening a suite by name, and a
+# key's value read or written. Each of the others reaches a store besides the one it opened.
+GROUP_ONLY_SYMBOLS = {
+    "OBJC_CLASS_$_NSUserDefaults", "@selector(initWithSuiteName:)",
+    "@selector(boolForKey:)", "@selector(integerForKey:)", "@selector(floatForKey:)",
+    "@selector(doubleForKey:)", "@selector(stringForKey:)", "@selector(arrayForKey:)",
+    "@selector(dictionaryForKey:)", "@selector(dataForKey:)", "@selector(stringArrayForKey:)",
+    "@selector(URLForKey:)", "@selector(setBool:forKey:)", "@selector(setInteger:forKey:)",
+    "@selector(setFloat:forKey:)", "@selector(setDouble:forKey:)", "@selector(setURL:forKey:)",
+}
 
 # Bundle: the categories its executable links today. Each is one its manifest declares, so one that
 # goes missing means either the code stopped using it, and the manifest should drop it, or the check
@@ -288,9 +310,10 @@ def reasons_for(manifest, category):
     }
 
 
-def problems(symbols, manifest, reasons=None, app_group=False):
+def problems(symbols, manifest, reasons=None, app_group=False, group_only=False):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
-    reasons is the bundle's entry in BUNDLE_REASONS, and app_group says it's signed into one."""
+    reasons is the bundle's entry in BUNDLE_REASONS, app_group says it's signed into one, and
+    group_only that it's in GROUP_ONLY."""
     reasons = reasons or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
@@ -338,12 +361,21 @@ def problems(symbols, manifest, reasons=None, app_group=False):
             out.append(f"links {', '.join(used)} but doesn't declare {category}")
     defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
     given = reasons_for(manifest, defaults)
+    if group_only and defaults in linked:
+        if not app_group:
+            out.append("reaches UserDefaults only through its app group's suite but isn't signed into an app group")
+        other = sorted(set(linked[defaults]) - GROUP_ONLY_SYMBOLS)
+        if other:
+            out.append(f"links {', '.join(other)}, which can reach UserDefaults besides its app group's suite: "
+                       f"take it out of GROUP_ONLY and give {OWN_DEFAULTS_REASON} for {defaults}")
     if defaults in linked and defaults in have:
-        if OWN_DEFAULTS_REASON not in given:
+        if not group_only and OWN_DEFAULTS_REASON not in given:
             out.append(f"links UserDefaults but doesn't give {OWN_DEFAULTS_REASON}, its own defaults' reason, for {defaults}")
         if app_group and APP_GROUP_REASON not in given:
             out.append(f"is signed into an app group but doesn't give {APP_GROUP_REASON}, "
                        f"the group's defaults' reason, for {defaults}")
+    if group_only and OWN_DEFAULTS_REASON in given:
+        out.append(f"gives {OWN_DEFAULTS_REASON} for {defaults} but reaches UserDefaults only through its app group's suite")
     if not app_group and APP_GROUP_REASON in given:
         out.append(f"gives {APP_GROUP_REASON} for {defaults} but isn't signed into an app group")
     for category, wanted in sorted(reasons.items()):
@@ -478,7 +510,7 @@ def check(bundle, app_group=False):
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
     out = [f"doesn't link {category}, which LINKS says it does" for category in sorted(LINKS.get(bundle.name, set()) - set(found))]
-    out += problems(symbols, manifest, BUNDLE_REASONS.get(bundle.name), app_group)
+    out += problems(symbols, manifest, BUNDLE_REASONS.get(bundle.name), app_group, bundle.name in GROUP_ONLY)
     return [f"{bundle.name} {p}" for p in out]
 
 

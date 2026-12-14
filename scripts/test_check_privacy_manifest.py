@@ -23,6 +23,15 @@ OWN = ("links UserDefaults but doesn't give CA92.1, its own defaults' reason, "
 GROUP = ("is signed into an app group but doesn't give 1C8F.1, the group's defaults' reason, "
          "for NSPrivacyAccessedAPICategoryUserDefaults")
 OUTSIDE = "gives 1C8F.1 for NSPrivacyAccessedAPICategoryUserDefaults but isn't signed into an app group"
+NOT_OWN = ("gives CA92.1 for NSPrivacyAccessedAPICategoryUserDefaults but reaches UserDefaults only through "
+           "its app group's suite")
+UNGROUPED = "reaches UserDefaults only through its app group's suite but isn't signed into an app group"
+
+
+def other_store(*symbols):
+    """The problem for a GROUP_ONLY bundle that links a way to another store."""
+    return (f"links {', '.join(symbols)}, which can reach UserDefaults besides its app group's suite: "
+            "take it out of GROUP_ONLY and give CA92.1 for NSPrivacyAccessedAPICategoryUserDefaults")
 
 
 def with_reasons(*reasons):
@@ -349,6 +358,63 @@ class CheckTests(unittest.TestCase):
         # The app gives both, with its other reasons.
         self.assertEqual(check.problems(links + ["_stat", "_mach_absolute_time"], plistlib.loads(
             (ROOT / "Sources" / "PrivacyInfo.xcprivacy").read_bytes()), check.BUNDLE_REASONS["Tether.app"], app_group=True), [])
+
+    def test_a_group_only_bundle_gives_the_groups_reason_alone(self):
+        defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
+        # What the widgets link: the class, a suite opened by name, and a key's data.
+        links = ["_OBJC_CLASS_$_NSUserDefaults", "@selector(initWithSuiteName:)", "@selector(dataForKey:)"]
+        self.assertEqual(check.problems(links, with_reasons("1C8F.1"), app_group=True, group_only=True), [])
+        # Its own defaults' reason would say it has some.
+        self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), app_group=True, group_only=True), [NOT_OWN])
+        self.assertEqual(check.problems(links, with_reasons("CA92.1"), app_group=True, group_only=True), [GROUP, NOT_OWN])
+        # Outside an app group a suite is the bundle's own, so it can't be group-only there.
+        self.assertEqual(check.problems(links, with_reasons("1C8F.1"), group_only=True), [UNGROUPED, OUTSIDE])
+        # Undeclared, the missing category is the problem, as for any bundle.
+        self.assertEqual(check.problems(links, {"NSPrivacyTracking": False}, app_group=True, group_only=True),
+                         [f"links @selector(dataForKey:), @selector(initWithSuiteName:), OBJC_CLASS_$_NSUserDefaults "
+                          f"but doesn't declare {defaults}"])
+        # Every key getter and setter is fine, and each of them is one the check counts.
+        allowed = check.GROUP_ONLY_SYMBOLS
+        self.assertLess(allowed, check.CATEGORIES[defaults])
+        self.assertEqual(check.problems(sorted(allowed), with_reasons("1C8F.1"), app_group=True, group_only=True), [])
+        # A group-only bundle that doesn't link UserDefaults owes nothing.
+        self.assertEqual(check.problems(["_write"], {"NSPrivacyTracking": False}, app_group=True, group_only=True), [])
+
+    def test_a_group_only_bundle_fails_on_anything_that_reaches_another_store(self):
+        defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
+        others = sorted(check.CATEGORIES[defaults] - check.GROUP_ONLY_SYMBOLS)
+        # Each of these reaches a store besides the suite it opened: the bundle's own, another
+        # domain, or one it can't show, like AppStorage's.
+        for symbol in ["@selector(standardUserDefaults)", "@selector(addSuiteNamed:)", "@selector(registerDefaults:)",
+                       "@selector(persistentDomainForName:)", "@selector(volatileDomainNames)",
+                       "@selector(dictionaryRepresentation)", "@selector(objectIsForcedForKey:)"]:
+            self.assertIn(symbol, others)
+        for symbol in others + ["_$s7SwiftUI10AppStorageVMa"]:
+            label = check.needed([symbol])[defaults][0]
+            with self.subTest(symbol=label):
+                self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults", symbol], with_reasons("1C8F.1"),
+                                                app_group=True, group_only=True), [other_store(label)])
+                # Out of GROUP_ONLY, it's the usual rule: its own defaults' reason too.
+                self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults", symbol], with_reasons("1C8F.1"),
+                                                app_group=True), [OWN])
+        # All of them at once are named together.
+        self.assertEqual(check.problems(["@selector(standardUserDefaults)", "_$s7SwiftUI10AppStorageVMa"], with_reasons("1C8F.1"),
+                                        app_group=True, group_only=True),
+                         [other_store("@selector(standardUserDefaults)", "SwiftUI.AppStorage")])
+
+    def test_check_holds_the_widgets_to_their_app_group(self):
+        self.assertEqual(check.GROUP_ONLY, {"TetherWidgets.appex"})
+        links = ["_OBJC_CLASS_$_NSUserDefaults", "@selector(initWithSuiteName:)"]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(check, "GROUP_ONLY", {"Probe.appex"}):
+            alone, grouped = self.probe(d, links, with_reasons("1C8F.1"))
+            self.assertEqual(alone, [f"Probe.appex {UNGROUPED}", f"Probe.appex {OUTSIDE}"])
+            self.assertEqual(grouped, [])
+            _, grouped = self.probe(d, links + ["@selector(standardUserDefaults)"], with_reasons("1C8F.1"))
+            self.assertEqual(grouped, [f"Probe.appex {other_store('@selector(standardUserDefaults)')}"])
+        # Any other bundle still owes its own defaults' reason.
+        with tempfile.TemporaryDirectory() as d:
+            _, grouped = self.probe(d, links, with_reasons("1C8F.1"))
+            self.assertEqual(grouped, [f"Probe.appex {OWN}"])
 
     def test_a_selector_counts_whichever_class_it_was_sent_to(self):
         # The executable keeps no receiver types: NSUbiquitousKeyValueStore's boolForKey: counts as
@@ -882,6 +948,27 @@ class BinaryTests(unittest.TestCase):
         self.assertIn(f"Defaults.appex {OUTSIDE}", result.stderr)
 
 
+    def test_the_widgets_group_suite_alone_needs_only_the_groups_reason(self):
+        # Named as the widgets are, so the command holds it to GROUP_ONLY.
+        bundle = self.swift_bundle(name="TetherWidgets")
+        self.write_reasons(bundle, "1C8F.1")
+        self.assertEqual(self.check_in_group(bundle), [])
+        result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # Its own defaults' reason would say it has some.
+        self.write_reasons(bundle, "CA92.1", "1C8F.1")
+        self.assertEqual(self.check_in_group(bundle), [f"TetherWidgets.appex {NOT_OWN}"])
+
+    def test_the_widgets_fail_once_they_reach_their_own_defaults(self):
+        source = ('import Foundation\nlet own = UserDefaults.standard.bool(forKey: "k")\n'
+                  'let shared = UserDefaults(suiteName: CommandLine.arguments.last)?.bool(forKey: "k") ?? false\n'
+                  'print(own, shared)\n')
+        bundle = self.swift_bundle(source, "TetherWidgets")
+        self.write_reasons(bundle, "1C8F.1")
+        self.assertEqual(self.check_in_group(bundle), [f"TetherWidgets.appex {other_store('@selector(standardUserDefaults)')}"])
+        result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
 class ManifestTests(unittest.TestCase):
     """The files in the repo: valid, no tracking, nothing collected, and the reasons Apple lists."""
 
@@ -916,15 +1003,80 @@ class ManifestTests(unittest.TestCase):
                 run = subprocess.run(["/usr/bin/plutil", "-lint", str(ROOT / path)], capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
-    def test_the_widgets_declare_their_own_and_the_app_groups_user_defaults(self):
+    def test_the_widgets_declare_the_app_groups_user_defaults(self):
         m = self.load("Widgets/PrivacyInfo.xcprivacy")
         self.assertIs(m["NSPrivacyTracking"], False)
         self.assertNotIn("NSPrivacyTrackingDomains", m, "only for tracking, which is off")
         self.assertEqual(m["NSPrivacyCollectedDataTypes"], [])
-        self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults"], m, app_group=True), [])
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
-        self.assertEqual(types, {"NSPrivacyAccessedAPICategoryUserDefaults": {"CA92.1", "1C8F.1"}})
+        self.assertEqual(types, {"NSPrivacyAccessedAPICategoryUserDefaults": {"1C8F.1"}})
+        links = ["_OBJC_CLASS_$_NSUserDefaults", "@selector(initWithSuiteName:)", "@selector(dataForKey:)"]
+        self.assertEqual(check.problems(links, m, app_group=True, group_only=True), [])
+        self.assertEqual(check.problems(links + ["@selector(standardUserDefaults)"], m, app_group=True, group_only=True),
+                         [other_store("@selector(standardUserDefaults)")])
 
+
+class WidgetSourceTests(unittest.TestCase):
+    """What the widgets' executable can't show: the name each suite is opened with. GROUP_ONLY says
+    the widgets reach UserDefaults only through SharedGroup.defaults, their app group's suite, so
+    these pin every line of their source that could reach defaults. A change to one of them, or a
+    new one, fails here until someone reads it: one that opens another store takes the widgets out
+    of GROUP_ONLY, and their manifest gives CA92.1 too."""
+
+    # The widget target's sources in project.yml, as XcodeGen reads them.
+    SOURCES = """\
+    sources:
+      - path: Widgets
+        excludes: [PrivacyInfo.xcprivacy]
+      - path: Widgets/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - Sources/TetherShared.swift
+      - Sources/WidgetState.swift
+      - Sources/Copy.swift
+"""
+
+    # Words that every way of reaching defaults has in it, in any case: UserDefaults, NSUserDefaults,
+    # @AppStorage and its store, a suite or domain, CFPreferences, .standard.
+    WORDS = ("defaults", "appstorage", "suite", "domain", "preferences", "standard")
+
+    # Every line in the widgets' source with one of WORDS, comments and strings included.
+    PINNED = [
+        ("Sources/WidgetState.swift", "let defaults = SharedGroup.defaults"),
+        ("Sources/WidgetState.swift", "let saved = defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(WidgetState.self, from: $0) } ?? WidgetState()"),
+        ("Sources/WidgetState.swift", "return saved.fresh(alive: defaults?.object(forKey: aliveKey) as? Date, now: now)"),
+        ("Sources/WidgetState.swift", "SharedGroup.defaults?.set(now, forKey: aliveKey)"),
+        ("Sources/WidgetState.swift", "SharedGroup.defaults?.set(try? JSONEncoder().encode(self), forKey: Self.key)"),
+        ("Sources/WidgetState.swift", "/// UserDefaults is thread-safe (Apple documents it so), but the SDK doesn't mark it Sendable."),
+        ("Sources/WidgetState.swift", "nonisolated(unsafe) static let defaults = UserDefaults(suiteName: id)"),
+        ("Sources/WidgetState.swift", "/// The signature really carries the group. Without it `UserDefaults(suiteName:)` still gives a"),
+    ]
+
+    def files(self):
+        widgets = sorted(p for p in (ROOT / "Widgets").rglob("*") if p.is_file() and p.suffix == ".swift")
+        return widgets + [ROOT / "Sources" / n for n in ("TetherShared.swift", "WidgetState.swift", "Copy.swift")]
+
+    def test_the_widget_target_builds_these_sources(self):
+        project = (ROOT / "project.yml").read_text()
+        target = project[project.index("\n  TetherWidgets:\n"):]
+        self.assertTrue(target.split("\n    sources:\n", 1)[0].endswith("type: app-extension\n    platform: iOS"), target[:200])
+        self.assertIn("\n" + self.SOURCES, target)
+        self.assertEqual([p.relative_to(ROOT).as_posix() for p in self.files()],
+                         ["Widgets/TetherWidgets.swift", "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift"])
+
+    def test_every_line_that_could_reach_defaults_is_pinned(self):
+        found = [
+            (path.relative_to(ROOT).as_posix(), line.strip())
+            for path in self.files()
+            for line in path.read_text().splitlines()
+            if any(word in line.lower() for word in self.WORDS)
+        ]
+        self.assertEqual(found, self.PINNED)
+        # The one suite they open is the app group's.
+        state = (ROOT / "Sources" / "WidgetState.swift").read_text()
+        group = state[state.index("enum SharedGroup {"):]
+        self.assertIn("static let defaults = UserDefaults(suiteName: id)", group)
+        self.assertIn('forInfoDictionaryKey: "ALTAppGroups"', group)
+        self.assertIn('forInfoDictionaryKey: "TetherAppGroup"', group)
 
 if __name__ == "__main__":
     unittest.main()
