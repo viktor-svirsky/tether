@@ -113,6 +113,12 @@ final class StatsTests: XCTestCase {
         XCTAssertFalse(json.contains("newKey"))
         XCTAssertFalse(json.contains("10.0.0.7"))
         XCTAssertFalse(json.contains("/private"))
+        XCTAssertTrue(stack.isValid, "and it's one the queue reads back")
+    }
+
+    func testOnlyAHangHasALength() {
+        XCTAssertNil(StatsDiagnostic(Self.input(.crash, hang: 4))?.hangLength, "the server refuses one on anything else")
+        XCTAssertEqual(StatsDiagnostic(Self.input(.hang, hang: 4))?.hangLength, .threeTo10s)
     }
 
     func testANameThatCouldReadAsAHostnameIsLeftOut() {
@@ -138,6 +144,19 @@ final class StatsTests: XCTestCase {
         XCTAssertLessThanOrEqual(stack.callStacks.first.map { depth($0.callStackRootFrames) } ?? 0, StatsCallStack.maxDepth)
         XCTAssertTrue(stack.callStacks.first?.threadAttributed ?? false)
         XCTAssertLessThanOrEqual(stack.callStacks.reduce(0) { $0 + count($1.callStackRootFrames) }, StatsCallStack.frameBudget)
+        XCTAssertTrue(stack.isValid, "a stack cut to its budget is read back")
+        // One frame deeper, or one more frame, than a stack can be isn't.
+        var deep = StatsCallStack.Frame(sampleCount: 1)
+        for _ in 1..<StatsCallStack.maxDepth { deep = StatsCallStack.Frame(sampleCount: 1, subFrames: [deep]) }
+        var tooDeepStack = stack
+        tooDeepStack.callStacks = [.init(threadAttributed: true, callStackRootFrames: [deep])]
+        XCTAssertTrue(tooDeepStack.isValid, "maxDepth deep")
+        tooDeepStack.callStacks = [.init(threadAttributed: true, callStackRootFrames: [StatsCallStack.Frame(subFrames: [deep])])]
+        XCTAssertFalse(tooDeepStack.isValid, "one deeper")
+        var tooWide = stack
+        tooWide.callStacks = [.init(threadAttributed: true, callStackRootFrames: Array(repeating: StatsCallStack.Frame(sampleCount: 1),
+                                                                                         count: StatsCallStack.frameBudget + 1))]
+        XCTAssertFalse(tooWide.isValid, "one frame over the budget")
         let row = try XCTUnwrap(StatsDiagnostic(Self.input(stack: data)))
         XCTAssertLessThan(try Stats.encoder().encode(row.callStack).count, 60_000, "under the server's 64 KB")
 
@@ -247,7 +266,10 @@ final class StatsTests: XCTestCase {
                                                   exceptionType: Int64.random(in: .min ... .max, using: &generator),
                                                   exceptionCode: Int64.random(in: .min ... .max, using: &generator),
                                                   signal: 11, hangSeconds: Double.random(in: -10...1000, using: &generator), callStackJSON: tree)
-                if let row = StatsDiagnostic(input) { rows.append(.diagnostic(row)) }
+                if let row = StatsDiagnostic(input) {
+                    XCTAssertTrue(row.isValid, "round \(round): what's made from MetricKit is read back from the queue")
+                    rows.append(.diagnostic(row))
+                }
             }
             if let exits = StatsDailyExits(end: Self.now, appVersion: round % 3 == 0 ? pick() : "1.15", osVersion: pick() + " 26.0",
                                            deviceType: pick(), background: .init(abnormal: .max), foreground: .init(normal: .min)) {

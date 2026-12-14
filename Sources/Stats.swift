@@ -240,12 +240,18 @@ struct StatsDiagnostic: Codable, Equatable, Sendable {
         exceptionType = input.exceptionType.flatMap { Int32(exactly: $0) }.map(Int.init)
         exceptionCode = input.exceptionCode
         signal = input.signal.flatMap { Int32(exactly: $0) }.map(Int.init)
-        hangLength = input.hangSeconds.map(HangLength.init(seconds:))
+        // Only a hang has a length: the server refuses one on anything else.
+        hangLength = kind == .hang ? input.hangSeconds.map(HangLength.init(seconds:)) : nil
         callStack = input.callStackJSON.flatMap { StatsCallStack(json: $0) }
     }
 
+    /// Also for a row read back from the queue's file, which skips `init`: every field as `init` makes
+    /// it and the server takes it, the call stack included, so nothing on the file goes out unchecked.
     var isValid: Bool {
-        Stats.isDay(day) && StatsSource.valid(appVersion, iosMajor, iphoneFamily)
+        let int32 = Int(Int32.min)...Int(Int32.max)
+        return Stats.isDay(day) && StatsSource.valid(appVersion, iosMajor, iphoneFamily)
+            && (exceptionType.map(int32.contains) ?? true) && (signal.map(int32.contains) ?? true)
+            && (hangLength == nil || kind == .hang) && (callStack?.isValid ?? true)
     }
 }
 
@@ -412,6 +418,30 @@ struct StatsCallStack: Codable, Equatable, Sendable {
             budget = min(budget - 1, budget * maxBytes / size)
         }
         return nil
+    }
+
+    /// Whether it's a stack `init?(json:)` could have made: at least one thread, each with frames,
+    /// plain names, upper-case UUIDs, numbers in range, no frame deeper than `maxDepth`, at most
+    /// `frameBudget` frames and `maxBytes` encoded. For one read back from the queue's file.
+    var isValid: Bool {
+        guard !callStacks.isEmpty else { return false }
+        var budget = Self.frameBudget
+        for thread in callStacks where !Self.valid(thread.callStackRootFrames, depth: 0, budget: &budget) { return false }
+        return ((try? Stats.encoder().encode(self).count) ?? Int.max) <= Self.maxBytes
+    }
+
+    private static func valid(_ frames: [Frame], depth: Int, budget: inout Int) -> Bool {
+        guard depth < maxDepth, !frames.isEmpty else { return false }
+        for frame in frames {
+            budget -= 1
+            guard budget >= 0,
+                  frame.binaryName.map({ binaryName($0) != nil }) ?? true,
+                  frame.binaryUUID.map({ uuid($0) == $0 }) ?? true,
+                  frame.offsetIntoBinaryTextSegment.map({ (0..<(1 << 40)).contains($0) }) ?? true,
+                  frame.sampleCount.map({ (0..<1_000_000).contains($0) }) ?? true else { return false }
+            if let sub = frame.subFrames, !valid(sub, depth: depth + 1, budget: &budget) { return false }
+        }
+        return true
     }
 
     private init(callStackPerThread: Bool, callStacks: [Thread]) {

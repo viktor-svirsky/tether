@@ -38,6 +38,23 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: queue.url.path), "an empty queue is no file")
     }
 
+    func testRowsOnTheFileThatTheAppCouldntHaveMadeArentReadBack() throws {
+        // The file is the app's own, but nothing on it goes out without the checks a new row gets.
+        let good = StatsRow.diagnostic(try XCTUnwrap(StatsDiagnostic(StatsTests.input(stack: StatsTests.appleTree))))
+        guard case let .diagnostic(base) = good else { return XCTFail("a diagnostic") }
+        var named = base, lower = base, negative = base, noThreads = base, hung = base, wide = base
+        named.callStack?.callStacks[0].callStackRootFrames[0].binaryName = "10.0.0.7"
+        lower.callStack?.callStacks[0].callStackRootFrames[0].binaryUUID = "9a1f7b3c-0000-4000-8000-000000000002"
+        negative.callStack?.callStacks[0].callStackRootFrames[0].offsetIntoBinaryTextSegment = -1
+        noThreads.callStack?.callStacks = []
+        hung.hangLength = .over10s
+        wide.signal = Int(Int32.max) + 1
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Stats.body([named, lower, negative, noThreads, hung, wide].map(StatsRow.diagnostic) + [good]).write(to: queue.url)
+        XCTAssertEqual(queue.load(), [good])
+        XCTAssertFalse(String(decoding: try Stats.body(queue.load()), as: UTF8.self).contains("10.0.0.7"))
+    }
+
     func testRowsOlderThan14DaysAreDroppedUnsent() throws {
         try queue.append([StatsTests.crash(day: "2026-10-02"), StatsTests.crash(day: "2026-10-03"), StatsTests.exits()], now: now)
         XCTAssertEqual(queue.load().map(\.day), ["2026-10-03", "2026-10-17"])
