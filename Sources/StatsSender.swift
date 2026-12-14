@@ -274,6 +274,28 @@ final class StatsCenter {
         defaults.set(true, forKey: Stats.noteShownKey)
     }
 
+    /// How long Home's note has to stay in sight to count as seen.
+    static let noteSeenAfter: TimeInterval = 1
+    private var noteInSightSince: Date?
+
+    /// Home's note is in sight: on screen, with nothing over it and the app in front. Or it isn't any
+    /// more. It counts as seen once it has stayed in sight for `noteSeenAfter`, which `checkNoteSeen`
+    /// looks at, so a note under a sheet, behind the lock screen or there for a moment doesn't count.
+    func noteInSight(_ inSight: Bool, now: Date = Date()) {
+        if !inSight {
+            noteInSightSince = nil
+        } else if noteInSightSince == nil {
+            noteInSightSince = now
+        }
+        checkNoteSeen(now: now)
+    }
+
+    /// Marks the note shown if it has been in sight long enough by `now`.
+    func checkNoteSeen(now: Date = Date()) {
+        guard let since = noteInSightSince, now.timeIntervalSince(since) >= Self.noteSeenAfter else { return }
+        markNoteShown()
+    }
+
     /// New rows, kept only while stats are on. `begin` is when the time the report covers began:
     /// rows about time before stats were last turned on are dropped, since some of it was off.
     func add(_ new: [StatsRow], from begin: Date? = nil, now: Date = Date()) {

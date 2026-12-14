@@ -78,8 +78,9 @@ private struct HomeNoteRow: View {
                 .foregroundStyle(note.isNote ? Theme.secondary : Theme.danger)
                 .accessibilityHidden(true) // the words say it, and iOS 26 would read the symbol
         }
-        // Nothing is sent until the note has been on screen once, not on a tap (#431).
-        .onAppear { if note == .statsOn { model.statsNoteAppeared() } }
+        // Nothing is sent until the note has been in sight once, not on a tap (#431).
+        .onAppear { if note == .statsOn { model.statsNote(onScreen: true) } }
+        .onDisappear { if note == .statsOn { model.statsNote(onScreen: false) } }
     }
 
     /// What's sent opens the Stats screen and keeps the note. Turn off and Got it take it away (#431).

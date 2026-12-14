@@ -310,6 +310,23 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(result, .sent(rows: 20))
     }
 
+    func testHomesNoteCountsAsSeenOnlyAfterASecondInSight() {
+        let stats = center()
+        stats.noteInSight(true, now: now)
+        XCTAssertFalse(stats.noteShown, "not at once")
+        stats.checkNoteSeen(now: now.addingTimeInterval(0.5))
+        XCTAssertFalse(stats.noteShown)
+        stats.noteInSight(false, now: now.addingTimeInterval(0.6))
+        stats.checkNoteSeen(now: now.addingTimeInterval(5))
+        XCTAssertFalse(stats.noteShown, "covered or gone before the second was up")
+        stats.noteInSight(true, now: now.addingTimeInterval(10))
+        stats.noteInSight(true, now: now.addingTimeInterval(10.5))
+        XCTAssertFalse(stats.noteShown, "in sight again starts the second over, and staying in sight doesn't")
+        stats.checkNoteSeen(now: now.addingTimeInterval(11))
+        XCTAssertTrue(stats.noteShown)
+        XCTAssertTrue(center().noteShown, "and it's kept")
+    }
+
     func testTurningOffWhileSendingChangesNothingWhenItReturns() async {
         let transport = FakeStatsTransport(statuses: [200], delay: .milliseconds(200))
         let stats = center(transport)

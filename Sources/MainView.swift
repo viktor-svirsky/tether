@@ -3,6 +3,7 @@ import SwiftUI
 struct MainView: View {
     @ObservedObject private var model = Model.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var showSettings = false
     @State private var addingDevice = false
@@ -32,6 +33,11 @@ struct MainView: View {
                    return hasher.finalize()
                },
                proxy: model.proxyOn ? model.proxy.map { ProxyStatus($0, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily).look.hashKey } : nil)
+    }
+
+    /// A sheet or the Local Network screen is over Home, so its stats note isn't in sight.
+    private var covered: Bool {
+        showSettings || addingDevice || model.showsStats || model.showsLocalNetworkIntro
     }
 
     /// Sharing, devices kept out or not: turning off the hotspot stops it either way.
@@ -161,6 +167,8 @@ struct MainView: View {
                 if model.opensSettings { showSettings = true }
                 if model.opensAddDevice { addingDevice = true }
             }
+            .onChange(of: covered, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
+            .onChange(of: scenePhase, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
         }
     }
 

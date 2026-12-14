@@ -175,9 +175,31 @@ final class Model: ObservableObject {
         setStatsOn(false)
     }
 
-    /// Home's note came on screen: from now on, stats can be sent.
-    func statsNoteAppeared() {
-        stats.markNoteShown()
+    /// Home's note is on screen, and whether something covers Home or the app is in the background.
+    /// Only a note in sight for a second counts as seen, and only then can stats be sent (#431).
+    private var statsNoteOnScreen = false
+    private var homeCovered = true
+    private var homeActive = false
+
+    func statsNote(onScreen: Bool) {
+        statsNoteOnScreen = onScreen
+        statsNoteSightChanged()
+    }
+
+    func home(covered: Bool, active: Bool) {
+        homeCovered = covered
+        homeActive = active
+        statsNoteSightChanged()
+    }
+
+    private func statsNoteSightChanged() {
+        let inSight = statsNoteOnScreen && !homeCovered && homeActive
+        stats.noteInSight(inSight)
+        guard inSight, !stats.noteShown else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(StatsCenter.noteSeenAfter))
+            self?.stats.checkNoteSeen()
+        }
     }
 
     /// Home's What's sent opens the Stats screen.
