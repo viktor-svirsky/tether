@@ -18,13 +18,17 @@ A category counts as declared only when its reasons are a nonempty list of Apple
 category that an app like Tether can use.
 
 getattrlist and its variants are in two categories, file timestamp and disk space, and which one a
-call falls in depends on the attributes it asks for, which the symbol doesn't show. A review of the
-calls would go stale as soon as a new one asked for other attributes, and the symbol wouldn't
-change, so a bundle that links one has to declare both categories. Neither bundle links one today.
+call falls in depends on the attributes it asks for, which the symbol doesn't show. So a bundle that
+links one has to declare both, unless REVIEWED has an approval from someone who read the calls. An
+approval names the categories the calls fall in and pins the files it read, the call sites and the
+lock files of the dependencies that could add a call, by SHA-256. When one of them changes, the
+approval no longer holds and the check fails until someone reads the calls again. Neither bundle
+links one today.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
 """
+import hashlib
 import plistlib
 import struct
 import subprocess
@@ -50,8 +54,6 @@ CATEGORIES = {
         # .contentModificationDateKey
         "NSFileCreationDate", "NSFileModificationDate", "NSURLCreationDateKey", "NSURLContentModificationDateKey",
         "@selector(fileModificationDate)",
-        # In both categories: see the top.
-        "getattrlist", "fgetattrlist", "getattrlistat",
     },
     "NSPrivacyAccessedAPICategorySystemBootTime": {"mach_absolute_time", "@selector(systemUptime)"},
     "NSPrivacyAccessedAPICategoryActiveKeyboards": {"@selector(activeInputModes)"},
@@ -61,8 +63,6 @@ CATEGORIES = {
         "NSURLVolumeAvailableCapacityKey", "NSURLVolumeAvailableCapacityForImportantUsageKey",
         "NSURLVolumeAvailableCapacityForOpportunisticUsageKey", "NSURLVolumeTotalCapacityKey",
         "NSFileSystemFreeSize", "NSFileSystemSize",
-        # In both categories: see the top.
-        "getattrlist", "fgetattrlist", "getattrlistat",
     },
     "NSPrivacyAccessedAPICategoryUserDefaults": {"OBJC_CLASS_$_NSUserDefaults"},
 }
@@ -73,6 +73,20 @@ CATEGORIES = {
 MANGLED = {
     "NSPrivacyAccessedAPICategoryUserDefaults": {"7SwiftUI10AppStorageV": "SwiftUI.AppStorage"},
 }
+
+# The symbols in two categories, and their categories: see the top.
+SHARED = {"getattrlist", "fgetattrlist", "getattrlistat"}
+SHARED_CATEGORIES = ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategoryFileTimestamp")
+
+# Bundle: {shared symbol: an approval}. An approval is {"categories": [the ones its calls fall in],
+# "sources": {path from the repo root: its SHA-256}}, with every file the reviewer read to decide.
+# Neither bundle links a shared symbol today, so neither has an approval.
+REVIEWED = {
+    "Tether.app": {},
+    "TetherWidgets.appex": {},
+}
+
+ROOT = Path(__file__).resolve().parent.parent
 
 # Apple's reason for UserDefaults shared within an app group: the widgets read what the app writes.
 APP_GROUP_REASON = "1C8F.1"
@@ -115,10 +129,41 @@ def name(symbol):
     return symbol.split("$", 1)[0]
 
 
-def needed(symbols):
-    """Each category the symbols put an executable in, with the symbols that did."""
+def approval(review, symbol, root=ROOT):
+    """The categories that review, a bundle's entry in REVIEWED, approves for symbol, and why it
+    doesn't hold when it doesn't: (categories, None), (None, why), or (None, None) for no approval."""
+    entry = (review or {}).get(symbol)
+    if entry is None:
+        return None, None
+    if not isinstance(entry, dict):
+        return None, f"REVIEWED's approval for {symbol} isn't a dictionary"
+    categories, sources = entry.get("categories"), entry.get("sources")
+    if (not isinstance(categories, list) or not categories
+            or not all(isinstance(c, str) and c in SHARED_CATEGORIES for c in categories)):
+        return None, f"REVIEWED's categories for {symbol} aren't one or both of {' and '.join(SHARED_CATEGORIES)}"
+    if not isinstance(sources, dict) or not sources:
+        return None, f"REVIEWED's approval for {symbol} pins no files"
+    top = root.resolve()
+    for path, digest in sorted(sources.items(), key=lambda item: str(item[0])):
+        if not isinstance(path, str) or not path or Path(path).is_absolute() or top not in (top / path).resolve().parents:
+            return None, f"REVIEWED's approval for {symbol} pins {path!r}, which isn't a path in the repo"
+        file = (top / path).resolve()
+        if not file.is_file():
+            return None, f"REVIEWED's approval for {symbol} pins {path}, which isn't there"
+        if hashlib.sha256(file.read_bytes()).hexdigest() != digest:
+            return None, f"{path} changed since REVIEWED approved {symbol}: read its calls again"
+    return set(categories), None
+
+
+def needed(symbols, review=None, root=ROOT):
+    """Each category the symbols put an executable in, with the symbols that did. A shared symbol
+    puts it in both its categories, or in the ones review approves while the approval holds."""
     names = {name(s) for s in symbols}
     found = {category: sorted(names & apis) for category, apis in CATEGORIES.items() if names & apis}
+    for symbol in sorted(names & SHARED):
+        categories, _ = approval(review, symbol, root)
+        for category in sorted(categories or SHARED_CATEGORIES):
+            found[category] = sorted(set(found.get(category, [])) | {symbol})
     for category, parts in MANGLED.items():
         for part, label in parts.items():
             if any(s.startswith(("_$s", "$s")) and part in s for s in symbols):
@@ -228,10 +273,11 @@ def reasons_for(manifest, category):
     }
 
 
-def problems(symbols, manifest, app_group=False, reasons=None):
+def problems(symbols, manifest, app_group=False, reasons=None, review=None, root=ROOT):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
     app_group says the bundle is signed into an app group, so its UserDefaults, if it links them,
-    needs the app group reason too. reasons is the bundle's entry in BUNDLE_REASONS."""
+    needs the app group reason too. reasons is the bundle's entry in BUNDLE_REASONS, and review its
+    entry in REVIEWED."""
     reasons = reasons or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
@@ -273,13 +319,17 @@ def problems(symbols, manifest, app_group=False, reasons=None):
             out.append(f"{category} is declared more than once")
         seen.add(category)
     have = declared(manifest)
-    for category, used in sorted(needed(symbols).items()):
+    linked = needed(symbols, review, root)
+    for symbol in sorted({name(s) for s in symbols} & SHARED):
+        _, why = approval(review, symbol, root)
+        if why:
+            out.append(f"links {symbol}, but {why}")
+    for category, used in sorted(linked.items()):
         if category not in have:
             out.append(f"links {', '.join(used)} but doesn't declare {category}")
     defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
-    if app_group and defaults in needed(symbols) and defaults in have and APP_GROUP_REASON not in reasons_for(manifest, defaults):
+    if app_group and defaults in linked and defaults in have and APP_GROUP_REASON not in reasons_for(manifest, defaults):
         out.append(f"is in an app group and links UserDefaults but doesn't give {APP_GROUP_REASON} for {defaults}")
-    linked = needed(symbols)
     for category, wanted in sorted(reasons.items()):
         missing = sorted(set(wanted) - reasons_for(manifest, category))
         if category in linked and category in have and missing:
@@ -400,10 +450,11 @@ def check(bundle, app_group=False):
         # output changed or it read the wrong file, and the check would pass without looking.
         return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
     symbols = symbols + selectors(executable)
-    found = needed(symbols)
+    review = REVIEWED.get(bundle.name)
+    found = needed(symbols, review)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
-    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, app_group, BUNDLE_REASONS.get(bundle.name))]
+    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, app_group, BUNDLE_REASONS.get(bundle.name), review)]
 
 
 def main(args):

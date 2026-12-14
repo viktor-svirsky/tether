@@ -1,5 +1,6 @@
 # Tests for check_privacy_manifest.py and the manifests themselves (#429). Run with
 # `python3 scripts/test_check_privacy_manifest.py`, CI runs them too.
+import hashlib
 import io
 import os
 import plistlib
@@ -28,20 +29,26 @@ def manifest(*categories, tracking=False):
     return m
 
 
-def macho(sections):
-    """A 64-bit little-endian Mach-O with one segment, __TEXT, holding the sections given, by name:
-    just enough of <mach-o/loader.h> for check.method_names()."""
+def macho(sections, segname=b"__TEXT", before=b""):
+    """A 64-bit little-endian Mach-O with one segment, __TEXT unless segname says, holding the sections
+    given, by name: just enough of <mach-o/loader.h> for check.method_names(). before is another load
+    command, whole, to put ahead of the segment."""
     header, segment, section = 32, 72, 80
-    offset = header + segment + section * len(sections)
+    offset = header + len(before) + segment + section * len(sections)
     body, table = b"", b""
     for name, data in sections.items():
-        table += struct.pack("<16s16sQQIIIIIIII", name.encode(), b"__TEXT", 0, len(data), offset + len(body),
+        table += struct.pack("<16s16sQQIIIIIIII", name.encode(), segname, 0, len(data), offset + len(body),
                              0, 0, 0, 0, 0, 0, 0)
         body += data
     cmdsize = segment + len(table)
-    command = struct.pack("<II16sQQQQiiII", check.LC_SEGMENT_64, cmdsize, b"__TEXT", 0, 0, 0, 0, 5, 5, len(sections), 0)
-    head = check.MH_MAGIC_64_LE + struct.pack("<IIIIIII", 0x0100000C, 0, 2, 1, cmdsize, 0, 0)
-    return head + command + table + body
+    command = struct.pack("<II16sQQQQiiII", check.LC_SEGMENT_64, cmdsize, segname, 0, 0, 0, 0, 5, 5, len(sections), 0)
+    count = 2 if before else 1
+    head = check.MH_MAGIC_64_LE + struct.pack("<IIIIIII", 0x0100000C, 0, 2, count, len(before) + cmdsize, 0, 0)
+    return head + before + command + table + body
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def fat(magic, *slices):
@@ -85,6 +92,102 @@ class CheckTests(unittest.TestCase):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp)),
                          [f"links getattrlist but doesn't declare {disk}"])
+
+    def test_a_review_that_holds_needs_only_its_categories(self):
+        timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "Sources").mkdir()
+            (root / "Sources" / "Dates.swift").write_text("getattrlist(path, &attrs, ...)\n")
+            (root / "go.sum").write_text("example.com/m v1.0.0 h1:x\n")
+            pins = {"Sources/Dates.swift": sha(root / "Sources" / "Dates.swift"), "go.sum": sha(root / "go.sum")}
+            for symbol in ["_getattrlist", "_fgetattrlist", "_getattrlistat"]:
+                plain = symbol[1:]
+                only_dates = {plain: {"categories": [timestamp], "sources": pins}}
+                with self.subTest(symbol=symbol):
+                    self.assertEqual(check.needed([symbol], only_dates, root), {timestamp: [plain]})
+                    self.assertEqual(check.problems([symbol], manifest(timestamp), review=only_dates, root=root), [])
+                    self.assertEqual(check.problems([symbol], manifest(disk), review=only_dates, root=root),
+                                     [f"links {plain} but doesn't declare {timestamp}"])
+                    both = {plain: {"categories": [disk, timestamp], "sources": pins}}
+                    self.assertEqual(check.problems([symbol], manifest(timestamp), review=both, root=root),
+                                     [f"links {plain} but doesn't declare {disk}"])
+            # An approval for one symbol says nothing about another.
+            self.assertEqual(check.problems(["_fgetattrlist"], manifest(timestamp), root=root,
+                                            review={"getattrlist": {"categories": [timestamp], "sources": pins}}),
+                             [f"links fgetattrlist but doesn't declare {disk}"])
+
+    def test_a_review_stops_holding_when_a_file_it_read_changes(self):
+        timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "go.sum").write_text("example.com/m v1.0.0 h1:x\n")
+            review = {"getattrlist": {"categories": [timestamp], "sources": {"go.sum": sha(root / "go.sum")}}}
+            self.assertEqual(check.problems(["_getattrlist"], manifest(timestamp), review=review, root=root), [])
+            # A dependency upgrade can add a call that reads volume capacity.
+            (root / "go.sum").write_text("example.com/m v1.1.0 h1:y\n")
+            self.assertEqual(check.needed(["_getattrlist"], review, root), {disk: ["getattrlist"], timestamp: ["getattrlist"]})
+            self.assertEqual(check.problems(["_getattrlist"], manifest(timestamp, disk), review=review, root=root),
+                             ["links getattrlist, but go.sum changed since REVIEWED approved getattrlist: read its calls again"])
+
+    def test_a_review_that_isnt_well_formed_doesnt_hold(self):
+        timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
+        boot = "NSPrivacyAccessedAPICategorySystemBootTime"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "repo"
+            root.mkdir()
+            (root / "a.c").write_text("x")
+            (Path(d) / "outside.c").write_text("x")
+            good = {"a.c": sha(root / "a.c")}
+            categories = f"REVIEWED's categories for getattrlist aren't one or both of {disk} and {timestamp}"
+            cases = [
+                ("not a dictionary", [timestamp], "REVIEWED's approval for getattrlist isn't a dictionary"),
+                ("no categories", {"categories": [], "sources": good}, categories),
+                ("categories not a list", {"categories": timestamp, "sources": good}, categories),
+                ("another category", {"categories": [timestamp, boot], "sources": good}, categories),
+                ("no files", {"categories": [timestamp], "sources": {}}, "REVIEWED's approval for getattrlist pins no files"),
+                ("files not a dictionary", {"categories": [timestamp], "sources": ["a.c"]},
+                 "REVIEWED's approval for getattrlist pins no files"),
+                ("missing file", {"categories": [timestamp], "sources": {"b.c": "0" * 64}},
+                 "REVIEWED's approval for getattrlist pins b.c, which isn't there"),
+                ("outside the repo", {"categories": [timestamp], "sources": {"../outside.c": sha(Path(d) / "outside.c")}},
+                 "REVIEWED's approval for getattrlist pins '../outside.c', which isn't a path in the repo"),
+                ("absolute path", {"categories": [timestamp], "sources": {str(root / "a.c"): good["a.c"]}},
+                 f"REVIEWED's approval for getattrlist pins {str(root / 'a.c')!r}, which isn't a path in the repo"),
+                ("the repo itself", {"categories": [timestamp], "sources": {".": good["a.c"]}},
+                 "REVIEWED's approval for getattrlist pins '.', which isn't a path in the repo"),
+            ]
+            for case, entry, why in cases:
+                with self.subTest(case=case):
+                    review = {"getattrlist": entry}
+                    self.assertEqual(check.approval(review, "getattrlist", root), (None, why))
+                    # It falls back to both categories, and fails until someone fixes it.
+                    self.assertEqual(check.problems(["_getattrlist"], manifest(timestamp, disk), review=review, root=root),
+                                     [f"links getattrlist, but {why}"])
+
+    def test_each_bundle_has_a_reviewed_entry_and_every_approval_holds(self):
+        self.assertEqual(set(check.REVIEWED), {"Tether.app", "TetherWidgets.appex"})
+        for bundle, review in check.REVIEWED.items():
+            for symbol in review:
+                with self.subTest(bundle=bundle, symbol=symbol):
+                    self.assertIn(symbol, check.SHARED)
+                    self.assertEqual(check.approval(review, symbol)[1], None)
+
+    def test_check_uses_the_bundles_review(self):
+        timestamp = "NSPrivacyAccessedAPICategoryFileTimestamp"
+        linked = subprocess.CompletedProcess([], 0, stdout="_getattrlist\n", stderr="")
+        script = "scripts/check_privacy_manifest.py"
+        review = {"getattrlist": {"categories": [timestamp], "sources": {script: sha(ROOT / script)}}}
+        with tempfile.TemporaryDirectory() as d:
+            bundle = Path(d) / "Probe.app"
+            bundle.mkdir()
+            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(timestamp)))
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+            (bundle / "Probe").write_bytes(macho({"__objc_methname": b"init\0"}))
+            with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO):
+                self.assertEqual(check.check(bundle), ["Probe.app links getattrlist but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace"])
+                with mock.patch.dict(check.REVIEWED, {"Probe.app": review}):
+                    self.assertEqual(check.check(bundle), [])
 
     def test_getattrlistbulk_is_only_a_file_timestamp_api(self):
         self.assertEqual(check.needed(["_getattrlistbulk"]), {"NSPrivacyAccessedAPICategoryFileTimestamp": ["getattrlistbulk"]})
@@ -140,6 +243,15 @@ class CheckTests(unittest.TestCase):
                 exe.write_bytes(macho(sections))
                 with self.subTest(sections=sections):
                     self.assertEqual(check.selectors(exe), found)
+            # Only __TEXT's section counts, and other load commands, like LC_UUID, are skipped.
+            for data, found in [
+                (macho({"__objc_methname": b"systemUptime\0"}, segname=b"__DATA"), []),
+                (macho({"__objc_methname": b"systemUptime\0"}, before=struct.pack("<II16s", 0x1B, 24, b"")),
+                 ["@selector(systemUptime)"]),
+            ]:
+                exe.write_bytes(data)
+                with self.subTest(sections=sections):
+                    self.assertEqual(check.selectors(exe), found)
 
     def test_it_reads_every_slice_of_a_fat_executable(self):
         with tempfile.TemporaryDirectory() as d:
@@ -156,8 +268,14 @@ class CheckTests(unittest.TestCase):
             "not Mach-O": b"not a Mach-O file",
             "too short": b"\xcf\xfa",
             "32-bit": b"\xce\xfa\xed\xfe" + good[4:],
-            "load commands cut short": good[:40],
+            "load commands cut short": good[:32],
+            "load command cut short": good[:40],
             "section past the end": good[:-4],
+            "load command smaller than its header": good[:36] + struct.pack("<I", 4) + good[40:],
+            "load command past the end": good[:36] + struct.pack("<I", 4096) + good[40:],
+            "more sections than the segment holds": good[:96] + struct.pack("<I", 9) + good[100:],
+            "fat header cut short": struct.pack(">II", check.FAT_MAGIC, 2) + bytes(20),
+            "fat slice that isn't Mach-O": fat(check.FAT_MAGIC, b"not a Mach-O slice"),
         }
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "X"
@@ -472,6 +590,18 @@ class EntryShapeTests(unittest.TestCase):
             for name in ["../X", str(Path(d) / "X"), "Dir/Real", ".", "..", "", None]:
                 with self.subTest(name=name), self.assertRaisesRegex(ValueError, "isn't a file name in the bundle"):
                     check.bundle_executable(bundle, name)
+
+    def test_a_bundle_without_a_manifest_or_imports_is_a_problem(self):
+        with tempfile.TemporaryDirectory() as d:
+            bundle = Path(d) / "Probe.app"
+            bundle.mkdir()
+            self.assertEqual(check.check(bundle), ["Probe.app has no PrivacyInfo.xcprivacy"])
+            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest()))
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+            (bundle / "Probe").write_bytes(macho({"__objc_methname": b"systemUptime\0"}))
+            nothing = subprocess.CompletedProcess([], 0, stdout="\n", stderr="")
+            with mock.patch.object(check.subprocess, "run", return_value=nothing):
+                self.assertEqual(check.check(bundle), ["Probe.app: nm found no imported symbols in Probe"])
 
     def test_when_nm_fails_its_stderr_names_the_bundle(self):
         failed = subprocess.CompletedProcess([], 1, stdout="", stderr="nm: error: Probe: truncated or malformed object\n")
