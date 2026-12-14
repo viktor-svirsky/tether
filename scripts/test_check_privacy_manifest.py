@@ -16,7 +16,6 @@ from pathlib import Path
 import check_privacy_manifest as check
 
 ROOT = Path(__file__).resolve().parent.parent
-READ_TEXT = Path.read_text
 
 
 # The UserDefaults problems, as problems() words them.
@@ -1049,11 +1048,11 @@ class WidgetSourceTests(unittest.TestCase):
     # What a target compiles: Swift, Objective-C, C and C++, and their headers.
     CODE = {".swift", ".m", ".mm", ".c", ".cc", ".cpp", ".h", ".hpp"}
 
-    def sources(self):
-        """The widget target's sources key in project.yml, as (path, excludes, build phase), for the
+    def sources(self, root=ROOT):
+        """The widget target's sources key in root's project.yml, as (path, excludes, build phase), for the
         shapes it uses: a path alone, or path with excludes and buildPhase. Anything else fails, so
         an entry this can't read can't be left out of the scan."""
-        lines = [line.split(" #", 1)[0].rstrip() for line in (ROOT / "project.yml").read_text().splitlines()]
+        lines = [line.split(" #", 1)[0].rstrip() for line in (root / "project.yml").read_text().splitlines()]
         lines = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
         start = lines.index("  TetherWidgets:")
         end = next((i for i in range(start + 1, len(lines)) if not lines[i].startswith("   ")), len(lines))
@@ -1084,15 +1083,16 @@ class WidgetSourceTests(unittest.TestCase):
             self.assertIn("path", entry, entries)
         return [(e["path"], e.get("excludes", []), e.get("buildPhase")) for e in entries]
 
-    def files(self):
+    def files(self, root=ROOT):
         """The code the widget target compiles, from sources(): each path that isn't only copied as a
         resource, a folder read through, less its excludes."""
         out = []
-        for path, excludes, phase in self.sources():
+        top = root
+        for path, excludes, phase in self.sources(top):
             if phase == "resources":
                 continue
             self.assertIsNone(phase, f"{path} is in a build phase this can't read")
-            root = ROOT / path
+            root = top / path
             self.assertTrue(root.exists(), path)
             found = sorted(f for f in root.rglob("*") if f.is_file()) if root.is_dir() else [root]
             for f in found:
@@ -1109,31 +1109,27 @@ class WidgetSourceTests(unittest.TestCase):
         self.assertEqual([f.relative_to(ROOT).as_posix() for f in self.files()],
                          ["Widgets/TetherWidgets.swift", "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift"])
 
-    def project(self, text):
-        """project.yml reads as text."""
-        return mock.patch("pathlib.Path.read_text", autospec=True,
-                          side_effect=lambda path, *a, **k: text if path == ROOT / "project.yml" else READ_TEXT(path, *a, **k))
-
     def test_it_reads_whatever_the_widget_target_would_compile(self):
-        # A source added after the others, code of another language in Widgets, or a reformatted
-        # list is read; a picture or a resource isn't; an entry it can't read fails.
+        # In a copy of the project, so the checkout stays as it is: a source added after the others,
+        # code of another language in Widgets, or a reformatted list is read; a picture or a resource
+        # isn't; an entry it can't read fails.
+        top = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, top)
         project = (ROOT / "project.yml").read_text()
-        extra = Path(tempfile.mkdtemp(dir=ROOT / "Widgets"))
-        self.addCleanup(shutil.rmtree, extra)
-        for name in ("Flags.m", "Icon.png"):
-            (extra / name).write_text("")
-        rel = extra.relative_to(ROOT / "Widgets").as_posix()
+        for name in ["Widgets/TetherWidgets.swift", "Widgets/PrivacyInfo.xcprivacy", "Widgets/Flags.m", "Widgets/Icon.png",
+                     "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift", "Sources/Model.swift"]:
+            (top / name).parent.mkdir(parents=True, exist_ok=True)
+            (top / name).write_text("")
         appended = project.replace("      - Sources/Copy.swift\n", "      - Sources/Copy.swift\n      - \"Sources/Model.swift\"  # more\n")
         self.assertNotEqual(appended, project)
-        with self.project(appended):
-            names = [f.relative_to(ROOT).as_posix() for f in self.files()]
-        self.assertIn("Sources/Model.swift", names)
-        self.assertIn(f"Widgets/{rel}/Flags.m", names)
-        self.assertNotIn(f"Widgets/{rel}/Icon.png", names)
+        (top / "project.yml").write_text(appended)
+        self.assertEqual([f.relative_to(top).as_posix() for f in self.files(top)],
+                         ["Widgets/Flags.m", "Widgets/TetherWidgets.swift", "Sources/TetherShared.swift",
+                          "Sources/WidgetState.swift", "Sources/Copy.swift", "Sources/Model.swift"])
         for broken in ["      - Sources/Copy.swift\n        type: folder\n", "      - path: Sources/Copy.swift\n        includes: [a]\n"]:
-            text = project.replace("      - Sources/Copy.swift\n", broken)
-            with self.subTest(entry=broken), self.project(text), self.assertRaises(AssertionError):
-                self.files()
+            (top / "project.yml").write_text(project.replace("      - Sources/Copy.swift\n", broken))
+            with self.subTest(entry=broken), self.assertRaises(AssertionError):
+                self.files(top)
 
     def test_the_widgets_ask_for_the_group_they_are_signed_into(self):
         # build-ipa.sh signs both bundles into the app's TetherAppGroup and checks the widgets'
