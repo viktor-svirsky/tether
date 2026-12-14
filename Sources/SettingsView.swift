@@ -376,8 +376,8 @@ struct SettingsView: View {
         Section {
             row("Version", value: Model.version)
                 .accessibilityIdentifier("settings.version")
-            if let expires = model.expires {
-                row("Stops opening", value: expires.formatted(date: .abbreviated, time: .omitted))
+            if let expiry = model.expiry {
+                row("Stops opening", value: expiry.expires.formatted(date: .abbreviated, time: .omitted))
                     .accessibilityIdentifier("settings.expires")
             }
             row("License", value: "MIT")
@@ -385,8 +385,8 @@ struct SettingsView: View {
             header("About")
         } footer: {
             // Not behind an (i): when the build stops opening is a status, not help.
-            if model.expires != nil {
-                note(AppExpiry.about)
+            if let expiry = model.expiry {
+                note(AppExpiry.about(created: expiry.created))
                     .accessibilityIdentifier("settings.expiresFooter")
             }
         }

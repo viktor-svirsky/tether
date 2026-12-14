@@ -132,7 +132,9 @@ final class StatusCardTests: TetherUITestCase {
     /// A sideloaded build stops opening when its 7-day profile runs out, so the main screen says so first.
     func testAnExpiringBuildSaysToRefreshIt() {
         launch(.expiring)
-        XCTAssertEqual(label(of: "app.expiry"), "Tether stops opening in 2 days. Refresh it in SideStore or AltStore, or reinstall it, before then.")
+        let warning = label(of: "app.expiry")
+        XCTAssertNotNil(warning.range(of: #"^Tether stops opening in 2 days if it hasn't been refreshed since \S+ \S+\. Refresh it in SideStore or AltStore, or reinstall it, before then\.$"#,
+                                      options: .regularExpression), warning)
     }
 
     func testNoExpiryWarningWithDaysToGo() {
