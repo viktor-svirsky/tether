@@ -19,27 +19,18 @@ class symbol: its own selectors, like boolForKey:, count.
 A category counts as declared only when its reasons are a nonempty list of Apple's codes for that
 category that an app like Tether can use.
 
-getattrlist and its variants are in two categories, file timestamp and disk space, and which one a
-call falls in depends on the attributes it asks for, which the symbol doesn't show. So a bundle that
-links one has to declare both, unless REVIEWED has an approval from someone who read the calls. An
-approval names the categories the calls fall in and pins, by SHA-256, every input the bundle is
-built from (BUNDLE_INPUTS): its source folders whole, so a new file counts, the Go server with its
-go.sum, and the build settings. It names the toolchain the bundle was built with too: the Xcode and
-SDK builds Xcode writes into the bundle's Info.plist, and the Go that builds the Go server. When any
-of them changes, the approval no longer holds and the check fails until someone reads the calls
-again. `--digest PATH...` prints the hashes for a new approval, and `--toolchain BUNDLE` its toolchain.
-Neither bundle links one today.
-
-A selector doesn't say whose method it is either, so it counts as a call to Apple's, unless REVIEWED
-has an approval, pinned the same way, from someone who read the calls and found only the bundle's
-own method by that name: an approval with no categories.
+The check has no exceptions, so what it reads can't go stale. Where a symbol can't say which
+category a call falls in, it errs toward declaring more, and the code has a way around it:
+- getattrlist and its variants are in two categories, file timestamp and disk space, and which one a
+  call falls in depends on the attributes it asks for, which the symbol doesn't show. So a bundle that
+  links one has to declare both. Code that needs only one can call stat or statfs instead, which say.
+  Neither bundle links one today.
+- A selector doesn't say whose method it is, so it counts as a call to Apple's. A class of Tether's
+  that has a method by one of those names can give it another Objective-C name with @objc(...).
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
 """
-import hashlib
-import json
-import os
 import plistlib
 import struct
 import subprocess
@@ -84,7 +75,10 @@ CATEGORIES = {
         "@selector(registerDefaults:)", "@selector(initWithSuiteName:)", "@selector(addSuiteNamed:)",
         "@selector(removeSuiteNamed:)", "@selector(persistentDomainForName:)",
         "@selector(setPersistentDomain:forName:)", "@selector(removePersistentDomainForName:)",
-        "@selector(volatileDomainForName:)", "@selector(objectIsForcedForKey:)",
+        "@selector(volatileDomainForName:)", "@selector(setVolatileDomain:forName:)",
+        "@selector(removeVolatileDomainForName:)", "@selector(volatileDomainNames)",
+        "@selector(objectIsForcedForKey:)", "@selector(objectIsForcedForKey:inDomain:)",
+        "@selector(dictionaryRepresentation)",
     },
 }
 
@@ -94,7 +88,7 @@ CATEGORIES = {
 # __TEXT,__objc_methname section, so the check reads that and counts it as a symbol. A selector
 # doesn't say whose method it is. Apple's class isn't a sign either way: a call on an object the
 # caller passed in needs no class symbol, and Tether's own class could have a method by the same
-# name. So a selector counts, unless REVIEWED says it's the bundle's own: see the top.
+# name. So a selector counts: see the top.
 SELECTORS = sorted(api[len("@selector("):-1] for apis in CATEGORIES.values() for api in apis if api.startswith("@selector("))
 
 # Swift's mangled symbols name their types inside one long string, so these are found by a part of
@@ -107,39 +101,6 @@ MANGLED = {
 # The symbols in two categories, and their categories: see the top.
 SHARED = {"getattrlist", "fgetattrlist", "getattrlistat"}
 SHARED_CATEGORIES = ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategoryFileTimestamp")
-
-# The symbols an approval in REVIEWED can be for: the shared ones and the selectors.
-REVIEWABLE = SHARED | {f"@selector({s})" for s in SELECTORS}
-
-# Bundle: {symbol in REVIEWABLE: an approval}. An approval is {"categories": [the ones its calls fall
-# in], "sources": {path from the repo root: digest(path)}}, covering each of the bundle's BUNDLE_INPUTS.
-# A shared symbol's calls fall in one or both of its categories. A selector's are Apple's method, in
-# its category, or the bundle's own, in none. An approval also has "toolchain": what toolchain()
-# reads from the bundle it covers. Neither bundle needs an approval today.
-REVIEWED = {
-    "Tether.app": {},
-    "TetherWidgets.appex": {},
-}
-
-# Bundle: what its executable is built from: project.yml's sources for its target and the build
-# settings themselves (project.yml, the script that builds the IPA, and the action that pins the
-# Xcode, Go and XcodeGen versions), so a change to how it's built, like a new framework, flag or
-# Xcode, voids an approval too. For the app also the Go server it links
-# (WireGuard/, with go.mod and go.sum for its dependencies) and the script that builds it.
-BUILD = ("project.yml", "scripts/build-ipa.sh", ".github/actions/build-tools/action.yml")
-BUNDLE_INPUTS = {
-    "Tether.app": ("Sources", "WireGuard", "scripts/build-wireguard.sh", *BUILD),
-    "TetherWidgets.appex": ("Widgets", "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift", *BUILD),
-}
-
-# Left out of a folder's digest, as paths from the repo root: the Go server's build output, which
-# build-wireguard.sh makes from the rest of WireGuard/ and git ignores. Everything else counts, a
-# folder named build inside Sources/ included, because XcodeGen compiles what's there. Finder's
-# .DS_Store files are left out wherever they are, being neither code nor in git.
-SKIPPED = {"WireGuard/build"}
-SKIPPED_NAMES = {".DS_Store"}
-
-ROOT = Path(__file__).resolve().parent.parent
 
 # Apple's reason for UserDefaults shared within an app group: the widgets read what the app writes.
 APP_GROUP_REASON = "1C8F.1"
@@ -182,125 +143,13 @@ def name(symbol):
     return symbol.split("$", 1)[0]
 
 
-def digest(path, root=ROOT):
-    """A file's SHA-256, or a folder's: the SHA-256 of each file under it, by its path inside, so a
-    file added, removed, renamed or changed anywhere in it changes the digest. SKIPPED is left out."""
-    if path.is_file():
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-    top = root.resolve()
-    lines = []
-    for file in sorted(path.rglob("*")):
-        inside = file.relative_to(path)
-        from_root = file.resolve().relative_to(top).as_posix() if top in file.resolve().parents else ""
-        if (file.name in SKIPPED_NAMES or not file.is_file()
-                or any(from_root == s or from_root.startswith(s + "/") for s in SKIPPED)):
-            continue
-        lines.append(f"{inside.as_posix()}\0{hashlib.sha256(file.read_bytes()).hexdigest()}\n")
-    return hashlib.sha256("".join(lines).encode()).hexdigest()
-
-
-def reviewable(symbol):
-    """The categories an approval for symbol can name, and whether it can name none."""
-    if symbol in SHARED:
-        return SHARED_CATEGORIES, False
-    return tuple(c for c, apis in CATEGORIES.items() if symbol in REVIEWABLE and symbol in apis), True
-
-
-def approval(review, symbol, root=ROOT, inputs=()):
-    """The categories that review, a bundle's entry in REVIEWED, approves for symbol, and why it
-    doesn't hold when it doesn't: (categories, None), (None, why), or (None, None) for no approval.
-    inputs is the bundle's entry in BUNDLE_INPUTS, which the approval has to pin, each of them."""
-    entry = (review or {}).get(symbol)
-    if entry is None:
-        return None, None
-    if isinstance(entry, Unheld):
-        return None, entry.why
-    if not isinstance(entry, dict):
-        return None, f"REVIEWED's approval for {symbol} isn't a dictionary"
-    if symbol not in REVIEWABLE:
-        return None, f"REVIEWED can't approve {symbol}: only {', '.join(sorted(REVIEWABLE))}"
-    categories, sources = entry.get("categories"), entry.get("sources")
-    allowed, none = reviewable(symbol)
-    if (not isinstance(categories, list) or (not categories and not none)
-            or not all(isinstance(c, str) and c in allowed for c in categories)
-            or len(set(categories)) < len(categories)):
-        what = f"one or both of {' and '.join(allowed)}" if not none else f"{allowed[0]} or none"
-        return None, f"REVIEWED's categories for {symbol} aren't {what}"
-    if not isinstance(sources, dict) or not sources:
-        return None, f"REVIEWED's approval for {symbol} pins no files"
-    unpinned = [i for i in inputs if i not in sources]
-    if unpinned:
-        return None, f"REVIEWED's approval for {symbol} doesn't pin {', '.join(unpinned)}, which the bundle is built from"
-    top = root.resolve()
-    for path, pin in sorted(sources.items(), key=lambda item: str(item[0])):
-        if not isinstance(path, str) or not path or Path(path).is_absolute() or top not in (top / path).resolve().parents:
-            return None, f"REVIEWED's approval for {symbol} pins {path!r}, which isn't a path in the repo"
-        pinned = (top / path).resolve()
-        if not pinned.exists():
-            return None, f"REVIEWED's approval for {symbol} pins {path}, which isn't there"
-        if digest(pinned, top) != pin:
-            return None, f"{path} changed since REVIEWED approved {symbol}: read its calls again"
-    return set(categories), None
-
-
-# What toolchain() reads, and where: the Xcode and SDK builds from the bundle's Info.plist, which
-# Xcode writes when it builds the bundle, and the Go that builds the Go server.
-TOOLCHAIN = ("go", "sdk", "xcode")
-
-
-def go_version():
-    """The Go that build-wireguard.sh builds the Go server with, as go.mod's toolchain rules pick it
-    in WireGuard/, with no go.work: build-wireguard.sh turns workspaces off. None when there's no Go."""
-    try:
-        run = subprocess.run(["go", "-C", str(ROOT / "WireGuard"), "env", "GOVERSION"], capture_output=True, text=True,
-                             env={**os.environ, "GOWORK": "off"})
-    except OSError:
-        return None
-    return (run.stdout.strip() or None) if run.returncode == 0 else None
-
-
-def toolchain(info):
-    """What built a bundle, from its Info.plist and the Go here, with None for what can't be read."""
-    built = {"xcode": info.get("DTXcodeBuild"), "sdk": info.get("DTSDKBuild"), "go": go_version()}
-    return {k: v if isinstance(v, str) and v else None for k, v in built.items()}
-
-
-class Unheld:
-    """An approval that doesn't hold for this build: approval() gives its reason."""
-
-    def __init__(self, why):
-        self.why = why
-
-
-def for_build(review, built):
-    """review, with each approval whose toolchain isn't built, what toolchain() read from the bundle,
-    swapped for an Unheld that says why. A file that changed is approval()'s to find."""
-    out = {}
-    for symbol, entry in (review or {}).items():
-        named = entry.get("toolchain") if isinstance(entry, dict) else None
-        if not isinstance(named, dict) or sorted(named) != sorted(TOOLCHAIN) or not all(isinstance(v, str) and v for v in named.values()):
-            out[symbol] = Unheld(f"REVIEWED's approval for {symbol} doesn't name its toolchain ({', '.join(TOOLCHAIN)}): see --toolchain")
-        elif None in built.values():
-            unread = [k for k in TOOLCHAIN if built[k] is None]
-            out[symbol] = Unheld(f"the bundle's {', '.join(unread)} can't be read, so REVIEWED's approval for {symbol} can't be checked")
-        elif named != built:
-            changed = [f"{k} {named[k]} to {built[k]}" for k in TOOLCHAIN if named[k] != built[k]]
-            out[symbol] = Unheld(f"the toolchain changed since REVIEWED approved {symbol} ({', '.join(changed)}): read its calls again")
-        else:
-            out[symbol] = entry
-    return out
-
-
-def needed(symbols, review=None, root=ROOT, inputs=()):
+def needed(symbols):
     """Each category the symbols put an executable in, with the symbols that did. A shared symbol
-    puts it in both its categories, and a selector in its own, or each in the ones review approves while
-    the approval holds."""
+    puts it in both its categories."""
     names = {name(s) for s in symbols}
-    plain = names - REVIEWABLE
-    found = {category: sorted(plain & apis) for category, apis in CATEGORIES.items() if plain & apis}
-    for symbol in sorted(names & REVIEWABLE):
-        categories, _ = approval(review, symbol, root, inputs)
-        for category in sorted(reviewable(symbol)[0] if categories is None else categories):
+    found = {category: sorted(names & apis) for category, apis in CATEGORIES.items() if names & apis}
+    for symbol in sorted(names & SHARED):
+        for category in SHARED_CATEGORIES:
             found[category] = sorted(set(found.get(category, [])) | {symbol})
     for category, parts in MANGLED.items():
         for part, label in parts.items():
@@ -411,11 +260,10 @@ def reasons_for(manifest, category):
     }
 
 
-def problems(symbols, manifest, app_group=False, reasons=None, review=None, root=ROOT, inputs=()):
+def problems(symbols, manifest, app_group=False, reasons=None):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
     app_group says the bundle is signed into an app group, so its UserDefaults, if it links them,
-    needs the app group reason too. reasons, review and inputs are the bundle's entries in
-    BUNDLE_REASONS, REVIEWED and BUNDLE_INPUTS."""
+    needs the app group reason too. reasons is the bundle's entry in BUNDLE_REASONS."""
     reasons = reasons or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
@@ -457,11 +305,7 @@ def problems(symbols, manifest, app_group=False, reasons=None, review=None, root
             out.append(f"{category} is declared more than once")
         seen.add(category)
     have = declared(manifest)
-    linked = needed(symbols, review, root, inputs)
-    for symbol in sorted({name(s) for s in symbols} & REVIEWABLE):
-        _, why = approval(review, symbol, root, inputs)
-        if why:
-            out.append(f"links {symbol}, but {why}")
+    linked = needed(symbols)
     for category, used in sorted(linked.items()):
         if category not in have:
             out.append(f"links {', '.join(used)} but doesn't declare {category}")
@@ -545,6 +389,8 @@ def slice_method_names(data, label):
     """method_names() for one 64-bit little-endian slice, which is what an iOS executable has."""
     if data[:4] != MH_MAGIC_64_LE:
         raise ValueError(f"{label} has a slice that isn't a 64-bit Mach-O")
+    if len(data) < 32:
+        raise ValueError(f"{label} has a slice whose header is cut short")
     ncmds = struct.unpack("<I", data[16:20])[0]
     at = 32  # mach_header_64
     names = set()
@@ -555,6 +401,8 @@ def slice_method_names(data, label):
         if cmdsize < 8 or at + cmdsize > len(data):
             raise ValueError(f"{label} has a load command of the wrong size")
         if cmd == LC_SEGMENT_64:
+            if cmdsize < 72:
+                raise ValueError(f"{label} has a segment command shorter than a segment_command_64")
             nsects = struct.unpack("<I", data[at + 64:at + 68])[0]
             if 72 + nsects * 80 > cmdsize:
                 raise ValueError(f"{label} has a segment with more sections than fit")
@@ -584,36 +432,20 @@ def check(bundle, app_group=False):
     if not manifest_path.is_file():
         return [f"{bundle.name} has no PrivacyInfo.xcprivacy"]
     manifest = read_plist(manifest_path)
-    info = read_plist(bundle / "Info.plist")
-    executable = bundle_executable(bundle, info["CFBundleExecutable"])
+    executable = bundle_executable(bundle, read_plist(bundle / "Info.plist")["CFBundleExecutable"])
     symbols = undefined_symbols(executable)
     if not symbols:
         # Every executable imports something, if only from libSystem: an empty list means nm's
         # output changed or it read the wrong file, and the check would pass without looking.
         return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
     symbols = symbols + selectors(executable)
-    review, inputs = REVIEWED.get(bundle.name), BUNDLE_INPUTS.get(bundle.name, ())
-    if review:
-        review = for_build(review, toolchain(info))
-    found = needed(symbols, review, inputs=inputs)
+    found = needed(symbols)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
-    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, app_group, BUNDLE_REASONS.get(bundle.name), review, inputs=inputs)]
+    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, app_group, BUNDLE_REASONS.get(bundle.name))]
 
 
 def main(args):
-    if args[:1] == ["--digest"]:
-        # For a new approval in REVIEWED: each path from the repo root, with its digest.
-        for path in args[1:]:
-            print(f'"{path}": "{digest(ROOT / path)}",')
-        return 0 if args[1:] else 2
-    if args[:1] == ["--toolchain"]:
-        # For a new approval in REVIEWED: what built the bundle.
-        if len(args) != 2:
-            return 2
-        built = toolchain(read_plist(Path(args[1]) / "Info.plist"))
-        print(f'"toolchain": {json.dumps(dict(sorted(built.items())))},')
-        return 0 if None not in built.values() else 1
     app_group = "--app-group" in args
     bundles = [a for a in args if a != "--app-group"]
     if not bundles:
@@ -625,7 +457,7 @@ def main(args):
             errors += check(b, app_group)
         # Any malformed plist, like an Info.plist that's an array or a CFBundleExecutable that isn't
         # a string, is this bundle's problem, and the others still get checked.
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError) as e:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, struct.error, subprocess.CalledProcessError) as e:
             errors.append(f"{Path(b).name} can't be checked: {e!r}")
     for e in errors:
         print(f"error: {e}", file=sys.stderr)

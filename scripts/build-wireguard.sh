@@ -3,10 +3,6 @@
 # simulator, and the Mac, where `swift test` links it to test WireGuardServer.swift. xcodegen runs it before generating the project (preGenCommand in project.yml).
 # It skips the build when the Go sources and the Go version haven't changed since the last one. Needs Go, see go.mod.
 set -euo pipefail
-# A go.work outside the repo could swap in other code for a Go module without changing go.mod or
-# go.sum, which check_privacy_manifest.py's approvals pin, so Go ignores workspaces here. This script
-# is in the hash below, so a library built before that is built again.
-export GOWORK=off
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 src=$root/WireGuard
