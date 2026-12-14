@@ -83,6 +83,10 @@ appex=$app/PlugIns/TetherWidgets.appex
 # The entitlements files name the group by $(APP_BUNDLE_ID), which Xcode fills in only when it signs.
 group=$(/usr/libexec/PlistBuddy -c "Print :TetherAppGroup" "$app/Info.plist")
 [[ $group =~ ^group\.[A-Za-z0-9.-]+$ ]] || { echo "the app's group is '$group', not group.<bundle ID>" >&2; exit 1; }
+# The widgets open the group their own Info.plist names (SharedGroup in WidgetState.swift), and
+# their privacy manifest gives only its reason, so it has to be the one they're signed into.
+[[ $(/usr/libexec/PlistBuddy -c "Print :TetherAppGroup" "$appex/Info.plist") == "$group" ]] \
+    || { echo "the widget extension's TetherAppGroup isn't $group, the app's" >&2; exit 1; }
 for file in Widgets/TetherWidgets.entitlements Sources/Tether.entitlements; do
     sed 's/group\.\$(APP_BUNDLE_ID)/'"$group"'/' "$file" > "$work/$(basename "$file")"
     # A file that no longer names the group that way would be signed in with the placeholder.

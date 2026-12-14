@@ -112,4 +112,36 @@ final class WidgetStateTests: XCTestCase {
         XCTAssertEqual(sharing.title, "Sharing with 1")
         XCTAssertEqual(WidgetState(sharing: true, awake: true, blockedWithoutVPN: true).title, "No VPN")
     }
+
+    // MARK: The app group
+
+    /// Without a signer's names, each bundle opens the group its build asked for, the one
+    /// build-ipa.sh signs it into: TetherAppGroup, the same in the app's Info.plist and the widgets'.
+    func testTheGroupIsTheOneTheBuildAskedFor() {
+        let widgets: [String: Any] = ["TetherAppGroup": "group.com.example.tether"]
+        let app: [String: Any] = ["TetherAppGroup": "group.com.example.tether", "CFBundleIdentifier": "com.example.tether"]
+        XCTAssertEqual(SharedGroup.group(in: [widgets, app]), "group.com.example.tether")
+        XCTAssertEqual(SharedGroup.group(in: [app, app]), "group.com.example.tether")
+        // An empty ALTAppGroups names nothing.
+        XCTAssertEqual(SharedGroup.group(in: [widgets.merging(["ALTAppGroups": [String]()]) { $1 }, app]), "group.com.example.tether")
+        // A bundle with no TetherAppGroup at all falls back to the published build's group.
+        XCTAssertEqual(SharedGroup.group(in: [[:]]), "group.com.vsvirskyi.phoneshare")
+        XCTAssertEqual(SharedGroup.group(in: []), "group.com.vsvirskyi.phoneshare")
+    }
+
+    /// SideStore and AltStore sign the group in under a name of their own and list it in the app's
+    /// Info.plist, so that name wins, from the bundle's own Info.plist first, then its app's.
+    func testASignersGroupWinsOverTheBuilds() {
+        let widgets: [String: Any] = ["TetherAppGroup": "group.com.example.tether"]
+        let signed: [String: Any] = ["TetherAppGroup": "group.com.example.tether",
+                                     "ALTAppGroups": ["group.com.example.tether.ABCDE12345", "group.other"]]
+        // The app reads its own; the widgets, which the signer may leave alone, read their app's.
+        XCTAssertEqual(SharedGroup.group(in: [signed, signed]), "group.com.example.tether.ABCDE12345")
+        XCTAssertEqual(SharedGroup.group(in: [widgets, signed]), "group.com.example.tether.ABCDE12345")
+        // When both list one, the bundle's own comes first.
+        let own: [String: Any] = ["ALTAppGroups": ["group.widgets.own"]]
+        XCTAssertEqual(SharedGroup.group(in: [own, signed]), "group.widgets.own")
+        // A value that isn't a list of names is no signer's.
+        XCTAssertEqual(SharedGroup.group(in: [widgets.merging(["ALTAppGroups": "group.x"]) { $1 }]), "group.com.example.tether")
+    }
 }

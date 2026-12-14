@@ -1051,17 +1051,39 @@ class WidgetSourceTests(unittest.TestCase):
         ("Sources/WidgetState.swift", "/// The signature really carries the group. Without it `UserDefaults(suiteName:)` still gives a"),
     ]
 
+    # Every file in Widgets: a new one, Swift, Objective-C or C, isn't in the inventory below until
+    # someone adds it, and then its lines are read like the others.
+    WIDGETS = ["Info.plist", "PrivacyInfo.xcprivacy", "TetherWidgets.entitlements", "TetherWidgets.swift"]
+
     def files(self):
-        widgets = sorted(p for p in (ROOT / "Widgets").rglob("*") if p.is_file() and p.suffix == ".swift")
-        return widgets + [ROOT / "Sources" / n for n in ("TetherShared.swift", "WidgetState.swift", "Copy.swift")]
+        return [ROOT / "Widgets" / "TetherWidgets.swift"] + [ROOT / "Sources" / n for n in ("TetherShared.swift", "WidgetState.swift", "Copy.swift")]
 
     def test_the_widget_target_builds_these_sources(self):
         project = (ROOT / "project.yml").read_text()
-        target = project[project.index("\n  TetherWidgets:\n"):]
-        self.assertTrue(target.split("\n    sources:\n", 1)[0].endswith("type: app-extension\n    platform: iOS"), target[:200])
-        self.assertIn("\n" + self.SOURCES, target)
-        self.assertEqual([p.relative_to(ROOT).as_posix() for p in self.files()],
-                         ["Widgets/TetherWidgets.swift", "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift"])
+        target = project[project.index("\n  TetherWidgets:\n") + 1:]
+        lines = target.splitlines(keepends=True)
+        self.assertEqual(lines[:3], ["  TetherWidgets:\n", "    type: app-extension\n", "    platform: iOS\n"])
+        # The whole sources key: from it to the target's next key, so nothing can follow Copy.swift.
+        start = lines.index("    sources:\n")
+        end = next(i for i in range(start + 1, len(lines)) if lines[i].startswith("    ") and not lines[i].startswith("     "))
+        self.assertEqual("".join(lines[start:end]), self.SOURCES)
+        self.assertEqual(sorted(p.relative_to(ROOT / "Widgets").as_posix() for p in (ROOT / "Widgets").rglob("*") if p.is_file()),
+                         self.WIDGETS)
+
+    def test_the_widgets_ask_for_the_group_they_are_signed_into(self):
+        # build-ipa.sh signs both bundles into the app's TetherAppGroup and checks the widgets'
+        # TetherAppGroup is the same; here, both Info.plists and their entitlements name the one group.
+        group = "group.$(APP_BUNDLE_ID)"
+        for info, entitlements in [("Widgets/Info.plist", "Widgets/TetherWidgets.entitlements"),
+                                   ("Sources/Info.plist", "Sources/Tether.entitlements")]:
+            with self.subTest(info=info):
+                self.assertEqual(plistlib.loads((ROOT / info).read_bytes())["TetherAppGroup"], group)
+                self.assertEqual(plistlib.loads((ROOT / entitlements).read_bytes())["com.apple.security.application-groups"], [group])
+        project = (ROOT / "project.yml").read_text()
+        self.assertEqual(project.count("        TetherAppGroup: group.$(APP_BUNDLE_ID)\n"), 2)
+        self.assertEqual(project.count("com.apple.security.application-groups: [group.$(APP_BUNDLE_ID)]"), 2)
+        build = (ROOT / "scripts" / "build-ipa.sh").read_text()
+        self.assertIn('[[ $(/usr/libexec/PlistBuddy -c "Print :TetherAppGroup" "$appex/Info.plist") == "$group" ]]', build)
 
     def test_every_line_that_could_reach_defaults_is_pinned(self):
         found = [
@@ -1071,12 +1093,12 @@ class WidgetSourceTests(unittest.TestCase):
             if any(word in line.lower() for word in self.WORDS)
         ]
         self.assertEqual(found, self.PINNED)
-        # The one suite they open is the app group's.
+        # The one suite they open is SharedGroup's, whose name WidgetStateTests checks is the group the
+        # build asked for, or the one a signer renamed it to.
         state = (ROOT / "Sources" / "WidgetState.swift").read_text()
         group = state[state.index("enum SharedGroup {"):]
         self.assertIn("static let defaults = UserDefaults(suiteName: id)", group)
-        self.assertIn('forInfoDictionaryKey: "ALTAppGroups"', group)
-        self.assertIn('forInfoDictionaryKey: "TetherAppGroup"', group)
+        self.assertIn("return group(in: [Bundle.main, app].compactMap { $0?.infoDictionary })", group)
 
 if __name__ == "__main__":
     unittest.main()
