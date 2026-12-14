@@ -254,6 +254,45 @@ class CheckTests(unittest.TestCase):
         # A bundle that doesn't link UserDefaults has no defaults to share.
         self.assertEqual(check.problems(["_write"], {"NSPrivacyTracking": False}, app_group=True), [])
 
+    def test_a_bundle_that_sends_standard_user_defaults_gives_ca92(self):
+        defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
+        def with_reasons(*reasons):
+            return {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+                {"NSPrivacyAccessedAPIType": defaults, "NSPrivacyAccessedAPITypeReasons": list(reasons)}]}
+        links = ["_OBJC_CLASS_$_NSUserDefaults", "@selector(standardUserDefaults)", "@selector(initWithSuiteName:)"]
+        missing = f"sends standardUserDefaults, its own defaults, but doesn't give CA92.1 for {defaults}"
+        # The app group's reason covers the shared suite, not the bundle's own defaults.
+        self.assertEqual(check.problems(links, with_reasons("1C8F.1"), app_group=True), [missing])
+        self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), app_group=True), [])
+        self.assertEqual(check.problems(links[1:2], with_reasons("CA92.1")), [])
+        # The managed configuration's reason can't stand in: the check can't see which keys it reads.
+        self.assertEqual(check.problems(links[1:2], with_reasons("AC6B.1")), [missing])
+        # A suite alone isn't the bundle's own defaults.
+        self.assertEqual(check.problems(links[2:], with_reasons("1C8F.1"), app_group=True), [])
+        # Without UserDefaults declared, the missing category is the problem.
+        self.assertEqual(check.problems(links[1:2], {"NSPrivacyTracking": False}),
+                         [f"links @selector(standardUserDefaults) but doesn't declare {defaults}"])
+
+    def test_a_selector_counts_whichever_class_it_was_sent_to(self):
+        # The executable keeps no receiver types: NSUbiquitousKeyValueStore's boolForKey: counts as
+        # UserDefaults', and the methods every dictionary has don't count at all. See the top.
+        self.assertEqual(check.needed(["_OBJC_CLASS_$_NSUbiquitousKeyValueStore", "@selector(boolForKey:)"]),
+                         {"NSPrivacyAccessedAPICategoryUserDefaults": ["@selector(boolForKey:)"]})
+        for generic in ["objectForKey:", "setObject:forKey:", "removeObjectForKey:"]:
+            with self.subTest(selector=generic):
+                self.assertNotIn(generic, check.SELECTORS)
+                self.assertEqual(check.needed([f"@selector({generic})"]), {})
+
+    def test_tethers_code_gets_its_defaults_in_ways_the_check_sees(self):
+        # The check can't see a UserDefaults read only through objectForKey: after it's passed in, so
+        # every one Tether's code makes comes from .standard or a suite, which it sees where it's made.
+        other = [f"{path.relative_to(ROOT)}:{number}"
+                 for folder in ["Sources", "Widgets"] for path in sorted((ROOT / folder).rglob("*.swift"))
+                 for number, line in enumerate(path.read_text().splitlines(), 1)
+                 if any(made in line.split("//", 1)[0] for made in ["UserDefaults()", "UserDefaults.init", "NSUserDefaults"])]
+        self.assertEqual(other, [])
+        self.assertTrue(list((ROOT / "Sources").rglob("*.swift")))
+
     def test_a_bundle_gives_the_reasons_its_calls_need(self):
         defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
         def with_reasons(*reasons):
@@ -732,6 +771,22 @@ class BinaryTests(unittest.TestCase):
         result = self.run_check(bundle=bundle)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("doesn't declare NSPrivacyAccessedAPICategoryUserDefaults", result.stderr)
+
+    def test_own_defaults_need_ca92_beside_the_app_groups_in_a_swift_executable(self):
+        # A widget that reads its own defaults as well as the app group's.
+        source = ('import Foundation\nlet own = UserDefaults.standard.bool(forKey: "k")\n'
+                  'let shared = UserDefaults(suiteName: CommandLine.arguments.last)?.bool(forKey: "k") ?? false\n'
+                  'print(own, shared)\n')
+        bundle = self.swift_bundle(source, "Both")
+        self.assertIn("@selector(standardUserDefaults)", check.selectors(bundle / "Both"))
+        for reasons, ok in [(["1C8F.1"], False), (["CA92.1", "1C8F.1"], True)]:
+            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+                {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": reasons}]}))
+            result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
+            with self.subTest(reasons=reasons):
+                self.assertEqual(result.returncode, 0 if ok else 1, result.stdout + result.stderr)
+                if not ok:
+                    self.assertIn("Both.appex sends standardUserDefaults, its own defaults, but doesn't give CA92.1", result.stderr)
 
     def test_app_group_needs_its_reason_in_a_swift_executable(self):
         bundle = self.swift_bundle()

@@ -27,6 +27,20 @@ category a call falls in, it errs toward declaring more, and the code has a way 
   Neither bundle links one today.
 - A selector doesn't say whose method it is, so it counts as a call to Apple's. A class of Tether's
   that has a method by one of those names can give it another Objective-C name with @objc(...).
+  Another of Apple's classes can share one too: boolForKey: is NSUbiquitousKeyValueStore's as well
+  as UserDefaults', so a bundle that used only iCloud's key-value store would still have to declare
+  UserDefaults. Tether doesn't use it.
+
+What it can't see: the check reads the built executable, which keeps selector names but not the
+types they were sent to. So it leaves out the UserDefaults methods every dictionary has, like
+objectForKey:, setObject:forKey: and removeObjectForKey:, or it would count every NSDictionary and
+NSCache. A UserDefaults that other code passed in, read and written only through those, goes unseen.
+Tether's code gets every UserDefaults from UserDefaults.standard or UserDefaults(suiteName:), which
+the check sees in the code that makes them, wherever they're passed afterwards.
+
+A bundle that sends standardUserDefaults uses its own defaults, not just the app group's, so it has
+to give CA92.1, Apple's reason for those, whatever else it gives. The check can't see which keys it
+reads, so AC6B.1, for the managed configuration keys alone, doesn't stand in for it.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
@@ -63,10 +77,9 @@ CATEGORIES = {
     },
     "NSPrivacyAccessedAPICategoryUserDefaults": {
         "OBJC_CLASS_$_NSUserDefaults",
-        # NSUserDefaults' own instance methods, for an instance some other code passed in. Its
-        # objectForKey:, setObject:forKey: and removeObjectForKey: are NSDictionary's and NSCache's
-        # too, so they'd count any dictionary: a bundle that only reaches defaults through those
-        # still has its class, or one of these, to give it away.
+        # NSUserDefaults' class method for the bundle's own defaults, and its instance methods, for
+        # an instance some other code passed in, leaving out the ones every dictionary has: see the top.
+        "@selector(standardUserDefaults)",
         "@selector(boolForKey:)", "@selector(integerForKey:)", "@selector(floatForKey:)",
         "@selector(doubleForKey:)", "@selector(stringForKey:)", "@selector(arrayForKey:)",
         "@selector(dictionaryForKey:)", "@selector(dataForKey:)", "@selector(stringArrayForKey:)",
@@ -104,6 +117,9 @@ SHARED_CATEGORIES = ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessed
 
 # Apple's reason for UserDefaults shared within an app group: the widgets read what the app writes.
 APP_GROUP_REASON = "1C8F.1"
+# Apple's reason for defaults "only accessible to the app itself", which UserDefaults.standard are.
+OWN_DEFAULTS_REASON = "CA92.1"
+OWN_DEFAULTS = "@selector(standardUserDefaults)"
 
 # Bundle: for a category it links, the reasons its manifest has to give, from reading its calls, when
 # the symbol alone can't tell which reason applies. In Apple's words, for the app:
@@ -312,6 +328,9 @@ def problems(symbols, manifest, app_group=False, reasons=None):
     defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
     if app_group and defaults in linked and defaults in have and APP_GROUP_REASON not in reasons_for(manifest, defaults):
         out.append(f"is in an app group and links UserDefaults but doesn't give {APP_GROUP_REASON} for {defaults}")
+    if (OWN_DEFAULTS in {name(s) for s in symbols} and defaults in have
+            and OWN_DEFAULTS_REASON not in reasons_for(manifest, defaults)):
+        out.append(f"sends standardUserDefaults, its own defaults, but doesn't give {OWN_DEFAULTS_REASON} for {defaults}")
     for category, wanted in sorted(reasons.items()):
         missing = sorted(set(wanted) - reasons_for(manifest, category))
         if category in linked and category in have and missing:
