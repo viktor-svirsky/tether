@@ -274,6 +274,24 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(transport.userAgents, ["Tether/1.15"])
     }
 
+    func testWhileASendIsOutTheScreenShowsItsBodyNotRowsThatCameInMeanwhile() async throws {
+        let transport = FakeStatsTransport(statuses: [200], delay: .milliseconds(200))
+        let stats = center(transport)
+        stats.markNoteShown()
+        let crash = StatsTests.crash(), exits = StatsTests.exits()
+        stats.add([crash], now: now)
+        let before = stats.nextBody
+        async let result = stats.send(now: now)
+        try? await Task.sleep(for: .milliseconds(50))
+        stats.add([exits], now: now)
+        XCTAssertEqual(stats.rows, [crash, exits], "the new row is waiting")
+        XCTAssertEqual(stats.nextBody, before, "but the body shown is the one under way")
+        let answer = await result
+        XCTAssertEqual(answer, .sent(rows: 1))
+        XCTAssertEqual(transport.bodies.map { String(decoding: $0, as: UTF8.self) }, [before])
+        XCTAssertEqual(stats.nextBody, String(decoding: try Stats.body([exits]), as: UTF8.self), "and then the next one")
+    }
+
     func testASentBatchIsDeletedAndTheNextGoesADayLater() async {
         let transport = FakeStatsTransport(statuses: [200, 200])
         let stats = center(transport)

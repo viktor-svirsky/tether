@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// The Stats screen (#431): the switch, what's waiting to be sent in words and, behind a switch, the
-/// exact JSON the next request carries, when the last batch went, what's never sent and where it goes.
+/// exact JSON of the request under way or the next one, when the last batch went, what's never sent and where it goes.
 /// From Settings' What's sent, and from Home's note.
 struct StatsView: View {
     @ObservedObject var model: Model

@@ -124,6 +124,9 @@ final class StatsCenter {
 
     private(set) var rows: [StatsRow]
     private var sending: Task<StatsSendResult, Never>?
+    /// The body of the send under way: what the Stats screen shows while it's out, since rows that came
+    /// in meanwhile go in a later request.
+    private var sendingBody: Data?
     /// A send asked for by a round and not begun yet, so the next round doesn't ask again.
     private var starting = false
     /// Turning stats off moves this on, so a send that was under way changes nothing when it returns.
@@ -281,6 +284,7 @@ final class StatsCenter {
             generation += 1
             sending?.cancel()
             sending = nil
+            sendingBody = nil
             clearQueue()
             rows = []
             expiryOwed = false
@@ -346,10 +350,10 @@ final class StatsCenter {
         rows.enumerated().sorted { ($0.element.day, $0.offset) > ($1.element.day, $1.offset) }.map(\.element)
     }
 
-    /// The JSON the next request carries, as the Stats screen shows it.
+    /// The JSON of the request under way, or else the one the next request carries, as the Stats
+    /// screen shows it.
     var nextBody: String {
-        let batch = StatsSchedule.batch(rows)
-        return (try? Stats.body(batch)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        (sendingBody ?? (try? Stats.body(StatsSchedule.batch(rows)))).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 
     /// Whether a send may go now: on, somewhere to send, the note seen, rows waiting, and its time.
@@ -391,10 +395,12 @@ final class StatsCenter {
             }
         }
         sending = task
+        sendingBody = body
         let result = await task.value
         // Turned off while it was on its way: the rows and the dates are already gone.
         guard started == generation, isOn else { return .notDue }
         sending = nil
+        sendingBody = nil
         willChange?()
         switch result {
         case let .sent(count):
