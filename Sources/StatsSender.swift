@@ -201,9 +201,7 @@ final class StatsCenter {
     /// batch off. False while it still can't.
     private func settle(now: Date) -> Bool {
         if defaults.bool(forKey: Stats.staleQueueKey) {
-            guard (try? queue.delete()) != nil else { return false }
-            defaults.removeObject(forKey: Stats.staleQueueKey)
-            log("stats: the queue from before is deleted")
+            guard deleteStale() else { return false }
         }
         if defaults.string(forKey: Stats.sentNotRemovedKey) != nil {
             // Not from a file that can't be read yet, which would look as if the sent rows weren't there.
@@ -222,6 +220,20 @@ final class StatsCenter {
         }
         return true
     }
+
+    /// A file that couldn't be deleted when stats went off, deleted now if it can be. True once it's gone.
+    @discardableResult
+    private func deleteStale() -> Bool {
+        guard (try? queue.delete()) != nil else { return false }
+        willChange?()
+        defaults.removeObject(forKey: Stats.staleQueueKey)
+        log("stats: the queue from before is deleted")
+        return true
+    }
+
+    /// Stats are off, but what was waiting couldn't be deleted yet: it's never read or sent, and each
+    /// round tries again to delete it.
+    var deletePending: Bool { defaults.bool(forKey: Stats.staleQueueKey) }
 
     /// Deletes the file, or marks it stale so it isn't read until it can be.
     private func clearQueue() {
@@ -255,6 +267,11 @@ final class StatsCenter {
     func expire(now: Date) {
         // Every row, since MetricKit can hand over an older report after a newer one.
         let oldest = Stats.day(now.addingTimeInterval(-Double(StatsQueue.maxAgeDays) * 86_400))
+        // Off, a file that couldn't be deleted is tried again each round rather than left until a relaunch.
+        if !isOn, deletePending {
+            deleteStale()
+            return
+        }
         // Not while a send is on its way: its rows stay at the front until it returns.
         guard isOn, sending == nil else { return }
         if unsettled {

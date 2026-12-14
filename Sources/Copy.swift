@@ -86,6 +86,7 @@ enum Copy {
     static let statsWaitingHelp = "Tether keeps these on the iPhone and sends them about once a day. Turning stats off deletes them."
     static let statsEmpty = "Nothing yet. Stats are sent about once a day."
     static let statsOffQueue = "Nothing. Stats are off, and what was waiting was deleted."
+    static let statsOffDeletePending = "Nothing is sent. Stats are off, and what was waiting is deleted as soon as the iPhone lets Tether."
     static let statsShowData = "Show the data as sent"
     static let statsLastSent = "Last sent"
     static let statsNeverSent = "Never sent"

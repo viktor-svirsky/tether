@@ -82,10 +82,16 @@ struct StatsQueue {
     }
 
     /// The file goes, when stats are turned off. No file is already gone; one that's there and
-    /// can't be removed throws, so the caller doesn't take it as gone.
+    /// can't be removed throws, so the caller doesn't take it as gone. Removed straight away rather
+    /// than looked for first, since a folder that can't be looked into hides a file that's there.
     func delete() throws {
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
-        try FileManager.default.removeItem(at: url)
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            return
+        } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT) {
+            return
+        }
     }
 
     private func save(_ rows: [StatsRow]) throws {

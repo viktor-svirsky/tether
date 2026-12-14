@@ -129,7 +129,7 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testARowJustLikeOneOnItsWayStaysAndTheCapsWaitForTheSend() async {
-        let transport = FakeStatsTransport(statuses: [200], delay: .seconds(1))
+        let transport = FakeStatsTransport(statuses: [200], held: true)
         let stats = center(transport)
         stats.markNoteShown()
         let crash = StatsTests.crash()
@@ -140,6 +140,7 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(stats.rows.count, 3, "nothing trimmed while it's on its way")
         stats.expire(now: now)
         XCTAssertEqual(stats.rows.count, 3)
+        transport.release()
         let answer = await result
         XCTAssertEqual(answer, .sent(rows: 1))
         XCTAssertEqual(stats.rows, [crash], "the new one, and the old one gone")
@@ -277,7 +278,7 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testWhileASendIsOutTheScreenShowsItsBodyNotRowsThatCameInMeanwhile() async throws {
-        let transport = FakeStatsTransport(statuses: [200], delay: .seconds(1))
+        let transport = FakeStatsTransport(statuses: [200], held: true)
         let stats = center(transport)
         stats.markNoteShown()
         let crash = StatsTests.crash(), exits = StatsTests.exits()
@@ -288,6 +289,7 @@ final class StatsSenderTests: XCTestCase {
         stats.add([exits], now: now)
         XCTAssertEqual(stats.rows, [crash, exits], "the new row is waiting")
         XCTAssertEqual(stats.nextBody, before, "but the body shown is the one under way")
+        transport.release()
         let answer = await result
         XCTAssertEqual(answer, .sent(rows: 1))
         XCTAssertEqual(transport.bodies.map { String(decoding: $0, as: UTF8.self) }, [before])
@@ -295,13 +297,14 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testARowThatCameInDuringASendWaitsADayLikeOneThatCameAfter() async {
-        let transport = FakeStatsTransport(statuses: [200], delay: .seconds(1))
+        let transport = FakeStatsTransport(statuses: [200], held: true)
         let stats = center(transport)
         stats.markNoteShown()
         stats.add([StatsTests.crash()], now: now)
         async let result = stats.send(now: now)
         await transport.waitUntilBegun()
         stats.add([StatsTests.exits()], now: now)
+        transport.release()
         let answer = await result
         XCTAssertEqual(answer, .sent(rows: 1))
         XCTAssertEqual(stats.rows.count, 1, "the new one is waiting")
@@ -370,7 +373,7 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testRowsThatCameInDuringADaysSendOverSeveralRequestsWaitForTheNextDay() async throws {
-        let transport = FakeStatsTransport(statuses: [200, 200, 200], delay: .seconds(1))
+        let transport = FakeStatsTransport(statuses: [200, 200, 200], held: true)
         let stats = center(transport)
         stats.markNoteShown()
         stats.add((0..<70).map { _ in StatsTests.crash() }, now: now)
@@ -378,6 +381,7 @@ final class StatsSenderTests: XCTestCase {
         await transport.waitUntilBegun()
         let late = StatsTests.exits()
         stats.add([late], now: now)
+        transport.release()
         let firstResult = await first
         XCTAssertEqual(firstResult, .sent(rows: StatsSchedule.maxRows))
         XCTAssertTrue(stats.isDue(now: now), "the rest of what was waiting goes at the next round")
@@ -406,7 +410,7 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testARetryAfterAFailedFirstRequestTakesOnlyWhatWasWaitingWhenTheDaysSendBegan() async throws {
-        let transport = FakeStatsTransport(statuses: [500, 200, 200], delay: .milliseconds(100))
+        let transport = FakeStatsTransport(statuses: [500, 200, 200], held: true)
         let stats = center(transport)
         stats.markNoteShown()
         let waiting = [StatsTests.crash(), StatsTests.crash(), StatsTests.exits()]
@@ -415,6 +419,7 @@ final class StatsSenderTests: XCTestCase {
         await transport.waitUntilBegun()
         let during = StatsTests.crash()
         stats.add([during], now: now)
+        transport.release()
         let firstResult = await first
         XCTAssertEqual(firstResult, .failed)
         let after = StatsTests.exits()
@@ -433,7 +438,7 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testARelaunchWhileTheFirstRequestIsOutKeepsWhatTheDaysSendOwes() async {
-        let slow = FakeStatsTransport(statuses: [200], delay: .seconds(60))
+        let slow = FakeStatsTransport(statuses: [200], held: true)
         let stats = center(slow)
         stats.markNoteShown()
         stats.add([StatsTests.crash(), StatsTests.exits()], now: now)
@@ -460,7 +465,7 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testARowJustLikeAnOwedOneThatCameInDuringTheSendIsntOwed() async {
-        let transport = FakeStatsTransport(statuses: [200], delay: .seconds(1))
+        let transport = FakeStatsTransport(statuses: [200], held: true)
         let stats = center(transport)
         stats.markNoteShown()
         let crash = StatsTests.crash()
@@ -468,6 +473,7 @@ final class StatsSenderTests: XCTestCase {
         async let result = stats.send(now: now)
         await transport.waitUntilBegun()
         stats.add([crash], now: now)
+        transport.release()
         _ = await result
         XCTAssertEqual(stats.rows, [crash], "the one that came in meanwhile")
         XCTAssertNil(defaults.object(forKey: Stats.owedKey), "isn't owed, though it's just like the sent one")
@@ -493,7 +499,7 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testAQueueThatOutgrowsItsCapsDuringASendOwesOnlyWhatsLeft() async {
-        let transport = FakeStatsTransport(statuses: [200, 200], delay: .seconds(1))
+        let transport = FakeStatsTransport(statuses: [200, 200], held: true)
         let stats = center(transport)
         stats.markNoteShown()
         stats.add((0..<70).map { _ in StatsTests.crash() }, now: now)
@@ -501,6 +507,7 @@ final class StatsSenderTests: XCTestCase {
         await transport.waitUntilBegun()
         // Nothing is trimmed while it's out, so the file goes past 200 rows until it's back.
         stats.add((0..<190).map { _ in StatsTests.exits() }, now: now)
+        transport.release()
         _ = await first
         XCTAssertEqual(stats.rows.count, StatsQueue.maxRows, "trimmed once it was back, the oldest first: 10 of the 20 owed")
         XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 10, "so 10 are owed")
@@ -526,7 +533,7 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testWhenAFailedSendsRowsExpireARowThatCameInMeanwhileWaitsForTheNextDay() async {
-        let transport = FakeStatsTransport(statuses: [500, 200], delay: .milliseconds(100))
+        let transport = FakeStatsTransport(statuses: [500, 200], held: true)
         let stats = center(transport)
         stats.markNoteShown()
         stats.add([StatsTests.crash(day: "2026-10-03")], now: now)
@@ -534,6 +541,7 @@ final class StatsSenderTests: XCTestCase {
         await transport.waitUntilBegun()
         let late = StatsTests.crash()
         stats.add([late], now: now)
+        transport.release()
         let firstResult = await first
         XCTAssertEqual(firstResult, .failed)
         // The row that failed passes 14 days before it's tried again.
@@ -636,8 +644,8 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testTurningOffWhileSendingChangesNothingWhenItReturns() async {
-        // Long enough never to end by itself: the cancel ends it.
-        let transport = FakeStatsTransport(statuses: [200], delay: .seconds(60))
+        // Held, so it never ends by itself: the cancel ends it.
+        let transport = FakeStatsTransport(statuses: [200], held: true)
         let stats = center(transport)
         stats.markNoteShown()
         stats.add([StatsTests.crash()], now: now)
@@ -720,6 +728,10 @@ final class FakeStatsTransport: StatsTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var statuses: [Int]
     private let delay: Duration?
+    /// Held: each post waits until `release()`, or until its task is cancelled, so a test acts while
+    /// one is surely out rather than racing a timer.
+    private let held: Bool
+    private var released = false
     private(set) var bodies: [Data] = []
     private(set) var userAgents: [String] = []
     /// Posts whose task was cancelled while they waited.
@@ -727,19 +739,38 @@ final class FakeStatsTransport: StatsTransport, @unchecked Sendable {
     /// Posts begun, so a test can act while one is out rather than after a guessed wait.
     private var begun = 0
 
-    init(statuses: [Int] = [], delay: Duration? = nil) {
+    init(statuses: [Int] = [], delay: Duration? = nil, held: Bool = false) {
         self.statuses = statuses
         self.delay = delay
+        self.held = held
     }
 
-    /// Returns once `count` posts have begun.
-    func waitUntilBegun(_ count: Int = 1) async {
-        while lock.withLock({ begun }) < count { await Task.yield() }
+    /// Returns once `count` posts have begun, or fails the test after 10 seconds, since a send that
+    /// returned without posting would otherwise leave it waiting for good.
+    func waitUntilBegun(_ count: Int = 1, file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while lock.withLock({ begun }) < count {
+            guard ContinuousClock.now < deadline else {
+                XCTFail("\(count) posts didn't begin", file: file, line: line)
+                return
+            }
+            await Task.yield()
+        }
+    }
+
+    /// Lets a held post, and every one after it, go on.
+    func release() {
+        lock.withLock { released = true }
     }
 
     func post(_ body: Data, config: StatsConfig, userAgent: String) async throws -> Int {
         lock.withLock { begun += 1 }
-        if let delay {
+        if held {
+            while !lock.withLock({ released }), !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            if Task.isCancelled { lock.withLock { cancelled += 1 } }
+        } else if let delay {
             try? await Task.sleep(for: delay)
             if Task.isCancelled { lock.withLock { cancelled += 1 } }
         }
@@ -966,6 +997,44 @@ extension StatsSenderTests {
         XCTAssertEqual(stats.rows, [fresh], "the old file is gone first")
         XCTAssertEqual(queue.load(), [fresh])
         XCTAssertFalse(defaults.bool(forKey: Stats.staleQueueKey))
+    }
+
+    func testAQueueThatCantBeDeletedWhenTurnedOffIsDeletedAtALaterRoundWhileOff() throws {
+        let lines = LogLines()
+        let stats = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", transport: FakeStatsTransport(),
+                                now: now, log: { lines.lines.append($0) })
+        stats.add([StatsTests.crash()], now: now)
+        try readOnlyFolder()
+        stats.setOn(false, now: now)
+        XCTAssertTrue(stats.deletePending, "the screen says it's still to be deleted")
+
+        stats.sendIfDue(now: now)
+        XCTAssertTrue(stats.deletePending, "not while it still can't be")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: queue.url.path))
+
+        try writable()
+        stats.sendIfDue(now: now)
+        XCTAssertFalse(stats.deletePending, "a round while off deletes it, without waiting for a relaunch")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: queue.url.path))
+        XCTAssertTrue(lines.lines.contains("stats: the queue from before is deleted"))
+        XCTAssertFalse(stats.isOn, "and stats stay off")
+    }
+
+    func testAQueueInAFolderThatCantBeLookedIntoIsntTakenAsGone() throws {
+        try XCTSkipIf(getuid() == 0, "root reads anything")
+        let stats = center()
+        stats.add([StatsTests.crash()], now: now)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: directory.path)
+        addTeardownBlock { [directory] in
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory!.path)
+        }
+        XCTAssertThrowsError(try queue.delete(), "the file is there, though it can't be seen")
+        stats.setOn(false, now: now)
+        XCTAssertTrue(stats.deletePending)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        stats.sendIfDue(now: now)
+        XCTAssertFalse(stats.deletePending)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: queue.url.path))
     }
 
     func testDeletingAQueueThatIsntThereIsFine() throws {

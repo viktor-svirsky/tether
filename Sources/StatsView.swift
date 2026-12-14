@@ -33,7 +33,7 @@ struct StatsView: View {
                     PaperHelp(text: Copy.statsWaitingHelp, id: "stats.waitingHelp")
                 }
                 if !stats.isOn {
-                    note(Copy.statsOffQueue).accessibilityIdentifier("stats.off")
+                    note(stats.deletePending ? Copy.statsOffDeletePending : Copy.statsOffQueue).accessibilityIdentifier("stats.off")
                 } else if rows.isEmpty {
                     note(Copy.statsEmpty).accessibilityIdentifier("stats.empty")
                 } else {
