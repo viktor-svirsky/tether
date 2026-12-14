@@ -48,6 +48,9 @@ jobs:
         run: |
           id=$(xcrun simctl create "Tether CI $GITHUB_RUN_ID" "$DEVICE" "com.apple.CoreSimulator.SimRuntime.iOS-${IOS//./-}")
           echo "SIM=$id" >> "$GITHUB_ENV"
+          # Booted before the tests, not by the first one: a new simulator's first boot took the first
+          # test's launch past Xcode's limit ("Timed out while launching application via Xcode").
+          xcrun simctl bootstatus "$id" -b
       - name: UI tests
         env:
           ONLY: ${{ inputs.only }}
