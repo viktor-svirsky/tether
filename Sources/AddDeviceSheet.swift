@@ -514,7 +514,7 @@ struct AddDeviceSheet: View {
                 // Blank, at the same size, while the scene is inactive or in the background, so the app
                 // switcher's snapshot has no config in it (#427). No animation: the snapshot mustn't
                 // catch it halfway.
-                .opacity(scenePhase == .active ? 1 : 0)
+                .opacity(QRCodeVisibility.opacity(sceneActive: scenePhase == .active))
                 .animation(nil, value: scenePhase)
                 // The QR standard's quiet zone, four modules or more, which dark paper doesn't give
                 // (#178). White in dark mode too, with the card's edge there instead of a shadow.
