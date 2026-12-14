@@ -1277,10 +1277,15 @@ class WidgetSourceTests(unittest.TestCase):
         lists = [targets[0]["buildConfigurationList"]] + [
             o["buildConfigurationList"] for o in objects.values() if o.get("isa") == "PBXProject"]
         configurations = [c for oid in lists for c in objects[oid]["buildConfigurations"]]
+        linking = {"SWIFT_OBJC_BRIDGING_HEADER", "OTHER_LDFLAGS", "OTHER_SWIFT_FLAGS", "HEADER_SEARCH_PATHS",
+                   "USER_HEADER_SEARCH_PATHS", "SWIFT_INCLUDE_PATHS", "LIBRARY_SEARCH_PATHS", "FRAMEWORK_SEARCH_PATHS"}
         for c in configurations:
-            settings = objects[c].get("buildSettings", {})
-            for key in ("SWIFT_OBJC_BRIDGING_HEADER", "OTHER_LDFLAGS", "HEADER_SEARCH_PATHS", "SWIFT_INCLUDE_PATHS"):
-                self.assertFalse(settings.get(key), f"{target} sets {key}")
+            # An .xcconfig file's settings aren't in the project, so one could link anything unseen.
+            self.assertNotIn("baseConfigurationReference", objects[c], f"{target}'s settings come from a file")
+            for key, value in objects[c].get("buildSettings", {}).items():
+                # A conditional setting, like OTHER_LDFLAGS[sdk=iphoneos*], counts by its own name.
+                if key.split("[", 1)[0] in linking:
+                    self.assertFalse(value, f"{target} sets {key}")
         phases = [objects[b] for b in targets[0]["buildPhases"] if objects[b].get("isa") == "PBXSourcesBuildPhase"]
         self.assertEqual(len(phases), 1, f"{target}'s Sources build phase")
         out = []
@@ -1328,13 +1333,17 @@ class WidgetSourceTests(unittest.TestCase):
         for key, value, isa in [("packageProductDependencies", ["p"], "widgets target"),
                                 ("dependencies", ["d"], "widgets target"), ("files", ["b5"], "linked"),
                                 ("buildSettings", {"SWIFT_OBJC_BRIDGING_HEADER": "Bridge.h"}, "debug"),
-                                ("buildSettings", {"OTHER_LDFLAGS": ["-lz"]}, "project debug")]:
+                                ("buildSettings", {"OTHER_LDFLAGS": ["-lz"]}, "project debug"),
+                                ("buildSettings", {"OTHER_LDFLAGS[sdk=iphoneos*]": "-lz"}, "debug"),
+                                ("baseConfigurationReference", "file", "debug")]:
             with self.subTest(key=key):
-                saved = objects[isa][key]
+                saved = objects[isa].get(key)
                 objects[isa][key] = value
                 with self.assertRaises(AssertionError):
                     self.compiled_from(objects)
                 objects[isa][key] = saved
+                if saved is None:
+                    del objects[isa][key]
         objects["flags"]["path"] = "Flags.m"
         with self.assertRaisesRegex(AssertionError, "not Swift"):
             self.compiled_from(objects)
