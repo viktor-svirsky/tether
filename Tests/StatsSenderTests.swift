@@ -821,7 +821,8 @@ extension StatsSenderTests {
     func testTheQueueLivesInApplicationSupport() {
         XCTAssertEqual(StatsQueue.defaultURL.lastPathComponent, "stats-queue.json")
         XCTAssertEqual(StatsQueue.defaultURL.deletingLastPathComponent().lastPathComponent, "Stats", "in a folder of its own, left out of backups")
-        XCTAssertEqual(StatsQueue.defaultURL.deletingLastPathComponent().lastPathComponent, "Application Support")
+        XCTAssertEqual(StatsQueue.defaultURL.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent, "Application Support")
+        XCTAssertEqual(StatsQueue.oldURL.deletingLastPathComponent().lastPathComponent, "Application Support", "where test builds kept it")
     }
 }
 
