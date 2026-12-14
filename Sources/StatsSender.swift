@@ -199,9 +199,11 @@ final class StatsCenter {
             log("stats: the queue from before is deleted")
         }
         if defaults.string(forKey: Stats.sentNotRemovedKey) != nil {
-            if let sent = sentRows(in: queue.load()) {
+            let file = queue.load()
+            if let sent = sentRows(in: file) {
                 guard let kept = try? queue.remove(sent, now: now) else { return false }
                 rows = kept
+                trimOwed(Array(file.dropFirst(sent.count)), now: now)
                 log("stats: the sent rows are off the queue")
             } else {
                 // Only this center writes the file, and not while the mark stands, so this is a file
@@ -227,13 +229,17 @@ final class StatsCenter {
 
     /// The server took `batch`: off the file, or, when that fails, off the screen and remembered, so
     /// the next round takes it off the file before anything else is sent.
-    private func removeSent(_ batch: [StatsRow], now: Date) {
+    /// True when it's off the file too, which trims what waited behind it.
+    @discardableResult
+    private func removeSent(_ batch: [StatsRow], now: Date) -> Bool {
         do {
             rows = try queue.remove(batch, now: now)
+            return true
         } catch {
             defaults.set(Self.sentMark(batch), forKey: Stats.sentNotRemovedKey)
             rows = StatsQueue.after(batch, in: rows)
             log("stats: couldn't take \(batch.count) sent rows off the queue: \(error)")
+            return false
         }
     }
 
@@ -255,7 +261,7 @@ final class StatsCenter {
     /// Trims the file, and the screen with it. When the file can't be rewritten, the screen is trimmed
     /// alone, and nothing is sent until the file is.
     private func expireFile(now: Date) {
-        let before = owedRows == nil ? [] : queue.load()
+        let file = owedRows == nil ? [] : queue.load()
         do {
             rows = try queue.expire(now: now)
             expiryOwed = false
@@ -265,31 +271,23 @@ final class StatsCenter {
             expiryOwed = rows != onFile
             log("stats: couldn't trim the queue: \(error)")
         }
-        keepOwed(of: before)
+        trimOwed(file, now: now)
     }
 
-    /// After rows were trimmed or expired: what a day's send still owes is what's left of it.
-    private func keepOwed(of before: [StatsRow]) {
+    /// The queue was just trimmed from `untrimmed`, whose first rows are what a day's send still
+    /// owes: it now owes those that were kept. By position, the way the trim keeps them, so a row that
+    /// came in later stays later even when it's just like an owed one.
+    private func trimOwed(_ untrimmed: [StatsRow], now: Date) {
         guard let owed = owedRows else { return }
-        let left = Self.owedLeft(of: before, owed: owed, in: rows)
-        if left > 0 {
-            defaults.set(left, forKey: Stats.owedKey)
+        setOwed(StatsQueue.kept(untrimmed, now: now).filter { $0 < owed }.count)
+    }
+
+    private func setOwed(_ owed: Int) {
+        if owed > 0 {
+            defaults.set(owed, forKey: Stats.owedKey)
         } else {
             defaults.removeObject(forKey: Stats.owedKey)
         }
-    }
-
-    /// How many of the first `owed` rows of `before` are still in `after`, which is `before` with rows
-    /// taken out and new ones added at the end. Trimming keeps the order, so each row of `after` is
-    /// matched to the next equal row of `before`; equal rows are the same to send.
-    static func owedLeft(of before: [StatsRow], owed: Int, in after: [StatsRow]) -> Int {
-        var next = 0, left = 0
-        for row in after {
-            guard let found = before[next...].firstIndex(of: row) else { continue }
-            if found < owed { left += 1 }
-            next = found + 1
-        }
-        return left
     }
 
     var isOn: Bool { Stats.isOn(in: defaults) }
@@ -367,10 +365,11 @@ final class StatsCenter {
             log("stats: couldn't keep \(new.count) rows: the queue still owes a cleanup")
             return
         }
-        let before = owedRows == nil ? [] : queue.load()
+        let trim = sending == nil
+        let file = owedRows == nil || !trim ? [] : queue.load()
         do {
-            rows = try queue.append(new, now: now, trim: sending == nil)
-            keepOwed(of: before)
+            rows = try queue.append(new, now: now, trim: trim)
+            if trim { trimOwed(file + new.filter(\.isValid), now: now) }
         } catch {
             log("stats: couldn't keep \(new.count) rows: \(error)")
         }
@@ -444,26 +443,26 @@ final class StatsCenter {
         willChange?()
         switch result {
         case let .sent(count):
-            let before = rows
-            removeSent(batch, now: now)
-            // Taking the batch off also trims what waited behind it, so what's still owed is what's
-            // left of it, not a count.
-            let stillOwed = Self.owedLeft(of: before, owed: owed, in: rows)
+            // The batch is the front of what the day's send owes; what's still owed is the rest of
+            // that, less what the trim that comes with taking the batch off drops.
+            let taken = rows.count - StatsQueue.after(batch, in: rows).count
+            let behind = Array(rows.dropFirst(taken))
+            setOwed(owed - taken)
+            if removeSent(batch, now: now) { trimOwed(behind, now: now) }
             defaults.set(now, forKey: Stats.lastSentKey)
             defaults.set(count, forKey: Stats.lastSentRowsKey)
             defaults.set(0, forKey: Stats.failuresKey)
             // More waiting than one request takes: the next round sends the rest.
-            if stillOwed > 0, !rows.isEmpty {
-                defaults.set(stillOwed, forKey: Stats.owedKey)
+            if owedRows != nil, !rows.isEmpty {
                 defaults.set(now, forKey: Stats.nextSendKey)
             } else {
-                defaults.removeObject(forKey: Stats.owedKey)
+                setOwed(0)
                 defaults.set(now.addingTimeInterval(StatsSchedule.day), forKey: Stats.nextSendKey)
             }
             log("stats: sent \(count) rows")
         case let .dropped(count, status):
             removeSent(batch, now: now)
-            defaults.removeObject(forKey: Stats.owedKey)
+            setOwed(0)
             defaults.set(0, forKey: Stats.failuresKey)
             defaults.set(now.addingTimeInterval(StatsSchedule.day), forKey: Stats.nextSendKey)
             log("stats: \(count) rows refused (\(status)), dropped")

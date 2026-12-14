@@ -405,13 +405,28 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(relaunched.rows.count, 1)
     }
 
-    func testWhatADaysSendStillOwesIsWhatsLeftOfItAfterATrim() {
-        let a = StatsTests.crash(day: "2026-10-01"), b = StatsTests.crash(day: "2026-10-10"), c = StatsTests.exits()
-        XCTAssertEqual(StatsCenter.owedLeft(of: [a, b, c], owed: 2, in: [a, b, c]), 2)
-        XCTAssertEqual(StatsCenter.owedLeft(of: [a, b, c], owed: 2, in: [b, c]), 1, "the oldest expired")
-        XCTAssertEqual(StatsCenter.owedLeft(of: [a, b, c], owed: 2, in: [c]), 0, "all of it gone")
-        XCTAssertEqual(StatsCenter.owedLeft(of: [a, b], owed: 2, in: [b, c]), 1, "and a new row at the end isn't owed")
-        XCTAssertEqual(StatsCenter.owedLeft(of: [a, a, b], owed: 2, in: [a, b, a]), 1, "equal rows: the late one isn't owed")
+    func testTheTrimKeepsPositionsSoEqualRowsAreToldApart() {
+        let old = StatsTests.crash(day: "2026-10-01"), a = StatsTests.crash(), b = StatsTests.exits()
+        XCTAssertEqual(StatsQueue.kept([a, b, a], now: now), [0, 1, 2])
+        XCTAssertEqual(StatsQueue.kept([old, a, old, a], now: now), [1, 3], "the expired ones, wherever they are")
+        let many = Array(repeating: b, count: StatsQueue.maxRows + 2)
+        XCTAssertEqual(StatsQueue.kept(many, now: now), Array(2..<(StatsQueue.maxRows + 2)), "the oldest of equal rows go first")
+        XCTAssertEqual(StatsQueue.trim([old, a, b], now: now), [a, b])
+    }
+
+    func testARowJustLikeAnOwedOneThatCameInDuringTheSendIsntOwed() async {
+        let transport = FakeStatsTransport(statuses: [200], delay: .seconds(1))
+        let stats = center(transport)
+        stats.markNoteShown()
+        let crash = StatsTests.crash()
+        stats.add([crash], now: now)
+        async let result = stats.send(now: now)
+        await transport.waitUntilBegun()
+        stats.add([crash], now: now)
+        _ = await result
+        XCTAssertEqual(stats.rows, [crash], "the one that came in meanwhile")
+        XCTAssertNil(defaults.object(forKey: Stats.owedKey), "isn't owed, though it's just like the sent one")
+        XCTAssertFalse(stats.isDue(now: now), "so it waits a day")
     }
 
     func testRowsThatExpireDuringADaysSendLeaveTheNewOnesForTheNextDay() async {

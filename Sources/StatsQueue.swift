@@ -102,11 +102,17 @@ struct StatsQueue {
 
     /// Rows from within the last 14 days, at most 200, and at most 256 KB encoded: the newest kept.
     static func trim(_ rows: [StatsRow], now: Date) -> [StatsRow] {
+        kept(rows, now: now).map { rows[$0] }
+    }
+
+    /// The positions in `rows` that `trim` keeps, in order: by position, so two equal rows are told
+    /// apart.
+    static func kept(_ rows: [StatsRow], now: Date) -> [Int] {
         let oldest = Stats.day(now.addingTimeInterval(-Double(maxAgeDays) * 86_400))
         // "yyyy-MM-dd" sorts as the dates do.
-        let kept = Array(rows.filter { $0.day >= oldest }.suffix(maxRows))
+        let kept = Array(rows.indices.filter { rows[$0].day >= oldest }.suffix(maxRows))
         // Each row encoded once, the oldest taken off until the rest fit.
-        let sizes = Stats.sizes(kept)
+        let sizes = Stats.sizes(kept.map { rows[$0] })
         var first = 0
         while first < kept.count, Stats.bodySize(sizes[first...]) > maxBytes { first += 1 }
         return Array(kept[first...])
