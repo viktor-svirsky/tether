@@ -21,6 +21,12 @@ enum Stats {
     /// When stats were last turned on, or first seen on. A report about time before it is dropped, so
     /// nothing from while they were off goes out (#431).
     static let onSinceKey = "stats.onSince"
+    /// The rows of a batch the server took, as a body, while taking them off the queue's file failed.
+    /// Until they're off, nothing is sent, so they don't go twice.
+    static let sentNotRemovedKey = "stats.sentNotRemoved"
+    /// The queue's file should be gone, since stats were turned off, and deleting it failed. Until it's
+    /// gone, it isn't read, so nothing kept from before goes out.
+    static let staleQueueKey = "stats.staleQueue"
 
     static func isOn(in defaults: UserDefaults) -> Bool {
         defaults.object(forKey: onKey) as? Bool ?? true

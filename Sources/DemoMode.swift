@@ -278,7 +278,7 @@ struct DemoState {
     /// day's exits from the demo's day. Never the app's.
     func statsQueue() -> StatsQueue {
         let queue = StatsQueue(url: FileManager.default.temporaryDirectory.appendingPathComponent("TetherDemoStats/stats-queue.json"))
-        queue.delete()
+        try? queue.delete()
         guard scenario == .stats else { return queue }
         let crash = StatsDiagnostic(StatsDiagnostic.Input(kind: .crash, end: DemoScenario.now, appVersion: "1.15",
                                                           osVersion: "iPhone OS 26.1 (23B85)", deviceType: "iPhone17,1",

@@ -16,6 +16,20 @@ begin
   if got is distinct from want then raise exception '%: got %, want %', what, got, want; end if;
 end $$;
 
+-- As the ingest function calls it, with the secret key's role: that role needs the tables as well as
+-- the function, which runs as its caller. A plain Postgres, like a newer project, grants it nothing.
+set role service_role;
+select public.ingest_stats(jsonb_build_array(
+  jsonb_build_object('type', 'diagnostic', 'day', current_date, 'app_version', '1.2.3', 'ios_major', 26,
+    'iphone_family', 'iPhone17', 'kind', 'crash'),
+  jsonb_build_object('type', 'daily_exits', 'day', current_date, 'app_version', '1.2.3', 'ios_major', 26,
+    'iphone_family', 'iPhone17', 'background', '{"normal": 1}'::jsonb, 'foreground', '{"normal": 1}'::jsonb)
+)) as as_service_role \gset
+reset role;
+select pg_temp.check(:'as_service_role'::jsonb, '{"inserted": 2, "refused": 0, "capped": 0}', 'as service_role');
+delete from public.diagnostics;
+delete from public.daily_exits;
+
 -- Good rows go in, and each bad one is refused on its own.
 select pg_temp.check(public.ingest_stats(jsonb_build_array(
   pg_temp.diag(), pg_temp.exits(),

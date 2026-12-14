@@ -91,7 +91,7 @@ enum Copy {
     static let statsNeverSent = "Never sent"
     static let statsNever = "Addresses, ports or hostnames, sites, what your devices send, device names, keys, configs, any ID, exact times, location, your carrier."
     static let statsWhereTitle = "Where it goes"
-    static let statsWhere = "To Tether's own database on Supabase. The server keeps no address, but Supabase keeps it in its request logs for a while. Crash reports are deleted after 90 days, the rest after 180."
+    static let statsWhere = "To Tether's own database on Supabase. The server keeps no address, but Supabase keeps it in its request logs for a while. Diagnostic reports (crashes, hangs, slow launches and the like) are deleted after 90 days, and the daily counts of how Tether stopped after 180."
     /// Under Where it goes in a build that has nowhere to send, like one built from source.
     static let statsNowhere = "This build has nowhere to send them, so nothing leaves the iPhone."
     /// The sentence the Help section's (i) gains.

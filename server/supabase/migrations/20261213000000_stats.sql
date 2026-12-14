@@ -120,8 +120,11 @@ $$;
 
 revoke all on function public.ingest_stats(jsonb) from public, anon, authenticated;
 grant execute on function public.ingest_stats(jsonb) to service_role;
+-- It runs as its caller, the secret key's service_role, so that role needs the tables itself: newer
+-- projects don't grant it on new tables. It reads (for the day's cap) and adds, nothing more.
+grant select, insert on table public.diagnostics, public.daily_exits to service_role;
 
--- What's kept, and for how long: crash reports 90 days, the rest 180. Every night.
+-- What's kept, and for how long: diagnostic reports 90 days, daily exit counts 180. Every night.
 create extension if not exists pg_cron with schema pg_catalog;
 select cron.schedule('stats-retention', '17 3 * * *', $job$
   delete from public.diagnostics where day < current_date - 90;

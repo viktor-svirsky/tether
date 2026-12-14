@@ -50,23 +50,28 @@ struct StatsQueue {
     /// just like a sent one, is behind them and stays.
     @discardableResult
     func remove(_ sent: [StatsRow], now: Date) throws -> [StatsRow] {
-        var rows = load()
-        var count = 0
-        while count < sent.count, count < rows.count, rows[count] == sent[count] { count += 1 }
-        rows.removeFirst(count)
-        let kept = Self.trim(rows, now: now)
+        let kept = Self.trim(Self.after(sent, in: load()), now: now)
         try save(kept)
         return kept
     }
 
-    /// The file goes, when stats are turned off.
-    func delete() {
-        try? FileManager.default.removeItem(at: url)
+    /// `rows` without the sent ones at its front: only as many as match them there, in order.
+    static func after(_ sent: [StatsRow], in rows: [StatsRow]) -> [StatsRow] {
+        var count = 0
+        while count < sent.count, count < rows.count, rows[count] == sent[count] { count += 1 }
+        return Array(rows.dropFirst(count))
+    }
+
+    /// The file goes, when stats are turned off. No file is already gone; one that's there and
+    /// can't be removed throws, so the caller doesn't take it as gone.
+    func delete() throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try FileManager.default.removeItem(at: url)
     }
 
     private func save(_ rows: [StatsRow]) throws {
         guard !rows.isEmpty else {
-            delete()
+            try delete()
             return
         }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

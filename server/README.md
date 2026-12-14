@@ -13,8 +13,8 @@ The app's side is in `Sources/Stats*.swift`, and Settings > What's sent shows ex
 - `daily_exits`: each day's counts of how iOS ended Tether in the background and on screen.
 
 Nothing else. No address is read or kept (the function reads no header but `apikey` and
-`Content-Type`), no time finer than the day, and no ID of the iPhone or of the install. Crash reports
-are deleted after 90 days and the daily counts after 180, by a nightly `pg_cron` job.
+`Content-Type`), no time finer than the day, and no ID of the iPhone or of the install. Diagnostic
+reports (crashes, hangs, slow launches and the like) are deleted after 90 days and the daily counts after 180, by a nightly `pg_cron` job.
 
 Nobody reads the tables through the API: row-level security is on with no policy, and only
 `public.ingest_stats`, which only the secret key may call, writes to them. The views in the
@@ -29,7 +29,7 @@ Nobody reads the tables through the API: row-level security is on with no policy
    its own and the rest go in.
 3. It calls `public.ingest_stats` with the secret key from `SUPABASE_SECRET_KEYS`. The database checks
    each row again and takes at most 2 MB of crash reports and 512 KB of exits a day, one batch at a
-   time. With crash reports kept 90 days and exits 180, that keeps the tables and their indexes under
+   time. With diagnostic reports kept 90 days and exits 180, that keeps the tables and their indexes under
    about 320 MB, so the public key can't push a free project past its 500 MB. A flood can still crowd
    out one day's real reports. On a paid plan the two budgets at the top of `ingest_stats` can go up.
 4. It answers `200` with how many went in, were refused and were over the cap. The app deletes the

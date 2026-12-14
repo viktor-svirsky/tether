@@ -488,6 +488,96 @@ extension StatsSenderTests {
         XCTAssertEqual(lines.lines.filter { $0.hasPrefix("stats: couldn't keep 1 rows") }.count, 1)
     }
 
+    /// The queue's folder can't be written to, until `writable` is called or the test ends.
+    private func readOnlyFolder() throws {
+        try XCTSkipIf(getuid() == 0, "root writes anywhere")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        addTeardownBlock { [directory] in
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory!.path)
+        }
+    }
+
+    private func writable() throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+    }
+
+    func testSentRowsThatCantBeTakenOffTheFileArentSentAgain() async throws {
+        let transport = FakeStatsTransport(statuses: [200, 200, 200])
+        let lines = LogLines()
+        let stats = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", transport: transport, now: now,
+                                log: { lines.lines.append($0) })
+        stats.markNoteShown()
+        let crash = StatsTests.crash(), exits = StatsTests.exits()
+        stats.add([crash, exits], now: now)
+        try readOnlyFolder()
+
+        let result = await stats.send(now: now)
+        XCTAssertEqual(result, .sent(rows: 2), "the server took them")
+        XCTAssertEqual(stats.rows, [], "so they're off the screen")
+        XCTAssertEqual(queue.load(), [crash, exits], "though still on the file")
+        XCTAssertNotNil(defaults.data(forKey: Stats.sentNotRemovedKey))
+        XCTAssertTrue(lines.lines.contains { $0.hasPrefix("stats: couldn't take 2 sent rows off the queue") })
+
+        let later = now.addingTimeInterval(2 * 86_400)
+        stats.sendIfDue(now: later)
+        let again = await stats.send(now: later)
+        XCTAssertEqual(again, .notDue, "nothing goes while they're on the file")
+        let relaunched = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", transport: transport, now: later)
+        XCTAssertEqual(relaunched.rows, [], "a relaunch doesn't bring them back")
+        let afterRelaunch = await relaunched.send(now: later)
+        XCTAssertEqual(afterRelaunch, .notDue)
+        stats.add([crash], now: later)
+        XCTAssertEqual(stats.rows, [], "a new row isn't put on top of them")
+        XCTAssertEqual(transport.bodies.count, 1, "they went once")
+
+        // Writable again: the next round takes them off first, and then a new row goes on its own.
+        try writable()
+        stats.expire(now: later)
+        XCTAssertEqual(queue.load(), [])
+        XCTAssertNil(defaults.data(forKey: Stats.sentNotRemovedKey))
+        stats.add([exits], now: later)
+        XCTAssertEqual(stats.rows, [exits])
+        let next = await stats.send(now: later)
+        XCTAssertEqual(next, .sent(rows: 1))
+        let body = try XCTUnwrap(transport.bodies.last)
+        XCTAssertEqual(try JSONDecoder().decode(Stats.Batch.self, from: body).rows, [exits])
+    }
+
+    func testAQueueThatCantBeDeletedWhenTurnedOffIsntReadUntilItIs() throws {
+        let lines = LogLines()
+        let stats = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", transport: FakeStatsTransport(),
+                                now: now, log: { lines.lines.append($0) })
+        let old = StatsTests.crash(), fresh = StatsTests.exits()
+        stats.add([old], now: now)
+        try readOnlyFolder()
+
+        stats.setOn(false, now: now)
+        XCTAssertEqual(stats.rows, [])
+        XCTAssertEqual(queue.load(), [old], "the file couldn't go")
+        XCTAssertTrue(defaults.bool(forKey: Stats.staleQueueKey))
+        XCTAssertTrue(lines.lines.contains { $0.hasPrefix("stats: couldn't delete the queue") })
+
+        stats.setOn(true, now: now)
+        XCTAssertEqual(StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", now: now).rows, [],
+                       "a relaunch doesn't read it")
+        stats.add([fresh], now: now)
+        XCTAssertEqual(stats.rows, [], "and nothing new joins what's left of it")
+
+        try writable()
+        stats.add([fresh], now: now)
+        XCTAssertEqual(stats.rows, [fresh], "the old file is gone first")
+        XCTAssertEqual(queue.load(), [fresh])
+        XCTAssertFalse(defaults.bool(forKey: Stats.staleQueueKey))
+    }
+
+    func testDeletingAQueueThatIsntThereIsFine() throws {
+        XCTAssertNoThrow(try queue.delete())
+        let stats = center()
+        stats.setOn(false, now: now)
+        XCTAssertFalse(defaults.bool(forKey: Stats.staleQueueKey))
+    }
+
     func testTheQueueLivesInApplicationSupport() {
         XCTAssertEqual(StatsQueue.defaultURL.lastPathComponent, "stats-queue.json")
         XCTAssertEqual(StatsQueue.defaultURL.deletingLastPathComponent().lastPathComponent, "Application Support")

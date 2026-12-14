@@ -137,12 +137,74 @@ final class StatsCenter {
         userAgent = "Tether/\(Stats.isVersion(appVersion) ? appVersion : "0")"
         self.transport = transport
         self.log = log
+        rows = []
         if Stats.isOn(in: defaults) {
             if defaults.object(forKey: Stats.onSinceKey) == nil { defaults.set(now, forKey: Stats.onSinceKey) }
-            rows = (try? queue.expire(now: now)) ?? queue.load()
+            if settle(now: now) {
+                rows = (try? queue.expire(now: now)) ?? queue.load()
+            } else {
+                rows = unsettledRows
+            }
         } else {
-            rows = []
-            queue.delete()
+            clearQueue()
+        }
+    }
+
+    /// Whether a cleanup the file still owes is pending: a stale file, or a sent batch on it.
+    private var unsettled: Bool {
+        defaults.bool(forKey: Stats.staleQueueKey) || defaults.data(forKey: Stats.sentNotRemovedKey) != nil
+    }
+
+    /// What's waiting while the file can't be put right: nothing from a stale file, and a file's rows
+    /// without the batch the server already took.
+    private var unsettledRows: [StatsRow] {
+        guard !defaults.bool(forKey: Stats.staleQueueKey) else { return [] }
+        return StatsQueue.after(sentNotRemoved, in: queue.load())
+    }
+
+    private var sentNotRemoved: [StatsRow] {
+        guard let data = defaults.data(forKey: Stats.sentNotRemovedKey) else { return [] }
+        return (try? JSONDecoder().decode(Stats.Batch.self, from: data))?.rows ?? []
+    }
+
+    /// Does what the file still owes before anything reads it: deletes a stale one, and takes a sent
+    /// batch off. False while it still can't.
+    private func settle(now: Date) -> Bool {
+        if defaults.bool(forKey: Stats.staleQueueKey) {
+            guard (try? queue.delete()) != nil else { return false }
+            defaults.removeObject(forKey: Stats.staleQueueKey)
+            log("stats: the queue from before is deleted")
+        }
+        if defaults.data(forKey: Stats.sentNotRemovedKey) != nil {
+            guard let kept = try? queue.remove(sentNotRemoved, now: now) else { return false }
+            defaults.removeObject(forKey: Stats.sentNotRemovedKey)
+            rows = kept
+            log("stats: the sent rows are off the queue")
+        }
+        return true
+    }
+
+    /// Deletes the file, or marks it stale so it isn't read until it can be.
+    private func clearQueue() {
+        defaults.removeObject(forKey: Stats.sentNotRemovedKey)
+        do {
+            try queue.delete()
+            defaults.removeObject(forKey: Stats.staleQueueKey)
+        } catch {
+            defaults.set(true, forKey: Stats.staleQueueKey)
+            log("stats: couldn't delete the queue: \(error)")
+        }
+    }
+
+    /// The server took `batch`: off the file, or, when that fails, off the screen and remembered, so
+    /// the next round takes it off the file before anything else is sent.
+    private func removeSent(_ batch: [StatsRow], now: Date) {
+        do {
+            rows = try queue.remove(batch, now: now)
+        } catch {
+            defaults.set(try? Stats.body(batch), forKey: Stats.sentNotRemovedKey)
+            rows = StatsQueue.after(batch, in: rows)
+            log("stats: couldn't take \(batch.count) sent rows off the queue: \(error)")
         }
     }
 
@@ -151,7 +213,12 @@ final class StatsCenter {
         // Every row, since MetricKit can hand over an older report after a newer one.
         let oldest = Stats.day(now.addingTimeInterval(-Double(StatsQueue.maxAgeDays) * 86_400))
         // Not while a send is on its way: its rows stay at the front until it returns.
-        guard isOn, sending == nil, rows.contains(where: { $0.day < oldest }) else { return }
+        guard isOn, sending == nil else { return }
+        if unsettled {
+            willChange?()
+            guard settle(now: now) else { return }
+        }
+        guard rows.contains(where: { $0.day < oldest }) else { return }
         willChange?()
         rows = (try? queue.expire(now: now)) ?? StatsQueue.trim(rows, now: now)
     }
@@ -174,7 +241,7 @@ final class StatsCenter {
             generation += 1
             sending?.cancel()
             sending = nil
-            queue.delete()
+            clearQueue()
             rows = []
             for key in [Stats.lastSentKey, Stats.lastSentRowsKey, Stats.nextSendKey, Stats.failuresKey, Stats.onSinceKey] {
                 defaults.removeObject(forKey: key)
@@ -198,6 +265,10 @@ final class StatsCenter {
             return
         }
         willChange?()
+        guard settle(now: now) else {
+            log("stats: couldn't keep \(new.count) rows: the queue still owes a cleanup")
+            return
+        }
         do {
             rows = try queue.append(new, now: now, trim: sending == nil)
         } catch {
@@ -213,7 +284,7 @@ final class StatsCenter {
 
     /// Whether a send may go now: on, somewhere to send, the note seen, rows waiting, and its time.
     func isDue(now: Date) -> Bool {
-        guard isOn, config != nil, noteShown, !rows.isEmpty, sending == nil else { return false }
+        guard isOn, config != nil, noteShown, !rows.isEmpty, sending == nil, !unsettled else { return false }
         guard let next = defaults.object(forKey: Stats.nextSendKey) as? Date else { return true }
         return now >= next
     }
@@ -257,7 +328,7 @@ final class StatsCenter {
         willChange?()
         switch result {
         case let .sent(count):
-            rows = (try? queue.remove(batch, now: now)) ?? queue.load()
+            removeSent(batch, now: now)
             defaults.set(now, forKey: Stats.lastSentKey)
             defaults.set(count, forKey: Stats.lastSentRowsKey)
             defaults.set(0, forKey: Stats.failuresKey)
@@ -265,7 +336,7 @@ final class StatsCenter {
             defaults.set(rows.isEmpty ? now.addingTimeInterval(StatsSchedule.day) : now, forKey: Stats.nextSendKey)
             log("stats: sent \(count) rows")
         case let .dropped(count, status):
-            rows = (try? queue.remove(batch, now: now)) ?? queue.load()
+            removeSent(batch, now: now)
             defaults.set(0, forKey: Stats.failuresKey)
             defaults.set(now.addingTimeInterval(StatsSchedule.day), forKey: Stats.nextSendKey)
             log("stats: \(count) rows refused (\(status)), dropped")

@@ -6,7 +6,8 @@ declare
 begin
   foreach name in array array['anon', 'authenticated', 'service_role'] loop
     if not exists (select from pg_roles where rolname = name) then
-      execute format('create role %I', name);
+      -- Like Supabase's: service_role isn't held back by row-level security, the others are.
+      execute format('create role %I %s', name, case when name = 'service_role' then 'bypassrls' else '' end);
     end if;
   end loop;
 end $$;
