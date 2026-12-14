@@ -1266,12 +1266,28 @@ class WidgetSourceTests(unittest.TestCase):
         # A synchronized folder's files are compiled without a build file each, so this couldn't list them.
         self.assertFalse(targets[0].get("fileSystemSynchronizedGroups"),
                          f"{target} compiles a synchronized folder, whose files this can't list")
+        # Only the target's own Swift reaches defaults: no package, other target, linked library,
+        # header or bridging header brings in code this doesn't read.
+        self.assertFalse(targets[0].get("packageProductDependencies"), f"{target} links a package")
+        self.assertFalse(targets[0].get("dependencies"), f"{target} builds another target")
+        for b in targets[0]["buildPhases"]:
+            if objects[b].get("isa") in ("PBXFrameworksBuildPhase", "PBXHeadersBuildPhase"):
+                self.assertFalse(objects[b].get("files"), f"{target} links or includes {objects[b]['isa']} files")
+        # The target's settings and the project's, which it inherits.
+        lists = [targets[0]["buildConfigurationList"]] + [
+            o["buildConfigurationList"] for o in objects.values() if o.get("isa") == "PBXProject"]
+        configurations = [c for oid in lists for c in objects[oid]["buildConfigurations"]]
+        for c in configurations:
+            settings = objects[c].get("buildSettings", {})
+            for key in ("SWIFT_OBJC_BRIDGING_HEADER", "OTHER_LDFLAGS", "HEADER_SEARCH_PATHS", "SWIFT_INCLUDE_PATHS"):
+                self.assertFalse(settings.get(key), f"{target} sets {key}")
         phases = [objects[b] for b in targets[0]["buildPhases"] if objects[b].get("isa") == "PBXSourcesBuildPhase"]
         self.assertEqual(len(phases), 1, f"{target}'s Sources build phase")
         out = []
         for b in phases[0].get("files", []):
             self.assertIn("fileRef", objects[b], objects[b])
             out.append(path(objects[b]["fileRef"]))
+            self.assertTrue(out[-1].endswith(".swift"), f"{out[-1]}: compiled, but not Swift this can read")
         return sorted(out)
 
     def test_it_reads_what_a_generated_project_compiles(self):
@@ -1291,7 +1307,14 @@ class WidgetSourceTests(unittest.TestCase):
             "b5": {"isa": "PBXBuildFile", "fileRef": "manifest"},
             "compile": {"isa": "PBXSourcesBuildPhase", "files": ["b1", "b2", "b3", "b4"]},
             "copied": {"isa": "PBXResourcesBuildPhase", "files": ["b5"]},
-            "widgets target": {"isa": "PBXNativeTarget", "name": "TetherWidgets", "buildPhases": ["compile", "copied"]},
+            "linked": {"isa": "PBXFrameworksBuildPhase", "files": []},
+            "settings": {"isa": "XCConfigurationList", "buildConfigurations": ["debug"]},
+            "debug": {"isa": "XCBuildConfiguration", "buildSettings": {"PRODUCT_BUNDLE_IDENTIFIER": "x"}},
+            "project settings": {"isa": "XCConfigurationList", "buildConfigurations": ["project debug"]},
+            "project debug": {"isa": "XCBuildConfiguration", "buildSettings": {"SWIFT_VERSION": "5.0"}},
+            "project": {"isa": "PBXProject", "buildConfigurationList": "project settings", "mainGroup": "main"},
+            "widgets target": {"isa": "PBXNativeTarget", "name": "TetherWidgets", "buildPhases": ["compile", "copied", "linked"],
+                               "buildConfigurationList": "settings", "dependencies": [], "packageProductDependencies": []},
             "app target": {"isa": "PBXNativeTarget", "name": "Tether", "buildPhases": []},
         }
         self.assertEqual(self.compiled_from(objects), ["Sources/Copy.swift", "Sources/WidgetState.swift",
@@ -1301,6 +1324,22 @@ class WidgetSourceTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.compiled_from(objects)
         objects["flags"]["sourceTree"] = "<group>"
+        # So does anything that brings in code besides the target's own Swift.
+        for key, value, isa in [("packageProductDependencies", ["p"], "widgets target"),
+                                ("dependencies", ["d"], "widgets target"), ("files", ["b5"], "linked"),
+                                ("buildSettings", {"SWIFT_OBJC_BRIDGING_HEADER": "Bridge.h"}, "debug"),
+                                ("buildSettings", {"OTHER_LDFLAGS": ["-lz"]}, "project debug")]:
+            with self.subTest(key=key):
+                saved = objects[isa][key]
+                objects[isa][key] = value
+                with self.assertRaises(AssertionError):
+                    self.compiled_from(objects)
+                objects[isa][key] = saved
+        objects["flags"]["path"] = "Flags.m"
+        with self.assertRaisesRegex(AssertionError, "not Swift"):
+            self.compiled_from(objects)
+        objects["flags"]["path"] = "Flags.swift"
+        self.assertEqual(len(self.compiled_from(objects)), 4)
         # So does a target that also compiles a synchronized folder, whose files have no build file.
         objects["synced"] = {"isa": "PBXFileSystemSynchronizedRootGroup", "path": "Widgets/More", "sourceTree": "<group>"}
         objects["widgets target"]["fileSystemSynchronizedGroups"] = ["synced"]
