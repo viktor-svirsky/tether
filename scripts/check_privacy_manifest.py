@@ -12,8 +12,7 @@ It reads the executable's undefined symbols (`nm -u`), which cover the C functio
 Swift call directly, the Objective-C classes Swift uses, like NSUserDefaults, and SwiftUI's
 AppStorage, which reaches UserDefaults inside SwiftUI. Foundation's keys, like URLResourceKey.contentModificationDateKey, are
 exported constants, so they have symbols. An API that's an Objective-C method, like
-ProcessInfo.systemUptime, has none, so for those it reads the executable's selector names, with the
-class they belong to (SELECTORS).
+ProcessInfo.systemUptime, has none, so for those it reads the executable's selector names (SELECTORS).
 
 A category counts as declared only when its reasons are a nonempty list of Apple's codes for that
 category that an app like Tether can use.
@@ -26,6 +25,10 @@ built from (BUNDLE_INPUTS): its source folders whole, so a new file counts, the 
 go.sum, and the build settings. When any of them changes, the approval no longer holds and the check
 fails until someone reads the calls again; `--digest PATH...` prints the hashes for a new approval.
 Neither bundle links one today.
+
+A selector doesn't say whose method it is either, so it counts as a call to Apple's, unless REVIEWED
+has an approval, pinned the same way, from someone who read the calls and found only the bundle's
+own method by that name: an approval with no categories.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
@@ -40,14 +43,10 @@ from pathlib import Path
 # Apple's APIs that are Objective-C methods: ProcessInfo.systemUptime, UIDocument.fileModificationDate
 # and UITextInputMode.activeInputModes. They have no symbol, but a call keeps its selector's name in
 # the executable's __TEXT,__objc_methname section, so the check reads that and counts it as a symbol.
-# A selector doesn't say whose method it is, and Tether's own class could have one by the same name,
-# so it counts only when the executable also links Apple's class, as reaching ProcessInfo.processInfo
-# or subclassing UIDocument does. Selector: the class.
-SELECTORS = {
-    "systemUptime": "OBJC_CLASS_$_NSProcessInfo",
-    "fileModificationDate": "OBJC_CLASS_$_UIDocument",
-    "activeInputModes": "OBJC_CLASS_$_UITextInputMode",
-}
+# A selector doesn't say whose method it is. Apple's class isn't a sign either way: a call on an
+# object the caller passed in needs no class symbol, and Tether's own class could have a method by
+# the same name. So a selector counts, unless REVIEWED says it's the bundle's own: see the top.
+SELECTORS = ("systemUptime", "fileModificationDate", "activeInputModes")
 
 # Mach-O's header magic numbers and the segment load command, from <mach-o/loader.h> and
 # <mach-o/fat.h>.
@@ -87,9 +86,13 @@ MANGLED = {
 SHARED = {"getattrlist", "fgetattrlist", "getattrlistat"}
 SHARED_CATEGORIES = ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategoryFileTimestamp")
 
-# Bundle: {shared symbol: an approval}. An approval is {"categories": [the ones its calls fall in],
-# "sources": {path from the repo root: digest(path)}}, covering each of the bundle's BUNDLE_INPUTS.
-# Neither bundle links a shared symbol today, so neither has an approval.
+# The symbols an approval in REVIEWED can be for: the shared ones and the selectors.
+REVIEWABLE = SHARED | {f"@selector({s})" for s in SELECTORS}
+
+# Bundle: {symbol in REVIEWABLE: an approval}. An approval is {"categories": [the ones its calls fall
+# in], "sources": {path from the repo root: digest(path)}}, covering each of the bundle's BUNDLE_INPUTS.
+# A shared symbol's calls fall in one or both of its categories. A selector's are Apple's method, in
+# its category, or the bundle's own, in none. Neither bundle needs an approval today.
 REVIEWED = {
     "Tether.app": {},
     "TetherWidgets.appex": {},
@@ -173,6 +176,13 @@ def digest(path, root=ROOT):
     return hashlib.sha256("".join(lines).encode()).hexdigest()
 
 
+def reviewable(symbol):
+    """The categories an approval for symbol can name, and whether it can name none."""
+    if symbol in SHARED:
+        return SHARED_CATEGORIES, False
+    return tuple(c for c, apis in CATEGORIES.items() if symbol in REVIEWABLE and symbol in apis), True
+
+
 def approval(review, symbol, root=ROOT, inputs=()):
     """The categories that review, a bundle's entry in REVIEWED, approves for symbol, and why it
     doesn't hold when it doesn't: (categories, None), (None, why), or (None, None) for no approval.
@@ -182,10 +192,14 @@ def approval(review, symbol, root=ROOT, inputs=()):
         return None, None
     if not isinstance(entry, dict):
         return None, f"REVIEWED's approval for {symbol} isn't a dictionary"
+    if symbol not in REVIEWABLE:
+        return None, f"REVIEWED can't approve {symbol}: only {', '.join(sorted(REVIEWABLE))}"
     categories, sources = entry.get("categories"), entry.get("sources")
-    if (not isinstance(categories, list) or not categories
-            or not all(isinstance(c, str) and c in SHARED_CATEGORIES for c in categories)):
-        return None, f"REVIEWED's categories for {symbol} aren't one or both of {' and '.join(SHARED_CATEGORIES)}"
+    allowed, none = reviewable(symbol)
+    if (not isinstance(categories, list) or (not categories and not none) or len(set(categories)) < len(categories)
+            or not all(isinstance(c, str) and c in allowed for c in categories)):
+        what = f"one or both of {' and '.join(allowed)}" if not none else f"{allowed[0]} or none"
+        return None, f"REVIEWED's categories for {symbol} aren't {what}"
     if not isinstance(sources, dict) or not sources:
         return None, f"REVIEWED's approval for {symbol} pins no files"
     unpinned = [i for i in inputs if i not in sources]
@@ -205,12 +219,14 @@ def approval(review, symbol, root=ROOT, inputs=()):
 
 def needed(symbols, review=None, root=ROOT, inputs=()):
     """Each category the symbols put an executable in, with the symbols that did. A shared symbol
-    puts it in both its categories, or in the ones review approves while the approval holds."""
+    puts it in both its categories, and a selector in its own, or each in the ones review approves while
+    the approval holds."""
     names = {name(s) for s in symbols}
-    found = {category: sorted(names & apis) for category, apis in CATEGORIES.items() if names & apis}
-    for symbol in sorted(names & SHARED):
+    plain = names - REVIEWABLE
+    found = {category: sorted(plain & apis) for category, apis in CATEGORIES.items() if plain & apis}
+    for symbol in sorted(names & REVIEWABLE):
         categories, _ = approval(review, symbol, root, inputs)
-        for category in sorted(categories or SHARED_CATEGORIES):
+        for category in sorted(reviewable(symbol)[0] if categories is None else categories):
             found[category] = sorted(set(found.get(category, [])) | {symbol})
     for category, parts in MANGLED.items():
         for part, label in parts.items():
@@ -368,7 +384,7 @@ def problems(symbols, manifest, app_group=False, reasons=None, review=None, root
         seen.add(category)
     have = declared(manifest)
     linked = needed(symbols, review, root, inputs)
-    for symbol in sorted({name(s) for s in symbols} & SHARED):
+    for symbol in sorted({name(s) for s in symbols} & REVIEWABLE):
         _, why = approval(review, symbol, root, inputs)
         if why:
             out.append(f"links {symbol}, but {why}")
@@ -488,12 +504,6 @@ def selectors(executable):
     return [f"@selector({s})" for s in sorted(set(SELECTORS) & method_names(executable))]
 
 
-def apple_calls(found, symbols):
-    """The selectors in found, from selectors(), whose Apple class the symbols link: see SELECTORS."""
-    names = {name(s) for s in symbols}
-    return [f for f in found if SELECTORS[f[len("@selector("):-1]] in names]
-
-
 def check(bundle, app_group=False):
     bundle = Path(bundle)
     manifest_path = bundle / "PrivacyInfo.xcprivacy"
@@ -506,7 +516,7 @@ def check(bundle, app_group=False):
         # Every executable imports something, if only from libSystem: an empty list means nm's
         # output changed or it read the wrong file, and the check would pass without looking.
         return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
-    symbols = symbols + apple_calls(selectors(executable), symbols)
+    symbols = symbols + selectors(executable)
     review, inputs = REVIEWED.get(bundle.name), BUNDLE_INPUTS.get(bundle.name, ())
     found = needed(symbols, review, inputs=inputs)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]

@@ -248,6 +248,7 @@ class CheckTests(unittest.TestCase):
                 ("no categories", {"categories": [], "sources": good}, categories),
                 ("categories not a list", {"categories": timestamp, "sources": good}, categories),
                 ("another category", {"categories": [timestamp, boot], "sources": good}, categories),
+                ("a category twice", {"categories": [timestamp, timestamp], "sources": good}, categories),
                 ("no files", {"categories": [timestamp], "sources": {}}, "REVIEWED's approval for getattrlist pins no files"),
                 ("files not a dictionary", {"categories": [timestamp], "sources": ["a.c"]},
                  "REVIEWED's approval for getattrlist pins no files"),
@@ -268,12 +269,31 @@ class CheckTests(unittest.TestCase):
                     self.assertEqual(check.problems(["_getattrlist"], manifest(timestamp, disk), review=review, root=root),
                                      [f"links getattrlist, but {why}"])
 
+    def test_a_selectors_review_names_its_category_or_none(self):
+        timestamp, boot = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategorySystemBootTime"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "a.swift").write_text("x")
+            good = {"a.swift": sha(root / "a.swift")}
+            why = f"REVIEWED's categories for @selector(fileModificationDate) aren't {timestamp} or none"
+            for case, categories in [("another category", [boot]), ("not a list", None), ("twice", [timestamp, timestamp])]:
+                with self.subTest(case=case):
+                    review = {"@selector(fileModificationDate)": {"categories": categories, "sources": good}}
+                    self.assertEqual(check.approval(review, "@selector(fileModificationDate)", root), (None, why))
+            for categories in ([], [timestamp]):
+                review = {"@selector(fileModificationDate)": {"categories": categories, "sources": good}}
+                self.assertEqual(check.approval(review, "@selector(fileModificationDate)", root), (set(categories), None))
+            # Only a shared symbol or a selector can have an approval: stat's category is plain.
+            review = {"stat": {"categories": [], "sources": good}}
+            self.assertEqual(check.approval(review, "stat", root)[1],
+                             "REVIEWED can't approve stat: only " + ", ".join(sorted(check.REVIEWABLE)))
+
     def test_each_bundle_has_a_reviewed_entry_and_every_approval_holds(self):
         self.assertEqual(set(check.REVIEWED), {"Tether.app", "TetherWidgets.appex"})
         for bundle, review in check.REVIEWED.items():
             for symbol in review:
                 with self.subTest(bundle=bundle, symbol=symbol):
-                    self.assertIn(symbol, check.SHARED)
+                    self.assertIn(symbol, check.REVIEWABLE)
                     self.assertEqual(check.approval(review, symbol)[1], None)
 
     def test_check_uses_the_bundles_review(self):
@@ -394,15 +414,30 @@ class CheckTests(unittest.TestCase):
                 with self.subTest(case=case), self.assertRaises(ValueError):
                     check.selectors(exe)
 
-    def test_a_selector_counts_only_with_apples_class(self):
-        found = ["@selector(activeInputModes)", "@selector(fileModificationDate)", "@selector(systemUptime)"]
-        self.assertEqual(check.apple_calls(found, ["_write"]), [], "Tether's own methods by those names")
-        self.assertEqual(check.apple_calls(found, ["_OBJC_CLASS_$_UIDocument"]), ["@selector(fileModificationDate)"])
-        self.assertEqual(check.apple_calls(found, ["_OBJC_CLASS_$_NSProcessInfo", "_OBJC_CLASS_$_UITextInputMode"]),
-                         ["@selector(activeInputModes)", "@selector(systemUptime)"])
-        # Another class doesn't stand in for the method's own.
-        self.assertEqual(check.apple_calls(["@selector(systemUptime)"], ["_OBJC_CLASS_$_UIDocument"]), [])
-        self.assertEqual(check.apple_calls([], ["_OBJC_CLASS_$_UIDocument"]), [])
+    def test_a_selector_counts_unless_a_review_says_its_the_bundles_own(self):
+        timestamp = "NSPrivacyAccessedAPICategoryFileTimestamp"
+        selector = "@selector(fileModificationDate)"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "Note.swift").write_text("@objc var fileModificationDate = Date()\n")
+            pins = {"Note.swift": sha(root / "Note.swift")}
+            # No class of Apple's is linked, as when the call is on an object passed in: it still counts.
+            self.assertEqual(check.needed([selector, "_write"], root=root), {timestamp: [selector]})
+            own = {selector: {"categories": [], "sources": pins}}
+            self.assertEqual(check.needed([selector], own, root), {})
+            self.assertEqual(check.problems([selector], manifest(), review=own, root=root), [])
+            apples = {selector: {"categories": [timestamp], "sources": pins}}
+            self.assertEqual(check.needed([selector], apples, root), {timestamp: [selector]})
+            # An approval for one selector says nothing about another.
+            self.assertEqual(check.problems([selector, "@selector(systemUptime)"], manifest(timestamp), review=own, root=root),
+                             ["links @selector(systemUptime) but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime"])
+            # A change to what it read, like a new call to UIDocument's, voids it.
+            (root / "Note.swift").write_text("document.fileModificationDate\n")
+            self.assertEqual(check.needed([selector], own, root), {timestamp: [selector]})
+            self.assertEqual(check.problems([selector], manifest(), review=own, root=root), [
+                f"links {selector}, but Note.swift changed since REVIEWED approved {selector}: read its calls again",
+                f"links {selector} but doesn't declare {timestamp}",
+            ])
 
     def test_a_bundle_that_calls_system_uptime_declares_boot_time(self):
         linked = subprocess.CompletedProcess([], 0, stdout="_write\n_OBJC_CLASS_$_NSProcessInfo\n", stderr="")
@@ -417,11 +452,17 @@ class CheckTests(unittest.TestCase):
                     "Probe.app links @selector(systemUptime) but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime"])
                 (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest("NSPrivacyAccessedAPICategorySystemBootTime")))
                 self.assertEqual(check.check(bundle), [])
-            # Without ProcessInfo the selector is some other class's method, and needs nothing.
+            # Without ProcessInfo it still counts: the call can be on an object passed in. Only the
+            # bundle's review can say it's the bundle's own method.
             linked.stdout = "_write\n"
             (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest()))
+            script = "scripts/check_privacy_manifest.py"
+            own = {"@selector(systemUptime)": {"categories": [], "sources": {script: sha(ROOT / script)}}}
             with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO):
-                self.assertEqual(check.check(bundle), [])
+                self.assertEqual(check.check(bundle), [
+                    "Probe.app links @selector(systemUptime) but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime"])
+                with mock.patch.dict(check.REVIEWED, {"Probe.app": own}):
+                    self.assertEqual(check.check(bundle), [])
 
     def test_swiftuis_app_storage_is_user_defaults(self):
         # A bundle that reaches UserDefaults only through @AppStorage links SwiftUI's type, not NSUserDefaults.
@@ -853,15 +894,21 @@ class BinaryTests(unittest.TestCase):
         self.assertIn("Uptime.appex links @selector(systemUptime) but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime",
                       result.stderr)
 
-    def test_an_own_method_with_an_apple_selectors_name_isnt_a_call(self):
-        # The selector is in __objc_methname, but the class is Tether's, not UIDocument.
+    def test_an_own_method_with_an_apple_selectors_name_needs_a_review(self):
+        # The selector is in __objc_methname and the class is Tether's, not UIDocument, but the
+        # selector alone can't show that, so it counts until the bundle's review says so.
         source = ("import Foundation\nfinal class Note: NSObject {\n    @objc dynamic var fileModificationDate = Date()\n}\n"
                   "print(Note().fileModificationDate)\n")
         bundle = self.swift_bundle(source, "Note")
         self.assertIn("@selector(fileModificationDate)", check.selectors(bundle / "Note"))
         result = self.run_check(bundle=bundle)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertNotIn("fileModificationDate", result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Note.appex links @selector(fileModificationDate) but doesn't declare NSPrivacyAccessedAPICategoryFileTimestamp",
+                      result.stderr)
+        script = "scripts/check_privacy_manifest.py"
+        own = {"@selector(fileModificationDate)": {"categories": [], "sources": {script: sha(ROOT / script)}}}
+        with mock.patch.dict(check.REVIEWED, {"Note.appex": own}), mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(check.check(bundle), [])
 
     def test_a_string_with_a_selectors_name_isnt_a_call(self):
         # The same letters as a log message land in __cstring, not __objc_methname.
