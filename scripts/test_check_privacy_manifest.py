@@ -140,6 +140,17 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.problems(["_write"], {"NSPrivacyTracking": False}, reasons=app), [])
         self.assertNotIn("TetherWidgets.appex", check.BUNDLE_REASONS, "the widgets use only the app group's defaults")
 
+    def test_reasons_cover_a_category_reached_only_through_a_reviewed_getattrlist(self):
+        timestamps = "NSPrivacyAccessedAPICategoryFileTimestamp"
+        m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+            {"NSPrivacyAccessedAPIType": timestamps, "NSPrivacyAccessedAPITypeReasons": ["DDA9.1"]}]}
+        reviewed = {"getattrlist": {timestamps}}
+        needs = {timestamps: {"C617.1"}}
+        self.assertEqual(check.problems(["_getattrlist"], m, reviewed, reasons=needs),
+                         [f"links {timestamps} but doesn't give C617.1, its reasons in BUNDLE_REASONS"])
+        m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = ["C617.1"]
+        self.assertEqual(check.problems(["_getattrlist"], m, reviewed, reasons=needs), [])
+
     def test_app_group_alone_is_no_bundle(self):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
             self.assertEqual(check.main(["--app-group"]), 2)

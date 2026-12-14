@@ -276,9 +276,14 @@ def problems(symbols, manifest, reviewed=None, app_group=False, reasons=None):
     defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
     if app_group and defaults in needed(symbols) and defaults in have and APP_GROUP_REASON not in reasons_for(manifest, defaults):
         out.append(f"is in an app group and links UserDefaults but doesn't give {APP_GROUP_REASON} for {defaults}")
+    # What the bundle links, by symbol or by a shared symbol's reviewed calls: the second is how a
+    # getattrlist the bundle reads timestamps with puts it in the file timestamp category.
+    linked = set(needed(symbols)) | {
+        c for symbol, categories in shared(symbols).items() for c in (reviewed.get(symbol) or ()) if c in categories
+    }
     for category, wanted in sorted(reasons.items()):
         missing = sorted(set(wanted) - reasons_for(manifest, category))
-        if category in needed(symbols) and category in have and missing:
+        if category in linked and category in have and missing:
             out.append(f"links {category} but doesn't give {', '.join(missing)}, its reasons in BUNDLE_REASONS")
     for symbol, categories in shared(symbols).items():
         picked = reviewed.get(symbol)
