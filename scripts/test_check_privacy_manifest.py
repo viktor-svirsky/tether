@@ -116,6 +116,27 @@ class CheckTests(unittest.TestCase):
                     self.assertEqual(check.check(bundle, app_group=True),
                                      [f"Probe.appex uses its own defaults but doesn't give CA92.1 for {defaults}"])
 
+    def test_check_fails_a_bundle_that_stops_linking_what_its_entries_say(self):
+        # The iOS executables are where a change in how the check reads them would show, so a
+        # category a bundle's entries say it uses has to be in what check() finds there.
+        defaults, boot = "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPICategorySystemBootTime"
+        with tempfile.TemporaryDirectory() as d:
+            bundle = Path(d) / "Probe.appex"
+            bundle.mkdir()
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+            (bundle / "Probe").write_bytes(macho({}))
+            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False}))
+            nothing = subprocess.CompletedProcess([], 0, stdout="_write\n", stderr="")
+            with mock.patch.object(check.subprocess, "run", return_value=nothing), mock.patch("sys.stdout", new_callable=io.StringIO), \
+                    mock.patch.dict(check.DEFAULTS_STORES, {"Probe.appex": {"app group"}}), \
+                    mock.patch.dict(check.BUNDLE_REASONS, {"Probe.appex": {boot: {"35F9.1"}}}):
+                self.assertEqual(check.check(bundle, app_group=True), [
+                    f"Probe.appex doesn't link {boot}, which BUNDLE_REASONS or DEFAULTS_STORES says it uses",
+                    f"Probe.appex doesn't link {defaults}, which BUNDLE_REASONS or DEFAULTS_STORES says it uses"])
+        # Tether's two bundles each say something, so the check expects something in each.
+        for name in ["Tether.app", "TetherWidgets.appex"]:
+            self.assertTrue(check.DEFAULTS_STORES.get(name) or check.BUNDLE_REASONS.get(name), name)
+
     def test_both_bundles_list_the_app_groups_defaults(self):
         self.assertEqual(check.DEFAULTS_STORES, {"Tether.app": {"own", "app group"}, "TetherWidgets.appex": {"app group"}})
         # Both compile the file that keeps the widgets' state in the group's suite.
@@ -376,7 +397,13 @@ class CheckTests(unittest.TestCase):
             used = set()
             for path in target_swift_files(target):
                 code = swift_code(path)
-                for args in calls(code, "UserDefaults"):
+                made = calls(code, "UserDefaults")
+                with self.subTest(bundle=bundle, file=path.name):
+                    # .init(suiteName:) or UserDefaults.init(suiteName:) would make a suite the scan
+                    # can't tie to UserDefaults, so every suiteName: is one of these calls'.
+                    self.assertEqual(suite_labels(code), sum(a.startswith("suiteName:") for a in made),
+                                     "make each suite as UserDefaults(suiteName: ...)")
+                for args in made:
                     suite = re.fullmatch(r"suiteName: (.+)", args)
                     with self.subTest(bundle=bundle, file=path.name, args=args):
                         self.assertIsNotNone(suite)
@@ -442,8 +469,30 @@ class CheckTests(unittest.TestCase):
                 'wrappedValue: false, "flag)", store: model.settingsDefaults',
                 'wrappedValue: "\\(f("x)"))", #"r"(\\"#, store: s'])
             self.assertNotIn("AppStorage", masked(swift_code(path)).split("\n")[3])
+            # A call inside an interpolation is code, and its own strings are strings.
+            path.write_text('let s = "state: \\(UserDefaults(suiteName: "tether-private-widget")?.bool(forKey: "k") ?? false)"\n'
+                            'let t = #"raw \\#(AppStorage(wrappedValue: 0, "r", store: x)) \\(AppStorage(no))"#\n'
+                            'let u = "\\("in \\(UserDefaults(suiteName: "nested")) here" /* UserDefaults(suiteName: c) */)"\n')
+            self.assertEqual(calls(swift_code(path), "UserDefaults"), ['suiteName: "tether-private-widget"', 'suiteName: "nested"'])
+            self.assertEqual(calls(swift_code(path), "AppStorage"), ['wrappedValue: 0, "r", store: x'])
+            self.assertEqual(suite_labels(swift_code(path)), 2)
+            path.write_text('let v = """\n\\(f( // AppStorage(x)\n  AppStorage(y)))\n"""\n')
+            self.assertEqual(calls(swift_code(path), "AppStorage"), ["y"])
+        # Text that stops partway, as an edit in progress can, ends where it stops.
+        self.assertEqual(swift_segments('a /* b'), [("code", "a "), ("comment", "/* b")])
+        self.assertEqual(swift_segments('a "b'), [("code", "a "), ("string", '"b')])
+        self.assertEqual(swift_segments('"\\(f('), [("string", '"\\('), ("code", "f(")])
         # The UI tests list their sources inline.
         self.assertIn(ROOT / "Sources" / "Copy.swift", target_swift_files("TetherUITests"))
+
+    def test_every_suite_spelling_is_counted(self):
+        code = ('let a = UserDefaults(suiteName: "a")\nlet b: UserDefaults? = .init(suiteName: "b")\n'
+                'let c = UserDefaults.init(suiteName: "c") // UserDefaults(suiteName: n)\nlet d = "suiteName: d"\n')
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "S.swift"
+            path.write_text(code)
+            self.assertEqual(suite_labels(swift_code(path)), 3)
+            self.assertEqual(sum(a.startswith("suiteName:") for a in calls(swift_code(path), "UserDefaults")), 1)
 
     def test_each_app_storage_counts_by_its_store(self):
         here = Path("Widgets/W.swift")
@@ -1051,9 +1100,10 @@ def app_storage_store(path, args):
 
 
 def swift_segments(text):
-    """Swift text split into ("code", s), ("string", s) and ("comment", s) parts, in order. Strings
-    keep their delimiters and any \\(...) inside them, so a // or ( in a string, a quote inside an
-    interpolation, a raw string's #"..."# and a nested /* */ comment all end where Swift ends them."""
+    """Swift text split into ("code", s), ("string", s) and ("comment", s) parts, in order. A string
+    keeps its delimiters, and an interpolation's \\(...) inside it is lexed as the code it is, so a
+    call made there counts. A // or ( in a string, a quote inside an interpolation, a raw string's
+    #"..."# and a nested /* */ comment all end where Swift ends them."""
     n = len(text)
 
     def comment_end(i):
@@ -1069,7 +1119,9 @@ def swift_segments(text):
                 i += 1
         return n
 
-    def string_end(i):
+    def string_end(i, holes=None):
+        """Just past the string starting at i. holes, when given, gets each top-level interpolation's
+        code, from after its ( to its )."""
         hashes = 0
         while text.startswith("#", i):
             hashes, i = hashes + 1, i + 1
@@ -1079,7 +1131,13 @@ def swift_segments(text):
         while i < n:
             if text.startswith(escape, i):
                 i += len(escape)
-                i = code_end(i + 1) if text.startswith("(", i) else i + 1
+                if text.startswith("(", i):
+                    end = code_end(i + 1)
+                    if holes is not None:
+                        holes.append((i + 1, end - 1))
+                    i = end
+                else:
+                    i += 1
             elif text.startswith(close, i):
                 return i + len(close)
             else:
@@ -1090,7 +1148,8 @@ def swift_segments(text):
         return re.match(r'#*"', text[i:i + 64]) is not None
 
     def code_end(i):
-        """From inside an interpolation's (, to just past its matching )."""
+        """From inside an interpolation's (, to just past its matching ), or one past the end when
+        it has none, so the interpolation's code runs to the end."""
         depth = 1
         while i < n:
             if text.startswith("//", i):
@@ -1105,7 +1164,7 @@ def swift_segments(text):
                 i += 1
                 if not depth:
                     return i
-        return n
+        return n + 1
 
     out, i, start = [], 0, 0
     while i < n:
@@ -1113,13 +1172,23 @@ def swift_segments(text):
             end = (text.find("\n", i) if "\n" in text[i:] else n) if text.startswith("//", i) else comment_end(i)
             kind = "comment"
         elif starts_string(i):
-            end, kind = string_end(i), "string"
+            holes = []
+            end, kind = string_end(i, holes), "string"
         else:
             # Nothing starts here: skip to the next place a comment or a string could.
             found = re.compile(r'//|/\*|#*"').search(text, i + 1)
             i = found.start() if found else n
             continue
-        out += [("code", text[start:i]), (kind, text[i:end])]
+        out.append(("code", text[start:i]))
+        if kind == "string":
+            at = i
+            for a, b in holes:
+                out.append(("string", text[at:a]))
+                out += swift_segments(text[a:b])
+                at = b
+            out.append(("string", text[at:end]))
+        else:
+            out.append((kind, text[i:end]))
         i = start = end
     out.append(("code", text[start:]))
     return [(kind, s) for kind, s in out if s]
@@ -1131,9 +1200,10 @@ def swift_code(path):
 
 
 def masked(code):
-    """The code with each string's text blanked to x's, the same length, so a name or a parenthesis
-    inside a string isn't read as code."""
-    return "".join("x" * len(s) if kind == "string" else s for kind, s in swift_segments(code))
+    """The code with each string's text blanked to spaces, the same length, so a name or a
+    parenthesis inside a string isn't read as code, and a call right after a string's \\( still
+    starts a name."""
+    return "".join(" " * len(s) if kind == "string" else s for kind, s in swift_segments(code))
 
 
 def calls(code, callee):
@@ -1148,6 +1218,12 @@ def calls(code, callee):
             at += 1
         out.append(" ".join(code[match.end():at - 1].split()))
     return out
+
+
+def suite_labels(code):
+    """How many times the code, strings and notes aside, passes a suiteName:, however the call that
+    takes it is spelled."""
+    return len(re.findall(r"(?<!\w)suiteName\s*:", masked(code)))
 
 
 def yaml_value(text):

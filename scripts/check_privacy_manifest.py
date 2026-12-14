@@ -5,7 +5,9 @@ executable links (#429).
     python3 scripts/check_privacy_manifest.py [--app-group] path/to/Tether.app path/to/TetherWidgets.appex
 
 build-ipa.sh runs it on the built app and widget extension, with --app-group once it has read the
-group back from both signatures. A bundle that says it uses the app group's defaults has to be in it.
+group back from both signatures. A bundle that says it uses the app group's defaults has to be in it,
+and a bundle has to link each category its entries in BUNDLE_REASONS and DEFAULTS_STORES say it uses,
+so a check that stops seeing a call in the iOS executables fails rather than passing on nothing.
 
 It reads the executable's undefined symbols (`nm -u`), which cover the C functions the Go server and
 Swift call directly, the Objective-C classes Swift uses, like NSUserDefaults, and SwiftUI's
@@ -487,6 +489,11 @@ def check(bundle, app_group=False):
     out = []
     if stores and "app group" in stores and not app_group:
         out.append("lists the app group's defaults in DEFAULTS_STORES but isn't signed into an app group")
+    # The tables say what the bundle's code uses. A category it doesn't link means the code changed,
+    # or the check stopped seeing those calls in this executable, and either way it's read again.
+    said = set(BUNDLE_REASONS.get(bundle.name, {})) | ({"NSPrivacyAccessedAPICategoryUserDefaults"} if stores else set())
+    for category in sorted(said - set(found)):
+        out.append(f"doesn't link {category}, which BUNDLE_REASONS or DEFAULTS_STORES says it uses")
     out += problems(symbols, manifest, stores, BUNDLE_REASONS.get(bundle.name))
     return [f"{bundle.name} {p}" for p in out]
 
