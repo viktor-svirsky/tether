@@ -56,10 +56,20 @@ struct URLSessionStatsTransport: StatsTransport, @unchecked Sendable {
         configuration.urlCredentialStorage = nil
         configuration.timeoutIntervalForRequest = 20
         configuration.timeoutIntervalForResource = 20
-        let session = URLSession(configuration: configuration)
+        // No redirect is followed: the body goes to the address in the build and nowhere else, and only
+        // that address's own answer counts, so a redirect is a 3xx and the rows wait.
+        let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let (_, response) = try await session.upload(for: Self.request(config: config, userAgent: userAgent), from: body)
         return (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+
+    /// Answers every redirect with no.
+    final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? {
+            nil
+        }
     }
 
     /// Supabase's new keys go in `apikey`, never as a bearer token.

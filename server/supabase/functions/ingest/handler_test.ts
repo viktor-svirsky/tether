@@ -98,12 +98,27 @@ Deno.test("when the database can't be reached, the app is told to try later", as
   assert.deepEqual(lines, ["ingest: the database couldn't be reached"]);
 });
 
-Deno.test("an answer from the database that isn't JSON counts nothing in, and keeps the refusals", async () => {
-  const { handle, lines } = setup(() => new Response("<html>", { status: 200 }));
-  const response = await handle(post({ rows: [row, { type: "nope" }] }));
+Deno.test("an answer from the database that doesn't account for every row is a try-again", async () => {
+  const answers = [
+    () => new Response("<html>", { status: 200 }),
+    () => Response.json({}),
+    () => Response.json({ inserted: 1, refused: 0 }),
+    () => Response.json({ inserted: "1", refused: 0, capped: 0 }),
+    () => Response.json({ inserted: 1, refused: 0, capped: 0 }),
+    () => Response.json({ inserted: 3, refused: -1, capped: 0 }),
+    () => Response.json({ inserted: 1.5, refused: 0.5, capped: 0 }),
+  ];
+  for (const answer of answers) {
+    const { handle, lines } = setup(answer);
+    // Two rows that fit go to the database, so a count of one leaves one unaccounted for.
+    const response = await handle(post({ rows: [row, row, { type: "nope" }] }));
+    assert.equal(response.status, 503);
+    assert.deepEqual(lines, ["ingest: the database's answer didn't account for the batch"]);
+  }
+  const { handle } = setup(() => Response.json({ inserted: 1, refused: 0, capped: 1 }));
+  const response = await handle(post({ rows: [row, row, { type: "nope" }] }));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { inserted: 0, refused: 1, capped: 0 });
-  assert.deepEqual(lines, ["ingest: 0 in, 1 refused, 0 over the day's cap"]);
+  assert.deepEqual(await response.json(), { inserted: 1, refused: 1, capped: 1 });
 });
 
 Deno.test("a body over the limit is refused whether or not its length is given", async () => {

@@ -97,10 +97,18 @@ export function makeHandler(deps: Deps): (request: Request) => Promise<Response>
       await response.body?.cancel();
       return reply(503);
     }
-    const result = await response.json().catch(() => ({})) as Record<string, unknown>;
-    const inserted = typeof result.inserted === "number" ? result.inserted : 0;
-    const refused = checked.refused + (typeof result.refused === "number" ? result.refused : 0);
-    const capped = typeof result.capped === "number" ? result.capped : 0;
+    // The app deletes a batch on any 2xx, so one goes back only when the database's counts account
+    // for every row it was given. Anything else is a try-again.
+    const result = await response.json().catch(() => null) as Record<string, unknown> | null;
+    const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : null;
+    const inserted = count(result?.inserted);
+    const refusedThere = count(result?.refused);
+    const capped = count(result?.capped);
+    if (inserted === null || refusedThere === null || capped === null || inserted + refusedThere + capped !== checked.rows.length) {
+      deps.log("ingest: the database's answer didn't account for the batch");
+      return reply(503);
+    }
+    const refused = checked.refused + refusedThere;
     deps.log(`ingest: ${inserted} in, ${refused} refused, ${capped} over the day's cap`);
     return reply(200, { inserted, refused, capped });
   };

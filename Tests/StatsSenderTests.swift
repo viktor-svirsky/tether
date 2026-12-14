@@ -326,6 +326,27 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
     }
 
+    func testARedirectIsntFollowedAndTheRowsWait() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StatsURLProtocol.self]
+        StatsURLProtocol.status = 200
+        StatsURLProtocol.seen = nil
+        StatsURLProtocol.urls = []
+        StatsURLProtocol.redirect = URL(string: "https://elsewhere.example/collect")!
+        defer { StatsURLProtocol.redirect = nil }
+        let status = try await URLSessionStatsTransport(configuration: configuration).post(Data("{}".utf8), config: config, userAgent: "Tether/1.15")
+        XCTAssertEqual(status, 307, "the address's own answer, not the 200 behind it")
+        XCTAssertEqual(StatsURLProtocol.urls, [config.url], "the body went nowhere else")
+        XCTAssertNil(StatsURLProtocol.seen)
+
+        let stats = center(FakeStatsTransport(statuses: [307]))
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        let result = await stats.send(now: now)
+        XCTAssertEqual(result, .failed)
+        XCTAssertEqual(stats.rows.count, 1, "kept for the next try")
+    }
+
     func testTheAddressMustBeHTTPSAndTheKeyPlain() {
         XCTAssertNil(StatsConfig(url: "http://example.supabase.co/functions/v1/ingest", key: "sb_publishable_test"))
         XCTAssertNil(StatsConfig(url: "https://user:pw@example.supabase.co/x", key: "sb_publishable_test"))
@@ -368,11 +389,24 @@ final class FakeStatsTransport: StatsTransport, @unchecked Sendable {
 final class StatsURLProtocol: URLProtocol {
     nonisolated(unsafe) static var status = 200
     nonisolated(unsafe) static var seen: URLRequest?
+    /// Every address asked for, in order.
+    nonisolated(unsafe) static var urls: [URL] = []
+    /// Set: the first request is answered with a 307 to here, which answers `status`.
+    nonisolated(unsafe) static var redirect: URL?
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Self.urls.append(request.url!)
+        if let target = Self.redirect, request.url != target {
+            // As a server would: the redirect, then its own (empty) answer for a client that doesn't follow.
+            let moved = HTTPURLResponse(url: request.url!, statusCode: 307, httpVersion: "HTTP/1.1", headerFields: ["Location": target.absoluteString])!
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: moved)
+            client?.urlProtocol(self, didReceive: moved, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         Self.seen = request
         let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
