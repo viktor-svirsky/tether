@@ -5,9 +5,8 @@ executable links (#429).
     python3 scripts/check_privacy_manifest.py [--app-group] path/to/Tether.app path/to/TetherWidgets.appex
 
 build-ipa.sh runs it on the built app and widget extension, with --app-group once it has read the
-group back from both signatures. A bundle that says it uses the app group's defaults has to be in it,
-and a bundle has to link each category its entries in BUNDLE_REASONS and DEFAULTS_STORES say it uses,
-so a check that stops seeing a call in the iOS executables fails rather than passing on nothing.
+group back from both signatures. Each bundle has to link the categories LINKS says it does, so a
+check that stops seeing a call in the iOS executables fails rather than passing on nothing.
 
 It reads the executable's undefined symbols (`nm -u`), which cover the C functions the Go server and
 Swift call directly, the Objective-C classes Swift uses, like NSUserDefaults, and SwiftUI's
@@ -37,17 +36,17 @@ What it can't see: the check reads the built executable, which keeps selector na
 types they were sent to. So it leaves out the UserDefaults methods every dictionary has, like
 objectForKey:, setObject:forKey: and removeObjectForKey:, or it would count every NSDictionary and
 NSCache. A UserDefaults that other code passed in, read and written only through those, goes unseen.
-Tether's code gets every UserDefaults from UserDefaults.standard or UserDefaults(suiteName:), which
-the check sees in the code that makes them, wherever they're passed afterwards.
+Tether's code gets every UserDefaults from UserDefaults.standard or UserDefaults(suiteName:), and
+those it sees, wherever they're passed afterwards.
 
 UserDefaults has a reason for each store: CA92.1 for a bundle's own defaults, UserDefaults.standard
 or a suite only it uses, and 1C8F.1 for a suite its app group shares. The executable can't say which
-stores a bundle uses: a suite's initWithSuiteName: is the same for both kinds, and SwiftUI's
-AppStorage doesn't show its store at all. So a bundle that links UserDefaults lists every store it
-uses, from reading its code, in DEFAULTS_STORES, and gives each one's reason. One that doesn't list
-them fails, so a new store is read before it ships. A bundle that sends standardUserDefaults has to
-list its own. The check can't see which keys a bundle reads, so AC6B.1, for the managed configuration
-keys alone, doesn't stand in for CA92.1.
+a bundle uses: a suite's initWithSuiteName: is the same for both kinds, and SwiftUI's AppStorage
+doesn't show its store at all. Reading the source to say so can't keep up with every way Swift can
+spell a store, so, as with getattrlist, a bundle that links UserDefaults counts as using both it
+could: it gives CA92.1, and 1C8F.1 too when it's signed into an app group. One that isn't can't use
+a group's defaults, so it doesn't give 1C8F.1. The check can't see which keys a bundle reads, so
+AC6B.1, for the managed configuration keys alone, doesn't stand in for CA92.1.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
@@ -123,22 +122,18 @@ MANGLED = {
 SHARED = {"getattrlist", "fgetattrlist", "getattrlistat"}
 SHARED_CATEGORIES = ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategoryFileTimestamp")
 
-# Apple's reasons for UserDefaults, by store: see the top. "own" is "only accessible to the app
-# itself", and "app group" is shared within the app group, as the widgets' state is.
+# Apple's reasons for UserDefaults, by store: see the top. CA92.1 is "only accessible to the app
+# itself", and 1C8F.1 is shared within the app group, as the widgets' state is.
 OWN_DEFAULTS_REASON = "CA92.1"
 APP_GROUP_REASON = "1C8F.1"
-STORE_REASONS = {"own": OWN_DEFAULTS_REASON, "app group": APP_GROUP_REASON}
-STORE_NAMES = {"own": "its own defaults", "app group": "the app group's defaults"}
-OWN_DEFAULTS = "@selector(standardUserDefaults)"
-# Bundle: every defaults store it uses, AppStorage's included, from reading its code.
-# - The app: its settings in UserDefaults.standard (Model, CopiedToast, and the @AppStorage in
-#   SettingsView and NotificationsView, all given model.settingsDefaults), or in demo mode the
-#   TetherDemo suite, which is its own too; and the widgets' state, which WidgetState.save() writes
-#   to SharedGroup.defaults, the group's suite.
-# - The widgets: only that state, which WidgetState.load() reads from SharedGroup.defaults.
-DEFAULTS_STORES = {
-    "Tether.app": {"own", "app group"},
-    "TetherWidgets.appex": {"app group"},
+
+# Bundle: the categories its executable links today. Each is one its manifest declares, so one that
+# goes missing means either the code stopped using it, and the manifest should drop it, or the check
+# stopped seeing it in the iOS executable. Either way the build stops until someone looks.
+LINKS = {
+    "Tether.app": {"NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategorySystemBootTime",
+                   "NSPrivacyAccessedAPICategoryUserDefaults"},
+    "TetherWidgets.appex": {"NSPrivacyAccessedAPICategoryUserDefaults"},
 }
 
 # Bundle: for a category it links, the reasons its manifest has to give, from reading its calls, when
@@ -146,7 +141,7 @@ DEFAULTS_STORES = {
 # - C617.1, metadata "of files inside the app container": the log's size, in Caches (DebugLog).
 # - 35F9.1, boot time "to measure the amount of time that has elapsed between events that occurred
 #   within the app or to perform calculations to enable timers": the Go runtime's clock.
-# UserDefaults' reasons come from DEFAULTS_STORES.
+# UserDefaults' reasons are the same for every bundle: see the top.
 BUNDLE_REASONS = {
     "Tether.app": {
         "NSPrivacyAccessedAPICategoryFileTimestamp": {"C617.1"},
@@ -293,9 +288,9 @@ def reasons_for(manifest, category):
     }
 
 
-def problems(symbols, manifest, stores=None, reasons=None):
+def problems(symbols, manifest, reasons=None, app_group=False):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
-    stores and reasons are the bundle's entries in DEFAULTS_STORES and BUNDLE_REASONS."""
+    reasons is the bundle's entry in BUNDLE_REASONS, and app_group says it's signed into one."""
     reasons = reasons or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
@@ -342,18 +337,15 @@ def problems(symbols, manifest, stores=None, reasons=None):
         if category not in have:
             out.append(f"links {', '.join(used)} but doesn't declare {category}")
     defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
-    if defaults in linked:
-        stores = set(stores or ())
-        if not stores:
-            out.append("links UserDefaults but DEFAULTS_STORES doesn't say which stores it uses")
-        unknown = sorted(stores - set(STORE_REASONS))
-        if unknown:
-            out.append(f"has a defaults store DEFAULTS_STORES doesn't know: {unknown!r}")
-        if stores and OWN_DEFAULTS in {name(s) for s in symbols} and "own" not in stores:
-            out.append("sends standardUserDefaults, its own defaults, but DEFAULTS_STORES doesn't list own")
-        for store in sorted(stores & set(STORE_REASONS)):
-            if defaults in have and STORE_REASONS[store] not in reasons_for(manifest, defaults):
-                out.append(f"uses {STORE_NAMES[store]} but doesn't give {STORE_REASONS[store]} for {defaults}")
+    given = reasons_for(manifest, defaults)
+    if defaults in linked and defaults in have:
+        if OWN_DEFAULTS_REASON not in given:
+            out.append(f"links UserDefaults but doesn't give {OWN_DEFAULTS_REASON}, its own defaults' reason, for {defaults}")
+        if app_group and APP_GROUP_REASON not in given:
+            out.append(f"is signed into an app group but doesn't give {APP_GROUP_REASON}, "
+                       f"the group's defaults' reason, for {defaults}")
+    if not app_group and APP_GROUP_REASON in given:
+        out.append(f"gives {APP_GROUP_REASON} for {defaults} but isn't signed into an app group")
     for category, wanted in sorted(reasons.items()):
         missing = sorted(set(wanted) - reasons_for(manifest, category))
         if category in linked and category in have and missing:
@@ -485,16 +477,8 @@ def check(bundle, app_group=False):
     found = needed(symbols)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
-    stores = DEFAULTS_STORES.get(bundle.name)
-    out = []
-    if stores and "app group" in stores and not app_group:
-        out.append("lists the app group's defaults in DEFAULTS_STORES but isn't signed into an app group")
-    # The tables say what the bundle's code uses. A category it doesn't link means the code changed,
-    # or the check stopped seeing those calls in this executable, and either way it's read again.
-    said = set(BUNDLE_REASONS.get(bundle.name, {})) | ({"NSPrivacyAccessedAPICategoryUserDefaults"} if stores else set())
-    for category in sorted(said - set(found)):
-        out.append(f"doesn't link {category}, which BUNDLE_REASONS or DEFAULTS_STORES says it uses")
-    out += problems(symbols, manifest, stores, BUNDLE_REASONS.get(bundle.name))
+    out = [f"doesn't link {category}, which LINKS says it does" for category in sorted(LINKS.get(bundle.name, set()) - set(found))]
+    out += problems(symbols, manifest, BUNDLE_REASONS.get(bundle.name), app_group)
     return [f"{bundle.name} {p}" for p in out]
 
 

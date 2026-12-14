@@ -103,9 +103,6 @@ done
 # plistlib skips XML elements it doesn't know, so the check below is no proof of that on its own.
 # macOS's plutil by its path, since a Swift toolchain on PATH can bring another one.
 /usr/bin/plutil -lint "$app/PrivacyInfo.xcprivacy" "$appex/PrivacyInfo.xcprivacy"
-# The executables don't show which defaults store a call uses, so DEFAULTS_STORES says, from the
-# code, and its tests check it against the code each bundle compiles before the check trusts it.
-(cd "$root/scripts" && python3 -B -m unittest -q test_check_privacy_manifest.SourceTests)
 # Both are signed into the app group, read back above, so each one's defaults need its reason.
 python3 "$root/scripts/check_privacy_manifest.py" --app-group "$app" "$appex"
 

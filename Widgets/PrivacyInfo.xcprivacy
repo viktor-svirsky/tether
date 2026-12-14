@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The widgets' privacy manifest (#429): no tracking, no data collected, and UserDefaults only in
-     the app group they share with Tether (1C8F.1). -->
+<!-- The widgets' privacy manifest (#429): no tracking, no data collected, and UserDefaults: 1C8F.1
+     for the app group they share with Tether, where they read its state, and CA92.1 for their own
+     defaults, which scripts/check_privacy_manifest.py asks of every bundle that links UserDefaults,
+     since the executable can't show which defaults a call reads. -->
 <plist version="1.0">
 <dict>
 	<key>NSPrivacyTracking</key>
@@ -15,6 +17,7 @@
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
+				<string>CA92.1</string>
 				<string>1C8F.1</string>
 			</array>
 		</dict>

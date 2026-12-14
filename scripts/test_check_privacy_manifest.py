@@ -3,7 +3,6 @@
 import io
 import os
 import plistlib
-import re
 import shutil
 import struct
 import subprocess
@@ -18,12 +17,30 @@ import check_privacy_manifest as check
 ROOT = Path(__file__).resolve().parent.parent
 
 
+# The UserDefaults problems, as problems() words them.
+OWN = ("links UserDefaults but doesn't give CA92.1, its own defaults' reason, "
+       "for NSPrivacyAccessedAPICategoryUserDefaults")
+GROUP = ("is signed into an app group but doesn't give 1C8F.1, the group's defaults' reason, "
+         "for NSPrivacyAccessedAPICategoryUserDefaults")
+OUTSIDE = "gives 1C8F.1 for NSPrivacyAccessedAPICategoryUserDefaults but isn't signed into an app group"
+
+
+def with_reasons(*reasons):
+    """A manifest that declares UserDefaults with these reasons."""
+    return {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+        {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": list(reasons)}]}
+
+
+# A bundle that links UserDefaults gives CA92.1 whether or not it's in an app group: see the top.
+FIRST_REASON = {"NSPrivacyAccessedAPICategoryUserDefaults": "CA92.1"}
+
+
 def manifest(*categories, tracking=False):
     m = {"NSPrivacyTracking": tracking}
     # With no categories the key is left out: TN3181 calls an empty list invalid.
     if categories:
         m["NSPrivacyAccessedAPITypes"] = [
-            {"NSPrivacyAccessedAPIType": c, "NSPrivacyAccessedAPITypeReasons": [sorted(check.REASONS[c])[0]]}
+            {"NSPrivacyAccessedAPIType": c, "NSPrivacyAccessedAPITypeReasons": [FIRST_REASON.get(c, sorted(check.REASONS[c])[0])]}
             for c in categories
         ]
     return m
@@ -94,48 +111,43 @@ class CheckTests(unittest.TestCase):
                          [f"links getattrlist but doesn't declare {disk}"])
         self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp, disk)), [])
 
-    def test_check_reads_a_bundles_defaults_stores(self):
-        defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
-        linked = subprocess.CompletedProcess([], 0, stdout="_OBJC_CLASS_$_NSUserDefaults\n", stderr="")
-        with tempfile.TemporaryDirectory() as d:
-            bundle = Path(d) / "Probe.appex"
-            bundle.mkdir()
-            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
-            (bundle / "Probe").write_bytes(macho({}))
-            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
-                {"NSPrivacyAccessedAPIType": defaults, "NSPrivacyAccessedAPITypeReasons": ["1C8F.1"]}]}))
-            with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO):
-                self.assertEqual(check.check(bundle, app_group=True),
-                                 ["Probe.appex links UserDefaults but DEFAULTS_STORES doesn't say which stores it uses"])
-                with mock.patch.dict(check.DEFAULTS_STORES, {"Probe.appex": {"app group"}}):
-                    self.assertEqual(check.check(bundle, app_group=True), [])
-                    # The group's defaults need the bundle signed into the group.
-                    self.assertEqual(check.check(bundle), ["Probe.appex lists the app group's defaults in "
-                                                           "DEFAULTS_STORES but isn't signed into an app group"])
-                with mock.patch.dict(check.DEFAULTS_STORES, {"Probe.appex": {"own", "app group"}}):
-                    self.assertEqual(check.check(bundle, app_group=True),
-                                     [f"Probe.appex uses its own defaults but doesn't give CA92.1 for {defaults}"])
+    def probe(self, d, symbols, m, name="Probe.appex"):
+        """check() on a bundle whose executable nm says imports symbols, with manifest m."""
+        bundle = Path(d) / name
+        bundle.mkdir(exist_ok=True)
+        (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+        (bundle / "Probe").write_bytes(macho({}))
+        (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(m))
+        linked = subprocess.CompletedProcess([], 0, stdout="".join(f"{s}\n" for s in symbols), stderr="")
+        with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO):
+            return check.check(bundle, app_group=False), check.check(bundle, app_group=True)
 
-    def test_check_fails_a_bundle_that_stops_linking_what_its_entries_say(self):
-        # The iOS executables are where a change in how the check reads them would show, so a
-        # category a bundle's entries say it uses has to be in what check() finds there.
-        defaults, boot = "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPICategorySystemBootTime"
+    def test_check_asks_for_the_group_reason_only_in_an_app_group(self):
+        defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
         with tempfile.TemporaryDirectory() as d:
-            bundle = Path(d) / "Probe.appex"
-            bundle.mkdir()
-            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
-            (bundle / "Probe").write_bytes(macho({}))
-            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False}))
-            nothing = subprocess.CompletedProcess([], 0, stdout="_write\n", stderr="")
-            with mock.patch.object(check.subprocess, "run", return_value=nothing), mock.patch("sys.stdout", new_callable=io.StringIO), \
-                    mock.patch.dict(check.DEFAULTS_STORES, {"Probe.appex": {"app group"}}), \
-                    mock.patch.dict(check.BUNDLE_REASONS, {"Probe.appex": {boot: {"35F9.1"}}}):
-                self.assertEqual(check.check(bundle, app_group=True), [
-                    f"Probe.appex doesn't link {boot}, which BUNDLE_REASONS or DEFAULTS_STORES says it uses",
-                    f"Probe.appex doesn't link {defaults}, which BUNDLE_REASONS or DEFAULTS_STORES says it uses"])
-        # Tether's two bundles each say something, so the check expects something in each.
-        for name in ["Tether.app", "TetherWidgets.appex"]:
-            self.assertTrue(check.DEFAULTS_STORES.get(name) or check.BUNDLE_REASONS.get(name), name)
+            alone, grouped = self.probe(d, ["_OBJC_CLASS_$_NSUserDefaults"], with_reasons("CA92.1"))
+            self.assertEqual(alone, [])
+            self.assertEqual(grouped, [f"Probe.appex is signed into an app group but doesn't give 1C8F.1, "
+                                       f"the group's defaults' reason, for {defaults}"])
+            alone, grouped = self.probe(d, ["_OBJC_CLASS_$_NSUserDefaults"], with_reasons("CA92.1", "1C8F.1"))
+            self.assertEqual(alone, [f"Probe.appex gives 1C8F.1 for {defaults} but isn't signed into an app group"])
+            self.assertEqual(grouped, [])
+
+    def test_check_fails_a_bundle_that_stops_linking_what_links_says(self):
+        # The iOS executables are where a change in how the check reads them would show, so a
+        # category LINKS says a bundle links has to be in what check() finds there.
+        defaults, boot = "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPICategorySystemBootTime"
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(check.LINKS, {"Probe.appex": {boot, defaults}}):
+            alone, _ = self.probe(d, ["_write"], {"NSPrivacyTracking": False})
+            self.assertEqual(alone, [f"Probe.appex doesn't link {boot}, which LINKS says it does",
+                                     f"Probe.appex doesn't link {defaults}, which LINKS says it does"])
+            alone, _ = self.probe(d, ["_mach_absolute_time", "_OBJC_CLASS_$_NSUserDefaults"], manifest(boot, defaults))
+            self.assertEqual(alone, [])
+        # Each of Tether's bundles has its entry, and it's what its manifest declares.
+        for name, path in [("Tether.app", "Sources"), ("TetherWidgets.appex", "Widgets")]:
+            with self.subTest(bundle=name):
+                m = plistlib.loads((ROOT / path / "PrivacyInfo.xcprivacy").read_bytes())
+                self.assertEqual(check.LINKS[name], check.declared(m))
 
     def test_check_counts_getattrlist_in_both_categories(self):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
@@ -302,66 +314,41 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.needed([app_storage]), {"NSPrivacyAccessedAPICategoryUserDefaults": ["SwiftUI.AppStorage"]})
         self.assertEqual(check.needed([app_storage, "_OBJC_CLASS_$_NSUserDefaults"]),
                          {"NSPrivacyAccessedAPICategoryUserDefaults": ["OBJC_CLASS_$_NSUserDefaults", "SwiftUI.AppStorage"]})
-        self.assertEqual(check.problems([app_storage], {"NSPrivacyTracking": False}, stores={"own"}),
+        self.assertEqual(check.problems([app_storage], {"NSPrivacyTracking": False}),
                          ["links SwiftUI.AppStorage but doesn't declare NSPrivacyAccessedAPICategoryUserDefaults"])
         # Only a Swift symbol: the same letters in a C name aren't SwiftUI's type.
         self.assertEqual(check.needed(["_x7SwiftUI10AppStorageV"]), {})
 
-    def test_each_defaults_store_needs_its_reason(self):
+    def test_user_defaults_need_both_reasons_their_store_could_have(self):
         defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
-        def with_reasons(*reasons):
-            return {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
-                {"NSPrivacyAccessedAPIType": defaults, "NSPrivacyAccessedAPITypeReasons": list(reasons)}]}
-        own = f"uses its own defaults but doesn't give CA92.1 for {defaults}"
-        group = f"uses the app group's defaults but doesn't give 1C8F.1 for {defaults}"
-        unsaid = "links UserDefaults but DEFAULTS_STORES doesn't say which stores it uses"
-        # A suite's selector is the same for the bundle's own and the group's, and AppStorage shows no
-        # store, so whichever way a bundle reaches UserDefaults, it has to list its stores.
-        for links in [["_OBJC_CLASS_$_NSUserDefaults"], ["@selector(initWithSuiteName:)"], ["_$s7SwiftUI10AppStorageVMa"]]:
+        own = f"links UserDefaults but doesn't give CA92.1, its own defaults' reason, for {defaults}"
+        group = f"is signed into an app group but doesn't give 1C8F.1, the group's defaults' reason, for {defaults}"
+        outside = f"gives 1C8F.1 for {defaults} but isn't signed into an app group"
+        # A suite's selector is the same for the bundle's own and the group's, AppStorage shows no
+        # store, and standardUserDefaults is its own, so however a bundle reaches UserDefaults, it
+        # gives its own defaults' reason, and the group's when it's in one.
+        for links in [["_OBJC_CLASS_$_NSUserDefaults"], ["@selector(initWithSuiteName:)"], ["_$s7SwiftUI10AppStorageVMa"],
+                      ["@selector(standardUserDefaults)"]]:
             with self.subTest(links=links):
-                self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1")), [unsaid])
-                self.assertEqual(check.problems(links, with_reasons("CA92.1"), stores=set()), [unsaid])
-                self.assertEqual(check.problems(links, with_reasons("1C8F.1"), stores={"app group"}), [])
-                self.assertEqual(check.problems(links, with_reasons("CA92.1"), stores={"own"}), [])
-                self.assertEqual(check.problems(links, with_reasons("1C8F.1"), stores={"own"}), [own])
-                self.assertEqual(check.problems(links, with_reasons("CA92.1"), stores={"app group"}), [group])
-                # A widget with a private suite beside the group's gives both reasons.
-                self.assertEqual(check.problems(links, with_reasons("1C8F.1"), stores={"own", "app group"}), [own])
-                self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), stores={"own", "app group"}), [])
+                self.assertEqual(check.problems(links, with_reasons("CA92.1")), [])
+                self.assertEqual(check.problems(links, with_reasons("1C8F.1")), [own, outside])
+                self.assertEqual(check.problems(links, with_reasons("CA92.1"), app_group=True), [group])
+                self.assertEqual(check.problems(links, with_reasons("1C8F.1"), app_group=True), [own])
+                self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), app_group=True), [])
+                self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1")), [outside])
         links = ["_OBJC_CLASS_$_NSUserDefaults"]
-        self.assertEqual(check.problems(links, with_reasons("CA92.1"), stores={"standard"}),
-                         ["has a defaults store DEFAULTS_STORES doesn't know: ['standard']"])
         # The managed configuration's reason can't stand in: the check can't see which keys it reads.
-        self.assertEqual(check.problems(links, with_reasons("AC6B.1"), stores={"own"}), [own])
-        # Undeclared, the missing category is the problem, and the stores still have to be listed.
-        self.assertEqual(check.problems(links, {"NSPrivacyTracking": False}, stores={"own"}),
+        self.assertEqual(check.problems(links, with_reasons("AC6B.1")), [own])
+        # Undeclared, the missing category is the problem.
+        self.assertEqual(check.problems(links, {"NSPrivacyTracking": False}, app_group=True),
                          [f"links OBJC_CLASS_$_NSUserDefaults but doesn't declare {defaults}"])
-        self.assertEqual(check.problems(links, {"NSPrivacyTracking": False}),
-                         [f"links OBJC_CLASS_$_NSUserDefaults but doesn't declare {defaults}", unsaid])
-        # A bundle that doesn't link UserDefaults has no stores to list.
+        # A bundle that doesn't link UserDefaults owes no reason, and still can't claim the group's.
         self.assertEqual(check.problems(["_write"], {"NSPrivacyTracking": False}), [])
-        self.assertEqual(check.problems(["_write"], {"NSPrivacyTracking": False}, stores={"x"}), [])
-
-    def test_a_bundle_that_sends_standard_user_defaults_lists_its_own(self):
-        defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
-        def with_reasons(*reasons):
-            return {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
-                {"NSPrivacyAccessedAPIType": defaults, "NSPrivacyAccessedAPITypeReasons": list(reasons)}]}
-        links = ["_OBJC_CLASS_$_NSUserDefaults", "@selector(standardUserDefaults)", "@selector(initWithSuiteName:)"]
-        # The selector shows the bundle's own defaults, so the list can't leave them out.
-        self.assertEqual(check.problems(links, with_reasons("1C8F.1"), stores={"app group"}),
-                         ["sends standardUserDefaults, its own defaults, but DEFAULTS_STORES doesn't list own"])
-        self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), stores={"own", "app group"}), [])
-        self.assertEqual(check.problems(links[2:], with_reasons("1C8F.1"), stores={"app group"}), [])
-        # The app lists both, and gives both reasons.
-        app = check.DEFAULTS_STORES["Tether.app"]
-        self.assertEqual(check.problems(links, with_reasons("1C8F.1"), stores=app),
-                         [f"uses its own defaults but doesn't give CA92.1 for {defaults}"])
-        self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), stores=app,
-                                        reasons=check.BUNDLE_REASONS["Tether.app"]), [])
-        # Without UserDefaults declared, the missing category is the problem.
-        self.assertEqual(check.problems(links[1:2], {"NSPrivacyTracking": False}, stores={"own"}),
-                         [f"links @selector(standardUserDefaults) but doesn't declare {defaults}"])
+        self.assertEqual(check.problems(["_write"], with_reasons("1C8F.1"), app_group=True), [])
+        self.assertEqual(check.problems(["_write"], with_reasons("1C8F.1")), [outside])
+        # The app gives both, with its other reasons.
+        self.assertEqual(check.problems(links + ["_stat", "_mach_absolute_time"], plistlib.loads(
+            (ROOT / "Sources" / "PrivacyInfo.xcprivacy").read_bytes()), check.BUNDLE_REASONS["Tether.app"], app_group=True), [])
 
     def test_a_selector_counts_whichever_class_it_was_sent_to(self):
         # The executable keeps no receiver types: NSUbiquitousKeyValueStore's boolForKey: counts as
@@ -373,106 +360,9 @@ class CheckTests(unittest.TestCase):
                 self.assertNotIn(generic, check.SELECTORS)
                 self.assertEqual(check.needed([f"@selector({generic})"]), {})
 
-    def test_the_source_scan_reads_calls_however_theyre_written(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "S.swift"
-            path.write_text('@AppStorage("k") var a = 1 // AppStorage(note)\n/* AppStorage(old) */\n'
-                            '_b = AppStorage(\n    wrappedValue: f(1), // first\n    "k",\n    store: store\n)\n'
-                            'let c = MyAppStorage(x); d.AppStorage(y); e.SwiftUI.AppStorage(z)\n'
-                            '_f = SwiftUI.AppStorage(wrappedValue: 0, "g", store: SharedGroup.defaults)\n'
-                            '@SwiftUI.AppStorage("h") var h = 0; _i = SwiftUI\n    .AppStorage (wrappedValue: 0, "i")\n'
-                            'let j = Foundation.UserDefaults(suiteName: "j"); let k = Foundation.AppStorage(x)\n')
-            self.assertEqual(calls(swift_code(path), "AppStorage"),
-                             ['"k"', 'wrappedValue: f(1), "k", store: store',
-                              'wrappedValue: 0, "g", store: SharedGroup.defaults', '"h"', 'wrappedValue: 0, "i"', 'x'])
-            self.assertEqual(calls(swift_code(path), "UserDefaults"), ['suiteName: "j"'])
-            # A // or a parenthesis inside a string is the string's, and so is a quote inside an
-            # interpolation; a raw string and a nested comment end where Swift ends them.
-            path.write_text('_a = AppStorage(wrappedValue: URL(string: "https://example.com")!, "u", store: model.settingsDefaults)\n'
-                            '_b = AppStorage(wrappedValue: false, "flag)", store: model.settingsDefaults)\n'
-                            '_c = AppStorage(wrappedValue: "\\(f("x)"))", #"r"(\\"#, store: s) /* a /* AppStorage(n) */ b */\n'
-                            'let note = "AppStorage(not a call)"\n')
-            self.assertEqual(calls(swift_code(path), "AppStorage"), [
-                'wrappedValue: URL(string: "https://example.com")!, "u", store: model.settingsDefaults',
-                'wrappedValue: false, "flag)", store: model.settingsDefaults',
-                'wrappedValue: "\\(f("x)"))", #"r"(\\"#, store: s'])
-            self.assertNotIn("AppStorage", masked(swift_code(path)).split("\n")[3])
-            # A call inside an interpolation is code, and its own strings are strings.
-            path.write_text('let s = "state: \\(UserDefaults(suiteName: "tether-private-widget")?.bool(forKey: "k") ?? false)"\n'
-                            'let t = #"raw \\#(AppStorage(wrappedValue: 0, "r", store: x)) \\(AppStorage(no))"#\n'
-                            'let u = "\\("in \\(UserDefaults(suiteName: "nested")) here" /* UserDefaults(suiteName: c) */)"\n')
-            self.assertEqual(calls(swift_code(path), "UserDefaults"), ['suiteName: "tether-private-widget"', 'suiteName: "nested"'])
-            self.assertEqual(calls(swift_code(path), "AppStorage"), ['wrappedValue: 0, "r", store: x'])
-            self.assertEqual(suite_labels(swift_code(path)), 2)
-            path.write_text('let v = """\n\\(f( // AppStorage(x)\n  AppStorage(y)))\n"""\n')
-            self.assertEqual(calls(swift_code(path), "AppStorage"), ["y"])
-        # Text that stops partway, as an edit in progress can, ends where it stops.
-        self.assertEqual(swift_segments('a /* b'), [("code", "a "), ("comment", "/* b")])
-        self.assertEqual(swift_segments('a "b'), [("code", "a "), ("string", '"b')])
-        self.assertEqual(swift_segments('"\\(f('), [("string", '"\\('), ("code", "f(")])
-        # The UI tests list their sources inline.
-        self.assertIn(ROOT / "Sources" / "Copy.swift", target_swift_files("TetherUITests"))
-
-    def test_every_suite_spelling_is_counted(self):
-        code = ('let a = UserDefaults(suiteName: "a")\nlet b: UserDefaults? = .init(suiteName: "b")\n'
-                'let c = UserDefaults.init(suiteName: "c") // UserDefaults(suiteName: n)\nlet d = "suiteName: d"\n')
-        with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "S.swift"
-            path.write_text(code)
-            self.assertEqual(suite_labels(swift_code(path)), 3)
-            self.assertEqual(sum(a.startswith("suiteName:") for a in calls(swift_code(path), "UserDefaults")), 1)
-
-    def test_each_app_storage_counts_by_its_store(self):
-        here = Path("Widgets/W.swift")
-        self.assertEqual(app_storage_store(here, '"k"'), "own")
-        self.assertEqual(app_storage_store(here, 'wrappedValue: 0, "k", store: SharedGroup.defaults'), "app group")
-        self.assertEqual(app_storage_store(here, 'wrappedValue: 0, "k", store: .standard'), "own")
-        self.assertEqual(app_storage_store(Path("Sources/SettingsView.swift"), 'wrappedValue: 0, "k", store: model.settingsDefaults'), "own")
-        self.assertEqual(app_storage_store(Path("Sources/NotificationsView.swift"), 'wrappedValue: true, kind.key, store: store'), "own")
-        for path, args in [(here, 'wrappedValue: 0, "k", store: store'), (here, 'wrappedValue: 0, "k", store: other')]:
-            with self.subTest(args=args), self.assertRaises(AssertionError):
-                app_storage_store(path, args)
-
-    def test_the_source_scan_leaves_out_what_a_target_excludes(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d)
-            for f in ["W/A.swift", "W/Samples/B.swift", "W/C.swift", "W/D.swift", "W/Deep/E.swift",
-                      "W/Deep/More/F.swift", "W/.G.swift", "S/E.swift"]:
-                (root / f).parent.mkdir(parents=True, exist_ok=True)
-                (root / f).write_text("")
-            (root / "project.yml").write_text(
-                "name: P\ntargets:\n  App:\n    sources: [S] # the app\n  W:\n    type: app-extension\n"
-                "# a note at the left edge\n    sources:\n"
-                "      - path: \"W\" # the widgets\n        excludes: [Samples, \"C.swift\"] # not these\n\n"
-                "  # a note between sources\n      - S/E.swift # shared\n    settings: {}\n")
-            files = lambda target: [f.relative_to(root).as_posix() for f in target_swift_files(target, root)]
-            self.assertEqual(files("W"), ["W/.G.swift", "W/A.swift", "W/D.swift", "W/Deep/E.swift",
-                                          "W/Deep/More/F.swift", "S/E.swift"])
-            self.assertEqual(files("App"), ["S/E.swift"])
-            # * stays within its folder and skips a leading dot, as Bash's does, and ** crosses folders.
-            for patterns, left in [(["*.swift"], ["W/.G.swift", "W/Deep/E.swift", "W/Deep/More/F.swift", "W/Samples/B.swift"]),
-                                   (["**/*.swift"], ["W/.G.swift"]),
-                                   (["Deep/**"], ["W/.G.swift", "W/A.swift", "W/C.swift", "W/D.swift", "W/Samples/B.swift"]),
-                                   (["?.swift", "Deep/*"], ["W/.G.swift", "W/Samples/B.swift"]),
-                                   (["[AB].swift", "[!A-C]*"], ["W/.G.swift", "W/C.swift"]),
-                                   (["Deep/**/F.swift"], ["W/.G.swift", "W/A.swift", "W/C.swift", "W/D.swift", "W/Deep/E.swift",
-                                                         "W/Samples/B.swift"])]:
-                with self.subTest(patterns=patterns):
-                    (root / "project.yml").write_text(
-                        "targets:\n  W:\n    sources:\n      - path: W\n        excludes:\n"
-                        + "".join(f"          - \"{p}\" # one\n        # a note\n" for p in patterns) + "    settings: {}\n")
-                    self.assertEqual(files("W"), left)
-            # What the scan can't read the way XcodeGen does fails rather than leaving files out.
-            for sources in ["      - path: W\n        includes: [A.swift]\n", "      - path: Gone\n",
-                            "      - path: W\n        excludes: [\"{A,B}.swift\"]\n", "      - path: W\n        optional: true\n"]:
-                with self.subTest(sources=sources):
-                    (root / "project.yml").write_text("targets:\n  W:\n    sources:\n" + sources)
-                    with self.assertRaises(AssertionError):
-                        target_swift_files("W", root)
-
     def test_a_bundle_gives_the_reasons_its_calls_need(self):
         app = check.BUNDLE_REASONS["Tether.app"]
-        # UserDefaults' reasons come from DEFAULTS_STORES, not here.
+        # UserDefaults' reasons are the same for every bundle, not here.
         self.assertNotIn("NSPrivacyAccessedAPICategoryUserDefaults", app)
         # A bundle that doesn't link a category owes no reason for it.
         self.assertEqual(check.problems(["_write"], {"NSPrivacyTracking": False}, reasons=app), [])
@@ -651,110 +541,6 @@ class CheckTests(unittest.TestCase):
 
 # A plist plistlib starts to read as XML and fails on with ExpatError, not ValueError.
 BROKEN_XML = b'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>a</string></dict></plist>'
-
-
-class SourceTests(unittest.TestCase):
-    """What DEFAULTS_STORES says, checked against the code each bundle compiles. build-ipa.sh runs
-    these before it checks the built bundles, so a direct build can't ship a manifest the code has
-    outgrown."""
-
-    def test_both_bundles_list_the_app_groups_defaults(self):
-        self.assertEqual(check.DEFAULTS_STORES, {"Tether.app": {"own", "app group"}, "TetherWidgets.appex": {"app group"}})
-        # Both compile the file that keeps the widgets' state in the group's suite.
-        state = ROOT / "Sources" / "WidgetState.swift"
-        self.assertIn("static let defaults = UserDefaults(suiteName: id)", swift_code(state))
-        self.assertIn('"TetherAppGroup"', swift_code(state))
-        for target in ["Tether", "TetherWidgets"]:
-            self.assertIn(state, target_swift_files(target))
-
-    def test_each_bundle_lists_the_defaults_stores_its_code_uses(self):
-        # DEFAULTS_STORES comes from reading the code: the files project.yml compiles into each
-        # bundle, shared ones included. A suite is the group's only when it's SharedGroup's, made in
-        # WidgetState.swift from the group's id, and the bundle's own only when it's the demo's
-        # TetherDemo, made in DemoMode.swift; any other suite, or one of those names made in another
-        # file, has to be read and added here. UserDefaults.standard is the bundle's own, and so is each AppStorage,
-        # by the store it's given: none is UserDefaults.standard, and the settings store is the app's
-        # own (see below). A store this doesn't know has to be read and added.
-        suites = {("Sources/WidgetState.swift", "id"): "app group", ("Sources/DemoMode.swift", "Self.settingsSuite"): "own"}
-        self.assertEqual(re.search(r'settingsSuite = "([^"]+)"', swift_code(ROOT / "Sources" / "DemoMode.swift")).group(1),
-                         "TetherDemo")
-        for target, bundle in [("Tether", "Tether.app"), ("TetherWidgets", "TetherWidgets.appex")]:
-            used = set()
-            for path in target_swift_files(target):
-                code = swift_code(path)
-                made = calls(code, "UserDefaults")
-                with self.subTest(bundle=bundle, file=path.name):
-                    # .init(suiteName:) or UserDefaults.init(suiteName:) would make a suite the scan
-                    # can't tie to UserDefaults, so every suiteName: is one of these calls'.
-                    self.assertEqual(suite_labels(code), sum(a.startswith("suiteName:") for a in made),
-                                     "make each suite as UserDefaults(suiteName: ...)")
-                for args in made:
-                    suite = re.fullmatch(r"suiteName: (.+)", args)
-                    with self.subTest(bundle=bundle, file=path.name, args=args):
-                        self.assertIsNotNone(suite)
-                        made = (path.relative_to(ROOT).as_posix(), suite.group(1))
-                        self.assertIn(made, suites)
-                        used.add(suites.get(made))
-                for args in calls(code, "AppStorage"):
-                    with self.subTest(bundle=bundle, file=path.name, args=args):
-                        used.add(app_storage_store(path, args))
-                if re.search(r"\bUserDefaults\.standard\b", masked(code)):
-                    used.add("own")
-            with self.subTest(bundle=bundle):
-                self.assertEqual(check.DEFAULTS_STORES.get(bundle, set()), used)
-        for stores in check.DEFAULTS_STORES.values():
-            self.assertTrue(stores)
-            self.assertLessEqual(stores, set(check.STORE_REASONS))
-
-    def test_the_apps_app_storage_uses_its_own_settings_store(self):
-        # Every @AppStorage in the app is made with store: model.settingsDefaults, but NoticeSwitch's,
-        # whose store is its init's parameter, which its one caller passes model.settingsDefaults. So
-        # none falls back to a store the code doesn't name. settingsDefaults is UserDefaults.standard,
-        # or the demo's suite of the app's own, never the app group's.
-        files = target_swift_files("Tether")
-        made = [(path.name, args) for path in files for args in calls(swift_code(path), "AppStorage")]
-        self.assertTrue(made)
-        stores = [(file, re.search(r"(?:^|, )store: (.+)$", args)) for file, args in made]
-        self.assertTrue(all(store for _, store in stores), made)
-        other = [(file, store.group(1)) for file, store in stores if store.group(1) != "model.settingsDefaults"]
-        self.assertEqual(other, [("NotificationsView.swift", "store")])
-        notices = swift_code(ROOT / "Sources" / "NotificationsView.swift")
-        switch = notices[notices.index("struct NoticeSwitch"):]
-        self.assertIn("init(kind: NoticeKind, store: UserDefaults) {", switch)
-        self.assertNotRegex(masked(notices), r"\b(let|var)\s+store\b|\bstore\s*=[^=]")
-        passed = [args for path in files for args in calls(swift_code(path), "NoticeSwitch")]
-        self.assertEqual(passed, ["kind: kind, store: model.settingsDefaults"])
-        model = (ROOT / "Sources" / "Model.swift").read_text()
-        self.assertEqual(sorted(set(l.strip() for l in model.splitlines() if l.strip().startswith("settingsDefaults ="))),
-                         ["settingsDefaults = .standard", "settingsDefaults = demo?.settingsDefaults() ?? .standard"])
-        demo = (ROOT / "Sources" / "DemoMode.swift").read_text()
-        self.assertNotIn("group.", demo.split("settingsSuite", 1)[1].split("\n", 1)[0])
-
-    def test_tethers_code_gets_its_defaults_in_ways_the_check_sees(self):
-        # The check can't see a UserDefaults read only through objectForKey: after it's passed in, so
-        # every one Tether's code makes comes from .standard or a suite, which it sees where it's made.
-        other = [f"{path.relative_to(ROOT)}:{number}"
-                 for folder in ["Sources", "Widgets"] for path in sorted((ROOT / folder).rglob("*.swift"))
-                 for number, line in enumerate(path.read_text().splitlines(), 1)
-                 if any(made in line.split("//", 1)[0] for made in ["UserDefaults()", "UserDefaults.init", "NSUserDefaults"])]
-        self.assertEqual(other, [])
-        self.assertTrue(list((ROOT / "Sources").rglob("*.swift")))
-
-
-class BuildTests(unittest.TestCase):
-    def test_the_build_audits_the_code_before_it_checks_the_bundles(self):
-        # A direct build-ipa.sh run, outside CI, runs SourceTests too, before the check that relies on
-        # DEFAULTS_STORES, and stops when they fail (set -e).
-        script = (ROOT / "scripts" / "build-ipa.sh").read_text()
-        audit = '(cd "$root/scripts" && python3 -B -m unittest -q test_check_privacy_manifest.SourceTests)'
-        self.assertIn("set -euo pipefail", script)
-        self.assertIn(audit, script)
-        self.assertLess(script.index(audit), script.index('python3 "$root/scripts/check_privacy_manifest.py"'))
-        self.assertTrue([n for n in dir(SourceTests) if n.startswith("test_")])
-        # The audit runs the way the build runs it, from scripts/, and passes.
-        run = subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", "test_check_privacy_manifest.SourceTests"],
-                             cwd=ROOT / "scripts", capture_output=True, text=True)
-        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
 
 class EntryShapeTests(unittest.TestCase):
@@ -959,11 +745,10 @@ class BinaryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertRegex(result.stderr, r"Defaults\.appex links @selector\(boolForKey:\).*, OBJC_CLASS_\$_NSUserDefaults "
                                         r"but doesn't declare NSPrivacyAccessedAPICategoryUserDefaults")
-        # Declared, it still has to list its stores, and then it passes.
+        # Declared with its own defaults' reason, it passes, and in an app group it needs the group's too.
         result = self.run_check("NSPrivacyAccessedAPICategoryUserDefaults", bundle=bundle)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("Defaults.appex links UserDefaults but DEFAULTS_STORES doesn't say which stores it uses", result.stderr)
-        self.assertEqual(self.check_in_group(bundle, {"app group"}), [])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.check_in_group(bundle), [f"Defaults.appex {GROUP}"])
 
     def test_it_finds_user_defaults_on_an_instance_passed_in(self):
         # Messaging an NSUserDefaults that a caller passed in needs the selector, not the class.
@@ -987,9 +772,8 @@ class BinaryTests(unittest.TestCase):
                 self.assertIn(f"Probe.app links @selector({selector}) but doesn't declare NSPrivacyAccessedAPICategoryUserDefaults",
                               result.stderr)
                 result = self.run_check("NSPrivacyAccessedAPICategoryUserDefaults")
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn("Probe.app links UserDefaults but DEFAULTS_STORES doesn't say which stores it uses", result.stderr)
-                self.assertEqual(self.check_in_group(self.bundle, {"app group"}), [])
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.check_in_group(self.bundle), [f"Probe.app {GROUP}"])
 
     def test_it_finds_system_uptime_in_a_swift_executable(self):
         # ProcessInfo.systemUptime is an Objective-C property: no symbol, only its selector's name.
@@ -1052,26 +836,24 @@ class BinaryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("doesn't declare NSPrivacyAccessedAPICategoryUserDefaults", result.stderr)
 
-    def test_app_storage_needs_its_store_listed_and_that_stores_reason(self):
+    def test_app_storage_with_a_group_suite_needs_both_reasons(self):
         source = self.APP_STORAGE.replace('@AppStorage("k")', '@AppStorage("k", store: UserDefaults(suiteName: "group.probe"))')
         self.assertIn('store: UserDefaults(suiteName: "group.probe")', source)
         bundle = self.swift_bundle(source, "Shared")
+        # The binary can't show the store, so the group's reason alone isn't enough.
         self.write_reasons(bundle, "1C8F.1")
-        # The binary can't show the store, so a bundle DEFAULTS_STORES doesn't list fails.
+        self.assertEqual(self.check_in_group(bundle), [f"Shared.appex {OWN}"])
+        self.write_reasons(bundle, "CA92.1", "1C8F.1")
+        self.assertEqual(self.check_in_group(bundle), [])
         result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("Shared.appex links UserDefaults but DEFAULTS_STORES doesn't say which stores it uses", result.stderr)
-        self.assertEqual(self.check_in_group(bundle, {"app group"}), [])
-        self.assertEqual(self.check_in_group(bundle, {"own"}),
-                         ["Shared.appex uses its own defaults but doesn't give CA92.1 for NSPrivacyAccessedAPICategoryUserDefaults"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def write_reasons(self, bundle, *reasons):
-        (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
-            {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": list(reasons)}]}))
+        (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(with_reasons(*reasons)))
 
-    def check_in_group(self, bundle, stores):
-        """check() as build-ipa.sh runs it, for a bundle DEFAULTS_STORES lists with these stores."""
-        with mock.patch.dict(check.DEFAULTS_STORES, {bundle.name: stores}), mock.patch("sys.stdout", new_callable=io.StringIO):
+    def check_in_group(self, bundle):
+        """check() as build-ipa.sh runs it, signed into an app group."""
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
             return check.check(bundle, app_group=True)
 
     def test_own_defaults_need_ca92_beside_the_app_groups_in_a_swift_executable(self):
@@ -1082,287 +864,22 @@ class BinaryTests(unittest.TestCase):
         bundle = self.swift_bundle(source, "Both")
         self.assertIn("@selector(standardUserDefaults)", check.selectors(bundle / "Both"))
         self.write_reasons(bundle, "1C8F.1")
-        self.assertEqual(self.check_in_group(bundle, {"own", "app group"}),
-                         ["Both.appex uses its own defaults but doesn't give CA92.1 for NSPrivacyAccessedAPICategoryUserDefaults"])
+        self.assertEqual(self.check_in_group(bundle), [f"Both.appex {OWN}"])
         self.write_reasons(bundle, "CA92.1", "1C8F.1")
-        self.assertEqual(self.check_in_group(bundle, {"own", "app group"}), [])
-        # The selector shows its own defaults, so a list without them is wrong.
-        self.assertEqual(self.check_in_group(bundle, {"app group"}),
-                         ["Both.appex sends standardUserDefaults, its own defaults, but DEFAULTS_STORES doesn't list own"])
+        self.assertEqual(self.check_in_group(bundle), [])
 
     def test_app_group_needs_its_reason_in_a_swift_executable(self):
         bundle = self.swift_bundle()
         self.write_reasons(bundle, "CA92.1")
-        self.assertEqual(self.check_in_group(bundle, {"app group"}),
-                         ["Defaults.appex uses the app group's defaults but doesn't give 1C8F.1 "
-                          "for NSPrivacyAccessedAPICategoryUserDefaults"])
-        # A suite of its own needs only its own reason.
-        self.assertEqual(self.check_in_group(bundle, {"own"}), [])
+        self.assertEqual(self.check_in_group(bundle), [f"Defaults.appex {GROUP}"])
         self.write_reasons(bundle, "CA92.1", "1C8F.1")
-        self.assertEqual(self.check_in_group(bundle, {"app group"}), [])
+        self.assertEqual(self.check_in_group(bundle), [])
         result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # Outside an app group, the group's reason is a mistake.
+        result = subprocess.run([sys.executable, str(Path(check.__file__)), str(bundle)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("Defaults.appex links UserDefaults but DEFAULTS_STORES doesn't say which stores it uses", result.stderr)
-
-def app_storage_store(path, args):
-    """Which defaults store an AppStorage call uses, by the store it's given: the bundle's own or the
-    app group's. NoticeSwitch's store is its init's parameter, which its caller gives the settings
-    store, so store: store counts as the app's own only there. Fails on a store it doesn't know."""
-    store = re.search(r"(?:^|, )store: (.+)$", args)
-    if store is None:
-        return "own"  # UserDefaults.standard
-    given = store.group(1)
-    known = {"SharedGroup.defaults": "app group", "model.settingsDefaults": "own", ".standard": "own",
-             "UserDefaults.standard": "own"}
-    if given == "store" and path.name == "NotificationsView.swift":
-        return "own"
-    if given not in known:
-        raise AssertionError(f"{path.name}: AppStorage with store: {given}, which the test doesn't know")
-    return known[given]
-
-
-def swift_segments(text):
-    """Swift text split into ("code", s), ("string", s) and ("comment", s) parts, in order. A string
-    keeps its delimiters, and an interpolation's \\(...) inside it is lexed as the code it is, so a
-    call made there counts. A // or ( in a string, a quote inside an interpolation, a raw string's
-    #"..."# and a nested /* */ comment all end where Swift ends them."""
-    n = len(text)
-
-    def comment_end(i):
-        depth = 0
-        while i < n:
-            if text.startswith("/*", i):
-                depth, i = depth + 1, i + 2
-            elif text.startswith("*/", i):
-                depth, i = depth - 1, i + 2
-                if not depth:
-                    return i
-            else:
-                i += 1
-        return n
-
-    def string_end(i, holes=None):
-        """Just past the string starting at i. holes, when given, gets each top-level interpolation's
-        code, from after its ( to its )."""
-        hashes = 0
-        while text.startswith("#", i):
-            hashes, i = hashes + 1, i + 1
-        close = '"""' if text.startswith('"""', i) else '"'
-        i += len(close)
-        close, escape = close + "#" * hashes, "\\" + "#" * hashes
-        while i < n:
-            if text.startswith(escape, i):
-                i += len(escape)
-                if text.startswith("(", i):
-                    end = code_end(i + 1)
-                    if holes is not None:
-                        holes.append((i + 1, end - 1))
-                    i = end
-                else:
-                    i += 1
-            elif text.startswith(close, i):
-                return i + len(close)
-            else:
-                i += 1
-        return n
-
-    def starts_string(i):
-        return re.match(r'#*"', text[i:i + 64]) is not None
-
-    def code_end(i):
-        """From inside an interpolation's (, to just past its matching ), or one past the end when
-        it has none, so the interpolation's code runs to the end."""
-        depth = 1
-        while i < n:
-            if text.startswith("//", i):
-                i = text.find("\n", i)
-                i = n if i < 0 else i
-            elif text.startswith("/*", i):
-                i = comment_end(i)
-            elif starts_string(i):
-                i = string_end(i)
-            else:
-                depth += {"(": 1, ")": -1}.get(text[i], 0)
-                i += 1
-                if not depth:
-                    return i
-        return n + 1
-
-    out, i, start = [], 0, 0
-    while i < n:
-        if text.startswith("//", i) or text.startswith("/*", i):
-            end = (text.find("\n", i) if "\n" in text[i:] else n) if text.startswith("//", i) else comment_end(i)
-            kind = "comment"
-        elif starts_string(i):
-            holes = []
-            end, kind = string_end(i, holes), "string"
-        else:
-            # Nothing starts here: skip to the next place a comment or a string could.
-            found = re.compile(r'//|/\*|#*"').search(text, i + 1)
-            i = found.start() if found else n
-            continue
-        out.append(("code", text[start:i]))
-        if kind == "string":
-            at = i
-            for a, b in holes:
-                out.append(("string", text[at:a]))
-                out += swift_segments(text[a:b])
-                at = b
-            out.append(("string", text[at:end]))
-        else:
-            out.append((kind, text[i:end]))
-        i = start = end
-    out.append(("code", text[start:]))
-    return [(kind, s) for kind, s in out if s]
-
-
-def swift_code(path):
-    """A Swift file's text without its comments, so a note that names an API doesn't count as a use."""
-    return "".join(" " if kind == "comment" else s for kind, s in swift_segments(path.read_text()))
-
-
-def masked(code):
-    """The code with each string's text blanked to spaces, the same length, so a name or a
-    parenthesis inside a string isn't read as code, and a call right after a string's \\( still
-    starts a name."""
-    return "".join(" " * len(s) if kind == "string" else s for kind, s in swift_segments(code))
-
-
-def calls(code, callee):
-    """The arguments of each call to callee, whitespace collapsed, however the call is wrapped, and
-    whether or not it names its module: AppStorage(, SwiftUI.AppStorage( and Foundation.UserDefaults(,
-    but not d.AppStorage(. Parentheses inside a string don't count."""
-    out, mask = [], masked(code)
-    for match in re.finditer(rf"(?<![\w.])(?:(?:SwiftUI|Foundation)\s*\.\s*)?{re.escape(callee)}\s*\(", mask):
-        depth, at = 1, match.end()
-        while depth and at < len(mask):
-            depth += {"(": 1, ")": -1}.get(mask[at], 0)
-            at += 1
-        out.append(" ".join(code[match.end():at - 1].split()))
-    return out
-
-
-def suite_labels(code):
-    """How many times the code, strings and notes aside, passes a suiteName:, however the call that
-    takes it is spelled."""
-    return len(re.findall(r"(?<!\w)suiteName\s*:", masked(code)))
-
-
-def yaml_value(text):
-    """A YAML scalar as XcodeGen reads it: a comment after it left off, and its quotes."""
-    out, quote = [], None
-    for i, c in enumerate(text):
-        if quote:
-            quote = None if c == quote else quote
-        elif c in "\"'":
-            quote = c
-        elif c == "#" and (i == 0 or text[i - 1].isspace()):
-            break
-        out.append(c)
-    return "".join(out).strip().strip("\"'")
-
-
-def is_comment(line):
-    return not line.strip() or line.strip().startswith("#")
-
-
-def yaml_list(lines, at, key):
-    """The items of key's list, inline ([a, b]) or one per line (- a), starting at lines[at]."""
-    inline = yaml_value(lines[at].split(f"{key}:", 1)[1])
-    if inline:
-        return [yaml_value(e) for e in inline.strip("[]").split(",") if yaml_value(e)]
-    indent = len(lines[at]) - len(lines[at].lstrip())
-    items = []
-    for line in lines[at + 1:]:
-        if is_comment(line):
-            continue
-        if len(line) - len(line.lstrip()) <= indent:
-            break
-        if line.strip().startswith("- "):
-            items.append(yaml_value(line.strip()[2:]))
-    return items
-
-
-def glob_regex(pattern):
-    """A regex for an excludes pattern as XcodeGen reads it, with Bash 4's globbing: * and ? stay
-    within a folder and don't match a leading dot, [...] is a set, and a ** folder is any number of
-    folders. Anything else is a mistake in the scan, so it fails."""
-    parts = []
-    for segment in pattern.strip("/").split("/"):
-        if segment == "**":
-            parts.append(None)
-            continue
-        if "**" in segment or "{" in segment:
-            raise AssertionError(f"the scan doesn't read the pattern {pattern!r}")
-        out, i = "(?!\\.)" if segment[0] in "*?[" else "", 0
-        while i < len(segment):
-            c = segment[i]
-            if c == "*":
-                out += "[^/]*"
-            elif c == "?":
-                out += "[^/]"
-            elif c == "[":
-                close = segment.index("]", i + 2)
-                body = segment[i + 1:close]
-                out += "[" + ("^" + body[1:] if body[0] in "!^" else body).replace("\\", "\\\\") + "]"
-                i = close
-            else:
-                out += re.escape(c)
-            i += 1
-        parts.append(out)
-    regex = ""
-    for n, part in enumerate(parts):
-        last = n == len(parts) - 1
-        if part is None:
-            regex += ".*" if last else "(?:[^/]+/)*"
-        else:
-            regex += part + ("" if last else "/")
-    return re.compile(regex)
-
-
-def excluded(relative, patterns):
-    """Whether a file at relative, under its source's path, is one of patterns or in a folder that is."""
-    paths = [relative.as_posix(), *(p.as_posix() for p in relative.parents if p.as_posix() != ".")]
-    return any(glob_regex(pattern).fullmatch(path) for pattern in patterns for path in paths)
-
-
-def target_swift_files(target, root=ROOT):
-    """The Swift files project.yml compiles into a target: each folder's, less what it excludes, and
-    each file it names. A source it can't read the way XcodeGen does, or that isn't there, fails, so
-    a file XcodeGen compiles is never left out of the scan."""
-    lines = (root / "project.yml").read_text().splitlines()
-    start = lines.index("targets:")
-    body = lines[lines.index(f"  {target}:", start) + 1:]
-    body = body[:next((i for i, l in enumerate(body) if not is_comment(l) and not l.startswith("    ")), len(body))]
-    at = next(i for i, l in enumerate(body) if l.strip().startswith("sources:"))
-    entries = []  # (path, excludes)
-    if yaml_value(body[at].split("sources:", 1)[1]):
-        entries = [(e, []) for e in yaml_list(body, at, "sources")]
-    else:
-        item_indent = None
-        for i, line in enumerate(body[at + 1:], at + 1):
-            if is_comment(line):
-                continue  # XcodeGen reads on past a blank line or a note, so the scan does too
-            if not line.startswith("      "):
-                break
-            indent, item = len(line) - len(line.lstrip()), line.strip()
-            if item.startswith("- ") and indent == (item_indent or indent):
-                item_indent = indent
-                entries.append((yaml_value(item[2:].removeprefix("path:")), []))
-            elif item.startswith("excludes:") and entries:
-                entries[-1][1].extend(yaml_list(body, i, "excludes"))
-            elif item.startswith(("includes:", "optional:", "type:")):
-                raise AssertionError(f"the scan doesn't read {item!r} in {target}'s sources")
-    files = []
-    for entry, excludes in entries:
-        path = root / entry
-        if not path.exists():
-            raise AssertionError(f"{target}'s source {entry!r} isn't there")
-        if path.is_dir():
-            files += [f for f in sorted(path.rglob("*.swift")) if not excluded(f.relative_to(path), excludes)]
-        elif path.suffix == ".swift":
-            files.append(path)
-    return files
+        self.assertIn(f"Defaults.appex {OUTSIDE}", result.stderr)
 
 
 class ManifestTests(unittest.TestCase):
@@ -1384,9 +901,9 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(m["NSPrivacyCollectedDataTypes"], [])
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
         self.assertEqual(types, self.REASONS)
-        self.assertEqual(check.problems([], m), [])
-        self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults", "_stat", "_mach_absolute_time"], m, stores=check.DEFAULTS_STORES["Tether.app"],
-                                        reasons=check.BUNDLE_REASONS["Tether.app"]), [])
+        self.assertEqual(check.problems([], m, app_group=True), [])
+        self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults", "_stat", "_mach_absolute_time"], m,
+                                        reasons=check.BUNDLE_REASONS["Tether.app"], app_group=True), [])
 
     # Apple's plutil, which is macOS's own. Swift's toolchain ships another plutil for Linux, with
     # other arguments, so finding one on PATH isn't enough.
@@ -1399,14 +916,14 @@ class ManifestTests(unittest.TestCase):
                 run = subprocess.run(["/usr/bin/plutil", "-lint", str(ROOT / path)], capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
-    def test_the_widgets_declare_the_app_groups_user_defaults(self):
+    def test_the_widgets_declare_their_own_and_the_app_groups_user_defaults(self):
         m = self.load("Widgets/PrivacyInfo.xcprivacy")
         self.assertIs(m["NSPrivacyTracking"], False)
         self.assertNotIn("NSPrivacyTrackingDomains", m, "only for tracking, which is off")
         self.assertEqual(m["NSPrivacyCollectedDataTypes"], [])
-        self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults"], m, stores=check.DEFAULTS_STORES["TetherWidgets.appex"]), [])
+        self.assertEqual(check.problems(["_OBJC_CLASS_$_NSUserDefaults"], m, app_group=True), [])
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
-        self.assertEqual(types, {"NSPrivacyAccessedAPICategoryUserDefaults": {"1C8F.1"}})
+        self.assertEqual(types, {"NSPrivacyAccessedAPICategoryUserDefaults": {"CA92.1", "1C8F.1"}})
 
 
 if __name__ == "__main__":
