@@ -5,6 +5,7 @@ import json
 import os
 import plistlib
 import posixpath
+import re
 import shutil
 import struct
 import subprocess
@@ -1270,9 +1271,23 @@ class WidgetSourceTests(unittest.TestCase):
         # header or bridging header brings in code this doesn't read.
         self.assertFalse(targets[0].get("packageProductDependencies"), f"{target} links a package")
         self.assertFalse(targets[0].get("dependencies"), f"{target} builds another target")
+        self.assertFalse(targets[0].get("buildRules"), f"{target} has its own build rules")
         for b in targets[0]["buildPhases"]:
-            if objects[b].get("isa") in ("PBXFrameworksBuildPhase", "PBXHeadersBuildPhase"):
-                self.assertFalse(objects[b].get("files"), f"{target} links or includes {objects[b]['isa']} files")
+            phase = objects[b]
+            self.assertIn(phase.get("isa"), ("PBXSourcesBuildPhase", "PBXResourcesBuildPhase", "PBXFrameworksBuildPhase",
+                                              "PBXShellScriptBuildPhase"), f"{target} has a {phase.get('isa')}")
+            if phase["isa"] == "PBXFrameworksBuildPhase":
+                self.assertFalse(phase.get("files"), f"{target} links frameworks or libraries")
+            if phase["isa"] == "PBXShellScriptBuildPhase":
+                # A script may edit the built Info.plist, as the version script does, and nothing else
+                # of the build's: no outputs, and no other file in the build folder.
+                self.assertFalse(phase.get("outputPaths") or phase.get("outputFileListPaths"),
+                                 f"{target}'s script {phase.get('name')} makes files")
+                script = phase.get("shellScript", "")
+                self.assertFalse(re.search(r"\$\{?TARGET_BUILD_DIR\}?/(?!\$\{?INFOPLIST_PATH\b)", script),
+                                 f"{target}'s script {phase.get('name')} reaches into the build beyond its Info.plist")
+                self.assertFalse(re.search(r"\b(swiftc|swift-frontend|clang|cc|ld|libtool|lipo|xcrun|codesign|install_name_tool)\b",
+                                           script), f"{target}'s script {phase.get('name')} builds or changes code")
         # The target's settings and the project's, which it inherits.
         lists = [targets[0]["buildConfigurationList"]] + [
             o["buildConfigurationList"] for o in objects.values() if o.get("isa") == "PBXProject"]
@@ -1313,12 +1328,14 @@ class WidgetSourceTests(unittest.TestCase):
             "compile": {"isa": "PBXSourcesBuildPhase", "files": ["b1", "b2", "b3", "b4"]},
             "copied": {"isa": "PBXResourcesBuildPhase", "files": ["b5"]},
             "linked": {"isa": "PBXFrameworksBuildPhase", "files": []},
+            "version": {"isa": "PBXShellScriptBuildPhase", "name": "Version", "outputPaths": [], "shellScript":
+                        'n=$(git rev-list --count HEAD)\nPlistBuddy -c "Set :CFBundleVersion $n" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"\n'},
             "settings": {"isa": "XCConfigurationList", "buildConfigurations": ["debug"]},
             "debug": {"isa": "XCBuildConfiguration", "buildSettings": {"PRODUCT_BUNDLE_IDENTIFIER": "x"}},
             "project settings": {"isa": "XCConfigurationList", "buildConfigurations": ["project debug"]},
             "project debug": {"isa": "XCBuildConfiguration", "buildSettings": {"SWIFT_VERSION": "5.0"}},
             "project": {"isa": "PBXProject", "buildConfigurationList": "project settings", "mainGroup": "main"},
-            "widgets target": {"isa": "PBXNativeTarget", "name": "TetherWidgets", "buildPhases": ["compile", "copied", "linked"],
+            "widgets target": {"isa": "PBXNativeTarget", "name": "TetherWidgets", "buildPhases": ["compile", "copied", "linked", "version"],
                                "buildConfigurationList": "settings", "dependencies": [], "packageProductDependencies": []},
             "app target": {"isa": "PBXNativeTarget", "name": "Tether", "buildPhases": []},
         }
@@ -1335,7 +1352,12 @@ class WidgetSourceTests(unittest.TestCase):
                                 ("buildSettings", {"SWIFT_OBJC_BRIDGING_HEADER": "Bridge.h"}, "debug"),
                                 ("buildSettings", {"OTHER_LDFLAGS": ["-lz"]}, "project debug"),
                                 ("buildSettings", {"OTHER_LDFLAGS[sdk=iphoneos*]": "-lz"}, "debug"),
-                                ("baseConfigurationReference", "file", "debug")]:
+                                ("baseConfigurationReference", "file", "debug"),
+                                ("buildRules", ["rule"], "widgets target"),
+                                ("outputPaths", ["$(DERIVED_FILE_DIR)/More.swift"], "version"),
+                                ("shellScript", 'cp More.o "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"', "version"),
+                                ("shellScript", "xcrun swiftc More.swift", "version"),
+                                ("isa", "PBXCopyFilesBuildPhase", "linked")]:
             with self.subTest(key=key):
                 saved = objects[isa].get(key)
                 objects[isa][key] = value
