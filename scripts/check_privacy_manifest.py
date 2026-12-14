@@ -13,6 +13,8 @@ Swift call directly, the Objective-C classes Swift uses, like NSUserDefaults, an
 AppStorage, which reaches UserDefaults inside SwiftUI. Foundation's keys, like URLResourceKey.contentModificationDateKey, are
 exported constants, so they have symbols. An API that's an Objective-C method, like
 ProcessInfo.systemUptime, has none, so for those it reads the executable's selector names (SELECTORS).
+That covers UserDefaults reached through an instance some other code passed in, too, which needs no
+class symbol: its own selectors, like boolForKey:, count.
 
 A category counts as declared only when its reasons are a nonempty list of Apple's codes for that
 category that an app like Tether can use.
@@ -22,8 +24,10 @@ call falls in depends on the attributes it asks for, which the symbol doesn't sh
 links one has to declare both, unless REVIEWED has an approval from someone who read the calls. An
 approval names the categories the calls fall in and pins, by SHA-256, every input the bundle is
 built from (BUNDLE_INPUTS): its source folders whole, so a new file counts, the Go server with its
-go.sum, and the build settings. When any of them changes, the approval no longer holds and the check
-fails until someone reads the calls again; `--digest PATH...` prints the hashes for a new approval.
+go.sum, and the build settings. It names the toolchain the bundle was built with too: the Xcode and
+SDK builds Xcode writes into the bundle's Info.plist, and the Go that builds the Go server. When any
+of them changes, the approval no longer holds and the check fails until someone reads the calls
+again. `--digest PATH...` prints the hashes for a new approval, and `--toolchain BUNDLE` its toolchain.
 Neither bundle links one today.
 
 A selector doesn't say whose method it is either, so it counts as a call to Apple's, unless REVIEWED
@@ -34,19 +38,13 @@ The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
 """
 import hashlib
+import json
+import os
 import plistlib
 import struct
 import subprocess
 import sys
 from pathlib import Path
-
-# Apple's APIs that are Objective-C methods: ProcessInfo.systemUptime, UIDocument.fileModificationDate
-# and UITextInputMode.activeInputModes. They have no symbol, but a call keeps its selector's name in
-# the executable's __TEXT,__objc_methname section, so the check reads that and counts it as a symbol.
-# A selector doesn't say whose method it is. Apple's class isn't a sign either way: a call on an
-# object the caller passed in needs no class symbol, and Tether's own class could have a method by
-# the same name. So a selector counts, unless REVIEWED says it's the bundle's own: see the top.
-SELECTORS = ("systemUptime", "fileModificationDate", "activeInputModes")
 
 # Mach-O's header magic numbers and the segment load command, from <mach-o/loader.h> and
 # <mach-o/fat.h>.
@@ -72,8 +70,32 @@ CATEGORIES = {
         "NSURLVolumeAvailableCapacityForOpportunisticUsageKey", "NSURLVolumeTotalCapacityKey",
         "NSFileSystemFreeSize", "NSFileSystemSize",
     },
-    "NSPrivacyAccessedAPICategoryUserDefaults": {"OBJC_CLASS_$_NSUserDefaults"},
+    "NSPrivacyAccessedAPICategoryUserDefaults": {
+        "OBJC_CLASS_$_NSUserDefaults",
+        # NSUserDefaults' own instance methods, for an instance some other code passed in. Its
+        # objectForKey:, setObject:forKey: and removeObjectForKey: are NSDictionary's and NSCache's
+        # too, so they'd count any dictionary: a bundle that only reaches defaults through those
+        # still has its class, or one of these, to give it away.
+        "@selector(boolForKey:)", "@selector(integerForKey:)", "@selector(floatForKey:)",
+        "@selector(doubleForKey:)", "@selector(stringForKey:)", "@selector(arrayForKey:)",
+        "@selector(dictionaryForKey:)", "@selector(dataForKey:)", "@selector(stringArrayForKey:)",
+        "@selector(URLForKey:)", "@selector(setBool:forKey:)", "@selector(setInteger:forKey:)",
+        "@selector(setFloat:forKey:)", "@selector(setDouble:forKey:)", "@selector(setURL:forKey:)",
+        "@selector(registerDefaults:)", "@selector(initWithSuiteName:)", "@selector(addSuiteNamed:)",
+        "@selector(removeSuiteNamed:)", "@selector(persistentDomainForName:)",
+        "@selector(setPersistentDomain:forName:)", "@selector(removePersistentDomainForName:)",
+        "@selector(volatileDomainForName:)", "@selector(objectIsForcedForKey:)",
+    },
 }
+
+# Apple's APIs that are Objective-C methods, like ProcessInfo.systemUptime, UIDocument's
+# fileModificationDate, UITextInputMode.activeInputModes and UserDefaults' own: the @selector(...)
+# entries above. They have no symbol, but a call keeps its selector's name in the executable's
+# __TEXT,__objc_methname section, so the check reads that and counts it as a symbol. A selector
+# doesn't say whose method it is. Apple's class isn't a sign either way: a call on an object the
+# caller passed in needs no class symbol, and Tether's own class could have a method by the same
+# name. So a selector counts, unless REVIEWED says it's the bundle's own: see the top.
+SELECTORS = sorted(api[len("@selector("):-1] for apis in CATEGORIES.values() for api in apis if api.startswith("@selector("))
 
 # Swift's mangled symbols name their types inside one long string, so these are found by a part of
 # it: SwiftUI's AppStorage reads and writes UserDefaults inside SwiftUI, and a bundle that uses only
@@ -92,7 +114,8 @@ REVIEWABLE = SHARED | {f"@selector({s})" for s in SELECTORS}
 # Bundle: {symbol in REVIEWABLE: an approval}. An approval is {"categories": [the ones its calls fall
 # in], "sources": {path from the repo root: digest(path)}}, covering each of the bundle's BUNDLE_INPUTS.
 # A shared symbol's calls fall in one or both of its categories. A selector's are Apple's method, in
-# its category, or the bundle's own, in none. Neither bundle needs an approval today.
+# its category, or the bundle's own, in none. An approval also has "toolchain": what toolchain()
+# reads from the bundle it covers. Neither bundle needs an approval today.
 REVIEWED = {
     "Tether.app": {},
     "TetherWidgets.appex": {},
@@ -190,14 +213,17 @@ def approval(review, symbol, root=ROOT, inputs=()):
     entry = (review or {}).get(symbol)
     if entry is None:
         return None, None
+    if isinstance(entry, Unheld):
+        return None, entry.why
     if not isinstance(entry, dict):
         return None, f"REVIEWED's approval for {symbol} isn't a dictionary"
     if symbol not in REVIEWABLE:
         return None, f"REVIEWED can't approve {symbol}: only {', '.join(sorted(REVIEWABLE))}"
     categories, sources = entry.get("categories"), entry.get("sources")
     allowed, none = reviewable(symbol)
-    if (not isinstance(categories, list) or (not categories and not none) or len(set(categories)) < len(categories)
-            or not all(isinstance(c, str) and c in allowed for c in categories)):
+    if (not isinstance(categories, list) or (not categories and not none)
+            or not all(isinstance(c, str) and c in allowed for c in categories)
+            or len(set(categories)) < len(categories)):
         what = f"one or both of {' and '.join(allowed)}" if not none else f"{allowed[0]} or none"
         return None, f"REVIEWED's categories for {symbol} aren't {what}"
     if not isinstance(sources, dict) or not sources:
@@ -215,6 +241,54 @@ def approval(review, symbol, root=ROOT, inputs=()):
         if digest(pinned, top) != pin:
             return None, f"{path} changed since REVIEWED approved {symbol}: read its calls again"
     return set(categories), None
+
+
+# What toolchain() reads, and where: the Xcode and SDK builds from the bundle's Info.plist, which
+# Xcode writes when it builds the bundle, and the Go that builds the Go server.
+TOOLCHAIN = ("go", "sdk", "xcode")
+
+
+def go_version():
+    """The Go that build-wireguard.sh builds the Go server with, as go.mod's toolchain rules pick it
+    in WireGuard/, with no go.work: build-wireguard.sh turns workspaces off. None when there's no Go."""
+    try:
+        run = subprocess.run(["go", "-C", str(ROOT / "WireGuard"), "env", "GOVERSION"], capture_output=True, text=True,
+                             env={**os.environ, "GOWORK": "off"})
+    except OSError:
+        return None
+    return (run.stdout.strip() or None) if run.returncode == 0 else None
+
+
+def toolchain(info):
+    """What built a bundle, from its Info.plist and the Go here, with None for what can't be read."""
+    built = {"xcode": info.get("DTXcodeBuild"), "sdk": info.get("DTSDKBuild"), "go": go_version()}
+    return {k: v if isinstance(v, str) and v else None for k, v in built.items()}
+
+
+class Unheld:
+    """An approval that doesn't hold for this build: approval() gives its reason."""
+
+    def __init__(self, why):
+        self.why = why
+
+
+def for_build(review, built):
+    """review, with each approval whose toolchain isn't built, what toolchain() read from the bundle,
+    swapped for an Unheld that says why. A file that changed is approval()'s to find."""
+    out = {}
+    for symbol, entry in (review or {}).items():
+        named = entry.get("toolchain") if isinstance(entry, dict) else None
+        if not isinstance(named, dict) or sorted(named) != sorted(TOOLCHAIN) or not all(isinstance(v, str) and v for v in named.values()):
+            out[symbol] = Unheld(f"REVIEWED's approval for {symbol} doesn't name its toolchain ({', '.join(TOOLCHAIN)}): see --toolchain")
+        elif None in built.values():
+            unread = [k for k in TOOLCHAIN if built[k] is None]
+            out[symbol] = Unheld(f"the bundle's {', '.join(unread)} can't be read, so REVIEWED's approval for {symbol} can't be checked")
+        elif named != built:
+            changed = [f"{k} {named[k]} to {built[k]}" for k in TOOLCHAIN if named[k] != built[k]]
+            out[symbol] = Unheld(f"the toolchain changed since REVIEWED approved {symbol} ({', '.join(changed)}): read its calls again")
+        else:
+            out[symbol] = entry
+    return out
 
 
 def needed(symbols, review=None, root=ROOT, inputs=()):
@@ -510,7 +584,8 @@ def check(bundle, app_group=False):
     if not manifest_path.is_file():
         return [f"{bundle.name} has no PrivacyInfo.xcprivacy"]
     manifest = read_plist(manifest_path)
-    executable = bundle_executable(bundle, read_plist(bundle / "Info.plist")["CFBundleExecutable"])
+    info = read_plist(bundle / "Info.plist")
+    executable = bundle_executable(bundle, info["CFBundleExecutable"])
     symbols = undefined_symbols(executable)
     if not symbols:
         # Every executable imports something, if only from libSystem: an empty list means nm's
@@ -518,6 +593,8 @@ def check(bundle, app_group=False):
         return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
     symbols = symbols + selectors(executable)
     review, inputs = REVIEWED.get(bundle.name), BUNDLE_INPUTS.get(bundle.name, ())
+    if review:
+        review = for_build(review, toolchain(info))
     found = needed(symbols, review, inputs=inputs)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
@@ -530,6 +607,13 @@ def main(args):
         for path in args[1:]:
             print(f'"{path}": "{digest(ROOT / path)}",')
         return 0 if args[1:] else 2
+    if args[:1] == ["--toolchain"]:
+        # For a new approval in REVIEWED: what built the bundle.
+        if len(args) != 2:
+            return 2
+        built = toolchain(read_plist(Path(args[1]) / "Info.plist"))
+        print(f'"toolchain": {json.dumps(dict(sorted(built.items())))},')
+        return 0 if None not in built.values() else 1
     app_group = "--app-group" in args
     bundles = [a for a in args if a != "--app-group"]
     if not bundles:

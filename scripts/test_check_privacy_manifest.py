@@ -51,6 +51,11 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+# A toolchain, as toolchain() reads it, and the Info.plist keys Xcode writes it in.
+BUILT = {"go": "go1.27.5", "sdk": "23A100", "xcode": "17A100"}
+BUILT_INFO = {"DTXcodeBuild": BUILT["xcode"], "DTSDKBuild": BUILT["sdk"]}
+
+
 def fat(magic, *slices):
     """A fat file holding the slices, with 32- or 64-bit arch entries as the magic says."""
     entry = 32 if magic == check.FAT_MAGIC_64 else 20
@@ -233,6 +238,80 @@ class CheckTests(unittest.TestCase):
         with mock.patch("sys.stdout", new_callable=io.StringIO):
             self.assertEqual(check.main(["--digest"]), 2)
 
+    def test_a_review_holds_only_for_the_toolchain_it_names(self):
+        entry = {"categories": [], "sources": {"a": "b"}, "toolchain": BUILT}
+        self.assertEqual(check.for_build({"getattrlist": entry}, BUILT), {"getattrlist": entry})
+        cases = [
+            ("no toolchain", {"categories": []}, BUILT,
+             "REVIEWED's approval for getattrlist doesn't name its toolchain (go, sdk, xcode): see --toolchain"),
+            ("not a dictionary", ["getattrlist"], BUILT,
+             "REVIEWED's approval for getattrlist doesn't name its toolchain (go, sdk, xcode): see --toolchain"),
+            ("a key missing", {"toolchain": {"go": "go1.27.5", "xcode": "17A100"}}, BUILT,
+             "REVIEWED's approval for getattrlist doesn't name its toolchain (go, sdk, xcode): see --toolchain"),
+            ("an empty value", {"toolchain": {**BUILT, "sdk": ""}}, BUILT,
+             "REVIEWED's approval for getattrlist doesn't name its toolchain (go, sdk, xcode): see --toolchain"),
+            ("a bundle that doesn't say", entry, {**BUILT, "xcode": None, "go": None},
+             "the bundle's go, xcode can't be read, so REVIEWED's approval for getattrlist can't be checked"),
+            ("another SDK", entry, {**BUILT, "sdk": "23B5"},
+             "the toolchain changed since REVIEWED approved getattrlist (sdk 23A100 to 23B5): read its calls again"),
+        ]
+        for case, approved, built, why in cases:
+            with self.subTest(case=case):
+                review = check.for_build({"getattrlist": approved}, built)
+                self.assertEqual(check.approval(review, "getattrlist"), (None, why))
+                # It doesn't hold, so getattrlist needs both its categories again.
+                self.assertEqual(sorted(check.needed(["_getattrlist"], review)), sorted(check.SHARED_CATEGORIES))
+        self.assertEqual(check.for_build(None, BUILT), {})
+
+    def test_toolchain_reads_the_bundle_and_go(self):
+        with mock.patch.object(check, "go_version", return_value="go1.27.5"):
+            self.assertEqual(check.toolchain({**BUILT_INFO, "CFBundleExecutable": "Probe"}), BUILT)
+            self.assertEqual(check.toolchain({"DTXcodeBuild": 17, "DTSDKBuild": ""}), {"go": "go1.27.5", "sdk": None, "xcode": None})
+        ran = subprocess.CompletedProcess([], 0, stdout="go1.27.5\n", stderr="")
+        with mock.patch.object(check.subprocess, "run", return_value=ran) as run:
+            self.assertEqual(check.go_version(), "go1.27.5")
+        command, options = run.call_args.args[0], run.call_args.kwargs
+        self.assertEqual(command, ["go", "-C", str(ROOT / "WireGuard"), "env", "GOVERSION"])
+        self.assertEqual(options["env"]["GOWORK"], "off", "a go.work could pick another Go")
+        for result in [subprocess.CompletedProcess([], 1, stdout="", stderr="no"), subprocess.CompletedProcess([], 0, stdout="\n", stderr="")]:
+            with mock.patch.object(check.subprocess, "run", return_value=result):
+                self.assertIsNone(check.go_version())
+        with mock.patch.object(check.subprocess, "run", side_effect=FileNotFoundError("go")):
+            self.assertIsNone(check.go_version())
+
+    def test_go_ignores_workspaces_in_the_build(self):
+        for script in ["scripts/build-wireguard.sh", "scripts/build-ipa.sh"]:
+            with self.subTest(script=script):
+                self.assertIn("\nexport GOWORK=off\n", (ROOT / script).read_text())
+
+    def test_toolchain_prints_what_an_approval_names(self):
+        with tempfile.TemporaryDirectory() as d:
+            bundle = Path(d) / "Probe.app"
+            bundle.mkdir()
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe", **BUILT_INFO}))
+            with mock.patch("sys.stdout", new_callable=io.StringIO) as out, mock.patch.object(check, "go_version", return_value=BUILT["go"]):
+                self.assertEqual(check.main(["--toolchain", str(bundle)]), 0)
+            self.assertEqual(out.getvalue(), '"toolchain": {"go": "go1.27.5", "sdk": "23A100", "xcode": "17A100"},\n')
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+            with mock.patch("sys.stdout", new_callable=io.StringIO) as out, mock.patch.object(check, "go_version", return_value=None):
+                self.assertEqual(check.main(["--toolchain", str(bundle)]), 1)
+            self.assertEqual(out.getvalue(), '"toolchain": {"go": null, "sdk": null, "xcode": null},\n')
+        self.assertEqual(check.main(["--toolchain"]), 2)
+
+    def test_user_defaults_count_by_their_own_selectors(self):
+        defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
+        for selector in ["@selector(boolForKey:)", "@selector(setInteger:forKey:)", "@selector(initWithSuiteName:)"]:
+            with self.subTest(selector=selector):
+                self.assertEqual(check.needed([selector]), {defaults: [selector]})
+                self.assertIn(selector[len("@selector("):-1], check.SELECTORS)
+        # NSDictionary's and NSCache's methods by UserDefaults' names don't count.
+        for generic in ["objectForKey:", "setObject:forKey:", "removeObjectForKey:"]:
+            self.assertNotIn(generic, check.SELECTORS)
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "Probe"
+            exe.write_bytes(macho({"__objc_methname": b"objectForKey:\0boolForKey:\0init\0"}))
+            self.assertEqual(check.selectors(exe), ["@selector(boolForKey:)"])
+
     def test_a_review_that_isnt_well_formed_doesnt_hold(self):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         boot = "NSPrivacyAccessedAPICategorySystemBootTime"
@@ -249,6 +328,8 @@ class CheckTests(unittest.TestCase):
                 ("categories not a list", {"categories": timestamp, "sources": good}, categories),
                 ("another category", {"categories": [timestamp, boot], "sources": good}, categories),
                 ("a category twice", {"categories": [timestamp, timestamp], "sources": good}, categories),
+                ("a nested list", {"categories": [[timestamp]], "sources": good}, categories),
+                ("a nested dictionary", {"categories": [{timestamp: 1}], "sources": good}, categories),
                 ("no files", {"categories": [timestamp], "sources": {}}, "REVIEWED's approval for getattrlist pins no files"),
                 ("files not a dictionary", {"categories": [timestamp], "sources": ["a.c"]},
                  "REVIEWED's approval for getattrlist pins no files"),
@@ -294,20 +375,22 @@ class CheckTests(unittest.TestCase):
             for symbol in review:
                 with self.subTest(bundle=bundle, symbol=symbol):
                     self.assertIn(symbol, check.REVIEWABLE)
+                    self.assertEqual(sorted(review[symbol]["toolchain"]), sorted(check.TOOLCHAIN))
                     self.assertEqual(check.approval(review, symbol)[1], None)
 
     def test_check_uses_the_bundles_review(self):
         timestamp = "NSPrivacyAccessedAPICategoryFileTimestamp"
         linked = subprocess.CompletedProcess([], 0, stdout="_getattrlist\n", stderr="")
         script = "scripts/check_privacy_manifest.py"
-        review = {"getattrlist": {"categories": [timestamp], "sources": {script: sha(ROOT / script)}}}
+        review = {"getattrlist": {"categories": [timestamp], "sources": {script: sha(ROOT / script)}, "toolchain": BUILT}}
         with tempfile.TemporaryDirectory() as d:
             bundle = Path(d) / "Probe.app"
             bundle.mkdir()
             (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(timestamp)))
-            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe", **BUILT_INFO}))
             (bundle / "Probe").write_bytes(macho({"__objc_methname": b"init\0"}))
-            with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO):
+            with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO), \
+                    mock.patch.object(check, "go_version", return_value=BUILT["go"]):
                 self.assertEqual(check.check(bundle), ["Probe.app links getattrlist but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace"])
                 with mock.patch.dict(check.REVIEWED, {"Probe.app": review}):
                     self.assertEqual(check.check(bundle), [])
@@ -318,6 +401,17 @@ class CheckTests(unittest.TestCase):
                             "which the bundle is built from",
                             "Probe.app links getattrlist but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace",
                         ])
+                    # So does the toolchain: an Xcode or a Go the review didn't cover voids it.
+                    with mock.patch.object(check, "go_version", return_value="go1.28.0"):
+                        self.assertEqual(check.check(bundle), [
+                            "Probe.app links getattrlist, but the toolchain changed since REVIEWED approved getattrlist "
+                            "(go go1.27.5 to go1.28.0): read its calls again",
+                            "Probe.app links getattrlist but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace",
+                        ])
+                    (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe", **BUILT_INFO,
+                                                                        "DTXcodeBuild": "17B200"}))
+                    self.assertEqual(check.check(bundle)[0], "Probe.app links getattrlist, but the toolchain changed since "
+                                     "REVIEWED approved getattrlist (xcode 17A100 to 17B200): read its calls again")
 
     def test_getattrlistbulk_is_only_a_file_timestamp_api(self):
         self.assertEqual(check.needed(["_getattrlistbulk"]), {"NSPrivacyAccessedAPICategoryFileTimestamp": ["getattrlistbulk"]})
@@ -457,8 +551,10 @@ class CheckTests(unittest.TestCase):
             linked.stdout = "_write\n"
             (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest()))
             script = "scripts/check_privacy_manifest.py"
-            own = {"@selector(systemUptime)": {"categories": [], "sources": {script: sha(ROOT / script)}}}
-            with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO):
+            own = {"@selector(systemUptime)": {"categories": [], "sources": {script: sha(ROOT / script)}, "toolchain": BUILT}}
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe", **BUILT_INFO}))
+            with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO), \
+                    mock.patch.object(check, "go_version", return_value=BUILT["go"]):
                 self.assertEqual(check.check(bundle), [
                     "Probe.app links @selector(systemUptime) but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime"])
                 with mock.patch.dict(check.REVIEWED, {"Probe.app": own}):
@@ -879,8 +975,25 @@ class BinaryTests(unittest.TestCase):
                          {"NSPrivacyAccessedAPICategoryUserDefaults": ["OBJC_CLASS_$_NSUserDefaults"]})
         result = self.run_check(bundle=bundle)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("Defaults.appex links OBJC_CLASS_$_NSUserDefaults but doesn't declare NSPrivacyAccessedAPICategoryUserDefaults", result.stderr)
+        self.assertRegex(result.stderr, r"Defaults\.appex links @selector\(boolForKey:\).*, OBJC_CLASS_\$_NSUserDefaults "
+                                        r"but doesn't declare NSPrivacyAccessedAPICategoryUserDefaults")
         result = self.run_check("NSPrivacyAccessedAPICategoryUserDefaults", bundle=bundle)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_it_finds_user_defaults_on_an_instance_passed_in(self):
+        # Messaging an NSUserDefaults that a caller passed in needs the selector, not the class.
+        (self.dir / "param.m").write_text(
+            "#import <Foundation/Foundation.h>\n"
+            "BOOL flag(NSUserDefaults *defaults) { return [defaults boolForKey:@\"k\"]; }\n"
+            "int main(void) { return 0; }\n")
+        subprocess.run(["xcrun", "clang", "-fobjc-arc", "-framework", "Foundation", "-o", str(self.bundle / "Probe"),
+                        str(self.dir / "param.m")], check=True)
+        self.assertNotIn("OBJC_CLASS_$_NSUserDefaults", map(check.name, check.undefined_symbols(self.bundle / "Probe")))
+        self.assertIn("@selector(boolForKey:)", check.selectors(self.bundle / "Probe"))
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Probe.app links @selector(boolForKey:) but doesn't declare NSPrivacyAccessedAPICategoryUserDefaults", result.stderr)
+        result = self.run_check("NSPrivacyAccessedAPICategoryUserDefaults")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_it_finds_system_uptime_in_a_swift_executable(self):
@@ -906,8 +1019,10 @@ class BinaryTests(unittest.TestCase):
         self.assertIn("Note.appex links @selector(fileModificationDate) but doesn't declare NSPrivacyAccessedAPICategoryFileTimestamp",
                       result.stderr)
         script = "scripts/check_privacy_manifest.py"
-        own = {"@selector(fileModificationDate)": {"categories": [], "sources": {script: sha(ROOT / script)}}}
-        with mock.patch.dict(check.REVIEWED, {"Note.appex": own}), mock.patch("sys.stdout", new_callable=io.StringIO):
+        own = {"@selector(fileModificationDate)": {"categories": [], "sources": {script: sha(ROOT / script)}, "toolchain": BUILT}}
+        (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Note", **BUILT_INFO}))
+        with mock.patch.dict(check.REVIEWED, {"Note.appex": own}), mock.patch("sys.stdout", new_callable=io.StringIO), \
+                mock.patch.object(check, "go_version", return_value=BUILT["go"]):
             self.assertEqual(check.check(bundle), [])
 
     def test_a_string_with_a_selectors_name_isnt_a_call(self):

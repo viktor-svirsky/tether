@@ -6,6 +6,9 @@
 # and out/xcodebuild.log.
 # The build number is the commit count (see project.yml), so it needs the full git history.
 set -euo pipefail
+# A go.work outside the repo could swap in other code for a Go module without changing go.mod or
+# go.sum, which check_privacy_manifest.py's approvals pin, so Go ignores workspaces here.
+export GOWORK=off
 
 (( $# == 2 )) || { echo "usage: build-ipa.sh <version> <output dir>" >&2; exit 2; }
 version=$1
