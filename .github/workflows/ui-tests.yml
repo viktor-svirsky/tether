@@ -1,4 +1,4 @@
-# Actions > UI tests > Run workflow. The full XCUITest suite takes about two and a half hours, so it
+# Actions > UI tests > Run workflow. The full XCUITest suite takes about four hours, so it
 # runs on demand and not on every push. It runs on the newest iOS GitHub's runners have. Tether
 # supports iOS 26 and later, and iOS 27 isn't on the runners yet, so it needs a phone or a Mac with
 # that simulator (TESTING.md).
@@ -25,7 +25,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
-    timeout-minutes: 240 # the 191-test suite ran past the old 150 min limit on iOS 26.5 for 1.14.0 (Nov 29)
+    timeout-minutes: 300 # 216 tests took 3 h 57 min on iOS 26.5 (Dec 14), just inside the old 240
     strategy:
       fail-fast: false
       matrix:
