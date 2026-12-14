@@ -118,12 +118,21 @@ done
 # Both are signed into the app group, read back above, so each one's defaults need its reason. The
 # widgets give only the group's: their executable can't show which suite they open, so first read
 # their source for it (WidgetSourceTests). TETHER_GENERATED_PROJECT=1 has it take the files the
-# widgets compile from the project generated above. LD_GENERATE_MAP_FILE had the linker list what went
-# into each executable, and the widgets' list has to hold nothing but those files and Xcode's own.
-linkmaps=$(find "$work/dd" -name 'TetherWidgets-LinkMap-*-arm64.txt')
-[[ -n $linkmaps && $linkmaps != *$'\n'* ]] || { echo "the widgets have no one link map: '$linkmaps'" >&2; exit 1; }
-TETHER_GENERATED_PROJECT=1 TETHER_WIDGET_LINK_MAP=$linkmaps TETHER_DEVELOPER_DIR=$(xcode-select -p) \
-    python3 "$root/scripts/test_check_privacy_manifest.py" WidgetSourceTests
+# widgets compile from the project generated above, and they're checked against what the build used:
+# the Swift files Xcode handed the compiler, generated ones included, and the objects
+# LD_GENERATE_MAP_FILE had the linker list, which may hold nothing else but Xcode's own.
+one() { # The one file under the build named $1.
+    local found
+    found=$(find "$work/dd" -name "$1")
+    [[ -n $found && $found != *$'\n'* ]] || { echo "the build has no one $1: '$found'" >&2; exit 1; }
+    echo "$found"
+}
+swiftfiles=$(one TetherWidgets.SwiftFileList)
+linkmap=$(one 'TetherWidgets-LinkMap-*-arm64.txt')
+developer=$(xcode-select -p)
+[[ -d $developer/Platforms/iPhoneOS.platform ]] || { echo "'$developer' isn't Xcode's developer folder" >&2; exit 1; }
+TETHER_GENERATED_PROJECT=1 TETHER_WIDGET_SWIFT_FILES=$swiftfiles TETHER_WIDGET_LINK_MAP=$linkmap \
+    TETHER_DEVELOPER_DIR=$developer python3 "$root/scripts/test_check_privacy_manifest.py" WidgetSourceTests
 python3 "$root/scripts/check_privacy_manifest.py" --app-group "$app" "$appex"
 
 mkdir "$work/Payload"

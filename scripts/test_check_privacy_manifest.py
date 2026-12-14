@@ -1347,6 +1347,8 @@ class WidgetSourceTests(unittest.TestCase):
     def unread(self, inputs, sources, developer):
         """The inputs a link map lists that are neither Xcode's own, from its SDKs and toolchain, nor
         an object compiled from one of sources, the files this read."""
+        # An empty or root folder would pass anything as Xcode's.
+        self.assertTrue(posixpath.isabs(developer) and developer.strip("/"), f"'{developer}' isn't Xcode's folder")
         stems = [posixpath.splitext(posixpath.basename(str(s)))[0] for s in sources]
         # Xcode names each Swift file's object after it, so two files with one name would share one.
         self.assertEqual(len(stems), len(set(stems)), "two compiled files share a name")
@@ -1381,6 +1383,31 @@ class WidgetSourceTests(unittest.TestCase):
                 self.assertEqual(self.unread(inputs + [extra], sources, dev), [extra])
         with self.assertRaisesRegex(AssertionError, "share a name"):
             self.unread(inputs, sources + [ROOT / "Widgets" / "WidgetState.swift"], dev)
+        for bad in ["", "/", "Developer"]:
+            with self.subTest(developer=bad), self.assertRaisesRegex(AssertionError, "Xcode's folder"):
+                self.unread(inputs, sources, bad)
+
+    @staticmethod
+    def swift_inputs(text):
+        """The files a SwiftFileList, the list Xcode hands swiftc, names: one a line, a space in one
+        written with a backslash before it."""
+        return [line.replace("\\ ", " ") for line in text.splitlines() if line.strip()]
+
+    def test_it_reads_a_swift_file_list(self):
+        self.assertEqual(self.swift_inputs("/a/Sources/WidgetState.swift\n/a/My\\ Widgets/W.swift\n\n"),
+                         ["/a/Sources/WidgetState.swift", "/a/My Widgets/W.swift"])
+
+    def test_the_widget_compiles_only_what_this_read(self):
+        """The list of Swift files Xcode gave the compiler for the widgets, which build-ipa.sh finds in
+        the build: generated Swift, like asset symbols, is on it too, so it has to be the very files
+        the tests above read."""
+        path = os.environ.get("TETHER_WIDGET_SWIFT_FILES")
+        if not path:
+            self.assertNotEqual(os.environ.get("TETHER_GENERATED_PROJECT"), "1", "build-ipa.sh gives the widget's Swift file list")
+            self.skipTest("needs the widget's Swift file list: build-ipa.sh runs this with TETHER_WIDGET_SWIFT_FILES")
+        compiled = sorted(os.path.realpath(f) for f in self.swift_inputs(Path(path).read_text()))
+        self.assertEqual(compiled, sorted(os.path.realpath(f) for f in self.files()),
+                         "the widget compiles Swift that no test here read, or less than they read")
 
     def test_the_widget_links_only_what_this_read(self):
         """The widget's own link map, which build-ipa.sh has Xcode write: everything in the executable
