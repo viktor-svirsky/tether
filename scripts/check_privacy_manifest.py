@@ -94,8 +94,12 @@ BUNDLE_INPUTS = {
     "TetherWidgets.appex": ("Widgets", "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift"),
 }
 
-# Left out of a folder's digest: build output and hidden files, which aren't inputs.
-SKIPPED = {"build", "__pycache__"}
+# Left out of a folder's digest, as paths from the repo root: the Go server's build output, which
+# build-wireguard.sh makes from the rest of WireGuard/ and git ignores. Everything else counts, a
+# folder named build inside Sources/ included, because XcodeGen compiles what's there. Finder's
+# .DS_Store files are left out wherever they are, being neither code nor in git.
+SKIPPED = {"WireGuard/build"}
+SKIPPED_NAMES = {".DS_Store"}
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -140,15 +144,18 @@ def name(symbol):
     return symbol.split("$", 1)[0]
 
 
-def digest(path):
+def digest(path, root=ROOT):
     """A file's SHA-256, or a folder's: the SHA-256 of each file under it, by its path inside, so a
-    file added, removed, renamed or changed anywhere in it changes the digest."""
+    file added, removed, renamed or changed anywhere in it changes the digest. SKIPPED is left out."""
     if path.is_file():
         return hashlib.sha256(path.read_bytes()).hexdigest()
+    top = root.resolve()
     lines = []
     for file in sorted(path.rglob("*")):
         inside = file.relative_to(path)
-        if any(part.startswith(".") or part in SKIPPED for part in inside.parts) or not file.is_file():
+        from_root = file.resolve().relative_to(top).as_posix() if top in file.resolve().parents else ""
+        if (file.name in SKIPPED_NAMES or not file.is_file()
+                or any(from_root == s or from_root.startswith(s + "/") for s in SKIPPED)):
             continue
         lines.append(f"{inside.as_posix()}\0{hashlib.sha256(file.read_bytes()).hexdigest()}\n")
     return hashlib.sha256("".join(lines).encode()).hexdigest()
@@ -179,7 +186,7 @@ def approval(review, symbol, root=ROOT, inputs=()):
         pinned = (top / path).resolve()
         if not pinned.exists():
             return None, f"REVIEWED's approval for {symbol} pins {path}, which isn't there"
-        if digest(pinned) != pin:
+        if digest(pinned, top) != pin:
             return None, f"{path} changed since REVIEWED approved {symbol}: read its calls again"
     return set(categories), None
 

@@ -136,19 +136,18 @@ class CheckTests(unittest.TestCase):
             root = Path(d)
             (root / "Sources").mkdir()
             (root / "Sources" / "Dates.swift").write_text("getattrlist(path, &dates, ...)\n")
-            review = {"getattrlist": {"categories": [timestamp], "sources": {"Sources": check.digest(root / "Sources")}}}
+            review = {"getattrlist": {"categories": [timestamp], "sources": {"Sources": check.digest(root / "Sources", root)}}}
             ok = check.problems(["_getattrlist"], manifest(timestamp), review=review, root=root, inputs=("Sources",))
             self.assertEqual(ok, [])
-            # Hidden files and build output aren't inputs, so they leave the approval alone.
+            # Finder's files aren't inputs, so they leave the approval alone.
             (root / "Sources" / ".DS_Store").write_bytes(b"x")
-            (root / "Sources" / "build").mkdir()
-            (root / "Sources" / "build" / "Tether.o").write_bytes(b"x")
             self.assertEqual(check.approval(review, "getattrlist", root, ("Sources",)), ({timestamp}, None))
             stale = ["links getattrlist, but Sources changed since REVIEWED approved getattrlist: read its calls again"]
-            for change in ["a new file", "a removed file", "a renamed file", "a new file in a new folder"]:
+            for change in ["a new file", "a removed file", "a renamed file", "a new file in a new folder",
+                           "a new file in a folder named build", "a new hidden file"]:
                 with self.subTest(change=change):
                     (root / "Sources" / "Dates.swift").write_text("getattrlist(path, &dates, ...)\n")
-                    for extra in ["Disk.swift", "Moved.swift", "Volumes/Disk.swift"]:
+                    for extra in ["Disk.swift", "Moved.swift", "Volumes/Disk.swift", "build/Disk.swift", ".Disk.swift"]:
                         (root / "Sources" / extra).unlink(missing_ok=True)
                     if change == "a new file":
                         (root / "Sources" / "Disk.swift").write_text("getattrlist(path, &volume, ...)\n")
@@ -156,6 +155,12 @@ class CheckTests(unittest.TestCase):
                         (root / "Sources" / "Dates.swift").unlink()
                     elif change == "a renamed file":
                         (root / "Sources" / "Dates.swift").rename(root / "Sources" / "Moved.swift")
+                    elif change == "a new file in a folder named build":
+                        # XcodeGen compiles it, so it counts: only WireGuard/build is left out.
+                        (root / "Sources" / "build").mkdir(exist_ok=True)
+                        (root / "Sources" / "build" / "Disk.swift").write_text("getattrlist(path, &volume, ...)\n")
+                    elif change == "a new hidden file":
+                        (root / "Sources" / ".Disk.swift").write_text("getattrlist(path, &volume, ...)\n")
                     else:
                         (root / "Sources" / "Volumes").mkdir(exist_ok=True)
                         (root / "Sources" / "Volumes" / "Disk.swift").write_text("getattrlist(path, &volume, ...)\n")
@@ -164,6 +169,17 @@ class CheckTests(unittest.TestCase):
                     self.assertEqual(check.problems(["_getattrlist"], manifest(timestamp, disk), review=review, root=root,
                                                     inputs=("Sources",)), stale)
 
+    def test_the_go_servers_build_output_isnt_an_input(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "WireGuard" / "build").mkdir(parents=True)
+            (root / "WireGuard" / "server.go").write_text("package main\n")
+            before = check.digest(root / "WireGuard", root)
+            (root / "WireGuard" / "build" / "TetherWG.a").write_bytes(b"built")
+            self.assertEqual(check.digest(root / "WireGuard", root), before)
+            (root / "WireGuard" / "dns.go").write_text("package main\n")
+            self.assertNotEqual(check.digest(root / "WireGuard", root), before)
+
     def test_a_review_has_to_pin_everything_the_bundle_is_built_from(self):
         timestamp = "NSPrivacyAccessedAPICategoryFileTimestamp"
         with tempfile.TemporaryDirectory() as d:
@@ -171,11 +187,11 @@ class CheckTests(unittest.TestCase):
             for folder in ["Sources", "WireGuard"]:
                 (root / folder).mkdir()
                 (root / folder / "x").write_text(folder)
-            pins = {"Sources": check.digest(root / "Sources")}
+            pins = {"Sources": check.digest(root / "Sources", root)}
             review = {"getattrlist": {"categories": [timestamp], "sources": pins}}
             self.assertEqual(check.approval(review, "getattrlist", root, ("Sources", "WireGuard")), (None,
                              "REVIEWED's approval for getattrlist doesn't pin WireGuard, which the bundle is built from"))
-            pins["WireGuard"] = check.digest(root / "WireGuard")
+            pins["WireGuard"] = check.digest(root / "WireGuard", root)
             self.assertEqual(check.approval(review, "getattrlist", root, ("Sources", "WireGuard")), ({timestamp}, None))
 
     def test_bundle_inputs_are_what_project_yml_builds_each_bundle_from(self):
