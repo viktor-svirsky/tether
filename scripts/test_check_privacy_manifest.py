@@ -403,13 +403,15 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(types, self.REASONS)
         self.assertEqual(check.problems([], m), [])
 
-    @unittest.skipUnless(shutil.which("plutil"), "plutil comes with macOS")
+    # Apple's plutil, which is macOS's own. Swift's toolchain ships another plutil for Linux, with
+    # other arguments, so finding one on PATH isn't enough.
+    @unittest.skipUnless(sys.platform == "darwin" and os.access("/usr/bin/plutil", os.X_OK), "needs macOS's plutil")
     def test_plutil_reads_both_manifests(self):
         # plistlib skips XML elements it doesn't know, so the loads above don't prove Apple's tools
         # accept the files. TN3181 checks them with plutil -lint, as build-ipa.sh does.
         for path in ["Sources/PrivacyInfo.xcprivacy", "Widgets/PrivacyInfo.xcprivacy"]:
             with self.subTest(path=path):
-                run = subprocess.run(["plutil", "-lint", str(ROOT / path)], capture_output=True, text=True)
+                run = subprocess.run(["/usr/bin/plutil", "-lint", str(ROOT / path)], capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_the_widgets_declare_the_app_groups_user_defaults(self):
