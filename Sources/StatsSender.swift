@@ -127,6 +127,9 @@ final class StatsCenter {
     private var starting = false
     /// Turning stats off moves this on, so a send that was under way changes nothing when it returns.
     private var generation = 0
+    /// Rows past 14 days are off the screen but still on the file, since rewriting it failed. Nothing
+    /// is sent until the file is trimmed too, since a send takes its batch off the file's front.
+    private var expiryOwed = false
 
     init(defaults: UserDefaults, queue: StatsQueue, config: StatsConfig?, appVersion: String,
          transport: StatsTransport = URLSessionStatsTransport(), now: Date = Date(),
@@ -141,7 +144,7 @@ final class StatsCenter {
         if Stats.isOn(in: defaults) {
             if defaults.object(forKey: Stats.onSinceKey) == nil { defaults.set(now, forKey: Stats.onSinceKey) }
             if settle(now: now) {
-                rows = (try? queue.expire(now: now)) ?? queue.load()
+                expireFile(now: now)
             } else {
                 rows = unsettledRows
             }
@@ -218,9 +221,23 @@ final class StatsCenter {
             willChange?()
             guard settle(now: now) else { return }
         }
-        guard rows.contains(where: { $0.day < oldest }) else { return }
+        guard expiryOwed || rows.contains(where: { $0.day < oldest }) else { return }
         willChange?()
-        rows = (try? queue.expire(now: now)) ?? StatsQueue.trim(rows, now: now)
+        expireFile(now: now)
+    }
+
+    /// Trims the file, and the screen with it. When the file can't be rewritten, the screen is trimmed
+    /// alone, and nothing is sent until the file is.
+    private func expireFile(now: Date) {
+        do {
+            rows = try queue.expire(now: now)
+            expiryOwed = false
+        } catch {
+            let onFile = queue.load()
+            rows = StatsQueue.trim(onFile, now: now)
+            expiryOwed = rows != onFile
+            log("stats: couldn't trim the queue: \(error)")
+        }
     }
 
     var isOn: Bool { Stats.isOn(in: defaults) }
@@ -243,6 +260,7 @@ final class StatsCenter {
             sending = nil
             clearQueue()
             rows = []
+            expiryOwed = false
             for key in [Stats.lastSentKey, Stats.lastSentRowsKey, Stats.nextSendKey, Stats.failuresKey, Stats.onSinceKey] {
                 defaults.removeObject(forKey: key)
             }
@@ -284,7 +302,7 @@ final class StatsCenter {
 
     /// Whether a send may go now: on, somewhere to send, the note seen, rows waiting, and its time.
     func isDue(now: Date) -> Bool {
-        guard isOn, config != nil, noteShown, !rows.isEmpty, sending == nil, !unsettled else { return false }
+        guard isOn, config != nil, noteShown, !rows.isEmpty, sending == nil, !unsettled, !expiryOwed else { return false }
         guard let next = defaults.object(forKey: Stats.nextSendKey) as? Date else { return true }
         return now >= next
     }
@@ -345,7 +363,7 @@ final class StatsCenter {
             defaults.set(failures, forKey: Stats.failuresKey)
             defaults.set(now.addingTimeInterval(StatsSchedule.afterFailure(failures)), forKey: Stats.nextSendKey)
             // What came in while it was on its way is trimmed now.
-            rows = (try? queue.expire(now: now)) ?? queue.load()
+            expireFile(now: now)
             log("stats: send failed, try \(failures)")
         case .notDue:
             break

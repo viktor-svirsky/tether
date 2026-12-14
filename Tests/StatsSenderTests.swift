@@ -544,6 +544,33 @@ extension StatsSenderTests {
         XCTAssertEqual(try JSONDecoder().decode(Stats.Batch.self, from: body).rows, [exits])
     }
 
+    func testRowsThatCantBeExpiredOnTheFileHoldBackTheSend() async throws {
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        let old = StatsTests.crash(day: "2026-10-03"), fresh = StatsTests.crash()
+        stats.add([old, fresh], now: now)
+        try readOnlyFolder()
+
+        let nextDay = now.addingTimeInterval(86_400)
+        let held = await stats.send(now: nextDay)
+        XCTAssertEqual(held, .notDue, "the file still starts with the expired row, so taking a batch off it would miss")
+        XCTAssertEqual(stats.rows, [fresh], "though the screen no longer shows it")
+        XCTAssertEqual(queue.load(), [old, fresh])
+        let relaunched = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", transport: transport, now: nextDay)
+        XCTAssertEqual(relaunched.rows, [fresh])
+        let afterRelaunch = await relaunched.send(now: nextDay)
+        XCTAssertEqual(afterRelaunch, .notDue)
+        XCTAssertEqual(transport.bodies.count, 0)
+
+        try writable()
+        let sent = await stats.send(now: nextDay)
+        XCTAssertEqual(sent, .sent(rows: 1))
+        let body = try XCTUnwrap(transport.bodies.first)
+        XCTAssertEqual(try JSONDecoder().decode(Stats.Batch.self, from: body).rows, [fresh])
+        XCTAssertEqual(queue.load(), [], "and it came off the file")
+    }
+
     func testAQueueThatCantBeDeletedWhenTurnedOffIsntReadUntilItIs() throws {
         let lines = LogLines()
         let stats = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", transport: FakeStatsTransport(),
