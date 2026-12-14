@@ -10,9 +10,9 @@ reason for defaults shared within an app group, which is how the widgets read th
 
 It reads the executable's undefined symbols (`nm -u`), which cover the C functions the Go server and
 Swift call directly, the Objective-C classes Swift uses, like NSUserDefaults, and SwiftUI's
-AppStorage, which reaches UserDefaults inside SwiftUI. An API reached through an Objective-C method,
-like ProcessInfo.systemUptime, has no symbol of its own, so those are declared by hand. Foundation's
-keys, like URLResourceKey.contentModificationDateKey, are exported constants, so they have symbols.
+AppStorage, which reaches UserDefaults inside SwiftUI. Foundation's keys, like URLResourceKey.contentModificationDateKey, are
+exported constants, so they have symbols. An API that's an Objective-C method, like
+ProcessInfo.systemUptime, has none, so for those it looks for the selector's name (SELECTORS).
 
 A category counts as declared only when its reasons are a nonempty list of Apple's codes for that
 category that an app like Tether can use.
@@ -31,6 +31,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Apple's APIs that are Objective-C methods: ProcessInfo.systemUptime, UIDocument.fileModificationDate
+# and UITextInputMode.activeInputModes. They have no symbol, but a call keeps its selector's name
+# in the executable, as a C string, so the check looks for that and counts it as a symbol.
+SELECTORS = {"systemUptime", "fileModificationDate", "activeInputModes"}
+
 # Category: the symbols that put an executable in it.
 CATEGORIES = {
     "NSPrivacyAccessedAPICategoryFileTimestamp": {
@@ -38,8 +43,10 @@ CATEGORIES = {
         # FileAttributeKey.creationDate and .modificationDate, URLResourceKey.creationDateKey and
         # .contentModificationDateKey
         "NSFileCreationDate", "NSFileModificationDate", "NSURLCreationDateKey", "NSURLContentModificationDateKey",
+        "@selector(fileModificationDate)",
     },
-    "NSPrivacyAccessedAPICategorySystemBootTime": {"mach_absolute_time"},
+    "NSPrivacyAccessedAPICategorySystemBootTime": {"mach_absolute_time", "@selector(systemUptime)"},
+    "NSPrivacyAccessedAPICategoryActiveKeyboards": {"@selector(activeInputModes)"},
     "NSPrivacyAccessedAPICategoryDiskSpace": {
         "statfs", "statvfs", "fstatfs", "fstatvfs",
         # URLResourceKey's volume capacity keys, FileAttributeKey.systemFreeSize and .systemSize
@@ -340,6 +347,13 @@ def bundle_executable(bundle, name):
     return executable
 
 
+def selectors(executable):
+    """The selectors in SELECTORS that the executable names, as @selector(name). A selector's name is
+    a C string, so it stands between two NUL bytes, which a longer name holding it doesn't."""
+    data = executable.read_bytes()
+    return [f"@selector({s})" for s in sorted(SELECTORS) if b"\0" + s.encode() + b"\0" in data]
+
+
 def check(bundle, app_group=False):
     bundle = Path(bundle)
     manifest_path = bundle / "PrivacyInfo.xcprivacy"
@@ -352,6 +366,7 @@ def check(bundle, app_group=False):
         # Every executable imports something, if only from libSystem: an empty list means nm's
         # output changed or it read the wrong file, and the check would pass without looking.
         return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
+    symbols = symbols + selectors(executable)
     found = needed(symbols)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())] + list(shared(symbols))
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")

@@ -100,6 +100,43 @@ class CheckTests(unittest.TestCase):
                     "links statfs but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace",
                 ])
 
+    def test_a_selector_puts_an_executable_in_its_category(self):
+        self.assertEqual(check.needed(["@selector(systemUptime)"]),
+                         {"NSPrivacyAccessedAPICategorySystemBootTime": ["@selector(systemUptime)"]})
+        self.assertEqual(check.needed(["@selector(fileModificationDate)"]),
+                         {"NSPrivacyAccessedAPICategoryFileTimestamp": ["@selector(fileModificationDate)"]})
+        self.assertEqual(check.problems(["@selector(activeInputModes)"], {"NSPrivacyTracking": False}),
+                         ["links @selector(activeInputModes) but doesn't declare NSPrivacyAccessedAPICategoryActiveKeyboards"])
+
+    def test_it_finds_a_selectors_name_only_as_a_whole_c_string(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "X"
+            for data, found in [
+                (b"\0systemUptime\0", ["@selector(systemUptime)"]),
+                (b"\0activeInputModes\0fileModificationDate\0",
+                 ["@selector(activeInputModes)", "@selector(fileModificationDate)"]),
+                (b"\0systemUptimeLater\0", []),
+                (b"\0mysystemUptime\0", []),
+                (b"systemUptime", []),
+            ]:
+                exe.write_bytes(data)
+                with self.subTest(data=data):
+                    self.assertEqual(check.selectors(exe), found)
+
+    def test_a_bundle_that_calls_system_uptime_declares_boot_time(self):
+        linked = subprocess.CompletedProcess([], 0, stdout="_write\n", stderr="")
+        with tempfile.TemporaryDirectory() as d:
+            bundle = Path(d) / "Probe.app"
+            bundle.mkdir()
+            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest()))
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+            (bundle / "Probe").write_bytes(b"\xcf\xfa\xed\xfe\0systemUptime\0")
+            with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO):
+                self.assertEqual(check.check(bundle), [
+                    "Probe.app links @selector(systemUptime) but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime"])
+                (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest("NSPrivacyAccessedAPICategorySystemBootTime")))
+                self.assertEqual(check.check(bundle), [])
+
     def test_swiftuis_app_storage_is_user_defaults(self):
         # A bundle that reaches UserDefaults only through @AppStorage links SwiftUI's type, not NSUserDefaults.
         app_storage = "_$s7SwiftUI10AppStorageVMa"
@@ -492,6 +529,16 @@ class BinaryTests(unittest.TestCase):
         self.assertIn("Defaults.appex links OBJC_CLASS_$_NSUserDefaults but doesn't declare NSPrivacyAccessedAPICategoryUserDefaults", result.stderr)
         result = self.run_check("NSPrivacyAccessedAPICategoryUserDefaults", bundle=bundle)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_it_finds_system_uptime_in_a_swift_executable(self):
+        # ProcessInfo.systemUptime is an Objective-C property: no symbol, only its selector's name.
+        source = 'import Foundation\nprint(ProcessInfo.processInfo.systemUptime)\n'
+        bundle = self.swift_bundle(source, "Uptime")
+        self.assertIn("@selector(systemUptime)", check.selectors(bundle / "Uptime"))
+        result = self.run_check(bundle=bundle)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Uptime.appex links @selector(systemUptime) but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime",
+                      result.stderr)
 
     def test_it_finds_app_storage_in_a_swift_executable(self):
         bundle = self.swift_bundle(self.APP_STORAGE, "Storage")
