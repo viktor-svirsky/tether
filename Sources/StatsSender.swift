@@ -255,6 +255,7 @@ final class StatsCenter {
     /// Trims the file, and the screen with it. When the file can't be rewritten, the screen is trimmed
     /// alone, and nothing is sent until the file is.
     private func expireFile(now: Date) {
+        let before = owedRows == nil ? [] : queue.load()
         do {
             rows = try queue.expire(now: now)
             expiryOwed = false
@@ -264,6 +265,31 @@ final class StatsCenter {
             expiryOwed = rows != onFile
             log("stats: couldn't trim the queue: \(error)")
         }
+        keepOwed(of: before)
+    }
+
+    /// After rows were trimmed or expired: what a day's send still owes is what's left of it.
+    private func keepOwed(of before: [StatsRow]) {
+        guard let owed = owedRows else { return }
+        let left = Self.owedLeft(of: before, owed: owed, in: rows)
+        if left > 0 {
+            defaults.set(left, forKey: Stats.owedKey)
+        } else {
+            defaults.removeObject(forKey: Stats.owedKey)
+        }
+    }
+
+    /// How many of the first `owed` rows of `before` are still in `after`, which is `before` with rows
+    /// taken out and new ones added at the end. Trimming keeps the order, so each row of `after` is
+    /// matched to the next equal row of `before`; equal rows are the same to send.
+    static func owedLeft(of before: [StatsRow], owed: Int, in after: [StatsRow]) -> Int {
+        var next = 0, left = 0
+        for row in after {
+            guard let found = before[next...].firstIndex(of: row) else { continue }
+            if found < owed { left += 1 }
+            next = found + 1
+        }
+        return left
     }
 
     var isOn: Bool { Stats.isOn(in: defaults) }
@@ -341,8 +367,10 @@ final class StatsCenter {
             log("stats: couldn't keep \(new.count) rows: the queue still owes a cleanup")
             return
         }
+        let before = owedRows == nil ? [] : queue.load()
         do {
             rows = try queue.append(new, now: now, trim: sending == nil)
+            keepOwed(of: before)
         } catch {
             log("stats: couldn't keep \(new.count) rows: \(error)")
         }

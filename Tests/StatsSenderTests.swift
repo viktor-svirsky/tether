@@ -403,6 +403,33 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(relaunched.rows.count, 1)
     }
 
+    func testWhatADaysSendStillOwesIsWhatsLeftOfItAfterATrim() {
+        let a = StatsTests.crash(day: "2026-10-01"), b = StatsTests.crash(day: "2026-10-10"), c = StatsTests.exits()
+        XCTAssertEqual(StatsCenter.owedLeft(of: [a, b, c], owed: 2, in: [a, b, c]), 2)
+        XCTAssertEqual(StatsCenter.owedLeft(of: [a, b, c], owed: 2, in: [b, c]), 1, "the oldest expired")
+        XCTAssertEqual(StatsCenter.owedLeft(of: [a, b, c], owed: 2, in: [c]), 0, "all of it gone")
+        XCTAssertEqual(StatsCenter.owedLeft(of: [a, b], owed: 2, in: [b, c]), 1, "and a new row at the end isn't owed")
+        XCTAssertEqual(StatsCenter.owedLeft(of: [a, a, b], owed: 2, in: [a, b, a]), 1, "equal rows: the late one isn't owed")
+    }
+
+    func testRowsThatExpireDuringADaysSendLeaveTheNewOnesForTheNextDay() async {
+        let transport = FakeStatsTransport(statuses: [200, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        let old = (0..<60).map { _ in StatsTests.crash(day: "2026-10-03") }
+        stats.add(old + (0..<10).map { _ in StatsTests.crash() }, now: now)
+        _ = await stats.send(now: now)
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20)
+        // The 10 old ones still waiting pass 14 days; a new row comes in.
+        let later = now.addingTimeInterval(2 * 86_400)
+        let late = StatsTests.exits(day: Stats.day(later))
+        stats.add([late], now: later)
+        let result = await stats.send(now: later)
+        XCTAssertEqual(result, .sent(rows: 10), "what's left of what was owed")
+        XCTAssertEqual(stats.rows, [late], "the new row waits")
+        XCTAssertFalse(stats.isDue(now: later))
+    }
+
     func testTurningOffForgetsWhatADaysSendStillOwed() async {
         let transport = FakeStatsTransport(statuses: [200])
         let stats = center(transport)
