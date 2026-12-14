@@ -109,8 +109,10 @@ done
 /usr/bin/plutil -lint "$app/PrivacyInfo.xcprivacy" "$appex/PrivacyInfo.xcprivacy"
 # Both are signed into the app group, read back above, so each one's defaults need its reason. The
 # widgets give only the group's: their executable can't show which suite they open, so first read
-# their source for it (WidgetSourceTests), as CI does, for a build run here by hand.
-python3 "$root/scripts/test_check_privacy_manifest.py" WidgetSourceTests
+# their source for it (WidgetSourceTests), as CI does, for a build run here by hand. With
+# TETHER_GENERATED_PROJECT=1 it also checks the files it reads are the ones the project generated
+# above compiles for the widgets.
+TETHER_GENERATED_PROJECT=1 python3 "$root/scripts/test_check_privacy_manifest.py" WidgetSourceTests
 python3 "$root/scripts/check_privacy_manifest.py" --app-group "$app" "$appex"
 
 mkdir "$work/Payload"

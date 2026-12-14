@@ -1,8 +1,10 @@
 # Tests for check_privacy_manifest.py and the manifests themselves (#429). Run with
 # `python3 scripts/test_check_privacy_manifest.py`, CI runs them too.
 import io
+import json
 import os
 import plistlib
+import posixpath
 import re
 import shutil
 import struct
@@ -1229,6 +1231,72 @@ targets:
             (top / "project.yml").write_text(project.replace("      - Sources/Copy.swift\n", broken))
             with self.subTest(entry=broken), self.assertRaises(AssertionError):
                 self.files(top)
+
+    def compiled_from(self, objects, target="TetherWidgets"):
+        """The files a generated project's objects say Xcode compiles for target, from the project's
+        folder: its Sources build phase, each file's path put together through the groups above it.
+        A file placed some way this can't follow fails, so none is left out."""
+        parent = {child: oid for oid, o in objects.items() if o.get("isa") in ("PBXGroup", "PBXVariantGroup")
+                  for child in o.get("children", [])}
+
+        def path(oid):
+            o = objects[oid]
+            own = o.get("path", "")
+            if o.get("sourceTree") == "SOURCE_ROOT":
+                return posixpath.normpath(own)
+            self.assertEqual(o.get("sourceTree"), "<group>", f"{o.get('name') or own}: a place this can't follow")
+            base = path(parent[oid]) if oid in parent else ""
+            return posixpath.normpath(posixpath.join(base, own)) if own else base
+
+        targets = [o for o in objects.values() if o.get("isa") == "PBXNativeTarget" and o.get("name") == target]
+        self.assertEqual(len(targets), 1, target)
+        phases = [objects[b] for b in targets[0]["buildPhases"] if objects[b].get("isa") == "PBXSourcesBuildPhase"]
+        self.assertEqual(len(phases), 1, f"{target}'s Sources build phase")
+        out = []
+        for b in phases[0].get("files", []):
+            self.assertIn("fileRef", objects[b], objects[b])
+            out.append(path(objects[b]["fileRef"]))
+        return sorted(out)
+
+    def test_it_reads_what_a_generated_project_compiles(self):
+        objects = {
+            "main": {"isa": "PBXGroup", "children": ["widgets", "sources"], "sourceTree": "<group>"},
+            "widgets": {"isa": "PBXGroup", "children": ["widget", "nested", "manifest"], "path": "Widgets", "sourceTree": "<group>"},
+            "nested": {"isa": "PBXGroup", "children": ["flags"], "path": "Nested", "sourceTree": "<group>"},
+            "widget": {"isa": "PBXFileReference", "path": "TetherWidgets.swift", "sourceTree": "<group>"},
+            "flags": {"isa": "PBXFileReference", "path": "Flags.swift", "sourceTree": "<group>"},
+            "manifest": {"isa": "PBXFileReference", "path": "PrivacyInfo.xcprivacy", "sourceTree": "<group>"},
+            # A group with only a name adds nothing to its files' paths.
+            "sources": {"isa": "PBXGroup", "children": ["state"], "name": "Sources", "sourceTree": "<group>"},
+            "state": {"isa": "PBXFileReference", "path": "Sources/WidgetState.swift", "sourceTree": "<group>"},
+            "copy": {"isa": "PBXFileReference", "path": "Sources/Copy.swift", "sourceTree": "SOURCE_ROOT"},
+            "b1": {"isa": "PBXBuildFile", "fileRef": "widget"}, "b2": {"isa": "PBXBuildFile", "fileRef": "flags"},
+            "b3": {"isa": "PBXBuildFile", "fileRef": "state"}, "b4": {"isa": "PBXBuildFile", "fileRef": "copy"},
+            "b5": {"isa": "PBXBuildFile", "fileRef": "manifest"},
+            "compile": {"isa": "PBXSourcesBuildPhase", "files": ["b1", "b2", "b3", "b4"]},
+            "copied": {"isa": "PBXResourcesBuildPhase", "files": ["b5"]},
+            "widgets target": {"isa": "PBXNativeTarget", "name": "TetherWidgets", "buildPhases": ["compile", "copied"]},
+            "app target": {"isa": "PBXNativeTarget", "name": "Tether", "buildPhases": []},
+        }
+        self.assertEqual(self.compiled_from(objects), ["Sources/Copy.swift", "Sources/WidgetState.swift",
+                                                       "Widgets/Nested/Flags.swift", "Widgets/TetherWidgets.swift"])
+        # A file placed relative to something else, like the build folder, fails rather than being skipped.
+        objects["flags"]["sourceTree"] = "BUILT_PRODUCTS_DIR"
+        with self.assertRaises(AssertionError):
+            self.compiled_from(objects)
+
+    def test_the_generated_project_compiles_what_this_reads(self):
+        # build-ipa.sh runs this just after xcodegen generate, with TETHER_GENERATED_PROJECT=1, so the
+        # files this reads are the ones Xcode compiles for the widgets: none of them is missed, and
+        # nothing else is read. Headers aren't compiled on their own, so they're read as well.
+        if os.environ.get("TETHER_GENERATED_PROJECT") != "1":
+            self.skipTest("run xcodegen generate, then this with TETHER_GENERATED_PROJECT=1")
+        pbxproj = ROOT / "Tether.xcodeproj" / "project.pbxproj"
+        self.assertTrue(pbxproj.exists(), "run xcodegen generate first")
+        run = subprocess.run(["/usr/bin/plutil", "-convert", "json", "-o", "-", str(pbxproj)],
+                             capture_output=True, text=True, check=True)
+        read = sorted(f.relative_to(ROOT).as_posix() for f in self.files() if f.suffix not in {".h", ".hpp"})
+        self.assertEqual(self.compiled_from(json.loads(run.stdout)["objects"]), read)
 
     def test_an_exclude_matches_from_its_source_folder(self):
         for inside, pattern, out in [
