@@ -31,6 +31,8 @@ UNGROUPED = "reaches UserDefaults only through its app group's suite but isn't s
 UNREAD = ("is signed into an app group and links UserDefaults, but nothing says whether it reads the group's defaults: "
           "give its reasons for NSPrivacyAccessedAPICategoryUserDefaults in BUNDLE_REASONS, or put it in GROUP_ONLY")
 NEEDS_GROUP = "links NSPrivacyAccessedAPICategoryUserDefaults but doesn't give 1C8F.1, its reasons in BUNDLE_REASONS"
+NOT_READ = ("gives 1C8F.1 for NSPrivacyAccessedAPICategoryUserDefaults, but its reasons in BUNDLE_REASONS say it "
+            "reads only its own defaults")
 
 # BUNDLE_REASONS entries for a bundle whose code was read: one that uses only its own defaults, and
 # one that uses the app group's as well.
@@ -151,6 +153,8 @@ class CheckTests(unittest.TestCase):
             with mock.patch.dict(check.BUNDLE_REASONS, {"Probe.appex": READ_OWN}):
                 # Read to use only its own defaults, it gives CA92.1 alone, in the group too.
                 self.assertEqual(self.probe(d, links, with_reasons("CA92.1")), ([], []))
+                alone, grouped = self.probe(d, links, with_reasons("CA92.1", "1C8F.1"))
+                self.assertEqual((alone, grouped), ([f"Probe.appex {OUTSIDE}"], [f"Probe.appex {NOT_READ}"]))
             with mock.patch.dict(check.BUNDLE_REASONS, {"Probe.appex": READ_BOTH}):
                 _, grouped = self.probe(d, links, with_reasons("CA92.1"))
                 self.assertEqual(grouped, [f"Probe.appex {NEEDS_GROUP}"])
@@ -364,6 +368,9 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), app_group=True), [UNREAD])
                 # Read to use only its own defaults, CA92.1 alone, as for a member that only uses .standard.
                 self.assertEqual(check.problems(links, with_reasons("CA92.1"), READ_OWN, app_group=True), [])
+                # And not the group's as well: being in the group doesn't make it read the group's defaults.
+                self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), READ_OWN, app_group=True),
+                                 [NOT_READ])
                 # Read to use the group's as well, both.
                 self.assertEqual(check.problems(links, with_reasons("CA92.1"), READ_BOTH, app_group=True), [NEEDS_GROUP])
                 self.assertEqual(check.problems(links, with_reasons("1C8F.1"), READ_BOTH, app_group=True), [own])
@@ -1089,10 +1096,76 @@ class WidgetSourceTests(unittest.TestCase):
     ]
 
     @staticmethod
-    def code(text):
-        """text's lines less those that are only a // comment. A line comment ends at the line's end,
-        and one that starts a line can't be inside code, so dropping it hides nothing a build runs."""
-        return [line for line in text.splitlines() if not line.lstrip().startswith("//")]
+    def comment_lines(text):
+        """The numbers, from 0, of text's lines whose first thing is a // comment, read the way Swift
+        reads them: a // inside a string, a multiline one's lines included, isn't a comment, and
+        code in a string's interpolation is read as code, its own strings and parentheses too.
+        A /* */ comment's lines count as code, which only ever pins more."""
+        out, line, i, n = set(), 0, 0, len(text)
+        start = True  # Nothing but spaces yet on this line, outside a string.
+        # What's open: ("code", parentheses open in an interpolation) or ("string", #s, multiline).
+        stack = [("code", 0)]
+        while i < n:
+            c, top = text[i], stack[-1]
+            if c == "\n":
+                line, start, i = line + 1, top[0] == "code", i + 1
+                if top[0] == "string" and not top[2]:
+                    stack.pop()  # A one-line string can't go on, so a broken one ends here.
+                    start = True
+                continue
+            if top[0] == "code":
+                if text.startswith("//", i):
+                    if start:
+                        out.add(line)
+                    i = text.find("\n", i)
+                    i = n if i < 0 else i
+                    continue
+                if text.startswith("/*", i):
+                    depth, i, start = 1, i + 2, False
+                    while i < n and depth:
+                        if text.startswith("/*", i):
+                            depth, i = depth + 1, i + 2
+                        elif text.startswith("*/", i):
+                            depth, i = depth - 1, i + 2
+                        else:
+                            line, i = line + (text[i] == "\n"), i + 1
+                    continue
+                if not c.isspace():
+                    start = False
+                hashes = len(text[i:]) - len(text[i:].lstrip("#"))
+                if text.startswith('"', i + hashes):
+                    multiline = text.startswith('"""', i + hashes)
+                    stack.append(("string", hashes, multiline))
+                    i += hashes + (3 if multiline else 1)
+                    continue
+                if c == "(" and len(stack) > 1:
+                    stack[-1] = ("code", top[1] + 1)
+                elif c == ")" and len(stack) > 1:
+                    if top[1] == 0:
+                        stack.pop()  # The interpolation ends, back in its string.
+                    else:
+                        stack[-1] = ("code", top[1] - 1)
+                i += max(hashes, 1)
+                continue
+            _, hashes, multiline = top
+            escape = "\\" + "#" * hashes
+            if text.startswith(escape + "(", i):
+                stack.append(("code", 0))
+                i += len(escape) + 1
+            elif text.startswith(escape, i):
+                i += len(escape) + 1
+            elif text.startswith(('"""' if multiline else '"') + "#" * hashes, i):
+                stack.pop()
+                i += (3 if multiline else 1) + hashes
+            else:
+                i += 1
+        return out
+
+    @classmethod
+    def code(cls, text):
+        """text's lines less those that are only a // comment, which hide nothing a build runs."""
+        comments = cls.comment_lines(text)
+        return [line for number, line in enumerate(text.splitlines()) if number not in comments]
 
     def files(self):
         """The files the generated project compiles for the widget target, as paths in the checkout."""
@@ -1125,6 +1198,9 @@ class WidgetSourceTests(unittest.TestCase):
 
         targets = [o for o in objects.values() if o.get("isa") == "PBXNativeTarget" and o.get("name") == target]
         self.assertEqual(len(targets), 1, target)
+        # A synchronized folder's files are compiled without a build file each, so this couldn't list them.
+        self.assertFalse(targets[0].get("fileSystemSynchronizedGroups"),
+                         f"{target} compiles a synchronized folder, whose files this can't list")
         phases = [objects[b] for b in targets[0]["buildPhases"] if objects[b].get("isa") == "PBXSourcesBuildPhase"]
         self.assertEqual(len(phases), 1, f"{target}'s Sources build phase")
         out = []
@@ -1159,6 +1235,12 @@ class WidgetSourceTests(unittest.TestCase):
         objects["flags"]["sourceTree"] = "BUILT_PRODUCTS_DIR"
         with self.assertRaises(AssertionError):
             self.compiled_from(objects)
+        objects["flags"]["sourceTree"] = "<group>"
+        # So does a target that also compiles a synchronized folder, whose files have no build file.
+        objects["synced"] = {"isa": "PBXFileSystemSynchronizedRootGroup", "path": "Widgets/More", "sourceTree": "<group>"}
+        objects["widgets target"]["fileSystemSynchronizedGroups"] = ["synced"]
+        with self.assertRaisesRegex(AssertionError, "synchronized folder"):
+            self.compiled_from(objects)
 
     def test_the_widgets_ask_for_the_group_they_are_signed_into(self):
         # build-ipa.sh signs both bundles into the app's TetherAppGroup and checks the widgets'
@@ -1180,6 +1262,20 @@ class WidgetSourceTests(unittest.TestCase):
                                    'let b = UserDefaults.standard // y\n"//"; UserDefaults.standard\n'),
                          ["let a = 1", "let b = UserDefaults.standard // y", '"//"; UserDefaults.standard'])
         self.assertFalse([line for _, line in self.PINNED if line.startswith("//")])
+
+    def test_a_line_in_a_string_is_kept(self):
+        # In a multiline string, // is text, and an interpolation on that line runs.
+        read = 'let s = """\n// \\(UserDefaults.standard.string(forKey: "k") ?? "")\n"""\n// gone\nlet t = 1\n'
+        self.assertEqual(self.code(read), ['let s = """', '// \\(UserDefaults.standard.string(forKey: "k") ?? "")',
+                                           '"""', "let t = 1"])
+        # A raw string's too, and its interpolation's own string and parentheses don't end it early.
+        raw = 'let r = #"""\n// \\#(f("x)")) \\(y) "\n"""#\n    // gone\n'
+        self.assertEqual(self.code(raw), ['let r = #"""', '// \\#(f("x)")) \\(y) "', '"""#'])
+        # A comment inside an interpolation spans to its line's end, and the string goes on after it.
+        nested = 'let u = """\n\\(a // x\n)\n// in the string\n"""\n// gone\n'
+        self.assertEqual(self.code(nested), ['let u = """', "\\(a // x", ")", "// in the string", '"""'])
+        # A one-line string ends with its line, so a comment on the next is still one.
+        self.assertEqual(self.code('let v = "open\n// gone\n/* kept */\n'), ['let v = "open', "/* kept */"])
 
     def test_every_line_that_could_reach_defaults_is_pinned(self):
         found = [

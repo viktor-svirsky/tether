@@ -392,6 +392,10 @@ def problems(symbols, manifest, reasons=None, app_group=False, group_only=False)
                    "only through its app group's suite")
     if not app_group and APP_GROUP_REASON in given:
         out.append(f"gives {APP_GROUP_REASON} for {defaults} but isn't signed into an app group")
+    # Read to use only its own defaults, being in the group doesn't make the group's reason true.
+    elif defaults in reasons and APP_GROUP_REASON in given and APP_GROUP_REASON not in reasons[defaults]:
+        out.append(f"gives {APP_GROUP_REASON} for {defaults}, but its reasons in BUNDLE_REASONS say it reads "
+                   "only its own defaults")
     for category, wanted in sorted(reasons.items()):
         missing = set(wanted) - reasons_for(manifest, category)
         if category == defaults and not group_only:
