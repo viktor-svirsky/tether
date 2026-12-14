@@ -42,10 +42,14 @@ those it sees, wherever they're passed afterwards.
 UserDefaults has a reason for each store: CA92.1 for a bundle's own defaults, UserDefaults.standard
 or a suite only it uses, and 1C8F.1 for a suite its app group shares. The executable can't always say
 which a bundle uses: a suite's initWithSuiteName: is the same for both kinds, and SwiftUI's AppStorage
-doesn't show its store at all. So a bundle that links UserDefaults counts as using both it could: it
-gives CA92.1, and 1C8F.1 too when it's signed into an app group. One that isn't can't use a group's
-defaults, so it doesn't give 1C8F.1. The check can't see which keys a bundle reads, so AC6B.1, for
-the managed configuration keys alone, doesn't stand in for CA92.1.
+doesn't show its store at all. So a bundle that links UserDefaults gives CA92.1, since it could be
+reading its own. Being signed into an app group doesn't mean it reads the group's: 1C8F.1 is for
+access to the shared defaults, not for belonging to the group. So which reasons a bundle in an app
+group gives comes from reading its code: its UserDefaults reasons in BUNDLE_REASONS, or GROUP_ONLY
+below. A bundle in an app group that links UserDefaults and has neither fails, until someone reads
+its code and says which store it uses. One that isn't in an app group can't use a group's defaults,
+so it doesn't give 1C8F.1. The check can't see which keys a bundle reads, so AC6B.1, for the managed
+configuration keys alone, doesn't stand in for CA92.1.
 
 The one exception is a bundle in GROUP_ONLY, whose code was read to reach UserDefaults only through
 its app group's suite: it gives 1C8F.1 and no other reason. That holds only while its executable
@@ -164,9 +168,12 @@ LINKS = {
 # - C617.1, metadata "of files inside the app container": the log's size, in Caches (DebugLog).
 # - 35F9.1, boot time "to measure the amount of time that has elapsed between events that occurred
 #   within the app or to perform calculations to enable timers": the Go runtime's clock.
-# UserDefaults' reasons are the same for every bundle: see the top.
+# - CA92.1 and 1C8F.1 for UserDefaults: the Settings and Notifications screens keep their choices in
+#   the app's own defaults (@AppStorage), and the app writes the widgets' state to the app group's
+#   (WidgetState.save and markAlive, through SharedGroup.defaults). See the top.
 BUNDLE_REASONS = {
     "Tether.app": {
+        "NSPrivacyAccessedAPICategoryUserDefaults": {"CA92.1", "1C8F.1"},
         "NSPrivacyAccessedAPICategoryFileTimestamp": {"C617.1"},
         "NSPrivacyAccessedAPICategorySystemBootTime": {"35F9.1"},
     },
@@ -372,9 +379,13 @@ def problems(symbols, manifest, reasons=None, app_group=False, group_only=False)
     if defaults in linked and defaults in have:
         if not group_only and OWN_DEFAULTS_REASON not in given:
             out.append(f"links UserDefaults but doesn't give {OWN_DEFAULTS_REASON}, its own defaults' reason, for {defaults}")
-        if app_group and APP_GROUP_REASON not in given:
+        if group_only and app_group and APP_GROUP_REASON not in given:
             out.append(f"is signed into an app group but doesn't give {APP_GROUP_REASON}, "
                        f"the group's defaults' reason, for {defaults}")
+        # In an app group, the group's reason comes from reading the code, not from the signature.
+        if app_group and not group_only and defaults not in reasons:
+            out.append(f"is signed into an app group and links UserDefaults, but nothing says whether it reads the "
+                       f"group's defaults: give its reasons for {defaults} in BUNDLE_REASONS, or put it in GROUP_ONLY")
     # 1C8F.1 alone: any other reason would say it reads another store, or keys it doesn't.
     if group_only and given - {APP_GROUP_REASON}:
         out.append(f"gives {', '.join(sorted(given - {APP_GROUP_REASON}))} for {defaults} but reaches UserDefaults "
@@ -382,7 +393,10 @@ def problems(symbols, manifest, reasons=None, app_group=False, group_only=False)
     if not app_group and APP_GROUP_REASON in given:
         out.append(f"gives {APP_GROUP_REASON} for {defaults} but isn't signed into an app group")
     for category, wanted in sorted(reasons.items()):
-        missing = sorted(set(wanted) - reasons_for(manifest, category))
+        missing = set(wanted) - reasons_for(manifest, category)
+        if category == defaults and not group_only:
+            missing.discard(OWN_DEFAULTS_REASON)  # Asked for above already.
+        missing = sorted(missing)
         if category in linked and category in have and missing:
             out.append(f"links {category} but doesn't give {', '.join(missing)}, its reasons in BUNDLE_REASONS")
     return out
