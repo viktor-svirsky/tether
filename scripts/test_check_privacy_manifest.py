@@ -218,7 +218,7 @@ class CheckTests(unittest.TestCase):
                 for path in inputs:
                     self.assertTrue((ROOT / path).exists(), path)
                 # How it's built counts as much as its code: a new framework or flag can reach an API.
-                for path in ["project.yml", "scripts/build-ipa.sh"]:
+                for path in ["project.yml", "scripts/build-ipa.sh", ".github/actions/build-tools/action.yml"]:
                     self.assertIn(path, inputs)
         self.assertIn("scripts/build-wireguard.sh", check.BUNDLE_INPUTS["Tether.app"])
         self.assertEqual(set(check.BUNDLE_INPUTS), set(check.REVIEWED))
@@ -713,6 +713,21 @@ class EntryShapeTests(unittest.TestCase):
             with mock.patch.object(check.subprocess, "run", return_value=nothing):
                 self.assertEqual(check.check(bundle), ["Probe.app: nm found no imported symbols in Probe"])
 
+    def test_it_reads_every_slice_of_a_universal_executable(self):
+        # nm prints each slice under a line naming it, and only the host's slice without -arch all.
+        said = ("\n/tmp/Probe.app/Probe (for architecture x86_64):\n_statfs\n_write\n"
+                "\n/tmp/Probe.app/Probe (for architecture arm64):\n_write\n_mach_absolute_time\n")
+        run = subprocess.CompletedProcess([], 0, stdout=said, stderr="")
+        with mock.patch.object(check.subprocess, "run", return_value=run) as nm:
+            symbols = check.undefined_symbols(Path("/tmp/Probe.app/Probe"))
+        self.assertEqual(nm.call_args.args[0], ["xcrun", "nm", "-u", "-j", "-arch", "all", "/tmp/Probe.app/Probe"])
+        self.assertEqual(symbols, ["_statfs", "_write", "_write", "_mach_absolute_time"])
+        self.assertEqual(set(check.needed(symbols)), {"NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategorySystemBootTime"})
+        # A thin executable's output has no such lines.
+        run.stdout = "_stat\n_write\n"
+        with mock.patch.object(check.subprocess, "run", return_value=run):
+            self.assertEqual(check.undefined_symbols(Path("Probe")), ["_stat", "_write"])
+
     def test_when_nm_fails_its_stderr_names_the_bundle(self):
         failed = subprocess.CompletedProcess([], 1, stdout="", stderr="nm: error: Probe: truncated or malformed object\n")
         with tempfile.TemporaryDirectory() as d:
@@ -830,6 +845,19 @@ class BinaryTests(unittest.TestCase):
         self.assertEqual(check.selectors(self.bundle / "Probe"), [])
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_it_finds_what_only_another_slice_of_a_universal_executable_links(self):
+        # statfs only in the Intel slice: the runner is an Apple silicon Mac, so nm's own slice lacks it.
+        source = ("#include <sys/mount.h>\nint main(void) {\n#if defined(__x86_64__)\n"
+                  "    struct statfs s; return statfs(\"/\", &s);\n#else\n    return 0;\n#endif\n}\n")
+        (self.dir / "universal.c").write_text(source)
+        subprocess.run(["xcrun", "clang", "-arch", "arm64", "-arch", "x86_64", "-o", str(self.bundle / "Probe"),
+                        str(self.dir / "universal.c")], check=True)
+        found = check.needed(check.undefined_symbols(self.bundle / "Probe"))
+        self.assertEqual(found.get("NSPrivacyAccessedAPICategoryDiskSpace"), ["statfs"], found)
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Probe.app links statfs but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace", result.stderr)
 
     def test_it_finds_app_storage_in_a_swift_executable(self):
         bundle = self.swift_bundle(self.APP_STORAGE, "Storage")

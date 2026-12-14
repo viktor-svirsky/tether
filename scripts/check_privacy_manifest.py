@@ -88,10 +88,11 @@ REVIEWED = {
 }
 
 # Bundle: what its executable is built from: project.yml's sources for its target and the build
-# settings themselves (project.yml, and the scripts that build the IPA), so a change to how it's
-# built, like a new framework or flag, voids an approval too. For the app also the Go server it links
+# settings themselves (project.yml, the script that builds the IPA, and the action that pins the
+# Xcode, Go and XcodeGen versions), so a change to how it's built, like a new framework, flag or
+# Xcode, voids an approval too. For the app also the Go server it links
 # (WireGuard/, with go.mod and go.sum for its dependencies) and the script that builds it.
-BUILD = ("project.yml", "scripts/build-ipa.sh")
+BUILD = ("project.yml", "scripts/build-ipa.sh", ".github/actions/build-tools/action.yml")
 BUNDLE_INPUTS = {
     "Tether.app": ("Sources", "WireGuard", "scripts/build-wireguard.sh", *BUILD),
     "TetherWidgets.appex": ("Widgets", "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift", *BUILD),
@@ -387,13 +388,16 @@ def read_plist(path):
 
 
 def undefined_symbols(executable):
-    """The executable's undefined symbols. When nm fails, what it said on stderr, like a file it
-    couldn't open or a format it couldn't read, comes out in a ValueError naming the file."""
-    run = subprocess.run(["xcrun", "nm", "-u", "-j", str(executable)], capture_output=True, text=True)
+    """The executable's undefined symbols, from every slice of a universal one: without -arch all,
+    nm reads only the slice for the Mac it runs on. When nm fails, what it said on stderr, like a file
+    it couldn't open or a format it couldn't read, comes out in a ValueError naming the file."""
+    run = subprocess.run(["xcrun", "nm", "-u", "-j", "-arch", "all", str(executable)], capture_output=True, text=True)
     if run.returncode != 0:
         said = run.stderr.strip() or "nothing on stderr"
         raise ValueError(f"nm failed on {executable.name} with status {run.returncode}: {said}")
-    return run.stdout.split()
+    # A universal file's slices each start with a line naming the file and the slice's architecture.
+    lines = [line.strip() for line in run.stdout.splitlines()]
+    return [line for line in lines if line and not (" (for architecture " in line and line.endswith("):"))]
 
 
 def bundle_executable(bundle, name):
