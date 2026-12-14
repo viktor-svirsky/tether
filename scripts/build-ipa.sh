@@ -115,24 +115,31 @@ done
 # plistlib skips XML elements it doesn't know, so the check below is no proof of that on its own.
 # macOS's plutil by its path, since a Swift toolchain on PATH can bring another one.
 /usr/bin/plutil -lint "$app/PrivacyInfo.xcprivacy" "$appex/PrivacyInfo.xcprivacy"
-# Both are signed into the app group, read back above, so each one's defaults need its reason. The
-# widgets give only the group's: their executable can't show which suite they open, so first read
-# their source for it (WidgetSourceTests). TETHER_GENERATED_PROJECT=1 has it take the files the
-# widgets compile from the project generated above, and they're checked against what the build used:
-# the Swift files Xcode handed the compiler, generated ones included, and the objects
-# LD_GENERATE_MAP_FILE had the linker list, which may hold nothing else but Xcode's own.
+# Both are signed into the app group, read back above, so each one's defaults need its reason. While
+# the widgets are GROUP_ONLY they give only the group's: their executable can't show which suite they
+# open, so first read their source for it (WidgetSourceTests). TETHER_GENERATED_PROJECT=1 has it take
+# the files the widgets compile from the project generated above, and they're checked against what
+# the build used: the Swift files Xcode handed the compiler, generated ones included, and the objects
+# LD_GENERATE_MAP_FILE had the linker list, which may hold nothing else but Xcode's own. Widgets that
+# give their own store's reason too need none of it.
 one() { # The one file under the build named $1.
     local found
     found=$(find "$work/dd" -name "$1")
     [[ -n $found && $found != *$'\n'* ]] || { echo "the build has no one $1: '$found'" >&2; exit 1; }
     echo "$found"
 }
-swiftfiles=$(one TetherWidgets.SwiftFileList)
-linkmap=$(one 'TetherWidgets-LinkMap-*-arm64.txt')
-developer=$(xcode-select -p)
-[[ -d $developer/Platforms/iPhoneOS.platform ]] || { echo "'$developer' isn't Xcode's developer folder" >&2; exit 1; }
-TETHER_GENERATED_PROJECT=1 TETHER_WIDGET_SWIFT_FILES=$swiftfiles TETHER_WIDGET_LINK_MAP=$linkmap \
-    TETHER_DEVELOPER_DIR=$developer python3 "$root/scripts/test_check_privacy_manifest.py" WidgetSourceTests
+# 0 is GROUP_ONLY and 1 isn't. Anything else is the check failing, which mustn't read as "skip it".
+grouponly=0
+python3 "$root/scripts/check_privacy_manifest.py" --group-only TetherWidgets.appex || grouponly=$?
+(( grouponly <= 1 )) || { echo "can't tell whether the widgets are GROUP_ONLY" >&2; exit 1; }
+if (( grouponly == 0 )); then
+    swiftfiles=$(one TetherWidgets.SwiftFileList)
+    linkmap=$(one 'TetherWidgets-LinkMap-*-arm64.txt')
+    developer=$(xcode-select -p)
+    [[ -d $developer/Platforms/iPhoneOS.platform ]] || { echo "'$developer' isn't Xcode's developer folder" >&2; exit 1; }
+    TETHER_GENERATED_PROJECT=1 TETHER_WIDGET_SWIFT_FILES=$swiftfiles TETHER_WIDGET_LINK_MAP=$linkmap \
+        TETHER_DEVELOPER_DIR=$developer python3 "$root/scripts/test_check_privacy_manifest.py" WidgetSourceTests
+fi
 python3 "$root/scripts/check_privacy_manifest.py" --app-group "$app" "$appex"
 
 mkdir "$work/Payload"

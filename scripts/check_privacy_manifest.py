@@ -552,10 +552,17 @@ def check(bundle, app_group=False):
 
 
 def main(args):
+    if args[:1] == ["--group-only"]:
+        # Whether a bundle is in GROUP_ONLY, for build-ipa.sh: only then does its manifest rest on
+        # the source audit (WidgetSourceTests), so only then does the build run it.
+        if len(args) != 2:
+            print("usage: check_privacy_manifest.py --group-only <bundle name>", file=sys.stderr)
+            return 2
+        return 0 if args[1] in GROUP_ONLY else 1
     app_group = "--app-group" in args
     bundles = [a for a in args if a != "--app-group"]
     if not bundles:
-        print("usage: check_privacy_manifest.py [--app-group] <bundle>...", file=sys.stderr)
+        print("usage: check_privacy_manifest.py [--app-group] <bundle>... | --group-only <bundle name>", file=sys.stderr)
         return 2
     errors = []
     for b in bundles:

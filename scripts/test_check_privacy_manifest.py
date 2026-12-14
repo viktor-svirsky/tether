@@ -182,6 +182,20 @@ class CheckTests(unittest.TestCase):
                 m = plistlib.loads((ROOT / path / "PrivacyInfo.xcprivacy").read_bytes())
                 self.assertEqual(check.LINKS[name], check.declared(m))
 
+    def test_it_says_which_bundles_rest_on_the_source_audit(self):
+        # build-ipa.sh runs WidgetSourceTests only for a GROUP_ONLY bundle: one that gives CA92.1 too
+        # declares its own store and needs no proof it has none.
+        self.assertEqual(check.main(["--group-only", "TetherWidgets.appex"]), 0)
+        self.assertEqual(check.main(["--group-only", "Tether.app"]), 1)
+        with mock.patch.object(check, "GROUP_ONLY", set()):
+            self.assertEqual(check.main(["--group-only", "TetherWidgets.appex"]), 1)
+        with mock.patch("sys.stderr", new_callable=io.StringIO):
+            self.assertEqual(check.main(["--group-only"]), 2)
+            self.assertEqual(check.main(["--group-only", "a", "b"]), 2)
+        # And the script asks before it runs the audit.
+        script = (ROOT / "scripts" / "build-ipa.sh").read_text()
+        self.assertLess(script.index("--group-only TetherWidgets.appex"), script.index("WidgetSourceTests\n"))
+
     def test_check_fails_a_bundle_whose_selectors_it_stops_reading(self):
         # The class import alone links UserDefaults, so LINKS can't catch selectors going unread in an
         # iOS executable: SENDS names one each bundle sends, which has to be read from __objc_methname.
@@ -1117,7 +1131,7 @@ class WidgetSourceTests(unittest.TestCase):
         ("Sources/WidgetState.swift", "return saved.fresh(alive: defaults?.object(forKey: aliveKey) as? Date, now: now)"),
         ("Sources/WidgetState.swift", "SharedGroup.defaults?.set(now, forKey: aliveKey)"),
         ("Sources/WidgetState.swift", "SharedGroup.defaults?.set(try? JSONEncoder().encode(self), forKey: Self.key)"),
-        ("Sources/WidgetState.swift", "nonisolated(unsafe) static let defaults = UserDefaults(suiteName: id)"),
+        ("Sources/WidgetState.swift", "nonisolated(unsafe) static let defaults = available ? UserDefaults(suiteName: id) : nil"),
     ]
 
     # Words after which Swift reads a / as a regex literal's start rather than division.
@@ -1577,7 +1591,10 @@ class WidgetSourceTests(unittest.TestCase):
         # build asked for, or the one a signer renamed it to.
         state = "\n".join(self.code((ROOT / "Sources" / "WidgetState.swift").read_text()))
         group = state[state.index("enum SharedGroup {"):]
-        self.assertIn("static let defaults = UserDefaults(suiteName: id)", group)
+        # Only with the group's container: without it a suite name opens the process's own store.
+        self.assertIn("static let defaults = available ? UserDefaults(suiteName: id) : nil", group)
+        self.assertIn("static let available = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil", group)
+        self.assertEqual(group.count("static let available"), 1)
         # And SharedGroup.id is group(in:)'s answer as it is, for the bundle and then its app: the
         # whole of it, so nothing can change the name on the way.
         self.assertIn("""
@@ -1605,7 +1622,6 @@ class WidgetSourceTests(unittest.TestCase):
 """, group)
         self.assertEqual(group.count("static let id"), 1)
         self.assertEqual(group.count("suiteName:"), 1, "the one suite")
-        self.assertIn("forSecurityApplicationGroupIdentifier: id)", group)
 
 if __name__ == "__main__":
     unittest.main()

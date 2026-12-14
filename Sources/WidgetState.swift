@@ -151,11 +151,13 @@ enum SharedGroup {
         return requested(infos.first)
     }
 
-    /// UserDefaults is thread-safe (Apple documents it so), but the SDK doesn't mark it Sendable.
-    nonisolated(unsafe) static let defaults = UserDefaults(suiteName: id)
-
     /// The signature really carries the group. Without it `UserDefaults(suiteName:)` still gives a
     /// store, but each process its own, so the widgets would say Stopped for ever: a signer that
     /// drops the entitlement (some do, with their own profile) is told apart by the container.
     static let available = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil
+
+    /// The group's store, and none without the group: the store a suite name opens then is the
+    /// process's own, which isn't what the privacy manifests give a reason for (#429).
+    /// UserDefaults is thread-safe (Apple documents it so), but the SDK doesn't mark it Sendable.
+    nonisolated(unsafe) static let defaults = available ? UserDefaults(suiteName: id) : nil
 }
