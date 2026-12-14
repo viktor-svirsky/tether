@@ -182,6 +182,27 @@ class CheckTests(unittest.TestCase):
                 m = plistlib.loads((ROOT / path / "PrivacyInfo.xcprivacy").read_bytes())
                 self.assertEqual(check.LINKS[name], check.declared(m))
 
+    def test_check_fails_a_bundle_whose_selectors_it_stops_reading(self):
+        # The class import alone links UserDefaults, so LINKS can't catch selectors going unread in an
+        # iOS executable: SENDS names one each bundle sends, which has to be read from __objc_methname.
+        defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
+        suite = "@selector(initWithSuiteName:)"
+        links = ["_OBJC_CLASS_$_NSUserDefaults"]
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(check.SENDS, {"Probe.appex": {suite}}), \
+                mock.patch.dict(check.LINKS, {"Probe.appex": {defaults}}), \
+                mock.patch.dict(check.BUNDLE_REASONS, {"Probe.appex": READ_OWN}):
+            alone, _ = self.probe(d, links, with_reasons("CA92.1"))
+            self.assertEqual(alone, [f"Probe.appex doesn't send {suite}, which SENDS says it does"])
+            bundle = Path(d) / "Probe.appex"
+            (bundle / "Probe").write_bytes(macho({"__objc_methname": b"initWithSuiteName:\0dataForKey:\0"}))
+            linked = subprocess.CompletedProcess([], 0, stdout="".join(f"{s}\n" for s in links), stderr="")
+            with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO):
+                self.assertEqual(check.check(bundle), [])
+        # Both of Tether's bundles open the app group's suite by name.
+        self.assertEqual(set(check.SENDS), {"Tether.app", "TetherWidgets.appex"})
+        for name, sent in check.SENDS.items():
+            self.assertEqual(sent, {suite}, name)
+
     def test_check_counts_getattrlist_in_both_categories(self):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         linked = subprocess.CompletedProcess([], 0, stdout="_getattrlist\n", stderr="")
@@ -1357,6 +1378,10 @@ class WidgetSourceTests(unittest.TestCase):
             # The developer folder may be a link to the one the linker names, or the other way round.
             if i == "linker synthesized" or any(i.startswith(d.rstrip("/") + "/") for d in (developer, os.path.realpath(developer))):
                 continue
+            # A system library the SDK re-exports is listed by the name iOS loads it from, which
+            # only the system has: a library a bundle brought would be under @rpath or the bundle.
+            if i.startswith(("/usr/lib/", "/System/Library/")) and not i.endswith((".a", ".o", ")")):
+                continue
             head, name = posixpath.split(i)
             if (head + "/").endswith(self.OBJECTS) and name.endswith(".o") and name[:-2] in stems:
                 continue
@@ -1370,15 +1395,17 @@ class WidgetSourceTests(unittest.TestCase):
                 f"[  1] {objects}WidgetState.o\n[  2] {objects}TetherWidgets.o\n"
                 f"[  3] {dev}/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/WidgetKit.framework/WidgetKit.tbd\n"
                 f"[  4] {dev}/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/libswiftCompatibility56.a(Task.o)\n"
-                f"# Sections:\n# Address\tSize\tSegment\tSection\n[  5] not an input\n")
+                f"[  5] /usr/lib/system/libsystem_c.dylib\n[  6] /System/Library/PrivateFrameworks/UIKitCore.framework/UIKitCore\n"
+                f"# Sections:\n# Address\tSize\tSegment\tSection\n[  7] not an input\n")
         inputs = self.linked(text)
-        self.assertEqual(len(inputs), 5)
+        self.assertEqual(len(inputs), 7)
         sources = [ROOT / "Sources" / "WidgetState.swift", ROOT / "Widgets" / "TetherWidgets.swift"]
         self.assertEqual(self.unread(inputs, sources, dev), [])
         # An object from a file this didn't read, an object from elsewhere that has a read file's
         # name, and a library from outside Xcode are each code this never saw.
         for extra in [f"{objects}GeneratedCode.o", "/tmp/other/Objects-normal/arm64/WidgetState.o",
-                      "/usr/local/lib/libsuite.a(suite.o)", f"{objects}WidgetState.swift"]:
+                      "/usr/local/lib/libsuite.a(suite.o)", f"{objects}WidgetState.swift",
+                      "@rpath/Suite.framework/Suite", "/usr/lib/libsuite.a", "/usr/lib/libsuite.a(suite.o)"]:
             with self.subTest(extra=extra):
                 self.assertEqual(self.unread(inputs + [extra], sources, dev), [extra])
         with self.assertRaisesRegex(AssertionError, "share a name"):

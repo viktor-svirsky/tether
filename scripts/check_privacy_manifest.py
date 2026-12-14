@@ -163,6 +163,15 @@ LINKS = {
     "TetherWidgets.appex": {"NSPrivacyAccessedAPICategoryUserDefaults"},
 }
 
+# Bundle: selectors its executable sends today, read from __objc_methname. The class import alone
+# puts a bundle in UserDefaults, so if reading selectors stopped working on an iOS build, LINKS would
+# still pass and a selector outside GROUP_ONLY_SYMBOLS would go unseen. Both open the app group's
+# suite by name (SharedGroup.defaults), so both have to show it.
+SENDS = {
+    "Tether.app": {"@selector(initWithSuiteName:)"},
+    "TetherWidgets.appex": {"@selector(initWithSuiteName:)"},
+}
+
 # Bundle: for a category it links, the reasons its manifest has to give, from reading its calls, when
 # the symbol alone can't tell which reason applies. In Apple's words, for the app:
 # - C617.1, metadata "of files inside the app container": the log's size, in Caches (DebugLog).
@@ -537,6 +546,7 @@ def check(bundle, app_group=False):
     linked = [f"{c} ({', '.join(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
     out = [f"doesn't link {category}, which LINKS says it does" for category in sorted(LINKS.get(bundle.name, set()) - set(found))]
+    out += [f"doesn't send {s}, which SENDS says it does" for s in sorted(SENDS.get(bundle.name, set()) - set(symbols))]
     out += problems(symbols, manifest, BUNDLE_REASONS.get(bundle.name), app_group, bundle.name in GROUP_ONLY)
     return [f"{bundle.name} {p}" for p in out]
 
