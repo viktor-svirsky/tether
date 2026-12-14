@@ -19,17 +19,12 @@ A category counts as declared only when its reasons are a nonempty list of Apple
 category that an app like Tether can use.
 
 The check has no exceptions, so what it reads can't go stale. Where a symbol can't say which
-category a call falls in, the check either counts it anyway or has the bundle say, from reading its
-code, and fails a bundle that doesn't:
+category a call falls in, the check counts it in each it could be:
 - getattrlist and its variants are in two categories, file timestamp and disk space, and which one a
-  call falls in depends on the attributes it asks for, which the symbol doesn't show. So a bundle that
-  links one has to say which, from reading those calls, in GETATTRLIST_CATEGORIES, and declare just
-  those, since Apple wants the declared reasons to match the use. One that doesn't say fails, however
-  much it declares, so a new call is read before it ships. Since a bundle can add a call that reads
-  something else without changing what it links, each entry is tied to the calls it was read from:
-  the tests list every getattrlist in each bundle's code with the attributes it names, work out
-  the categories from those, and fail on a new call or attribute until it's read. Neither bundle
-  links one today.
+  call falls in depends on the attributes it asks for, which the symbol doesn't show. A call can
+  start asking for others without the link changing, in Tether's code or in a Go module or runtime
+  it builds with, so no reading of today's calls stays true. A bundle that links one counts as in
+  both and declares both. Neither bundle links one today.
 - A selector doesn't say whose method it is, so it counts as a call to Apple's. A class of Tether's
   that has a method by one of those names can give it another Objective-C name with @objc(...).
   Another of Apple's classes can share one too: boolForKey: is NSUbiquitousKeyValueStore's as well
@@ -125,12 +120,6 @@ MANGLED = {
 # The symbols in two categories, and their categories: see the top.
 SHARED = {"getattrlist", "fgetattrlist", "getattrlistat"}
 SHARED_CATEGORIES = ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategoryFileTimestamp")
-# Bundle: which of SHARED_CATEGORIES its getattrlist calls fall in, from the attributes they ask for.
-# Neither bundle links getattrlist today, so there's no entry, and one that starts to fails until
-# someone reads the calls and adds it. The tests tie each entry to those calls and the attributes
-# they name (GETATTRLIST_CALLS), so a new call, or an old one asking for something else, fails there
-# until it's read too, even when the bundle already links getattrlist.
-GETATTRLIST_CATEGORIES = {}
 
 # Apple's reasons for UserDefaults, by store: see the top. "own" is "only accessible to the app
 # itself", and "app group" is shared within the app group, as the widgets' state is.
@@ -185,13 +174,13 @@ def name(symbol):
     return symbol.split("$", 1)[0]
 
 
-def needed(symbols, shared=SHARED_CATEGORIES):
+def needed(symbols):
     """Each category the symbols put an executable in, with the symbols that did. A shared symbol
-    puts it in the categories shared says, both unless the bundle has said which."""
+    puts it in both of its categories."""
     names = {name(s) for s in symbols}
     found = {category: sorted(names & apis) for category, apis in CATEGORIES.items() if names & apis}
     for symbol in sorted(names & SHARED):
-        for category in shared:
+        for category in SHARED_CATEGORIES:
             found[category] = sorted(set(found.get(category, [])) | {symbol})
     for category, parts in MANGLED.items():
         for part, label in parts.items():
@@ -302,10 +291,9 @@ def reasons_for(manifest, category):
     }
 
 
-def problems(symbols, manifest, stores=None, reasons=None, attributes=None):
+def problems(symbols, manifest, stores=None, reasons=None):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
-    stores, reasons and attributes are the bundle's entries in DEFAULTS_STORES, BUNDLE_REASONS and
-    GETATTRLIST_CATEGORIES."""
+    stores and reasons are the bundle's entries in DEFAULTS_STORES and BUNDLE_REASONS."""
     reasons = reasons or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
@@ -347,14 +335,7 @@ def problems(symbols, manifest, stores=None, reasons=None, attributes=None):
             out.append(f"{category} is declared more than once")
         seen.add(category)
     have = declared(manifest)
-    shared = sorted({name(s) for s in symbols} & SHARED)
-    if shared and not attributes:
-        out.append(f"links {', '.join(shared)}, which reads file dates or disk space by the attributes it asks for, "
-                   "but GETATTRLIST_CATEGORIES doesn't say which")
-    elif shared and not set(attributes) <= set(SHARED_CATEGORIES):
-        out.append(f"has a getattrlist category GETATTRLIST_CATEGORIES doesn't know: {sorted(attributes)!r}")
-        attributes = None
-    linked = needed(symbols, attributes or SHARED_CATEGORIES)
+    linked = needed(symbols)
     for category, used in sorted(linked.items()):
         if category not in have:
             out.append(f"links {', '.join(used)} but doesn't declare {category}")
@@ -499,15 +480,14 @@ def check(bundle, app_group=False):
         # output changed or it read the wrong file, and the check would pass without looking.
         return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
     symbols = symbols + selectors(executable)
-    attributes = GETATTRLIST_CATEGORIES.get(bundle.name)
-    found = needed(symbols, attributes or SHARED_CATEGORIES)
+    found = needed(symbols)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
     stores = DEFAULTS_STORES.get(bundle.name)
     out = []
     if stores and "app group" in stores and not app_group:
         out.append("lists the app group's defaults in DEFAULTS_STORES but isn't signed into an app group")
-    out += problems(symbols, manifest, stores, BUNDLE_REASONS.get(bundle.name), attributes)
+    out += problems(symbols, manifest, stores, BUNDLE_REASONS.get(bundle.name))
     return [f"{bundle.name} {p}" for p in out]
 
 

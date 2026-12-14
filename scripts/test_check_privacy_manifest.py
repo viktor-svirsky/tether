@@ -72,117 +72,27 @@ class CheckTests(unittest.TestCase):
             "NSPrivacyAccessedAPICategoryUserDefaults": ["OBJC_CLASS_$_NSUserDefaults"],
         })
 
-    def test_getattrlist_needs_its_categories_said(self):
+    def test_getattrlist_counts_in_both_its_categories(self):
         # Which category a call is in depends on the attributes it asks for, which the symbol doesn't
-        # show, so a bundle that links one fails until GETATTRLIST_CATEGORIES says which, from reading
-        # the calls, and then has to declare just those.
+        # show and which can change without the link changing, so a bundle that links one declares
+        # both. There's no entry to say otherwise, so nothing to go stale. See the top.
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         for symbol in ["_getattrlist", "_fgetattrlist", "_getattrlistat"]:
             plain = symbol[1:]
-            unsaid = (f"links {plain}, which reads file dates or disk space by the attributes it asks for, "
-                      "but GETATTRLIST_CATEGORIES doesn't say which")
             with self.subTest(symbol=symbol):
                 self.assertEqual(check.needed([symbol]), {disk: [plain], timestamp: [plain]})
-                self.assertEqual(check.needed([symbol], [timestamp]), {timestamp: [plain]})
-                # Unsaid, declaring both isn't enough, and declaring one is short of the other too.
-                self.assertEqual(check.problems([symbol], manifest(timestamp, disk)), [unsaid])
-                self.assertEqual(check.problems([symbol], manifest(timestamp), attributes=set()),
-                                 [unsaid, f"links {plain} but doesn't declare {disk}"])
-                # Said, it needs just those.
-                self.assertEqual(check.problems([symbol], manifest(timestamp), attributes={timestamp}), [])
-                self.assertEqual(check.problems([symbol], manifest(disk), attributes={disk}), [])
-                self.assertEqual(check.problems([symbol], manifest(disk), attributes={timestamp}),
-                                 [f"links {plain} but doesn't declare {timestamp}"])
-                self.assertEqual(check.problems([symbol], manifest(timestamp, disk), attributes={timestamp, disk}), [])
-                self.assertEqual(check.problems([symbol], manifest(timestamp), attributes={timestamp, disk}),
-                                 [f"links {plain} but doesn't declare {disk}"])
-        # A category that isn't one of getattrlist's is a mistake in the entry, and both are needed then.
-        self.assertEqual(check.problems(["_getattrlist"], manifest(timestamp), attributes={"NSPrivacyAccessedAPICategoryUserDefaults"}),
-                         ["has a getattrlist category GETATTRLIST_CATEGORIES doesn't know: "
-                          "['NSPrivacyAccessedAPICategoryUserDefaults']", f"links getattrlist but doesn't declare {disk}"])
-        # A bundle that doesn't link one owes nothing, whatever the entry says.
+                self.assertEqual(check.problems([symbol], manifest(timestamp, disk)), [])
+                self.assertEqual(check.problems([symbol], manifest(timestamp)), [f"links {plain} but doesn't declare {disk}"])
+                self.assertEqual(check.problems([symbol], manifest(disk)), [f"links {plain} but doesn't declare {timestamp}"])
+        self.assertFalse(hasattr(check, "GETATTRLIST_CATEGORIES"))
+        # A bundle that doesn't link one owes nothing.
         self.assertEqual(check.problems(["_stat"], manifest(timestamp)), [])
-        self.assertEqual(check.problems(["_stat"], manifest(timestamp), attributes={"x"}), [])
-        self.assertEqual(check.GETATTRLIST_CATEGORIES, {}, "neither bundle links getattrlist today")
-
-    def test_getattrlist_categories_come_from_reading_every_call(self):
-        # GETATTRLIST_CATEGORIES says which categories a bundle's getattrlist calls fall in, and the
-        # link alone can't show that a new call, or an old one asking for other attributes, reads
-        # something else. So each entry is tied to the code it was read from: the files project.yml
-        # compiles into the bundle, and the app's Go. Each file that names getattrlist is listed in
-        # GETATTRLIST_CALLS with how many times it does and the attributes it names, and the entry
-        # has to be just the categories those attributes fall in. A new mention, a new attribute or
-        # one the test can't place fails here until someone reads it. None does today.
-        bundles = {"Tether.app": ("Tether", True), "TetherWidgets.appex": ("TetherWidgets", False)}
-        self.assertLessEqual(set(check.GETATTRLIST_CATEGORIES), set(bundles))
-        self.assertLessEqual(set(GETATTRLIST_CALLS), set(bundles))
-        for bundle, (target, links_go) in bundles.items():
-            with self.subTest(bundle=bundle):
-                files = target_swift_files(target) + (go_files() if links_go else [])
-                self.assertTrue(files)
-                listed = GETATTRLIST_CALLS.get(bundle, {})
-                self.assertEqual(getattrlist_calls(files), listed, "read each getattrlist call and update GETATTRLIST_CALLS")
-                self.assertEqual(set(check.GETATTRLIST_CATEGORIES.get(bundle, ())),
-                                 set().union(*(attribute_categories(a) for _, a in listed.values())))
-        self.assertEqual(GETATTRLIST_CALLS, {}, "no code of Tether's names getattrlist today")
-
-    def test_each_getattrlist_attribute_has_its_category(self):
-        timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
-        self.assertEqual(attribute_categories({"ATTR_CMN_MODTIME"}), {timestamp})
-        self.assertEqual(attribute_categories({"ATTR_VOL_SPACEAVAIL", "ATTR_CMN_NAME"}), {disk})
-        self.assertEqual(attribute_categories({"ATTR_CMN_CRTIME", "ATTR_VOL_SPACEFREE"}), {timestamp, disk})
-        self.assertEqual(attribute_categories({"ATTR_CMN_NAME"}), set())
-        with self.assertRaises(AssertionError):
-            attribute_categories({"ATTR_FILE_ALLOCSIZE"})
-        self.assertEqual(set(ATTRIBUTE_CATEGORIES.values()) - {None}, set(check.SHARED_CATEGORIES))
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "x.swift").write_text("var list = attrlist()\nlist.volattr = attrgroup_t(ATTR_VOL_SPACEAVAIL)\n"
-                                          "getattrlist(path, &list, &buf, size, 0)\n")
-            (root / "y.swift").write_text("let size = getattrlist(path, &list, &buf, n, 0) // attributes made elsewhere\n")
-            (root / "z.swift").write_text("let a = ATTR_CMN_MODTIME\n")
-            self.assertEqual(getattrlist_calls([root / "x.swift", root / "z.swift"], root),
-                             {"x.swift": (1, {"ATTR_VOL_SPACEAVAIL"})})
-            with self.assertRaises(AssertionError):
-                getattrlist_calls([root / "y.swift"], root)
-            for name, text in [("a.swift", "// ATTR_VOL_SPACEFREE\nlet s = \"ATTR_CMN_CRTIME\"\n"
-                                            "list.commonattr = attrgroup_t(ATTR_CMN_MODTIME) | attrgroup_t(ATTR_CMN_NAME)\n"),
-                               ("a.go", "// ATTR_VOL_SPACEFREE\ns := `ATTR_CMN_CRTIME`\n"
-                                        "list.Commonattr = unix.ATTR_CMN_MODTIME | unix.ATTR_CMN_NAME\n")]:
-                with self.subTest(name=name):
-                    path = Path(tmp) / name
-                    path.write_text(text)
-                    self.assertEqual(getattrlist_attributes(path), {"ATTR_CMN_MODTIME", "ATTR_CMN_NAME"})
-
-    def test_the_getattrlist_scan_counts_every_mention_in_code(self):
-        swift = ('// getattrlist( in a note\n/* fgetattrlist */ let s = "getattrlist("\n'
-                 "let a = getattrlist(path, &list, &buf, size, 0)\n"
-                 "let b = Darwin.fgetattrlist(fd,\n  &list, &buf, size, 0)\n"
-                 "let f = getattrlistat\nlet c = getattrlistbulk(fd, &list, &buf, size, 0)\n"
-                 "let d = mygetattrlist(x)\n")
-        go = ("// unix.Getattrlist( in a note\n/* Fgetattrlist */\n"
-              's := "getattrlist(" + `Getattrlist(`\nr := \'"\'\n'
-              "err := unix.Getattrlist(path, &list, buf, 0)\n"
-              "err = syscall.Fgetattrlist(fd,\n list, buf, 0)\nf := unix.Getattrlistat\n"
-              "n, _ := unix.Getattrlistbulk(fd, list, buf, 0)\n")
-        with tempfile.TemporaryDirectory() as tmp:
-            for name, text, expected in [("a.swift", swift, ["getattrlist", "fgetattrlist", "getattrlistat"]),
-                                         ("a.go", go, ["Getattrlist", "Fgetattrlist", "Getattrlistat"])]:
-                with self.subTest(name=name):
-                    path = Path(tmp) / name
-                    path.write_text(text)
-                    self.assertEqual(getattrlist_names(path), expected)
-
-    def test_the_go_scan_reads_the_apps_own_go_and_not_its_tests(self):
-        files = go_files()
-        self.assertIn(ROOT / "WireGuard" / "server.go", files)
-        self.assertFalse([f for f in files if f.name.endswith("_test.go") or "build" in f.parts])
 
     def test_stats_declaration_doesnt_cover_getattrlist_reading_disk_space(self):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
-        self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp), attributes={timestamp, disk}),
+        self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp)),
                          [f"links getattrlist but doesn't declare {disk}"])
-        self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp), attributes={timestamp}), [])
+        self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp, disk)), [])
 
     def test_check_reads_a_bundles_defaults_stores(self):
         defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
@@ -215,8 +125,8 @@ class CheckTests(unittest.TestCase):
         for target in ["Tether", "TetherWidgets"]:
             self.assertIn(state, target_swift_files(target))
 
-    def test_check_reads_a_bundles_getattrlist_entry(self):
-        timestamp = "NSPrivacyAccessedAPICategoryFileTimestamp"
+    def test_check_counts_getattrlist_in_both_categories(self):
+        timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         linked = subprocess.CompletedProcess([], 0, stdout="_getattrlist\n", stderr="")
         with tempfile.TemporaryDirectory() as d:
             bundle = Path(d) / "Probe.app"
@@ -226,10 +136,10 @@ class CheckTests(unittest.TestCase):
             (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(timestamp)))
             with mock.patch.object(check.subprocess, "run", return_value=linked), \
                     mock.patch("sys.stdout", new_callable=io.StringIO) as out:
-                self.assertEqual(len(check.check(bundle)), 2)
-                with mock.patch.dict(check.GETATTRLIST_CATEGORIES, {"Probe.app": {timestamp}}):
-                    self.assertEqual(check.check(bundle), [])
-            self.assertIn(f"Probe.app: links {timestamp} (1)", out.getvalue())
+                self.assertEqual(check.check(bundle), [f"Probe.app links getattrlist but doesn't declare {disk}"])
+                (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(timestamp, disk)))
+                self.assertEqual(check.check(bundle), [])
+            self.assertIn(f"Probe.app: links {disk} (1), {timestamp} (1)", out.getvalue())
 
     def test_user_defaults_count_by_their_own_selectors(self):
         defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
@@ -624,10 +534,10 @@ class CheckTests(unittest.TestCase):
         m = manifest(timestamps, "NSPrivacyAccessedAPICategoryDiskSpace")
         m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = ["DDA9.1"]
         needs = {timestamps: {"C617.1"}}
-        self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs, attributes={timestamps}),
+        self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs),
                          [f"links {timestamps} but doesn't give C617.1, its reasons in BUNDLE_REASONS"])
         m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = ["C617.1"]
-        self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs, attributes={timestamps}), [])
+        self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs), [])
 
     def test_app_group_alone_is_no_bundle(self):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
@@ -1238,80 +1148,6 @@ def calls(code, callee):
             at += 1
         out.append(" ".join(code[match.end():at - 1].split()))
     return out
-
-
-# The getattrlist calls in each bundle's code, read for the attributes they ask for: bundle:
-# {repo-relative file: (how many times the file names one, {the attributes it names})}. A call made
-# by a Go module the app uses isn't in the repo, so a bundle that links getattrlist from one fails
-# the check until someone reads that call and extends this test to it. None does today.
-GETATTRLIST_CALLS = {}
-
-# The category each attribute a getattrlist call can ask for falls in, or None for neither: file
-# dates are file timestamps, and a volume's space is disk space. One not here fails until it's read.
-ATTRIBUTE_CATEGORIES = {
-    **{f"ATTR_CMN_{t}TIME": "NSPrivacyAccessedAPICategoryFileTimestamp"
-       for t in ["CR", "MOD", "CHG", "ACC", "BKUP", "ADDED"]},
-    **{f"ATTR_VOL_{s}": "NSPrivacyAccessedAPICategoryDiskSpace"
-       for s in ["SPACETOTAL", "SPACEFREE", "SPACEAVAIL", "SPACEUSED", "MINALLOCATION", "ALLOCATIONCLUMP"]},
-    **{a: None for a in ["ATTR_CMN_NAME", "ATTR_CMN_OBJTYPE", "ATTR_CMN_RETURNED_ATTRS", "ATTR_BIT_MAP_COUNT"]},
-}
-
-
-def attribute_categories(attributes):
-    """The categories a call asking for these attributes falls in."""
-    unknown = sorted(set(attributes) - set(ATTRIBUTE_CATEGORIES))
-    if unknown:
-        raise AssertionError(f"read what these getattrlist attributes return and add them: {unknown}")
-    return {ATTRIBUTE_CATEGORIES[a] for a in attributes} - {None}
-
-
-def getattrlist_calls(files, root=ROOT):
-    """Each file that names getattrlist: {path from root: (how many times, {the attributes it names})}.
-    A call whose attributes are made in another file can't be read with it, so that fails."""
-    found = {}
-    for f in files:
-        names, attributes = getattrlist_names(f), getattrlist_attributes(f)
-        if names:
-            if not attributes:
-                raise AssertionError(f"{f.name} names getattrlist but none of the attributes it asks for")
-            found[f.relative_to(root).as_posix()] = (len(names), attributes)
-    return found
-
-
-def getattrlist_attributes(path):
-    """The getattrlist attributes the file's code names, with or without a module: ATTR_CMN_MODTIME,
-    unix.ATTR_CMN_MODTIME. Notes and strings don't count."""
-    text = path.read_text()
-    code = go_code(text) if path.suffix == ".go" else masked(swift_code(path))
-    return set(re.findall(r"(?<!\w)ATTR_[A-Z_]+(?!\w)", code))
-
-GETATTRLIST = re.compile(r"(?<!\w)(f?getattrlist(?:at)?)(?!\w)", re.IGNORECASE)
-GO_TOKENS = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|`[^`]*`|\'(?:\\.|[^\'\\\n])*\'', re.DOTALL)
-
-
-def go_code(text):
-    """Go code with comments blanked and each string's or rune's text turned to x's."""
-    def blank(match):
-        token = match.group()
-        if token.startswith(("//", "/*")):
-            return " " * len(token)
-        return token[0] + "x" * (len(token) - 2) + token[-1]
-    return GO_TOKENS.sub(blank, text)
-
-
-def getattrlist_names(path):
-    """Each getattrlist, fgetattrlist or getattrlistat the file's code names, called or not, and
-    however its module is written: Darwin.getattrlist, unix.Getattrlist. Notes and strings don't
-    count, and getattrlistbulk, a file timestamp API alone, is another name."""
-    text = path.read_text()
-    code = go_code(text) if path.suffix == ".go" else masked(swift_code(path))
-    return GETATTRLIST.findall(code)
-
-
-def go_files(root=ROOT):
-    """The Go the app links: the WireGuard server's files, less its tests and what it builds."""
-    return sorted(f for f in (root / "WireGuard").rglob("*.go")
-                  if not f.name.endswith("_test.go") and "build" not in f.relative_to(root / "WireGuard").parts)
 
 
 def yaml_value(text):
