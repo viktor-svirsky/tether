@@ -35,11 +35,6 @@ struct MainView: View {
                proxy: model.proxyOn ? model.proxy.map { ProxyStatus($0, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily).look.hashKey } : nil)
     }
 
-    /// A sheet or the Local Network screen is over Home, so its stats note isn't in sight.
-    private var covered: Bool {
-        showSettings || addingDevice || model.showsStats || model.showsLocalNetworkIntro
-    }
-
     /// Sharing, devices kept out or not: turning off the hotspot stops it either way.
     private var sharing: Bool {
         switch model.homeStatus {
