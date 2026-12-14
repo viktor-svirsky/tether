@@ -39,10 +39,11 @@ Tether's code gets every UserDefaults from UserDefaults.standard or UserDefaults
 the check sees in the code that makes them, wherever they're passed afterwards.
 
 A bundle that sends standardUserDefaults uses its own defaults, not just the app group's, so it has
-to give CA92.1, Apple's reason for those, whatever else it gives. So does one that links SwiftUI's
-AppStorage, whose store is the standard one unless it's given another, which the symbol doesn't
-show. The check can't see which keys either reads, so AC6B.1, for the managed configuration keys
-alone, doesn't stand in for it.
+to give CA92.1, Apple's reason for those, whatever else it gives. The check can't see which keys it
+reads, so AC6B.1, for the managed configuration keys alone, doesn't stand in for it. SwiftUI's
+AppStorage puts a bundle in the UserDefaults category too, but its symbol doesn't show which store
+it uses, the standard one or one it's given, like the app group's. So which reason that needs comes
+from reading the code, in BUNDLE_REASONS: the app's @AppStorage settings are its own, CA92.1.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
@@ -279,15 +280,6 @@ def reasons_for(manifest, category):
     }
 
 
-def own_defaults(symbols):
-    """How the symbols reach the bundle's own defaults, UserDefaults.standard: see the top."""
-    via = ["standardUserDefaults"] if OWN_DEFAULTS in {name(s) for s in symbols} else []
-    part = next(iter(MANGLED["NSPrivacyAccessedAPICategoryUserDefaults"]))
-    if any(s.startswith(("_$s", "$s")) and part in s for s in symbols):
-        via.append("SwiftUI.AppStorage")
-    return via
-
-
 def problems(symbols, manifest, app_group=False, reasons=None):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
     app_group says the bundle is signed into an app group, so its UserDefaults, if it links them,
@@ -340,9 +332,9 @@ def problems(symbols, manifest, app_group=False, reasons=None):
     defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
     if app_group and defaults in linked and defaults in have and APP_GROUP_REASON not in reasons_for(manifest, defaults):
         out.append(f"is in an app group and links UserDefaults but doesn't give {APP_GROUP_REASON} for {defaults}")
-    own = own_defaults(symbols)
-    if own and defaults in have and OWN_DEFAULTS_REASON not in reasons_for(manifest, defaults):
-        out.append(f"reaches its own defaults through {' and '.join(own)} but doesn't give {OWN_DEFAULTS_REASON} for {defaults}")
+    if (OWN_DEFAULTS in {name(s) for s in symbols} and defaults in have
+            and OWN_DEFAULTS_REASON not in reasons_for(manifest, defaults)):
+        out.append(f"sends standardUserDefaults, its own defaults, but doesn't give {OWN_DEFAULTS_REASON} for {defaults}")
     for category, wanted in sorted(reasons.items()):
         missing = sorted(set(wanted) - reasons_for(manifest, category))
         if category in linked and category in have and missing:

@@ -264,7 +264,7 @@ class CheckTests(unittest.TestCase):
             return {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
                 {"NSPrivacyAccessedAPIType": defaults, "NSPrivacyAccessedAPITypeReasons": list(reasons)}]}
         links = ["_OBJC_CLASS_$_NSUserDefaults", "@selector(standardUserDefaults)", "@selector(initWithSuiteName:)"]
-        missing = f"reaches its own defaults through standardUserDefaults but doesn't give CA92.1 for {defaults}"
+        missing = f"sends standardUserDefaults, its own defaults, but doesn't give CA92.1 for {defaults}"
         # The app group's reason covers the shared suite, not the bundle's own defaults.
         self.assertEqual(check.problems(links, with_reasons("1C8F.1"), app_group=True), [missing])
         self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), app_group=True), [])
@@ -273,13 +273,15 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.problems(links[1:2], with_reasons("AC6B.1")), [missing])
         # A suite alone isn't the bundle's own defaults.
         self.assertEqual(check.problems(links[2:], with_reasons("1C8F.1"), app_group=True), [])
-        # SwiftUI's AppStorage uses the standard store unless it's given another, which its symbol doesn't show.
+        # SwiftUI's AppStorage doesn't show its store, the standard one or the app group's: a widget
+        # that gives it the group's passes with 1C8F.1 alone. The app's settings are its own, which
+        # BUNDLE_REASONS says from reading its code, so there it needs CA92.1.
         app_storage = "_$s7SwiftUI10AppStorageVMa"
-        self.assertEqual(check.problems([app_storage], with_reasons("1C8F.1")),
-                         [f"reaches its own defaults through SwiftUI.AppStorage but doesn't give CA92.1 for {defaults}"])
-        self.assertEqual(check.problems([app_storage, links[1]], with_reasons("1C8F.1")), [
-            f"reaches its own defaults through standardUserDefaults and SwiftUI.AppStorage but doesn't give CA92.1 for {defaults}"])
-        self.assertEqual(check.problems([app_storage], with_reasons("CA92.1")), [])
+        self.assertEqual(check.problems([app_storage], with_reasons("1C8F.1"), app_group=True), [])
+        app = check.BUNDLE_REASONS["Tether.app"]
+        self.assertEqual(check.problems([app_storage], with_reasons("1C8F.1"), app_group=True, reasons=app),
+                         [f"links {defaults} but doesn't give CA92.1, its reasons in BUNDLE_REASONS"])
+        self.assertEqual(check.problems([app_storage], with_reasons("CA92.1", "1C8F.1"), app_group=True, reasons=app), [])
         # Without UserDefaults declared, the missing category is the problem.
         self.assertEqual(check.problems(links[1:2], {"NSPrivacyTracking": False}),
                          [f"links @selector(standardUserDefaults) but doesn't declare {defaults}"])
@@ -743,8 +745,9 @@ class BinaryTests(unittest.TestCase):
         self.assertIn("@selector(fileModificationDate)", check.selectors(bundle / "Note"))
         result = self.run_check(bundle=bundle)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("Note.appex links @selector(fileModificationDate) but doesn't declare NSPrivacyAccessedAPICategoryFileTimestamp",
-                      result.stderr)
+        # The property's setter is UIDocument's too.
+        self.assertIn("Note.appex links @selector(fileModificationDate), @selector(setFileModificationDate:) "
+                      "but doesn't declare NSPrivacyAccessedAPICategoryFileTimestamp", result.stderr)
         renamed = ("import Foundation\nfinal class Note: NSObject {\n"
                    "    @objc(noteModificationDate) func fileModificationDate() -> Date { Date() }\n}\n"
                    "print(Note().fileModificationDate())\n")
@@ -782,15 +785,15 @@ class BinaryTests(unittest.TestCase):
         result = self.run_check(bundle=bundle)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("doesn't declare NSPrivacyAccessedAPICategoryUserDefaults", result.stderr)
-        # Its store is the standard one, so it needs CA92.1, the reason for the bundle's own defaults.
-        for reasons, ok in [(["1C8F.1"], False), (["CA92.1"], True)]:
-            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
-                {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": reasons}]}))
-            result = subprocess.run([sys.executable, str(Path(check.__file__)), str(bundle)], capture_output=True, text=True)
-            with self.subTest(reasons=reasons):
-                self.assertEqual(result.returncode, 0 if ok else 1, result.stdout + result.stderr)
-                if not ok:
-                    self.assertRegex(result.stderr, r"Storage\.appex reaches its own defaults through .*SwiftUI\.AppStorage but doesn't give CA92\.1")
+
+    def test_app_storage_in_the_app_groups_store_needs_only_its_reason(self):
+        source = self.APP_STORAGE.replace('@AppStorage("k")', '@AppStorage("k", store: UserDefaults(suiteName: "group.probe"))')
+        self.assertIn('store: UserDefaults(suiteName: "group.probe")', source)
+        bundle = self.swift_bundle(source, "Shared")
+        (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+            {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": ["1C8F.1"]}]}))
+        result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_own_defaults_need_ca92_beside_the_app_groups_in_a_swift_executable(self):
         # A widget that reads its own defaults as well as the app group's.
@@ -806,7 +809,7 @@ class BinaryTests(unittest.TestCase):
             with self.subTest(reasons=reasons):
                 self.assertEqual(result.returncode, 0 if ok else 1, result.stdout + result.stderr)
                 if not ok:
-                    self.assertIn("Both.appex reaches its own defaults through standardUserDefaults but doesn't give CA92.1", result.stderr)
+                    self.assertIn("Both.appex sends standardUserDefaults, its own defaults, but doesn't give CA92.1", result.stderr)
 
     def test_app_group_needs_its_reason_in_a_swift_executable(self):
         bundle = self.swift_bundle()
