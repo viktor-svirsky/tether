@@ -12,29 +12,35 @@ It reads the executable's undefined symbols (`nm -u`), which cover the C functio
 Swift call directly, the Objective-C classes Swift uses, like NSUserDefaults, and SwiftUI's
 AppStorage, which reaches UserDefaults inside SwiftUI. Foundation's keys, like URLResourceKey.contentModificationDateKey, are
 exported constants, so they have symbols. An API that's an Objective-C method, like
-ProcessInfo.systemUptime, has none, so for those it looks for the selector's name (SELECTORS).
+ProcessInfo.systemUptime, has none, so for those it reads the executable's selector names (SELECTORS).
 
 A category counts as declared only when its reasons are a nonempty list of Apple's codes for that
 category that an app like Tether can use.
 
 getattrlist and its variants are in two categories, file timestamp and disk space, and which one a
-call falls in depends on the attributes it asks for, which the symbol doesn't show. So a bundle
-that links one needs an entry in REVIEWED, made by someone who read the call, that names the
-categories it falls in, and the manifest has to declare each of them. An unrelated declaration, like
-file timestamps for stat, doesn't cover it.
+call falls in depends on the attributes it asks for, which the symbol doesn't show. A review of the
+calls would go stale as soon as a new one asked for other attributes, and the symbol wouldn't
+change, so a bundle that links one has to declare both categories. Neither bundle links one today.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
 """
 import plistlib
+import struct
 import subprocess
 import sys
 from pathlib import Path
 
 # Apple's APIs that are Objective-C methods: ProcessInfo.systemUptime, UIDocument.fileModificationDate
-# and UITextInputMode.activeInputModes. They have no symbol, but a call keeps its selector's name
-# in the executable, as a C string, so the check looks for that and counts it as a symbol.
+# and UITextInputMode.activeInputModes. They have no symbol, but a call keeps its selector's name in
+# the executable's __TEXT,__objc_methname section, so the check reads that and counts it as a symbol.
 SELECTORS = {"systemUptime", "fileModificationDate", "activeInputModes"}
+
+# Mach-O's header magic numbers and the segment load command, from <mach-o/loader.h> and
+# <mach-o/fat.h>.
+MH_MAGIC_64_LE = b"\xcf\xfa\xed\xfe"
+FAT_MAGIC, FAT_MAGIC_64 = 0xCAFEBABE, 0xCAFEBABF
+LC_SEGMENT_64 = 0x19
 
 # Category: the symbols that put an executable in it.
 CATEGORIES = {
@@ -44,6 +50,8 @@ CATEGORIES = {
         # .contentModificationDateKey
         "NSFileCreationDate", "NSFileModificationDate", "NSURLCreationDateKey", "NSURLContentModificationDateKey",
         "@selector(fileModificationDate)",
+        # In both categories: see the top.
+        "getattrlist", "fgetattrlist", "getattrlistat",
     },
     "NSPrivacyAccessedAPICategorySystemBootTime": {"mach_absolute_time", "@selector(systemUptime)"},
     "NSPrivacyAccessedAPICategoryActiveKeyboards": {"@selector(activeInputModes)"},
@@ -53,6 +61,8 @@ CATEGORIES = {
         "NSURLVolumeAvailableCapacityKey", "NSURLVolumeAvailableCapacityForImportantUsageKey",
         "NSURLVolumeAvailableCapacityForOpportunisticUsageKey", "NSURLVolumeTotalCapacityKey",
         "NSFileSystemFreeSize", "NSFileSystemSize",
+        # In both categories: see the top.
+        "getattrlist", "fgetattrlist", "getattrlistat",
     },
     "NSPrivacyAccessedAPICategoryUserDefaults": {"OBJC_CLASS_$_NSUserDefaults"},
 }
@@ -64,14 +74,6 @@ MANGLED = {
     "NSPrivacyAccessedAPICategoryUserDefaults": {"7SwiftUI10AppStorageV": "SwiftUI.AppStorage"},
 }
 
-# Symbol: the categories it can be in. Linking one needs at least one of them declared.
-SHARED = {
-    symbol: ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategoryFileTimestamp")
-    for symbol in ("getattrlist", "fgetattrlist", "getattrlistat")
-}
-
-# Bundle: for each shared symbol it links, the categories its calls fall in, from reading them.
-# Neither bundle links one today; add an entry when one does, and the check fails until then.
 # Apple's reason for UserDefaults shared within an app group: the widgets read what the app writes.
 APP_GROUP_REASON = "1C8F.1"
 
@@ -89,11 +91,6 @@ BUNDLE_REASONS = {
         "NSPrivacyAccessedAPICategoryFileTimestamp": {"C617.1"},
         "NSPrivacyAccessedAPICategorySystemBootTime": {"35F9.1"},
     },
-}
-
-REVIEWED = {
-    "Tether.app": {},
-    "TetherWidgets.appex": {},
 }
 
 # Category: the reason codes Apple approves for it, from the NSPrivacyAccessedAPITypeReasons
@@ -119,8 +116,7 @@ def name(symbol):
 
 
 def needed(symbols):
-    """Each category the symbols put an executable in, with the symbols that did. Symbols in SHARED
-    are left out, because they don't settle a category by themselves: see shared()."""
+    """Each category the symbols put an executable in, with the symbols that did."""
     names = {name(s) for s in symbols}
     found = {category: sorted(names & apis) for category, apis in CATEGORIES.items() if names & apis}
     for category, parts in MANGLED.items():
@@ -128,12 +124,6 @@ def needed(symbols):
             if any(s.startswith(("_$s", "$s")) and part in s for s in symbols):
                 found.setdefault(category, []).append(label)
     return found
-
-
-def shared(symbols):
-    """The symbols that are in more than one category, each with its categories."""
-    names = {name(s) for s in symbols}
-    return {symbol: categories for symbol, categories in sorted(SHARED.items()) if symbol in names}
 
 
 KEYS = {"NSPrivacyAccessedAPIType", "NSPrivacyAccessedAPITypeReasons"}
@@ -238,12 +228,10 @@ def reasons_for(manifest, category):
     }
 
 
-def problems(symbols, manifest, reviewed=None, app_group=False, reasons=None):
+def problems(symbols, manifest, app_group=False, reasons=None):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
-    reviewed is the bundle's entry in REVIEWED. app_group says the bundle is signed into an app
-    group, so its UserDefaults, if it links them, needs the app group reason too. reasons is the
-    bundle's entry in BUNDLE_REASONS."""
-    reviewed = reviewed or {}
+    app_group says the bundle is signed into an app group, so its UserDefaults, if it links them,
+    needs the app group reason too. reasons is the bundle's entry in BUNDLE_REASONS."""
     reasons = reasons or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
@@ -291,26 +279,11 @@ def problems(symbols, manifest, reviewed=None, app_group=False, reasons=None):
     defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
     if app_group and defaults in needed(symbols) and defaults in have and APP_GROUP_REASON not in reasons_for(manifest, defaults):
         out.append(f"is in an app group and links UserDefaults but doesn't give {APP_GROUP_REASON} for {defaults}")
-    # What the bundle links, by symbol or by a shared symbol's reviewed calls: the second is how a
-    # getattrlist the bundle reads timestamps with puts it in the file timestamp category.
-    linked = set(needed(symbols)) | {
-        c for symbol, categories in shared(symbols).items() for c in (reviewed.get(symbol) or ()) if c in categories
-    }
+    linked = needed(symbols)
     for category, wanted in sorted(reasons.items()):
         missing = sorted(set(wanted) - reasons_for(manifest, category))
         if category in linked and category in have and missing:
             out.append(f"links {category} but doesn't give {', '.join(missing)}, its reasons in BUNDLE_REASONS")
-    for symbol, categories in shared(symbols).items():
-        picked = reviewed.get(symbol)
-        if not picked:
-            out.append(f"links {symbol}, which can be {' or '.join(categories)}: "
-                       "read its calls and say which in REVIEWED")
-            continue
-        for category in sorted(picked):
-            if category not in categories:
-                out.append(f"has {category} for {symbol} in REVIEWED, which isn't one of its categories")
-            elif category not in have:
-                out.append(f"links {symbol} for {category} but doesn't declare it")
     return out
 
 
@@ -347,11 +320,71 @@ def bundle_executable(bundle, name):
     return executable
 
 
-def selectors(executable):
-    """The selectors in SELECTORS that the executable names, as @selector(name). A selector's name is
-    a C string, so it stands between two NUL bytes, which a longer name holding it doesn't."""
+def method_names(executable):
+    """The selector names in each slice of a Mach-O executable: the C strings in its __TEXT,
+    __objc_methname section, which holds the names of the selectors its code sends. A string that
+    only appears in the code, like a log message, is in another section, so it isn't one of them."""
     data = executable.read_bytes()
-    return [f"@selector({s})" for s in sorted(SELECTORS) if b"\0" + s.encode() + b"\0" in data]
+    if len(data) < 8:
+        raise ValueError(f"{executable.name} isn't a Mach-O executable")
+    magic = struct.unpack(">I", data[:4])[0]
+    if magic in (FAT_MAGIC, FAT_MAGIC_64):
+        # A fat header and its arch list are big-endian, whatever the slices are.
+        count = struct.unpack(">I", data[4:8])[0]
+        size = 32 if magic == FAT_MAGIC_64 else 20
+        slices = []
+        for i in range(count):
+            entry = data[8 + i * size:8 + (i + 1) * size]
+            if len(entry) < size:
+                raise ValueError(f"{executable.name}'s fat header is cut short")
+            if magic == FAT_MAGIC_64:
+                offset, length = struct.unpack(">QQ", entry[8:24])
+            else:
+                offset, length = struct.unpack(">II", entry[8:16])
+            slices.append(data[offset:offset + length])
+    else:
+        slices = [data]
+    names = set()
+    for piece in slices:
+        names |= slice_method_names(piece, executable.name)
+    return names
+
+
+def slice_method_names(data, label):
+    """method_names() for one 64-bit little-endian slice, which is what an iOS executable has."""
+    if data[:4] != MH_MAGIC_64_LE:
+        raise ValueError(f"{label} has a slice that isn't a 64-bit Mach-O")
+    ncmds = struct.unpack("<I", data[16:20])[0]
+    at = 32  # mach_header_64
+    names = set()
+    for _ in range(ncmds):
+        if at + 8 > len(data):
+            raise ValueError(f"{label}'s load commands are cut short")
+        cmd, cmdsize = struct.unpack("<II", data[at:at + 8])
+        if cmdsize < 8 or at + cmdsize > len(data):
+            raise ValueError(f"{label} has a load command of the wrong size")
+        if cmd == LC_SEGMENT_64:
+            nsects = struct.unpack("<I", data[at + 64:at + 68])[0]
+            if 72 + nsects * 80 > cmdsize:
+                raise ValueError(f"{label} has a segment with more sections than fit")
+            for i in range(nsects):
+                section = data[at + 72 + i * 80:at + 72 + (i + 1) * 80]
+                sectname = section[:16].rstrip(b"\0")
+                segname = section[16:32].rstrip(b"\0")
+                if (segname, sectname) != (b"__TEXT", b"__objc_methname"):
+                    continue
+                size = struct.unpack("<Q", section[40:48])[0]
+                offset = struct.unpack("<I", section[48:52])[0]
+                if offset + size > len(data):
+                    raise ValueError(f"{label}'s __objc_methname runs past the end of the file")
+                names |= {n.decode("utf-8", "replace") for n in data[offset:offset + size].split(b"\0") if n}
+        at += cmdsize
+    return names
+
+
+def selectors(executable):
+    """The selectors in SELECTORS that the executable sends, as @selector(name)."""
+    return [f"@selector({s})" for s in sorted(SELECTORS & method_names(executable))]
 
 
 def check(bundle, app_group=False):
@@ -368,9 +401,9 @@ def check(bundle, app_group=False):
         return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
     symbols = symbols + selectors(executable)
     found = needed(symbols)
-    linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())] + list(shared(symbols))
+    linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
-    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, REVIEWED.get(bundle.name), app_group, BUNDLE_REASONS.get(bundle.name))]
+    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, app_group, BUNDLE_REASONS.get(bundle.name))]
 
 
 def main(args):

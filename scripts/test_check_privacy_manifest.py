@@ -4,6 +4,7 @@ import io
 import os
 import plistlib
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,36 @@ def manifest(*categories, tracking=False):
     return m
 
 
+def macho(sections):
+    """A 64-bit little-endian Mach-O with one segment, __TEXT, holding the sections given, by name:
+    just enough of <mach-o/loader.h> for check.method_names()."""
+    header, segment, section = 32, 72, 80
+    offset = header + segment + section * len(sections)
+    body, table = b"", b""
+    for name, data in sections.items():
+        table += struct.pack("<16s16sQQIIIIIIII", name.encode(), b"__TEXT", 0, len(data), offset + len(body),
+                             0, 0, 0, 0, 0, 0, 0)
+        body += data
+    cmdsize = segment + len(table)
+    command = struct.pack("<II16sQQQQiiII", check.LC_SEGMENT_64, cmdsize, b"__TEXT", 0, 0, 0, 0, 5, 5, len(sections), 0)
+    head = check.MH_MAGIC_64_LE + struct.pack("<IIIIIII", 0x0100000C, 0, 2, 1, cmdsize, 0, 0)
+    return head + command + table + body
+
+
+def fat(magic, *slices):
+    """A fat file holding the slices, with 32- or 64-bit arch entries as the magic says."""
+    entry = 32 if magic == check.FAT_MAGIC_64 else 20
+    at = 8 + entry * len(slices)
+    head, body = struct.pack(">II", magic, len(slices)), b""
+    for piece in slices:
+        if magic == check.FAT_MAGIC_64:
+            head += struct.pack(">iiQQII", 0x0100000C, 0, at + len(body), len(piece), 0, 0)
+        else:
+            head += struct.pack(">iiIII", 0x0100000C, 0, at + len(body), len(piece), 0)
+        body += piece
+    return head + body
+
+
 class CheckTests(unittest.TestCase):
     def test_symbols_put_an_executable_in_their_categories(self):
         found = check.needed(["_mach_absolute_time", "_stat$INODE64", "_fstat", "_write", "_OBJC_CLASS_$_NSUserDefaults"])
@@ -36,39 +67,24 @@ class CheckTests(unittest.TestCase):
             "NSPrivacyAccessedAPICategoryUserDefaults": ["OBJC_CLASS_$_NSUserDefaults"],
         })
 
-    def test_getattrlist_needs_a_reviewed_category(self):
+    def test_getattrlist_needs_both_its_categories(self):
+        # Which category a call is in depends on the attributes it asks for, which the symbol doesn't
+        # show and a later call can change, so linking one needs both declared.
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         for symbol in ["_getattrlist", "_fgetattrlist", "_getattrlistat"]:
             plain = symbol[1:]
             with self.subTest(symbol=symbol):
-                self.assertEqual(check.needed([symbol]), {}, "it doesn't settle a category by itself")
-                unreviewed = [f"links {plain}, which can be {disk} or {timestamp}: read its calls and say which in REVIEWED"]
-                self.assertEqual(check.problems([symbol], manifest(timestamp, disk)), unreviewed,
-                                 "declaring both doesn't stand in for reading the call")
-                self.assertEqual(check.problems([symbol], manifest(timestamp), {}), unreviewed)
-                self.assertEqual(check.problems([symbol], manifest(timestamp), {plain: [timestamp]}), [])
-                self.assertEqual(check.problems([symbol], manifest(disk), {plain: [disk]}), [])
-                self.assertEqual(check.problems([symbol], manifest(timestamp, disk), {plain: [timestamp, disk]}), [])
+                self.assertEqual(check.needed([symbol]), {disk: [plain], timestamp: [plain]})
+                self.assertEqual(check.problems([symbol], manifest(timestamp)),
+                                 [f"links {plain} but doesn't declare {disk}"])
+                self.assertEqual(check.problems([symbol], manifest(disk)),
+                                 [f"links {plain} but doesn't declare {timestamp}"])
+                self.assertEqual(check.problems([symbol], manifest(timestamp, disk)), [])
 
-    def test_an_unrelated_declaration_doesnt_cover_a_reviewed_getattrlist(self):
+    def test_stats_declaration_doesnt_cover_getattrlist_reading_disk_space(self):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
-        # stat's file timestamp declaration is there, but the call reads volume capacity.
-        self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp), {"getattrlist": [disk]}),
-                         [f"links getattrlist for {disk} but doesn't declare it"])
-        self.assertEqual(check.problems(["_getattrlist"], manifest(timestamp, disk), {"getattrlist": [timestamp, disk]}), [])
-
-    def test_a_reviewed_category_must_be_one_of_the_symbols(self):
-        boot = "NSPrivacyAccessedAPICategorySystemBootTime"
-        self.assertEqual(check.problems(["_getattrlist"], manifest(boot), {"getattrlist": [boot]}),
-                         [f"has {boot} for getattrlist in REVIEWED, which isn't one of its categories"])
-
-    def test_each_bundle_has_a_reviewed_entry(self):
-        self.assertEqual(set(check.REVIEWED), {"Tether.app", "TetherWidgets.appex"})
-        for bundle, symbols in check.REVIEWED.items():
-            for symbol, categories in symbols.items():
-                with self.subTest(bundle=bundle, symbol=symbol):
-                    self.assertIn(symbol, check.SHARED)
-                    self.assertTrue(set(categories) <= set(check.SHARED[symbol]))
+        self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp)),
+                         [f"links getattrlist but doesn't declare {disk}"])
 
     def test_getattrlistbulk_is_only_a_file_timestamp_api(self):
         self.assertEqual(check.needed(["_getattrlistbulk"]), {"NSPrivacyAccessedAPICategoryFileTimestamp": ["getattrlistbulk"]})
@@ -108,20 +124,47 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.problems(["@selector(activeInputModes)"], {"NSPrivacyTracking": False}),
                          ["links @selector(activeInputModes) but doesn't declare NSPrivacyAccessedAPICategoryActiveKeyboards"])
 
-    def test_it_finds_a_selectors_name_only_as_a_whole_c_string(self):
+    def test_it_reads_selectors_from_the_selector_section(self):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "X"
-            for data, found in [
-                (b"\0systemUptime\0", ["@selector(systemUptime)"]),
-                (b"\0activeInputModes\0fileModificationDate\0",
+            for sections, found in [
+                # The section's first name has no NUL before it, and still counts.
+                ({"__objc_methname": b"systemUptime\0"}, ["@selector(systemUptime)"]),
+                ({"__objc_methname": b"activeInputModes\0fileModificationDate\0"},
                  ["@selector(activeInputModes)", "@selector(fileModificationDate)"]),
-                (b"\0systemUptimeLater\0", []),
-                (b"\0mysystemUptime\0", []),
-                (b"systemUptime", []),
+                ({"__objc_methname": b"init\0systemUptimeLater\0mysystemUptime\0"}, []),
+                # A log message or any other string with the same letters isn't a selector.
+                ({"__cstring": b"\0systemUptime\0", "__objc_methname": b"init\0"}, []),
+                ({"__cstring": b"\0systemUptime\0"}, []),
             ]:
-                exe.write_bytes(data)
-                with self.subTest(data=data):
+                exe.write_bytes(macho(sections))
+                with self.subTest(sections=sections):
                     self.assertEqual(check.selectors(exe), found)
+
+    def test_it_reads_every_slice_of_a_fat_executable(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "X"
+            for magic in [check.FAT_MAGIC, check.FAT_MAGIC_64]:
+                exe.write_bytes(fat(magic, macho({"__objc_methname": b"init\0"}),
+                                    macho({"__objc_methname": b"systemUptime\0"})))
+                with self.subTest(magic=hex(magic)):
+                    self.assertEqual(check.selectors(exe), ["@selector(systemUptime)"])
+
+    def test_a_file_that_isnt_a_64_bit_mach_o_cant_be_read(self):
+        good = macho({"__objc_methname": b"systemUptime\0"})
+        cases = {
+            "not Mach-O": b"not a Mach-O file",
+            "too short": b"\xcf\xfa",
+            "32-bit": b"\xce\xfa\xed\xfe" + good[4:],
+            "load commands cut short": good[:40],
+            "section past the end": good[:-4],
+        }
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "X"
+            for case, data in cases.items():
+                exe.write_bytes(data)
+                with self.subTest(case=case), self.assertRaises(ValueError):
+                    check.selectors(exe)
 
     def test_a_bundle_that_calls_system_uptime_declares_boot_time(self):
         linked = subprocess.CompletedProcess([], 0, stdout="_write\n", stderr="")
@@ -130,7 +173,7 @@ class CheckTests(unittest.TestCase):
             bundle.mkdir()
             (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest()))
             (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
-            (bundle / "Probe").write_bytes(b"\xcf\xfa\xed\xfe\0systemUptime\0")
+            (bundle / "Probe").write_bytes(macho({"__objc_methname": b"systemUptime\0"}))
             with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO):
                 self.assertEqual(check.check(bundle), [
                     "Probe.app links @selector(systemUptime) but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime"])
@@ -195,16 +238,15 @@ class CheckTests(unittest.TestCase):
                 m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = [right]
                 self.assertEqual(check.problems([symbol], m, reasons=app), [])
 
-    def test_reasons_cover_a_category_reached_only_through_a_reviewed_getattrlist(self):
+    def test_reasons_cover_a_category_reached_through_getattrlist(self):
         timestamps = "NSPrivacyAccessedAPICategoryFileTimestamp"
-        m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
-            {"NSPrivacyAccessedAPIType": timestamps, "NSPrivacyAccessedAPITypeReasons": ["DDA9.1"]}]}
-        reviewed = {"getattrlist": {timestamps}}
+        m = manifest(timestamps, "NSPrivacyAccessedAPICategoryDiskSpace")
+        m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = ["DDA9.1"]
         needs = {timestamps: {"C617.1"}}
-        self.assertEqual(check.problems(["_getattrlist"], m, reviewed, reasons=needs),
+        self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs),
                          [f"links {timestamps} but doesn't give C617.1, its reasons in BUNDLE_REASONS"])
         m["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] = ["C617.1"]
-        self.assertEqual(check.problems(["_getattrlist"], m, reviewed, reasons=needs), [])
+        self.assertEqual(check.problems(["_getattrlist"], m, reasons=needs), [])
 
     def test_app_group_alone_is_no_bundle(self):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
@@ -539,6 +581,15 @@ class BinaryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("Uptime.appex links @selector(systemUptime) but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime",
                       result.stderr)
+
+    def test_a_string_with_a_selectors_name_isnt_a_call(self):
+        # The same letters as a log message land in __cstring, not __objc_methname.
+        (self.dir / "say.c").write_text('#include <stdio.h>\nint main(void) { return puts("systemUptime"); }\n')
+        subprocess.run(["xcrun", "clang", "-o", str(self.bundle / "Probe"), str(self.dir / "say.c")], check=True)
+        self.assertIn(b"systemUptime\0", (self.bundle / "Probe").read_bytes())
+        self.assertEqual(check.selectors(self.bundle / "Probe"), [])
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_it_finds_app_storage_in_a_swift_executable(self):
         bundle = self.swift_bundle(self.APP_STORAGE, "Storage")
