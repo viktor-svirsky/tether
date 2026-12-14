@@ -207,8 +207,8 @@ def problems(symbols, manifest, reviewed=None):
         out.append("NSPrivacyTrackingDomains isn't a list of domains")
     elif "NSPrivacyTrackingDomains" in manifest and manifest.get("NSPrivacyTracking") is False:
         out.append("NSPrivacyTrackingDomains is there while NSPrivacyTracking is false: leave it out")
-    # The other two keys can be left out, which declares nothing, and so does an empty list: a
-    # bundle that collects nothing and links no required-reason API has nothing to list.
+    # The other two keys can be left out, which declares nothing. An empty collected list declares
+    # nothing too, but an empty NSPrivacyAccessedAPITypes is invalid: TN3181 says to remove it.
     # What data a bundle collects is checked by the tests of the manifests themselves, not here.
     collected = manifest.get("NSPrivacyCollectedDataTypes", [])
     if not isinstance(collected, list):
@@ -217,6 +217,8 @@ def problems(symbols, manifest, reviewed=None):
         out += filter(None, (bad_collected(c, manifest.get("NSPrivacyTracking")) for c in collected))
     if not isinstance(manifest.get("NSPrivacyAccessedAPITypes", []), list):
         out.append("NSPrivacyAccessedAPITypes isn't a list")
+    elif manifest.get("NSPrivacyAccessedAPITypes") == []:
+        out.append("NSPrivacyAccessedAPITypes is empty: leave it out")
     seen = set()
     for entry in entries(manifest):
         why = bad_reasons(entry) if isinstance(entry, dict) else "an entry that isn't a dictionary"

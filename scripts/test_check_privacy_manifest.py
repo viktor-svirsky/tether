@@ -17,13 +17,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def manifest(*categories, tracking=False):
-    return {
-        "NSPrivacyTracking": tracking,
-        "NSPrivacyAccessedAPITypes": [
+    m = {"NSPrivacyTracking": tracking}
+    # With no categories the key is left out: TN3181 calls an empty list invalid.
+    if categories:
+        m["NSPrivacyAccessedAPITypes"] = [
             {"NSPrivacyAccessedAPIType": c, "NSPrivacyAccessedAPITypeReasons": [sorted(check.REASONS[c])[0]]}
             for c in categories
-        ],
-    }
+        ]
+    return m
 
 
 class CheckTests(unittest.TestCase):
@@ -98,7 +99,6 @@ class CheckTests(unittest.TestCase):
                     "NSPrivacyAccessedAPITypes isn't a list",
                     "links statfs but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace",
                 ])
-        self.assertEqual(check.problems([], {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": []}), [])
 
     def test_keys_that_arent_apples_are_a_problem(self):
         m = manifest()
@@ -106,11 +106,16 @@ class CheckTests(unittest.TestCase):
         m["Notes"] = "x"
         self.assertEqual(check.problems([], m), ["the manifest has keys that aren't Apple's: NSPrivacyTrackingDomain, Notes"])
 
-    def test_empty_lists_declare_nothing(self):
-        m = {"NSPrivacyTracking": False, "NSPrivacyCollectedDataTypes": [], "NSPrivacyAccessedAPITypes": []}
+    def test_an_empty_collected_list_declares_nothing(self):
+        m = {"NSPrivacyTracking": False, "NSPrivacyCollectedDataTypes": []}
         self.assertEqual(check.problems([], m), [])
         self.assertEqual(check.problems(["_mach_absolute_time"], m),
                          ["links mach_absolute_time but doesn't declare NSPrivacyAccessedAPICategorySystemBootTime"])
+
+    def test_an_empty_api_types_list_is_left_out(self):
+        # TN3181 calls an empty NSPrivacyAccessedAPITypes invalid: a bundle with nothing to list removes it.
+        m = {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": []}
+        self.assertEqual(check.problems([], m), ["NSPrivacyAccessedAPITypes is empty: leave it out"])
 
     def test_omitted_keys_declare_nothing(self):
         # Only NSPrivacyTracking is required, by Tether: Apple's keys can all be left out.
@@ -312,10 +317,11 @@ class EntryShapeTests(unittest.TestCase):
             check.undefined_symbols(Path("Probe"))
 
 
-@unittest.skipUnless(shutil.which("xcrun") or os.environ.get("CI"), "needs Xcode's command line tools")
+# On macOS only, where CI runs these. There a missing xcrun is an error, not a skip.
+@unittest.skipUnless(sys.platform == "darwin", "needs macOS and Xcode's command line tools")
 class BinaryTests(unittest.TestCase):
     """The command on a bundle with a real executable, so a change in what nm prints can't make the
-    check pass without finding anything. On a Mac, and always in CI, which runs these on macOS."""
+    check pass without finding anything. On macOS, which is where CI runs them."""
 
     C = """
     #include <stdint.h>
