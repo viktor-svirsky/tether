@@ -11,4 +11,8 @@ begin
   end loop;
 end $$;
 create schema cron;
-create function cron.schedule(name text, expr text, cmd text) returns bigint language sql as 'select 1::bigint';
+-- Like pg_cron's own table, so the tests can run what was scheduled.
+create table cron.job (jobid bigint generated always as identity primary key, jobname text unique, schedule text, command text);
+create function cron.schedule(name text, expr text, cmd text) returns bigint language sql as $$
+  insert into cron.job (jobname, schedule, command) values (name, expr, cmd) returning jobid
+$$;

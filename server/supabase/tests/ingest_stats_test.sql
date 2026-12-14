@@ -107,4 +107,44 @@ begin
   end if;
 end $$;
 
+-- Nobody but the maintainer reads the weekly views either.
+do $$
+begin
+  if has_schema_privilege('anon', 'analysis', 'usage') or has_schema_privilege('authenticated', 'analysis', 'usage') then
+    raise exception 'anon or authenticated can use the analysis schema';
+  end if;
+end $$;
+
+-- A week with fewer than 5 reports of a kind isn't shown, so no week stands out as one person's.
+truncate public.diagnostics, public.daily_exits;
+insert into public.diagnostics (day, app_version, ios_major, iphone_family, kind)
+select current_date, '1.2.3', 26, 'iPhone17', 'crash' from generate_series(1, 4);
+insert into public.daily_exits (day, app_version, ios_major, iphone_family, background, foreground)
+select current_date, '1.2.3', 26, 'iPhone17', '{"abnormal": 1}', '{"abnormal": 0}' from generate_series(1, 4);
+select pg_temp.check(to_jsonb((select count(*) from analysis.diagnostics_by_week)), '0', '4 crashes in a week');
+select pg_temp.check(to_jsonb((select count(*) from analysis.exits_by_week)), '0', '4 days of exits in a week');
+insert into public.diagnostics (day, app_version, ios_major, iphone_family, kind)
+values (current_date, '1.2.3', 26, 'iPhone17', 'crash');
+insert into public.daily_exits (day, app_version, ios_major, iphone_family, background, foreground)
+values (current_date, '1.2.3', 26, 'iPhone17', '{"abnormal": 1}', '{"abnormal": 0}');
+select pg_temp.check(to_jsonb((select reports from analysis.diagnostics_by_week)), '5', '5 crashes in a week');
+select pg_temp.check(to_jsonb((select abnormal from analysis.exits_by_week)), '5', '5 days of exits in a week');
+
+-- Every night, crash reports past 90 days and exits past 180 go, and nothing newer.
+truncate public.diagnostics, public.daily_exits;
+insert into public.diagnostics (day, app_version, ios_major, iphone_family, kind)
+select current_date - age, '1.2.3', 26, 'iPhone17', 'crash' from unnest(array[91, 90, 0]) age;
+insert into public.daily_exits (day, app_version, ios_major, iphone_family, background, foreground)
+select current_date - age, '1.2.3', 26, 'iPhone17', '{}', '{}' from unnest(array[181, 180, 0]) age;
+do $$
+declare
+  job cron.job;
+begin
+  select * into strict job from cron.job where jobname = 'stats-retention';
+  if job.schedule <> '17 3 * * *' then raise exception 'retention runs at %', job.schedule; end if;
+  execute job.command;
+end $$;
+select pg_temp.check(to_jsonb(array(select current_date - day from public.diagnostics order by day)), '[90, 0]', 'crash reports kept');
+select pg_temp.check(to_jsonb(array(select current_date - day from public.daily_exits order by day)), '[180, 0]', 'exits kept');
+
 \echo 'ingest_stats: all passed'

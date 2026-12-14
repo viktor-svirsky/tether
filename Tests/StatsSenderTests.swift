@@ -382,3 +382,86 @@ final class StatsURLProtocol: URLProtocol {
 
     override func stopLoading() {}
 }
+
+// MARK: Edges: the watcher's rounds, odd answers, a version that isn't one, and a disk that says no
+
+extension StatsSenderTests {
+    /// Waits for `done`, at most 2 seconds.
+    private func wait(until done: () -> Bool) async {
+        for _ in 0..<200 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    func testAWatcherRoundSendsOnceAndTheNextRoundDoesntAskAgainWhileItsOnItsWay() async {
+        let transport = FakeStatsTransport(statuses: [200, 200], delay: .milliseconds(100))
+        let stats = center(transport)
+        stats.add([StatsTests.crash()], now: now)
+        stats.sendIfDue(now: now)
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(transport.bodies.count, 0, "not before Home's note was seen")
+        stats.markNoteShown()
+        stats.sendIfDue(now: now)
+        stats.sendIfDue(now: now)
+        await wait { stats.rows.isEmpty }
+        stats.sendIfDue(now: now)
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(transport.bodies.count, 1, "two rounds while it was starting, and one after with nothing waiting")
+        XCTAssertEqual(stats.rows, [])
+        XCTAssertEqual(stats.lastSentRows, 1)
+    }
+
+    func testAWatcherRoundInABuildWithNowhereToSendSendsNothing() async {
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport, nowhereToSend: true)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        stats.sendIfDue(now: now)
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(transport.bodies.count, 0)
+        XCTAssertEqual(stats.rows.count, 1, "kept, so the Stats screen still shows it")
+    }
+
+    func testAnAnswerThatIsntASuccessOrARefusalKeepsTheRows() async {
+        let transport = FakeStatsTransport(statuses: [0, 302])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        var result = await stats.send(now: now)
+        XCTAssertEqual(result, .failed, "no status at all")
+        result = await stats.send(now: now.addingTimeInterval(3_600))
+        XCTAssertEqual(result, .failed, "a redirect isn't followed or counted as sent")
+        XCTAssertEqual(stats.rows.count, 1)
+        XCTAssertEqual(defaults.integer(forKey: Stats.failuresKey), 2)
+    }
+
+    func testAnAppVersionThatIsntAPlainNumberGoesAsZero() async {
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15 (debug)", transport: transport, now: now)
+        XCTAssertEqual(stats.userAgent, "Tether/0")
+        XCTAssertEqual(center().userAgent, "Tether/1.15")
+    }
+
+    func testRowsThatCantBeKeptOnDiskAreLoggedAndNotShown() throws {
+        // The queue's folder is a file, so nothing can be written there.
+        let blocked = directory.appendingPathComponent("not-a-folder")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data().write(to: blocked)
+        let lines = LogLines()
+        let stats = StatsCenter(defaults: defaults, queue: StatsQueue(url: blocked.appendingPathComponent("stats-queue.json")),
+                                config: config, appVersion: "1.15", transport: FakeStatsTransport(), now: now,
+                                log: { lines.lines.append($0) })
+        stats.add([StatsTests.crash()], now: now)
+        XCTAssertEqual(stats.rows, [], "what isn't on disk isn't shown as waiting")
+        XCTAssertEqual(lines.lines.filter { $0.hasPrefix("stats: couldn't keep 1 rows") }.count, 1)
+    }
+
+    func testTheQueueLivesInApplicationSupport() {
+        XCTAssertEqual(StatsQueue.defaultURL.lastPathComponent, "stats-queue.json")
+        XCTAssertEqual(StatsQueue.defaultURL.deletingLastPathComponent().lastPathComponent, "Application Support")
+    }
+}
+
+/// What a center logged.
+@MainActor
+final class LogLines {
+    var lines: [String] = []
+}
