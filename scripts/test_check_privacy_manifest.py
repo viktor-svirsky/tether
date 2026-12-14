@@ -5,7 +5,6 @@ import json
 import os
 import plistlib
 import posixpath
-import re
 import shutil
 import struct
 import subprocess
@@ -1067,7 +1066,12 @@ class WidgetSourceTests(unittest.TestCase):
     these pin every line of their source that could reach defaults. A change to one of them, or a
     new one, fails here until someone reads it: one that opens another store takes the widgets out
     of GROUP_ONLY, and their manifest gives CA92.1 too. A line that's only a comment opens nothing,
-    so those aren't pinned, and editing one can't fail a build."""
+    so those aren't pinned, and editing one can't fail a build.
+
+    Which files the widgets compile comes from the project xcodegen generated: the widget target's
+    Sources build phase, Xcode's own list, so nothing here reads project.yml or its patterns again.
+    build-ipa.sh runs these just after xcodegen generate, with TETHER_GENERATED_PROJECT=1, and the
+    tests that need that list are skipped elsewhere."""
 
     # Words that every way of reaching defaults has in it, in any case: UserDefaults, NSUserDefaults,
     # @AppStorage and its store, a suite or domain, CFPreferences, .standard.
@@ -1084,156 +1088,24 @@ class WidgetSourceTests(unittest.TestCase):
         ("Sources/WidgetState.swift", "nonisolated(unsafe) static let defaults = UserDefaults(suiteName: id)"),
     ]
 
-    # What a target compiles: Swift, Objective-C, C and C++, whose files XcodeGen also takes as .cp
-    # and .cxx, and their headers.
-    CODE = {".swift", ".m", ".mm", ".c", ".cc", ".cp", ".cpp", ".cxx", ".h", ".hpp"}
-
-    # The widget target laid out as project.yml has it, for the tests of sources() and files(). It's
-    # a copy, so a change to the real project.yml, like a new source or a quoted path, doesn't fail
-    # them, or the IPA build that runs them.
-    PROJECT = """\
-name: Tether
-targets:
-  TetherWidgets:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: Widgets
-        excludes: [PrivacyInfo.xcprivacy]
-      - path: Widgets/PrivacyInfo.xcprivacy
-        buildPhase: resources
-      - Sources/TetherShared.swift
-      - Sources/WidgetState.swift
-      - Sources/Copy.swift
-    entitlements:
-      path: Widgets/TetherWidgets.entitlements
-  TetherUITests:
-    type: bundle.ui-testing
-"""
-
     @staticmethod
     def code(text):
         """text's lines less those that are only a // comment. A line comment ends at the line's end,
         and one that starts a line can't be inside code, so dropping it hides nothing a build runs."""
         return [line for line in text.splitlines() if not line.lstrip().startswith("//")]
 
-    @staticmethod
-    def excluded(inside, pattern):
-        """Whether an excludes pattern takes out the file at inside, a path from its source folder,
-        matched the way a glob is: * and ? stay within one folder, and **/ crosses any number. So
-        Flags.swift is only the file at the top, not Nested/Flags.swift. Brackets are matched as
-        they're written, so a pattern this doesn't read excludes less, and the scan reads more."""
-        out, i = "", 0
-        while i < len(pattern):
-            if pattern.startswith("**/", i):
-                out, i = out + "(?:.*/)?", i + 3
-            elif pattern.startswith("**", i):
-                out, i = out + ".*", i + 2
-            elif pattern[i] == "*":
-                out, i = out + "[^/]*", i + 1
-            elif pattern[i] == "?":
-                out, i = out + "[^/]", i + 1
-            else:
-                out, i = out + re.escape(pattern[i]), i + 1
-        return re.fullmatch(out, inside) is not None
-
-    def fixture(self, project=PROJECT, files=()):
-        """A copy of a project in a temporary folder, with project.yml and empty files."""
-        top = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, top)
-        for name in files:
-            (top / name).parent.mkdir(parents=True, exist_ok=True)
-            (top / name).write_text("")
-        (top / "project.yml").write_text(project)
-        return top
-
-    def sources(self, root=ROOT):
-        """The widget target's sources key in root's project.yml, as (path, excludes, build phase), for the
-        shapes it uses: a path alone, or path with excludes and buildPhase. Anything else fails, so
-        an entry this can't read can't be left out of the scan."""
-        lines = [line.split(" #", 1)[0].rstrip() for line in (root / "project.yml").read_text().splitlines()]
-        lines = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
-        start = lines.index("  TetherWidgets:")
-        end = next((i for i in range(start + 1, len(lines)) if not lines[i].startswith("   ")), len(lines))
-        target = lines[start + 1:end]
-        indent = lambda line: len(line) - len(line.lstrip())
-        keys = [i for i, line in enumerate(target) if indent(line) == 4]
-        self.assertEqual([target[i] for i in keys].count("    sources:"), 1, "one sources key, as a block list")
-        first = target.index("    sources:") + 1
-        body = target[first:next((i for i in keys if i >= first), len(target))]
-        entries = []
-        for line in body:
-            text = line.strip()
-            if text.startswith("- "):
-                text = text[2:].strip()
-                entries.append({} if text.startswith("path:") else {"path": text.strip("\"'")})
-            self.assertTrue(entries, line)
-            if ":" in text and not text.startswith(("- ", "/")):
-                key, value = (part.strip() for part in text.split(":", 1))
-                self.assertIn(key, {"path", "excludes", "buildPhase"}, f"a sources key this can't read: {line}")
-                if key == "excludes":
-                    self.assertTrue(value.startswith("[") and value.endswith("]"), f"excludes as a flow list: {line}")
-                    value = [v.strip().strip("\"'") for v in value[1:-1].split(",") if v.strip()]
-                else:
-                    value = value.strip("\"'")
-                self.assertNotIn(key, entries[-1], line)
-                entries[-1][key] = value
-        for entry in entries:
-            self.assertIn("path", entry, entries)
-        return [(e["path"], e.get("excludes", []), e.get("buildPhase")) for e in entries]
-
-    def files(self, root=ROOT):
-        """The code the widget target compiles, from sources(): each path that isn't only copied as a
-        resource, a folder read through, less its excludes."""
-        out = []
-        top = root
-        for path, excludes, phase in self.sources(top):
-            if phase == "resources":
-                continue
-            self.assertIsNone(phase, f"{path} is in a build phase this can't read")
-            root = top / path
-            self.assertTrue(root.exists(), path)
-            found = sorted(f for f in root.rglob("*") if f.is_file()) if root.is_dir() else [root]
-            for f in found:
-                inside = f.relative_to(root).as_posix() if root.is_dir() else f.name
-                # An exclude that matches a folder takes out everything in it, as it does in XcodeGen.
-                parts = inside.split("/")
-                paths = ["/".join(parts[:i]) for i in range(1, len(parts) + 1)]
-                if f.suffix in self.CODE and not any(self.excluded(p, x) for p in paths for x in excludes):
-                    out.append(f)
+    def files(self):
+        """The files the generated project compiles for the widget target, as paths in the checkout."""
+        if os.environ.get("TETHER_GENERATED_PROJECT") != "1":
+            self.skipTest("needs the project xcodegen generates: build-ipa.sh runs this with TETHER_GENERATED_PROJECT=1")
+        pbxproj = ROOT / "Tether.xcodeproj" / "project.pbxproj"
+        self.assertTrue(pbxproj.exists(), "run xcodegen generate first")
+        run = subprocess.run(["/usr/bin/plutil", "-convert", "json", "-o", "-", str(pbxproj)],
+                             capture_output=True, text=True, check=True)
+        out = [ROOT / path for path in self.compiled_from(json.loads(run.stdout)["objects"])]
+        for path in out:
+            self.assertTrue(path.is_file(), f"{path.relative_to(ROOT)}: compiled, but not a file this can read")
         return out
-
-    def test_it_reads_the_widget_targets_sources(self):
-        top = self.fixture(files=["Widgets/TetherWidgets.swift", "Widgets/PrivacyInfo.xcprivacy", "Sources/TetherShared.swift",
-                                  "Sources/WidgetState.swift", "Sources/Copy.swift"])
-        self.assertEqual(self.sources(top), [
-            ("Widgets", ["PrivacyInfo.xcprivacy"], None), ("Widgets/PrivacyInfo.xcprivacy", [], "resources"),
-            ("Sources/TetherShared.swift", [], None), ("Sources/WidgetState.swift", [], None), ("Sources/Copy.swift", [], None),
-        ])
-        self.assertEqual([f.relative_to(top).as_posix() for f in self.files(top)],
-                         ["Widgets/TetherWidgets.swift", "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift"])
-
-    def test_it_reads_whatever_the_widget_target_would_compile(self):
-        # A quoted source added after the others, code of another language in Widgets, C++ by either
-        # of XcodeGen's other names, or a reformatted list is read; a picture or a resource isn't; an
-        # entry it can't read fails.
-        project = self.PROJECT
-        top = self.fixture(files=["Widgets/TetherWidgets.swift", "Widgets/PrivacyInfo.xcprivacy", "Widgets/Flags.m",
-                                  "Widgets/Bridge.cxx", "Widgets/Legacy.cp", "Widgets/Icon.png", "Sources/TetherShared.swift",
-                                  "Sources/WidgetState.swift", "Sources/Copy.swift", "Sources/Model.swift"])
-        appended = project.replace("      - Sources/Copy.swift\n", "      - Sources/Copy.swift\n      - \"Sources/Model.swift\"  # more\n")
-        self.assertNotEqual(appended, project)
-        (top / "project.yml").write_text(appended)
-        self.assertEqual([f.relative_to(top).as_posix() for f in self.files(top)],
-                         ["Widgets/Bridge.cxx", "Widgets/Flags.m", "Widgets/Legacy.cp", "Widgets/TetherWidgets.swift",
-                          "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift", "Sources/Model.swift"])
-        # Quoting a path that was there already changes nothing.
-        (top / "project.yml").write_text(project.replace("      - Sources/Copy.swift\n", "      - 'Sources/Copy.swift'\n"))
-        self.assertEqual(self.sources(top), self.sources(self.fixture()))
-        for broken in ["      - Sources/Copy.swift\n        type: folder\n", "      - path: Sources/Copy.swift\n        includes: [a]\n"]:
-            (top / "project.yml").write_text(project.replace("      - Sources/Copy.swift\n", broken))
-            with self.subTest(entry=broken), self.assertRaises(AssertionError):
-                self.files(top)
 
     def compiled_from(self, objects, target="TetherWidgets"):
         """The files a generated project's objects say Xcode compiles for target, from the project's
@@ -1288,40 +1160,6 @@ targets:
         with self.assertRaises(AssertionError):
             self.compiled_from(objects)
 
-    def test_the_generated_project_compiles_what_this_reads(self):
-        # build-ipa.sh runs this just after xcodegen generate, with TETHER_GENERATED_PROJECT=1, so the
-        # files this reads are the ones Xcode compiles for the widgets: none of them is missed, and
-        # nothing else is read. Headers aren't compiled on their own, so they're read as well.
-        if os.environ.get("TETHER_GENERATED_PROJECT") != "1":
-            self.skipTest("run xcodegen generate, then this with TETHER_GENERATED_PROJECT=1")
-        pbxproj = ROOT / "Tether.xcodeproj" / "project.pbxproj"
-        self.assertTrue(pbxproj.exists(), "run xcodegen generate first")
-        run = subprocess.run(["/usr/bin/plutil", "-convert", "json", "-o", "-", str(pbxproj)],
-                             capture_output=True, text=True, check=True)
-        read = sorted(f.relative_to(ROOT).as_posix() for f in self.files() if f.suffix not in {".h", ".hpp"})
-        self.assertEqual(self.compiled_from(json.loads(run.stdout)["objects"]), read)
-
-    def test_an_exclude_matches_from_its_source_folder(self):
-        for inside, pattern, out in [
-            ("Flags.swift", "Flags.swift", True), ("Nested/Flags.swift", "Flags.swift", False),
-            ("Nested/Flags.swift", "*/Flags.swift", True), ("Flags.swift", "*.swift", True),
-            ("Nested/Flags.swift", "*.swift", False), ("Nested/Deep/Flags.swift", "**/*.swift", True),
-            ("Flags.swift", "**/*.swift", True), ("Old/A/B.m", "Old/**", True), ("Flags.swift", "Flag?.swift", True),
-            ("Nested/s.swift", "Nested?s.swift", False), ("a.swift", "[ab].swift", False), ("[ab].swift", "[ab].swift", True),
-        ]:
-            with self.subTest(inside=inside, pattern=pattern):
-                self.assertIs(self.excluded(inside, pattern), out)
-        # In a target: excluding the top's Flags.swift still reads the nested one, and excluding a
-        # folder takes out everything in it, however deep, but not a file that only starts the same.
-        top = self.fixture(self.PROJECT.replace("excludes: [PrivacyInfo.xcprivacy]",
-                                                "excludes: [PrivacyInfo.xcprivacy, Flags.swift, Examples]"),
-                           files=["Widgets/TetherWidgets.swift", "Widgets/Flags.swift", "Widgets/Nested/Flags.swift",
-                                  "Widgets/Examples/Preview.swift", "Widgets/Examples/Old/Sample.m", "Widgets/ExamplesKit.swift",
-                                  "Widgets/PrivacyInfo.xcprivacy", "Sources/TetherShared.swift", "Sources/WidgetState.swift",
-                                  "Sources/Copy.swift"])
-        self.assertEqual([f.relative_to(top).as_posix() for f in self.files(top)][:3],
-                         ["Widgets/ExamplesKit.swift", "Widgets/Nested/Flags.swift", "Widgets/TetherWidgets.swift"])
-
     def test_the_widgets_ask_for_the_group_they_are_signed_into(self):
         # build-ipa.sh signs both bundles into the app's TetherAppGroup and checks the widgets'
         # TetherAppGroup is the same; here, both Info.plists and their entitlements name the one group.
@@ -1351,6 +1189,8 @@ targets:
             if any(word in line.lower() for word in self.WORDS)
         ]
         self.assertEqual(found, self.PINNED)
+
+    def test_the_one_suite_is_shared_groups(self):
         # The one suite they open is SharedGroup's, whose name WidgetStateTests checks is the group the
         # build asked for, or the one a signer renamed it to.
         state = "\n".join(self.code((ROOT / "Sources" / "WidgetState.swift").read_text()))
