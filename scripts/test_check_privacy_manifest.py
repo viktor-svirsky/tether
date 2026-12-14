@@ -106,6 +106,52 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.problems(["_stat"], manifest(timestamp), attributes={"x"}), [])
         self.assertEqual(check.GETATTRLIST_CATEGORIES, {}, "neither bundle links getattrlist today")
 
+    def test_getattrlist_categories_come_from_reading_every_call(self):
+        # GETATTRLIST_CATEGORIES says which categories a bundle's getattrlist calls fall in, and the
+        # link alone can't show that a new call reads something else. So each entry is tied to the
+        # calls in the code it was read from: the files project.yml compiles into the bundle, and the
+        # app's Go. A new mention of getattrlist, in a file already listed or a new one, fails here
+        # until someone reads it and updates GETATTRLIST_CALLS and the entry. None does today.
+        bundles = {"Tether.app": ("Tether", True), "TetherWidgets.appex": ("TetherWidgets", False)}
+        self.assertLessEqual(set(check.GETATTRLIST_CATEGORIES), set(bundles))
+        self.assertLessEqual(set(GETATTRLIST_CALLS), set(bundles))
+        for bundle, (target, links_go) in bundles.items():
+            with self.subTest(bundle=bundle):
+                files = target_swift_files(target) + (go_files() if links_go else [])
+                self.assertTrue(files)
+                found = {f.relative_to(ROOT).as_posix(): len(getattrlist_names(f)) for f in files}
+                found = {f: n for f, n in found.items() if n}
+                listed = GETATTRLIST_CALLS.get(bundle, {})
+                self.assertEqual(found, {f: n for f, (n, _) in listed.items()},
+                                 "read each getattrlist call and update GETATTRLIST_CALLS")
+                self.assertEqual(set(check.GETATTRLIST_CATEGORIES.get(bundle, ())),
+                                 set().union(*(categories for _, categories in listed.values())))
+        self.assertEqual(GETATTRLIST_CALLS, {}, "no code of Tether's names getattrlist today")
+
+    def test_the_getattrlist_scan_counts_every_mention_in_code(self):
+        swift = ('// getattrlist( in a note\n/* fgetattrlist */ let s = "getattrlist("\n'
+                 "let a = getattrlist(path, &list, &buf, size, 0)\n"
+                 "let b = Darwin.fgetattrlist(fd,\n  &list, &buf, size, 0)\n"
+                 "let f = getattrlistat\nlet c = getattrlistbulk(fd, &list, &buf, size, 0)\n"
+                 "let d = mygetattrlist(x)\n")
+        go = ("// unix.Getattrlist( in a note\n/* Fgetattrlist */\n"
+              's := "getattrlist(" + `Getattrlist(`\nr := \'"\'\n'
+              "err := unix.Getattrlist(path, &list, buf, 0)\n"
+              "err = syscall.Fgetattrlist(fd,\n list, buf, 0)\nf := unix.Getattrlistat\n"
+              "n, _ := unix.Getattrlistbulk(fd, list, buf, 0)\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text, expected in [("a.swift", swift, ["getattrlist", "fgetattrlist", "getattrlistat"]),
+                                         ("a.go", go, ["Getattrlist", "Fgetattrlist", "Getattrlistat"])]:
+                with self.subTest(name=name):
+                    path = Path(tmp) / name
+                    path.write_text(text)
+                    self.assertEqual(getattrlist_names(path), expected)
+
+    def test_the_go_scan_reads_the_apps_own_go_and_not_its_tests(self):
+        files = go_files()
+        self.assertIn(ROOT / "WireGuard" / "server.go", files)
+        self.assertFalse([f for f in files if f.name.endswith("_test.go") or "build" in f.parts])
+
     def test_stats_declaration_doesnt_cover_getattrlist_reading_disk_space(self):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp), attributes={timestamp, disk}),
@@ -1141,6 +1187,41 @@ def calls(code, callee):
             at += 1
         out.append(" ".join(code[match.end():at - 1].split()))
     return out
+
+
+# The getattrlist calls in each bundle's code, read for the attributes they ask for: bundle:
+# {repo-relative file: (how many times the file names one, {its categories})}. A call made by a Go
+# module the app uses isn't in the repo, so a bundle that links getattrlist from one fails the
+# check until someone reads that call and extends this test to it. None does today.
+GETATTRLIST_CALLS = {}
+
+GETATTRLIST = re.compile(r"(?<!\w)(f?getattrlist(?:at)?)(?!\w)", re.IGNORECASE)
+GO_TOKENS = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|`[^`]*`|\'(?:\\.|[^\'\\\n])*\'', re.DOTALL)
+
+
+def go_code(text):
+    """Go code with comments blanked and each string's or rune's text turned to x's."""
+    def blank(match):
+        token = match.group()
+        if token.startswith(("//", "/*")):
+            return " " * len(token)
+        return token[0] + "x" * (len(token) - 2) + token[-1]
+    return GO_TOKENS.sub(blank, text)
+
+
+def getattrlist_names(path):
+    """Each getattrlist, fgetattrlist or getattrlistat the file's code names, called or not, and
+    however its module is written: Darwin.getattrlist, unix.Getattrlist. Notes and strings don't
+    count, and getattrlistbulk, a file timestamp API alone, is another name."""
+    text = path.read_text()
+    code = go_code(text) if path.suffix == ".go" else masked(swift_code(path))
+    return GETATTRLIST.findall(code)
+
+
+def go_files(root=ROOT):
+    """The Go the app links: the WireGuard server's files, less its tests and what it builds."""
+    return sorted(f for f in (root / "WireGuard").rglob("*.go")
+                  if not f.name.endswith("_test.go") and "build" not in f.relative_to(root / "WireGuard").parts)
 
 
 def yaml_list(lines, at, key):

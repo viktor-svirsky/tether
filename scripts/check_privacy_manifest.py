@@ -25,7 +25,10 @@ code, and fails a bundle that doesn't:
   call falls in depends on the attributes it asks for, which the symbol doesn't show. So a bundle that
   links one has to say which, from reading those calls, in GETATTRLIST_CATEGORIES, and declare just
   those, since Apple wants the declared reasons to match the use. One that doesn't say fails, however
-  much it declares, so a new call is read before it ships. Neither bundle links one today.
+  much it declares, so a new call is read before it ships. Since a bundle can add a call that reads
+  something else without changing what it links, each entry is tied to the calls it was read from:
+  the tests list every getattrlist in each bundle's code and fail on one that isn't listed. Neither
+  bundle links one today.
 - A selector doesn't say whose method it is, so it counts as a call to Apple's. A class of Tether's
   that has a method by one of those names can give it another Objective-C name with @objc(...).
   Another of Apple's classes can share one too: boolForKey: is NSUbiquitousKeyValueStore's as well
@@ -123,7 +126,8 @@ SHARED = {"getattrlist", "fgetattrlist", "getattrlistat"}
 SHARED_CATEGORIES = ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategoryFileTimestamp")
 # Bundle: which of SHARED_CATEGORIES its getattrlist calls fall in, from the attributes they ask for.
 # Neither bundle links getattrlist today, so there's no entry, and one that starts to fails until
-# someone reads the calls and adds it.
+# someone reads the calls and adds it. The tests tie each entry to those calls (GETATTRLIST_CALLS),
+# so a new call fails there until it's read too, even when the bundle already links getattrlist.
 GETATTRLIST_CATEGORIES = {}
 
 # Apple's reasons for UserDefaults, by store: see the top. "own" is "only accessible to the app
