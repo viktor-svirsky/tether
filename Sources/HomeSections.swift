@@ -101,6 +101,9 @@ struct ShareLogLinks: View {
                     .font(.subheadline)
                     .underline()
                     .foregroundStyle(Theme.ink)
+                    // 44 points tall, or the audit finds the link too small to tap.
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
             }
             // Plain, or a tap anywhere in the card opens GitHub.
             .buttonStyle(.plain)

@@ -24,7 +24,12 @@ final class AddDeviceTests: TetherUITestCase {
     func testTheButtonLinesUpWithTheRestOfTheMainScreen() {
         for scenario in [Scenario.noDevices, .sharing] {
             launch(scenario)
-            let button = reveal(element("add.open")).frame, title = element("status.title").frame
+            // The title while it's on screen, before the list scrolls to the button.
+            let titleElement = element("status.title")
+            XCTAssertTrue(titleElement.waitForExistence(timeout: 5))
+            waitUntilStill(titleElement)
+            let title = titleElement.frame
+            let button = reveal(element("add.open")).frame
             let window = app.windows.firstMatch.frame
             XCTAssertEqual(button.minX, title.minX, accuracy: 1, "\(scenario): its left edge")
             XCTAssertEqual(window.maxX - button.maxX, title.minX - window.minX, accuracy: 1, "\(scenario): its right edge")
