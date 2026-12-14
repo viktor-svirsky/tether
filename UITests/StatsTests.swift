@@ -18,8 +18,11 @@ final class StatsTests: TetherUITestCase {
         XCTAssertTrue(label(of: "stats.row.0").hasPrefix("Day's exits"), label(of: "stats.row.0"))
         XCTAssertTrue(label(of: "stats.row.1").hasPrefix("Crash"), label(of: "stats.row.1"))
         XCTAssertTrue(label(of: "stats.row.1").contains("Tether 1.15 · iOS 26 · iPhone17"), label(of: "stats.row.1"))
-        XCTAssertTrue(element("stats.nowhere").exists, "a demo has nowhere to send")
+        // Contrast reads the pixels, so the full audit is for the screen as it opens. Further down,
+        // under the bar's edge, only the structure is checked (see `audit`).
         try audit()
+        XCTAssertTrue(reveal(element("stats.nowhere")).exists, "a demo has nowhere to send")
+        try audit(types: structuralAudit)
         element("stats.done").tap()
         waitUntilGone(app.navigationBars[Copy.statsTitle])
         XCTAssertTrue(element("note.stats").exists, "What's sent keeps the note")
@@ -67,13 +70,15 @@ final class StatsTests: TetherUITestCase {
         reveal(element("note.stats.whatsSent")).tap()
         XCTAssertTrue(app.navigationBars[Copy.statsTitle].waitForExistence(timeout: 5))
         XCTAssertFalse(element("stats.data").exists, "hidden at first")
+        try audit()
         flip(element("stats.showData"))
         let data = reveal(element("stats.data"))
         let json = value(of: data)
         XCTAssertTrue(json.hasPrefix(#"{"rows":[{"#), json)
         XCTAssertTrue(json.contains(#""type":"diagnostic""#), json)
         XCTAssertTrue(json.contains(#""type":"daily_exits""#), json)
-        XCTAssertEqual(label(of: "stats.never"), Copy.statsNever)
-        try audit()
+        XCTAssertEqual(reveal(element("stats.never")).label, Copy.statsNever)
+        // Scrolled: the data's box and what's under it, without contrast (see `audit`).
+        try audit(types: structuralAudit)
     }
 }
