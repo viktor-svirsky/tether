@@ -127,13 +127,13 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testARowJustLikeOneOnItsWayStaysAndTheCapsWaitForTheSend() async {
-        let transport = FakeStatsTransport(statuses: [200], delay: .milliseconds(200))
+        let transport = FakeStatsTransport(statuses: [200], delay: .seconds(1))
         let stats = center(transport)
         stats.markNoteShown()
         let crash = StatsTests.crash()
         stats.add([crash], from: now, now: now)
         async let result = stats.send(now: now)
-        try? await Task.sleep(for: .milliseconds(50))
+        await transport.waitUntilBegun()
         stats.add([crash, StatsTests.crash(day: "2026-10-02")], from: now, now: now)
         XCTAssertEqual(stats.rows.count, 3, "nothing trimmed while it's on its way")
         stats.expire(now: now)
@@ -275,14 +275,14 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testWhileASendIsOutTheScreenShowsItsBodyNotRowsThatCameInMeanwhile() async throws {
-        let transport = FakeStatsTransport(statuses: [200], delay: .milliseconds(200))
+        let transport = FakeStatsTransport(statuses: [200], delay: .seconds(1))
         let stats = center(transport)
         stats.markNoteShown()
         let crash = StatsTests.crash(), exits = StatsTests.exits()
         stats.add([crash], now: now)
         let before = stats.nextBody
         async let result = stats.send(now: now)
-        try? await Task.sleep(for: .milliseconds(50))
+        await transport.waitUntilBegun()
         stats.add([exits], now: now)
         XCTAssertEqual(stats.rows, [crash, exits], "the new row is waiting")
         XCTAssertEqual(stats.nextBody, before, "but the body shown is the one under way")
@@ -369,12 +369,13 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testTurningOffWhileSendingChangesNothingWhenItReturns() async {
-        let transport = FakeStatsTransport(statuses: [200], delay: .milliseconds(200))
+        // Long enough never to end by itself: the cancel ends it.
+        let transport = FakeStatsTransport(statuses: [200], delay: .seconds(60))
         let stats = center(transport)
         stats.markNoteShown()
         stats.add([StatsTests.crash()], now: now)
         async let result = stats.send(now: now)
-        try? await Task.sleep(for: .milliseconds(50))
+        await transport.waitUntilBegun()
         stats.setOn(false)
         let answer = await result
         XCTAssertEqual(answer, .notDue)
@@ -456,13 +457,21 @@ final class FakeStatsTransport: StatsTransport, @unchecked Sendable {
     private(set) var userAgents: [String] = []
     /// Posts whose task was cancelled while they waited.
     private(set) var cancelled = 0
+    /// Posts begun, so a test can act while one is out rather than after a guessed wait.
+    private var begun = 0
 
     init(statuses: [Int] = [], delay: Duration? = nil) {
         self.statuses = statuses
         self.delay = delay
     }
 
+    /// Returns once `count` posts have begun.
+    func waitUntilBegun(_ count: Int = 1) async {
+        while lock.withLock({ begun }) < count { await Task.yield() }
+    }
+
     func post(_ body: Data, config: StatsConfig, userAgent: String) async throws -> Int {
+        lock.withLock { begun += 1 }
         if let delay {
             try? await Task.sleep(for: delay)
             if Task.isCancelled { lock.withLock { cancelled += 1 } }
