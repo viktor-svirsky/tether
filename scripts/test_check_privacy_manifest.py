@@ -107,10 +107,12 @@ class CheckTests(unittest.TestCase):
 
     def test_getattrlist_categories_come_from_reading_every_call(self):
         # GETATTRLIST_CATEGORIES says which categories a bundle's getattrlist calls fall in, and the
-        # link alone can't show that a new call reads something else. So each entry is tied to the
-        # calls in the code it was read from: the files project.yml compiles into the bundle, and the
-        # app's Go. A new mention of getattrlist, in a file already listed or a new one, fails here
-        # until someone reads it and updates GETATTRLIST_CALLS and the entry. None does today.
+        # link alone can't show that a new call, or an old one asking for other attributes, reads
+        # something else. So each entry is tied to the code it was read from: the files project.yml
+        # compiles into the bundle, and the app's Go. Each file that names getattrlist is listed in
+        # GETATTRLIST_CALLS with how many times it does and the attributes it names, and the entry
+        # has to be just the categories those attributes fall in. A new mention, a new attribute or
+        # one the test can't place fails here until someone reads it. None does today.
         bundles = {"Tether.app": ("Tether", True), "TetherWidgets.appex": ("TetherWidgets", False)}
         self.assertLessEqual(set(check.GETATTRLIST_CATEGORIES), set(bundles))
         self.assertLessEqual(set(GETATTRLIST_CALLS), set(bundles))
@@ -118,14 +120,39 @@ class CheckTests(unittest.TestCase):
             with self.subTest(bundle=bundle):
                 files = target_swift_files(target) + (go_files() if links_go else [])
                 self.assertTrue(files)
-                found = {f.relative_to(ROOT).as_posix(): len(getattrlist_names(f)) for f in files}
-                found = {f: n for f, n in found.items() if n}
                 listed = GETATTRLIST_CALLS.get(bundle, {})
-                self.assertEqual(found, {f: n for f, (n, _) in listed.items()},
-                                 "read each getattrlist call and update GETATTRLIST_CALLS")
+                self.assertEqual(getattrlist_calls(files), listed, "read each getattrlist call and update GETATTRLIST_CALLS")
                 self.assertEqual(set(check.GETATTRLIST_CATEGORIES.get(bundle, ())),
-                                 set().union(*(categories for _, categories in listed.values())))
+                                 set().union(*(attribute_categories(a) for _, a in listed.values())))
         self.assertEqual(GETATTRLIST_CALLS, {}, "no code of Tether's names getattrlist today")
+
+    def test_each_getattrlist_attribute_has_its_category(self):
+        timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
+        self.assertEqual(attribute_categories({"ATTR_CMN_MODTIME"}), {timestamp})
+        self.assertEqual(attribute_categories({"ATTR_VOL_SPACEAVAIL", "ATTR_CMN_NAME"}), {disk})
+        self.assertEqual(attribute_categories({"ATTR_CMN_CRTIME", "ATTR_VOL_SPACEFREE"}), {timestamp, disk})
+        self.assertEqual(attribute_categories({"ATTR_CMN_NAME"}), set())
+        with self.assertRaises(AssertionError):
+            attribute_categories({"ATTR_FILE_ALLOCSIZE"})
+        self.assertEqual(set(ATTRIBUTE_CATEGORIES.values()) - {None}, set(check.SHARED_CATEGORIES))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "x.swift").write_text("var list = attrlist()\nlist.volattr = attrgroup_t(ATTR_VOL_SPACEAVAIL)\n"
+                                          "getattrlist(path, &list, &buf, size, 0)\n")
+            (root / "y.swift").write_text("let size = getattrlist(path, &list, &buf, n, 0) // attributes made elsewhere\n")
+            (root / "z.swift").write_text("let a = ATTR_CMN_MODTIME\n")
+            self.assertEqual(getattrlist_calls([root / "x.swift", root / "z.swift"], root),
+                             {"x.swift": (1, {"ATTR_VOL_SPACEAVAIL"})})
+            with self.assertRaises(AssertionError):
+                getattrlist_calls([root / "y.swift"], root)
+            for name, text in [("a.swift", "// ATTR_VOL_SPACEFREE\nlet s = \"ATTR_CMN_CRTIME\"\n"
+                                            "list.commonattr = attrgroup_t(ATTR_CMN_MODTIME) | attrgroup_t(ATTR_CMN_NAME)\n"),
+                               ("a.go", "// ATTR_VOL_SPACEFREE\ns := `ATTR_CMN_CRTIME`\n"
+                                        "list.Commonattr = unix.ATTR_CMN_MODTIME | unix.ATTR_CMN_NAME\n")]:
+                with self.subTest(name=name):
+                    path = Path(tmp) / name
+                    path.write_text(text)
+                    self.assertEqual(getattrlist_attributes(path), {"ATTR_CMN_MODTIME", "ATTR_CMN_NAME"})
 
     def test_the_getattrlist_scan_counts_every_mention_in_code(self):
         swift = ('// getattrlist( in a note\n/* fgetattrlist */ let s = "getattrlist("\n'
@@ -426,12 +453,13 @@ class CheckTests(unittest.TestCase):
 
     def test_each_bundle_lists_the_defaults_stores_its_code_uses(self):
         # DEFAULTS_STORES comes from reading the code: the files project.yml compiles into each
-        # bundle, shared ones included. A suite is the group's only when it's SharedGroup's, named by
-        # the group's id, and the bundle's own when it's the demo's TetherDemo; any other suite has to
-        # be read and added here. UserDefaults.standard is the bundle's own, and so is each AppStorage,
+        # bundle, shared ones included. A suite is the group's only when it's SharedGroup's, made in
+        # WidgetState.swift from the group's id, and the bundle's own only when it's the demo's
+        # TetherDemo, made in DemoMode.swift; any other suite, or one of those names made in another
+        # file, has to be read and added here. UserDefaults.standard is the bundle's own, and so is each AppStorage,
         # by the store it's given: none is UserDefaults.standard, and the settings store is the app's
         # own (see below). A store this doesn't know has to be read and added.
-        suites = {"id": "app group", "Self.settingsSuite": "own"}
+        suites = {("Sources/WidgetState.swift", "id"): "app group", ("Sources/DemoMode.swift", "Self.settingsSuite"): "own"}
         self.assertEqual(re.search(r'settingsSuite = "([^"]+)"', swift_code(ROOT / "Sources" / "DemoMode.swift")).group(1),
                          "TetherDemo")
         for target, bundle in [("Tether", "Tether.app"), ("TetherWidgets", "TetherWidgets.appex")]:
@@ -442,8 +470,9 @@ class CheckTests(unittest.TestCase):
                     suite = re.fullmatch(r"suiteName: (.+)", args)
                     with self.subTest(bundle=bundle, file=path.name, args=args):
                         self.assertIsNotNone(suite)
-                        self.assertIn(suite.group(1), suites)
-                        used.add(suites.get(suite.group(1)))
+                        made = (path.relative_to(ROOT).as_posix(), suite.group(1))
+                        self.assertIn(made, suites)
+                        used.add(suites.get(made))
                 for args in calls(code, "AppStorage"):
                     with self.subTest(bundle=bundle, file=path.name, args=args):
                         used.add(app_storage_store(path, args))
@@ -1212,10 +1241,49 @@ def calls(code, callee):
 
 
 # The getattrlist calls in each bundle's code, read for the attributes they ask for: bundle:
-# {repo-relative file: (how many times the file names one, {its categories})}. A call made by a Go
-# module the app uses isn't in the repo, so a bundle that links getattrlist from one fails the
-# check until someone reads that call and extends this test to it. None does today.
+# {repo-relative file: (how many times the file names one, {the attributes it names})}. A call made
+# by a Go module the app uses isn't in the repo, so a bundle that links getattrlist from one fails
+# the check until someone reads that call and extends this test to it. None does today.
 GETATTRLIST_CALLS = {}
+
+# The category each attribute a getattrlist call can ask for falls in, or None for neither: file
+# dates are file timestamps, and a volume's space is disk space. One not here fails until it's read.
+ATTRIBUTE_CATEGORIES = {
+    **{f"ATTR_CMN_{t}TIME": "NSPrivacyAccessedAPICategoryFileTimestamp"
+       for t in ["CR", "MOD", "CHG", "ACC", "BKUP", "ADDED"]},
+    **{f"ATTR_VOL_{s}": "NSPrivacyAccessedAPICategoryDiskSpace"
+       for s in ["SPACETOTAL", "SPACEFREE", "SPACEAVAIL", "SPACEUSED", "MINALLOCATION", "ALLOCATIONCLUMP"]},
+    **{a: None for a in ["ATTR_CMN_NAME", "ATTR_CMN_OBJTYPE", "ATTR_CMN_RETURNED_ATTRS", "ATTR_BIT_MAP_COUNT"]},
+}
+
+
+def attribute_categories(attributes):
+    """The categories a call asking for these attributes falls in."""
+    unknown = sorted(set(attributes) - set(ATTRIBUTE_CATEGORIES))
+    if unknown:
+        raise AssertionError(f"read what these getattrlist attributes return and add them: {unknown}")
+    return {ATTRIBUTE_CATEGORIES[a] for a in attributes} - {None}
+
+
+def getattrlist_calls(files, root=ROOT):
+    """Each file that names getattrlist: {path from root: (how many times, {the attributes it names})}.
+    A call whose attributes are made in another file can't be read with it, so that fails."""
+    found = {}
+    for f in files:
+        names, attributes = getattrlist_names(f), getattrlist_attributes(f)
+        if names:
+            if not attributes:
+                raise AssertionError(f"{f.name} names getattrlist but none of the attributes it asks for")
+            found[f.relative_to(root).as_posix()] = (len(names), attributes)
+    return found
+
+
+def getattrlist_attributes(path):
+    """The getattrlist attributes the file's code names, with or without a module: ATTR_CMN_MODTIME,
+    unix.ATTR_CMN_MODTIME. Notes and strings don't count."""
+    text = path.read_text()
+    code = go_code(text) if path.suffix == ".go" else masked(swift_code(path))
+    return set(re.findall(r"(?<!\w)ATTR_[A-Z_]+(?!\w)", code))
 
 GETATTRLIST = re.compile(r"(?<!\w)(f?getattrlist(?:at)?)(?!\w)", re.IGNORECASE)
 GO_TOKENS = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|`[^`]*`|\'(?:\\.|[^\'\\\n])*\'', re.DOTALL)
