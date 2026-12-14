@@ -5,8 +5,10 @@ executable links (#429).
     python3 scripts/check_privacy_manifest.py [--app-group] path/to/Tether.app path/to/TetherWidgets.appex
 
 build-ipa.sh runs it on the built app and widget extension, with --app-group once it has read the
-group back from both signatures. Then a bundle that links UserDefaults has to give 1C8F.1, Apple's
-reason for defaults shared within an app group, which is how the widgets read the app's state.
+group back from both signatures. Being in the group doesn't mean a bundle reads the group's defaults,
+so each one that links UserDefaults has to say whether it does, in GROUP_DEFAULTS, and one that does
+has to give 1C8F.1, Apple's reason for defaults shared within an app group. Both of Tether's do: the
+widgets read the app's state from there.
 
 It reads the executable's undefined symbols (`nm -u`), which cover the C functions the Go server and
 Swift call directly, the Objective-C classes Swift uses, like NSUserDefaults, and SwiftUI's
@@ -128,6 +130,13 @@ GETATTRLIST_CATEGORIES = {}
 
 # Apple's reason for UserDefaults shared within an app group: the widgets read what the app writes.
 APP_GROUP_REASON = "1C8F.1"
+# Bundle: whether it reads or writes the app group's defaults, from reading its code. Both compile
+# WidgetState.swift, whose WidgetState.save() and load() keep the widgets' state in SharedGroup.defaults,
+# the group's suite: the app writes it and the widgets read it.
+GROUP_DEFAULTS = {
+    "Tether.app": True,
+    "TetherWidgets.appex": True,
+}
 # Apple's reason for defaults "only accessible to the app itself", which UserDefaults.standard are.
 OWN_DEFAULTS_REASON = "CA92.1"
 OWN_DEFAULTS = "@selector(standardUserDefaults)"
@@ -300,8 +309,8 @@ def reasons_for(manifest, category):
 
 def problems(symbols, manifest, app_group=False, reasons=None, stores=None, attributes=None):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
-    app_group says the bundle is signed into an app group, so its UserDefaults, if it links them,
-    needs the app group reason too. reasons is the bundle's entry in BUNDLE_REASONS, and stores its
+    app_group says the bundle reads the app group's defaults, its entry in GROUP_DEFAULTS, so its
+    UserDefaults, if it links them, need the app group reason too. reasons is the bundle's entry in BUNDLE_REASONS, and stores its
     entry in APP_STORAGE_STORES, and attributes its entry in GETATTRLIST_CATEGORIES."""
     reasons = reasons or {}
     if not isinstance(manifest, dict):
@@ -357,7 +366,7 @@ def problems(symbols, manifest, app_group=False, reasons=None, stores=None, attr
             out.append(f"links {', '.join(used)} but doesn't declare {category}")
     defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
     if app_group and defaults in linked and defaults in have and APP_GROUP_REASON not in reasons_for(manifest, defaults):
-        out.append(f"is in an app group and links UserDefaults but doesn't give {APP_GROUP_REASON} for {defaults}")
+        out.append(f"reads the app group's UserDefaults but doesn't give {APP_GROUP_REASON} for {defaults}")
     if (OWN_DEFAULTS in {name(s) for s in symbols} and defaults in have
             and OWN_DEFAULTS_REASON not in reasons_for(manifest, defaults)):
         out.append(f"sends standardUserDefaults, its own defaults, but doesn't give {OWN_DEFAULTS_REASON} for {defaults}")
@@ -486,6 +495,7 @@ def selectors(executable):
 
 
 def check(bundle, app_group=False):
+    """app_group says the bundle is signed into an app group, as --app-group does."""
     bundle = Path(bundle)
     manifest_path = bundle / "PrivacyInfo.xcprivacy"
     if not manifest_path.is_file():
@@ -502,8 +512,13 @@ def check(bundle, app_group=False):
     found = needed(symbols, attributes or SHARED_CATEGORIES)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
-    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, app_group, BUNDLE_REASONS.get(bundle.name),
-                                                     APP_STORAGE_STORES.get(bundle.name), attributes)]
+    shares = GROUP_DEFAULTS.get(bundle.name)
+    out = []
+    if app_group and shares is None and "NSPrivacyAccessedAPICategoryUserDefaults" in found:
+        out.append("is in an app group and links UserDefaults but GROUP_DEFAULTS doesn't say whether it reads the group's")
+    out += problems(symbols, manifest, bool(shares), BUNDLE_REASONS.get(bundle.name),
+                    APP_STORAGE_STORES.get(bundle.name), attributes)
+    return [f"{bundle.name} {p}" for p in out]
 
 
 def main(args):

@@ -1,5 +1,6 @@
 # Tests for check_privacy_manifest.py and the manifests themselves (#429). Run with
 # `python3 scripts/test_check_privacy_manifest.py`, CI runs them too.
+import fnmatch
 import io
 import os
 import plistlib
@@ -110,6 +111,34 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp), attributes={timestamp, disk}),
                          [f"links getattrlist but doesn't declare {disk}"])
         self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp), attributes={timestamp}), [])
+
+    def test_check_asks_a_bundle_in_the_app_group_whether_it_reads_the_groups_defaults(self):
+        defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
+        linked = subprocess.CompletedProcess([], 0, stdout="_OBJC_CLASS_$_NSUserDefaults\n", stderr="")
+        with tempfile.TemporaryDirectory() as d:
+            bundle = Path(d) / "Probe.appex"
+            bundle.mkdir()
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Probe"}))
+            (bundle / "Probe").write_bytes(macho({}))
+            (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
+                {"NSPrivacyAccessedAPIType": defaults, "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]}]}))
+            unsaid = ("Probe.appex is in an app group and links UserDefaults but GROUP_DEFAULTS doesn't say "
+                      "whether it reads the group's")
+            with mock.patch.object(check.subprocess, "run", return_value=linked), mock.patch("sys.stdout", new_callable=io.StringIO):
+                self.assertEqual(check.check(bundle, app_group=True), [unsaid])
+                # Outside a group there's nothing to say.
+                self.assertEqual(check.check(bundle), [])
+                with mock.patch.dict(check.GROUP_DEFAULTS, {"Probe.appex": False}):
+                    self.assertEqual(check.check(bundle, app_group=True), [])
+                with mock.patch.dict(check.GROUP_DEFAULTS, {"Probe.appex": True}):
+                    self.assertEqual(check.check(bundle, app_group=True),
+                                     [f"Probe.appex reads the app group's UserDefaults but doesn't give 1C8F.1 for {defaults}"])
+        self.assertEqual(check.GROUP_DEFAULTS, {"Tether.app": True, "TetherWidgets.appex": True})
+        # Both say so because both compile the file that keeps the widgets' state in the group's suite.
+        state = ROOT / "Sources" / "WidgetState.swift"
+        self.assertIn("static let defaults = UserDefaults(suiteName: id)", swift_code(state))
+        for target in ["Tether", "TetherWidgets"]:
+            self.assertIn(state, target_swift_files(target))
 
     def test_check_reads_a_bundles_getattrlist_entry(self):
         timestamp = "NSPrivacyAccessedAPICategoryFileTimestamp"
@@ -287,7 +316,7 @@ class CheckTests(unittest.TestCase):
             return {"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
                 {"NSPrivacyAccessedAPIType": defaults, "NSPrivacyAccessedAPITypeReasons": list(reasons)}]}
         links = ["_OBJC_CLASS_$_NSUserDefaults"]
-        missing = f"is in an app group and links UserDefaults but doesn't give 1C8F.1 for {defaults}"
+        missing = f"reads the app group's UserDefaults but doesn't give 1C8F.1 for {defaults}"
         self.assertEqual(check.problems(links, with_reasons("CA92.1"), app_group=True), [missing])
         self.assertEqual(check.problems(links, with_reasons("CA92.1"), app_group=False), [])
         self.assertEqual(check.problems(links, with_reasons("CA92.1", "1C8F.1"), app_group=True), [])
@@ -321,7 +350,7 @@ class CheckTests(unittest.TestCase):
                          [f"uses AppStorage with the own store but doesn't give CA92.1 for {defaults}"])
         self.assertEqual(check.problems([app_storage], with_reasons("CA92.1"), stores={"own"}), [])
         self.assertEqual(check.problems([app_storage], with_reasons("CA92.1"), app_group=True, stores={"own", "app group"}),
-                         [f"is in an app group and links UserDefaults but doesn't give 1C8F.1 for {defaults}",
+                         [f"reads the app group's UserDefaults but doesn't give 1C8F.1 for {defaults}",
                           f"uses AppStorage with the app group store but doesn't give 1C8F.1 for {defaults}"])
         self.assertEqual(check.problems([app_storage], with_reasons("CA92.1"), stores={"standard"}),
                          ["has an AppStorage store APP_STORAGE_STORES doesn't know: 'standard'"])
@@ -355,7 +384,7 @@ class CheckTests(unittest.TestCase):
         # whose code uses AppStorage, the files project.yml compiles into each, shared ones included,
         # and every store it names is one the check knows.
         def uses(target):
-            return any("AppStorage" in swift_code(path) for path in target_swift_files(target))
+            return any("AppStorage" in masked(swift_code(path)) for path in target_swift_files(target))
         for target, bundle in [("Tether", "Tether.app"), ("TetherWidgets", "TetherWidgets.appex")]:
             with self.subTest(bundle=bundle):
                 self.assertEqual(bundle in check.APP_STORAGE_STORES, uses(target))
@@ -366,15 +395,21 @@ class CheckTests(unittest.TestCase):
             self.assertLessEqual(stores, set(check.STORE_REASONS))
 
     def test_the_apps_app_storage_uses_its_own_settings_store(self):
-        # Every @AppStorage in the app is made with store: model.settingsDefaults, or a store passed
-        # down from it, so none falls back to a store the code doesn't name. settingsDefaults is
-        # UserDefaults.standard, or the demo's suite of the app's own, never the app group's.
+        # Every @AppStorage in the app is made with store: model.settingsDefaults, but NoticeSwitch's,
+        # whose store is its init's parameter, which its one caller passes model.settingsDefaults. So
+        # none falls back to a store the code doesn't name. settingsDefaults is UserDefaults.standard,
+        # or the demo's suite of the app's own, never the app group's.
         files = target_swift_files("Tether")
         made = [(path.name, args) for path in files for args in calls(swift_code(path), "AppStorage")]
         self.assertTrue(made)
-        for file, args in made:
-            with self.subTest(file=file, args=args):
-                self.assertRegex(args, r"(^|,) ?store: (model\.settingsDefaults|store)$")
+        stores = [(file, re.search(r"(?:^|, )store: (.+)$", args)) for file, args in made]
+        self.assertTrue(all(store for _, store in stores), made)
+        other = [(file, store.group(1)) for file, store in stores if store.group(1) != "model.settingsDefaults"]
+        self.assertEqual(other, [("NotificationsView.swift", "store")])
+        notices = swift_code(ROOT / "Sources" / "NotificationsView.swift")
+        switch = notices[notices.index("struct NoticeSwitch"):]
+        self.assertIn("init(kind: NoticeKind, store: UserDefaults) {", switch)
+        self.assertNotRegex(masked(notices), r"\b(let|var)\s+store\b|\bstore\s*=[^=]")
         passed = [args for path in files for args in calls(swift_code(path), "NoticeSwitch")]
         self.assertEqual(passed, ["kind: kind, store: model.settingsDefaults"])
         model = (ROOT / "Sources" / "Model.swift").read_text()
@@ -394,8 +429,33 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(calls(swift_code(path), "AppStorage"),
                              ['"k"', 'wrappedValue: f(1), "k", store: store',
                               'wrappedValue: 0, "g", store: SharedGroup.defaults', '"h"', 'wrappedValue: 0, "i"'])
+            # A // or a parenthesis inside a string is the string's, and so is a quote inside an
+            # interpolation; a raw string and a nested comment end where Swift ends them.
+            path.write_text('_a = AppStorage(wrappedValue: URL(string: "https://example.com")!, "u", store: model.settingsDefaults)\n'
+                            '_b = AppStorage(wrappedValue: false, "flag)", store: model.settingsDefaults)\n'
+                            '_c = AppStorage(wrappedValue: "\\(f("x)"))", #"r"(\\"#, store: s) /* a /* AppStorage(n) */ b */\n'
+                            'let note = "AppStorage(not a call)"\n')
+            self.assertEqual(calls(swift_code(path), "AppStorage"), [
+                'wrappedValue: URL(string: "https://example.com")!, "u", store: model.settingsDefaults',
+                'wrappedValue: false, "flag)", store: model.settingsDefaults',
+                'wrappedValue: "\\(f("x)"))", #"r"(\\"#, store: s'])
+            self.assertNotIn("AppStorage", masked(swift_code(path)).split("\n")[3])
         # The UI tests list their sources inline.
         self.assertIn(ROOT / "Sources" / "Copy.swift", target_swift_files("TetherUITests"))
+
+    def test_the_source_scan_leaves_out_what_a_target_excludes(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for f in ["W/A.swift", "W/Samples/B.swift", "W/C.swift", "W/D.swift", "S/E.swift"]:
+                (root / f).parent.mkdir(parents=True, exist_ok=True)
+                (root / f).write_text("")
+            (root / "project.yml").write_text(
+                "name: P\ntargets:\n  App:\n    sources:\n      - path: S\n  W:\n    type: app-extension\n    sources:\n"
+                "      - path: W\n        excludes: [Samples, C.swift]\n      - path: W\n        excludes:\n          - \"*.swift\"\n"
+                "      - S/E.swift\n    settings: {}\n")
+            self.assertEqual([f.relative_to(root).as_posix() for f in target_swift_files("W", root)],
+                             ["W/A.swift", "W/D.swift", "S/E.swift"])
+            self.assertEqual([f.relative_to(root).as_posix() for f in target_swift_files("App", root)], ["S/E.swift"])
 
     def test_tethers_code_gets_its_defaults_in_ways_the_check_sees(self):
         # The check can't see a UserDefaults read only through objectForKey: after it's passed in, so
@@ -900,9 +960,13 @@ class BinaryTests(unittest.TestCase):
         for stores, said in [({"app group"}, []),
                              ({"own"}, ["Shared.appex uses AppStorage with the own store but doesn't give CA92.1 "
                                         "for NSPrivacyAccessedAPICategoryUserDefaults"])]:
-            with self.subTest(stores=stores), mock.patch.dict(check.APP_STORAGE_STORES, {"Shared.appex": stores}), \
-                    mock.patch("sys.stdout", new_callable=io.StringIO):
-                self.assertEqual(check.check(bundle, app_group=True), said)
+            with self.subTest(stores=stores), mock.patch.dict(check.APP_STORAGE_STORES, {"Shared.appex": stores}):
+                self.assertEqual(self.check_in_group(bundle), said)
+
+    def check_in_group(self, bundle, shares=True):
+        """check() as build-ipa.sh runs it, for a bundle GROUP_DEFAULTS says shares or not."""
+        with mock.patch.dict(check.GROUP_DEFAULTS, {bundle.name: shares}), mock.patch("sys.stdout", new_callable=io.StringIO):
+            return check.check(bundle, app_group=True)
 
     def test_own_defaults_need_ca92_beside_the_app_groups_in_a_swift_executable(self):
         # A widget that reads its own defaults as well as the app group's.
@@ -914,65 +978,176 @@ class BinaryTests(unittest.TestCase):
         for reasons, ok in [(["1C8F.1"], False), (["CA92.1", "1C8F.1"], True)]:
             (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
                 {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": reasons}]}))
-            result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
             with self.subTest(reasons=reasons):
-                self.assertEqual(result.returncode, 0 if ok else 1, result.stdout + result.stderr)
-                if not ok:
-                    self.assertIn("Both.appex sends standardUserDefaults, its own defaults, but doesn't give CA92.1", result.stderr)
+                self.assertEqual(self.check_in_group(bundle), [] if ok else [
+                    "Both.appex sends standardUserDefaults, its own defaults, but doesn't give CA92.1 "
+                    "for NSPrivacyAccessedAPICategoryUserDefaults"])
 
     def test_app_group_needs_its_reason_in_a_swift_executable(self):
         bundle = self.swift_bundle()
         for reasons, ok in [(["CA92.1"], False), (["CA92.1", "1C8F.1"], True)]:
             (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
                 {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": reasons}]}))
-            result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
             with self.subTest(reasons=reasons):
-                self.assertEqual(result.returncode, 0 if ok else 1, result.stdout + result.stderr)
-                if not ok:
-                    self.assertIn("Defaults.appex is in an app group and links UserDefaults but doesn't give 1C8F.1", result.stderr)
+                self.assertEqual(self.check_in_group(bundle), [] if ok else [
+                    "Defaults.appex reads the app group's UserDefaults but doesn't give 1C8F.1 "
+                    "for NSPrivacyAccessedAPICategoryUserDefaults"])
+        # A bundle in the group that reads only its own defaults needs only their reason, and one that
+        # doesn't say which fails, so the group's reason isn't given or skipped on a guess.
+        self.assertEqual(self.check_in_group(bundle, shares=False), [])
+        result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Defaults.appex is in an app group and links UserDefaults but GROUP_DEFAULTS doesn't say "
+                      "whether it reads the group's", result.stderr)
+
+
+def swift_segments(text):
+    """Swift text split into ("code", s), ("string", s) and ("comment", s) parts, in order. Strings
+    keep their delimiters and any \\(...) inside them, so a // or ( in a string, a quote inside an
+    interpolation, a raw string's #"..."# and a nested /* */ comment all end where Swift ends them."""
+    n = len(text)
+
+    def comment_end(i):
+        depth = 0
+        while i < n:
+            if text.startswith("/*", i):
+                depth, i = depth + 1, i + 2
+            elif text.startswith("*/", i):
+                depth, i = depth - 1, i + 2
+                if not depth:
+                    return i
+            else:
+                i += 1
+        return n
+
+    def string_end(i):
+        hashes = 0
+        while text.startswith("#", i):
+            hashes, i = hashes + 1, i + 1
+        close = '"""' if text.startswith('"""', i) else '"'
+        i += len(close)
+        close, escape = close + "#" * hashes, "\\" + "#" * hashes
+        while i < n:
+            if text.startswith(escape, i):
+                i += len(escape)
+                i = code_end(i + 1) if text.startswith("(", i) else i + 1
+            elif text.startswith(close, i):
+                return i + len(close)
+            else:
+                i += 1
+        return n
+
+    def starts_string(i):
+        return re.match(r'#*"', text[i:i + 64]) is not None
+
+    def code_end(i):
+        """From inside an interpolation's (, to just past its matching )."""
+        depth = 1
+        while i < n:
+            if text.startswith("//", i):
+                i = text.find("\n", i)
+                i = n if i < 0 else i
+            elif text.startswith("/*", i):
+                i = comment_end(i)
+            elif starts_string(i):
+                i = string_end(i)
+            else:
+                depth += {"(": 1, ")": -1}.get(text[i], 0)
+                i += 1
+                if not depth:
+                    return i
+        return n
+
+    out, i, start = [], 0, 0
+    while i < n:
+        if text.startswith("//", i) or text.startswith("/*", i):
+            end = (text.find("\n", i) if "\n" in text[i:] else n) if text.startswith("//", i) else comment_end(i)
+            kind = "comment"
+        elif starts_string(i):
+            end, kind = string_end(i), "string"
+        else:
+            # Nothing starts here: skip to the next place a comment or a string could.
+            found = re.compile(r'//|/\*|#*"').search(text, i + 1)
+            i = found.start() if found else n
+            continue
+        out += [("code", text[start:i]), (kind, text[i:end])]
+        i = start = end
+    out.append(("code", text[start:]))
+    return [(kind, s) for kind, s in out if s]
 
 
 def swift_code(path):
     """A Swift file's text without its comments, so a note that names an API doesn't count as a use."""
-    text = re.sub(r"/\*.*?\*/", " ", path.read_text(), flags=re.S)
-    return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
+    return "".join(" " if kind == "comment" else s for kind, s in swift_segments(path.read_text()))
+
+
+def masked(code):
+    """The code with each string's text blanked to x's, the same length, so a name or a parenthesis
+    inside a string isn't read as code."""
+    return "".join("x" * len(s) if kind == "string" else s for kind, s in swift_segments(code))
 
 
 def calls(code, callee):
     """The arguments of each call to callee, whitespace collapsed, however the call is wrapped, and
-    whether or not it names its module: AppStorage( and SwiftUI.AppStorage(, but not d.AppStorage(."""
-    out = []
-    for match in re.finditer(rf"(?<![\w.])(?:SwiftUI\s*\.\s*)?{re.escape(callee)}\s*\(", code):
+    whether or not it names its module: AppStorage( and SwiftUI.AppStorage(, but not d.AppStorage(.
+    Parentheses inside a string don't count."""
+    out, mask = [], masked(code)
+    for match in re.finditer(rf"(?<![\w.])(?:SwiftUI\s*\.\s*)?{re.escape(callee)}\s*\(", mask):
         depth, at = 1, match.end()
-        while depth and at < len(code):
-            depth += {"(": 1, ")": -1}.get(code[at], 0)
+        while depth and at < len(mask):
+            depth += {"(": 1, ")": -1}.get(mask[at], 0)
             at += 1
         out.append(" ".join(code[match.end():at - 1].split()))
     return out
 
 
-def target_swift_files(target):
-    """The Swift files project.yml compiles into a target: each folder's and each file it names."""
-    lines = (ROOT / "project.yml").read_text().splitlines()
+def yaml_list(lines, at, key):
+    """The items of key's list, inline ([a, b]) or one per line (- a), starting at lines[at]."""
+    inline = lines[at].split(f"{key}:", 1)[1].strip()
+    if inline:
+        return [e.strip().strip('"\'') for e in inline.strip("[]").split(",") if e.strip()]
+    indent = len(lines[at]) - len(lines[at].lstrip())
+    items = []
+    for line in lines[at + 1:]:
+        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+            break
+        if line.strip().startswith("- "):
+            items.append(line.strip()[2:].strip().strip('"\''))
+    return items
+
+
+def target_swift_files(target, root=ROOT):
+    """The Swift files project.yml compiles into a target: each folder's, less what it excludes, and
+    each file it names."""
+    lines = (root / "project.yml").read_text().splitlines()
     start = lines.index("targets:")
     body = lines[lines.index(f"  {target}:", start) + 1:]
     body = body[:next((i for i, l in enumerate(body) if l.strip() and not l.startswith("    ")), len(body))]
     at = next(i for i, l in enumerate(body) if l.strip().startswith("sources:"))
-    entries = []
+    entries = []  # (path, excludes)
     inline = body[at].split("sources:", 1)[1].strip()
     if inline:
-        entries = [e.strip() for e in inline.strip("[]").split(",")]
+        entries = [(e, []) for e in yaml_list(body, at, "sources")]
     else:
-        for line in body[at + 1:]:
+        item_indent = None
+        for i, line in enumerate(body[at + 1:], at + 1):
             if not line.startswith("      "):
                 break
-            item = line.strip()
-            if item.startswith("- "):
-                entries.append(item[2:].removeprefix("path:").strip())
+            indent, item = len(line) - len(line.lstrip()), line.strip()
+            if item.startswith("- ") and indent == (item_indent or indent):
+                item_indent = indent
+                entries.append((item[2:].removeprefix("path:").strip(), []))
+            elif item.startswith("excludes:") and entries:
+                entries[-1][1].extend(yaml_list(body, i, "excludes"))
     files = []
-    for entry in entries:
-        path = ROOT / entry
-        files += sorted(path.rglob("*.swift")) if path.is_dir() else [path] if path.suffix == ".swift" else []
+    for entry, excludes in entries:
+        path = root / entry
+        if path.is_dir():
+            files += [f for f in sorted(path.rglob("*.swift"))
+                      if not any(fnmatch.fnmatch(part, e) for e in excludes
+                                 for part in [f.relative_to(path).as_posix(), *map(str, f.relative_to(path).parents)])]
+        elif path.suffix == ".swift":
+            files.append(path)
     return files
 
 
