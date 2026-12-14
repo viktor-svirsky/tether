@@ -31,6 +31,9 @@ UNGROUPED = "reaches UserDefaults only through its app group's suite but isn't s
 UNREAD = ("is signed into an app group and links UserDefaults, but nothing says whether it reads the group's defaults: "
           "give its reasons for NSPrivacyAccessedAPICategoryUserDefaults in BUNDLE_REASONS, or put it in GROUP_ONLY")
 NEEDS_GROUP = "links NSPrivacyAccessedAPICategoryUserDefaults but doesn't give 1C8F.1, its reasons in BUNDLE_REASONS"
+# Why a bundle that links getattrlist declares both its categories, as the check says it.
+BOTH = (" (which attributes it reads can't be seen from the link, so a bundle that links it declares both "
+        "file timestamps and disk space)")
 NOT_READ = ("gives 1C8F.1 for NSPrivacyAccessedAPICategoryUserDefaults, but its reasons in BUNDLE_REASONS say it "
             "reads only its own defaults")
 
@@ -120,8 +123,8 @@ class CheckTests(unittest.TestCase):
             with self.subTest(symbol=symbol):
                 self.assertEqual(check.needed([symbol]), {disk: [plain], timestamp: [plain]})
                 self.assertEqual(check.problems([symbol], manifest(timestamp, disk)), [])
-                self.assertEqual(check.problems([symbol], manifest(timestamp)), [f"links {plain} but doesn't declare {disk}"])
-                self.assertEqual(check.problems([symbol], manifest(disk)), [f"links {plain} but doesn't declare {timestamp}"])
+                self.assertEqual(check.problems([symbol], manifest(timestamp)), [f"links {plain} but doesn't declare {disk}{BOTH}"])
+                self.assertEqual(check.problems([symbol], manifest(disk)), [f"links {plain} but doesn't declare {timestamp}{BOTH}"])
         self.assertFalse(hasattr(check, "GETATTRLIST_CATEGORIES"))
         # A bundle that doesn't link one owes nothing.
         self.assertEqual(check.problems(["_stat"], manifest(timestamp)), [])
@@ -129,7 +132,7 @@ class CheckTests(unittest.TestCase):
     def test_stats_declaration_doesnt_cover_getattrlist_reading_disk_space(self):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp)),
-                         [f"links getattrlist but doesn't declare {disk}"])
+                         [f"links getattrlist but doesn't declare {disk}{BOTH}"])
         self.assertEqual(check.problems(["_stat", "_getattrlist"], manifest(timestamp, disk)), [])
 
     def probe(self, d, symbols, m, name="Probe.appex"):
@@ -189,7 +192,7 @@ class CheckTests(unittest.TestCase):
             (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(timestamp)))
             with mock.patch.object(check.subprocess, "run", return_value=linked), \
                     mock.patch("sys.stdout", new_callable=io.StringIO) as out:
-                self.assertEqual(check.check(bundle), [f"Probe.app links getattrlist but doesn't declare {disk}"])
+                self.assertEqual(check.check(bundle), [f"Probe.app links getattrlist but doesn't declare {disk}{BOTH}"])
                 (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(timestamp, disk)))
                 self.assertEqual(check.check(bundle), [])
             self.assertIn(f"Probe.app: links {disk} (1), {timestamp} (1)", out.getvalue())
@@ -1372,6 +1375,22 @@ class WidgetSourceTests(unittest.TestCase):
             ? Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()) : Bundle.main
         return group(in: [Bundle.main, app].compactMap { $0?.infoDictionary })
     }()
+""", group)
+        # The group comes from the plists alone: a signer's ALTAppGroups, which build-ipa.sh checks
+        # neither ships, or else TetherAppGroup, which it checks both name as the signed group. The
+        # name after ?? is reached only by a bundle without TetherAppGroup, which a build can't ship.
+        self.assertIn("""
+    static func requested(_ info: [String: Any]?) -> String {
+        info?["TetherAppGroup"] as? String ?? "group.com.vsvirskyi.phoneshare"
+    }
+""", group)
+        self.assertIn("""
+    static func group(in infos: [[String: Any]]) -> String {
+        for info in infos {
+            if let groups = info["ALTAppGroups"] as? [String], let first = groups.first { return first }
+        }
+        return requested(infos.first)
+    }
 """, group)
         self.assertEqual(group.count("static let id"), 1)
         self.assertEqual(group.count("suiteName:"), 1, "the one suite")

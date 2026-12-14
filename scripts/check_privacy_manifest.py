@@ -366,7 +366,12 @@ def problems(symbols, manifest, reasons=None, app_group=False, group_only=False)
     linked = needed(symbols)
     for category, used in sorted(linked.items()):
         if category not in have:
-            out.append(f"links {', '.join(used)} but doesn't declare {category}")
+            why = ""
+            if category in SHARED_CATEGORIES and set(used) <= SHARED:
+                # Not a guess about the call: the link can't show which attributes it asks for.
+                why = (" (which attributes it reads can't be seen from the link, so a bundle that links "
+                       "it declares both file timestamps and disk space)")
+            out.append(f"links {', '.join(used)} but doesn't declare {category}{why}")
     defaults = "NSPrivacyAccessedAPICategoryUserDefaults"
     given = reasons_for(manifest, defaults)
     if group_only and defaults in linked:
