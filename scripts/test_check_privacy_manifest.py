@@ -1196,7 +1196,10 @@ targets:
             found = sorted(f for f in root.rglob("*") if f.is_file()) if root.is_dir() else [root]
             for f in found:
                 inside = f.relative_to(root).as_posix() if root.is_dir() else f.name
-                if f.suffix in self.CODE and not any(self.excluded(inside, x) for x in excludes):
+                # An exclude that matches a folder takes out everything in it, as it does in XcodeGen.
+                parts = inside.split("/")
+                paths = ["/".join(parts[:i]) for i in range(1, len(parts) + 1)]
+                if f.suffix in self.CODE and not any(self.excluded(p, x) for p in paths for x in excludes):
                     out.append(f)
         return out
 
@@ -1308,13 +1311,16 @@ targets:
         ]:
             with self.subTest(inside=inside, pattern=pattern):
                 self.assertIs(self.excluded(inside, pattern), out)
-        # In a target: excluding the top's Flags.swift still reads the nested one.
-        top = self.fixture(self.PROJECT.replace("excludes: [PrivacyInfo.xcprivacy]", "excludes: [PrivacyInfo.xcprivacy, Flags.swift]"),
+        # In a target: excluding the top's Flags.swift still reads the nested one, and excluding a
+        # folder takes out everything in it, however deep, but not a file that only starts the same.
+        top = self.fixture(self.PROJECT.replace("excludes: [PrivacyInfo.xcprivacy]",
+                                                "excludes: [PrivacyInfo.xcprivacy, Flags.swift, Examples]"),
                            files=["Widgets/TetherWidgets.swift", "Widgets/Flags.swift", "Widgets/Nested/Flags.swift",
+                                  "Widgets/Examples/Preview.swift", "Widgets/Examples/Old/Sample.m", "Widgets/ExamplesKit.swift",
                                   "Widgets/PrivacyInfo.xcprivacy", "Sources/TetherShared.swift", "Sources/WidgetState.swift",
                                   "Sources/Copy.swift"])
-        self.assertEqual([f.relative_to(top).as_posix() for f in self.files(top)][:2],
-                         ["Widgets/Nested/Flags.swift", "Widgets/TetherWidgets.swift"])
+        self.assertEqual([f.relative_to(top).as_posix() for f in self.files(top)][:3],
+                         ["Widgets/ExamplesKit.swift", "Widgets/Nested/Flags.swift", "Widgets/TetherWidgets.swift"])
 
     def test_the_widgets_ask_for_the_group_they_are_signed_into(self):
         # build-ipa.sh signs both bundles into the app's TetherAppGroup and checks the widgets'
