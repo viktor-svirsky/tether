@@ -57,6 +57,8 @@ final class StatsSenderTests: XCTestCase {
 
     func testTheQueueIsLeftOutOfBackups() throws {
         try queue.append([StatsTests.crash()], now: now)
+        XCTAssertEqual(try queue.url.deletingLastPathComponent().resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true,
+                       "the folder, which leaves out what's in it")
         XCTAssertEqual(try queue.url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
         try queue.append([StatsTests.exits()], now: now)
         XCTAssertEqual(try queue.url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true,
@@ -430,6 +432,24 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertFalse(stats.isDue(now: later))
     }
 
+    func testAQueueThatOutgrowsItsCapsDuringASendOwesOnlyWhatsLeft() async {
+        let transport = FakeStatsTransport(statuses: [200, 200], delay: .seconds(1))
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add((0..<70).map { _ in StatsTests.crash() }, now: now)
+        async let first = stats.send(now: now)
+        await transport.waitUntilBegun()
+        // Nothing is trimmed while it's out, so the file goes past 200 rows until it's back.
+        stats.add((0..<190).map { _ in StatsTests.exits() }, now: now)
+        _ = await first
+        XCTAssertEqual(stats.rows.count, StatsQueue.maxRows, "trimmed once it was back, the oldest first: 10 of the 20 owed")
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 10, "so 10 are owed")
+        XCTAssertTrue(stats.isDue(now: now))
+        let second = await stats.send(now: now)
+        XCTAssertEqual(second, .sent(rows: 10))
+        XCTAssertFalse(stats.isDue(now: now), "and the rest wait for the next day")
+    }
+
     func testTurningOffForgetsWhatADaysSendStillOwed() async {
         let transport = FakeStatsTransport(statuses: [200])
         let stats = center(transport)
@@ -800,6 +820,7 @@ extension StatsSenderTests {
 
     func testTheQueueLivesInApplicationSupport() {
         XCTAssertEqual(StatsQueue.defaultURL.lastPathComponent, "stats-queue.json")
+        XCTAssertEqual(StatsQueue.defaultURL.deletingLastPathComponent().lastPathComponent, "Stats", "in a folder of its own, left out of backups")
         XCTAssertEqual(StatsQueue.defaultURL.deletingLastPathComponent().lastPathComponent, "Application Support")
     }
 }

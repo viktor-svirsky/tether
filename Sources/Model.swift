@@ -356,6 +356,7 @@ final class Model: ObservableObject {
         #endif
         notifier = Notifier(defaults: settingsDefaults)
         // Only a release build has somewhere to send, from release.yml (#431).
+        try? FileManager.default.removeItem(at: StatsQueue.oldURL)
         #if DEBUG
         stats = StatsCenter(defaults: settingsDefaults, queue: demo?.statsQueue() ?? StatsQueue(url: StatsQueue.defaultURL),
                             config: nil, appVersion: Self.shortVersion, now: demo != nil ? DemoScenario.now : Date(), log: Self.append)

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The rows waiting to be sent (#431): one JSON file, `stats-queue.json` in Application Support,
+/// The rows waiting to be sent (#431): one JSON file, `Stats/stats-queue.json` in Application Support,
 /// readable after the first unlock so a background round can add to it, and left out of backups. At most 200 rows or 256 KB,
 /// the oldest dropped first, and rows older than 14 days are dropped unsent.
 struct StatsQueue {
@@ -10,10 +10,18 @@ struct StatsQueue {
     static let maxBytes = 256 * 1024
     static let maxAgeDays = 14
 
-    /// The file in Application Support.
+    /// The file, in a folder of its own in Application Support, so the folder can be left out of
+    /// backups along with it.
     static var defaultURL: URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appendingPathComponent("stats-queue.json")
+        support.appendingPathComponent("Stats", isDirectory: true).appendingPathComponent("stats-queue.json")
+    }
+
+    /// Where test builds of this branch kept the file, in Application Support itself, before it had a
+    /// folder: the app deletes it.
+    static var oldURL: URL { support.appendingPathComponent("stats-queue.json") }
+
+    private static var support: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     }
 
     /// The rows, oldest first. A file that can't be read is treated as empty, and a row in a form the
@@ -74,17 +82,20 @@ struct StatsQueue {
             try delete()
             return
         }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Not in the iPhone's backups: what's waiting stays on this iPhone, and goes once it's sent or
+        // turned off. The folder is left out first, which leaves out what's in it, so nothing is
+        // written when that fails. The file is left out too, after every write, since an atomic write
+        // is a new file; the folder already covers it, so a failure there doesn't fail the write.
+        var folder = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
         #if os(iOS)
         try Stats.body(rows).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         #else
         try Stats.body(rows).write(to: url, options: .atomic)
         #endif
-        // Not in the iPhone's backups: what's waiting stays on this iPhone, and goes once it's sent or
-        // turned off. Set after every write, since an atomic write is a new file. A failure here
-        // doesn't undo the write, so it doesn't fail it.
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
         var file = url
         try? file.setResourceValues(values)
     }

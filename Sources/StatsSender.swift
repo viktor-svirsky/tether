@@ -422,7 +422,6 @@ final class StatsCenter {
         let owed = min(owedRows ?? rows.count, rows.count)
         let batch = nextBatch
         guard let body = try? Stats.body(batch) else { return .notDue }
-        let stillOwed = owed - batch.count
         let started = generation
         let transport = transport
         let userAgent = userAgent
@@ -445,7 +444,11 @@ final class StatsCenter {
         willChange?()
         switch result {
         case let .sent(count):
+            let before = rows
             removeSent(batch, now: now)
+            // Taking the batch off also trims what waited behind it, so what's still owed is what's
+            // left of it, not a count.
+            let stillOwed = Self.owedLeft(of: before, owed: owed, in: rows)
             defaults.set(now, forKey: Stats.lastSentKey)
             defaults.set(count, forKey: Stats.lastSentRowsKey)
             defaults.set(0, forKey: Stats.failuresKey)
