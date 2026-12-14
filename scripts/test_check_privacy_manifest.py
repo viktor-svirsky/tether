@@ -1159,7 +1159,18 @@ class WidgetSourceTests(unittest.TestCase):
         state = (ROOT / "Sources" / "WidgetState.swift").read_text()
         group = state[state.index("enum SharedGroup {"):]
         self.assertIn("static let defaults = UserDefaults(suiteName: id)", group)
-        self.assertIn("return group(in: [Bundle.main, app].compactMap { $0?.infoDictionary })", group)
+        # And SharedGroup.id is group(in:)'s answer as it is, for the bundle and then its app: the
+        # whole of it, so nothing can change the name on the way.
+        self.assertIn("""
+    static let id: String = {
+        let app = Bundle.main.bundleURL.pathExtension == "appex"
+            ? Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()) : Bundle.main
+        return group(in: [Bundle.main, app].compactMap { $0?.infoDictionary })
+    }()
+""", group)
+        self.assertEqual(group.count("static let id"), 1)
+        self.assertEqual(group.count("suiteName:"), 2, "the one suite, and the comment on available")
+        self.assertIn("forSecurityApplicationGroupIdentifier: id)", group)
 
 if __name__ == "__main__":
     unittest.main()
