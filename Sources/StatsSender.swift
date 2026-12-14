@@ -437,6 +437,9 @@ final class StatsCenter {
         let owed = owedOnScreen ?? rows.count
         let batch = nextBatch
         guard let body = try? Stats.body(batch) else { return .notDue }
+        // What's waiting as a day's send begins is all it owes. Kept in the settings before the request
+        // goes, so a retry after a failure, or after a relaunch, takes no row that came in later.
+        setOwed(owed)
         let started = generation
         let transport = transport
         let userAgent = userAgent

@@ -405,6 +405,51 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(relaunched.rows.count, 1)
     }
 
+    func testARetryAfterAFailedFirstRequestTakesOnlyWhatWasWaitingWhenTheDaysSendBegan() async throws {
+        let transport = FakeStatsTransport(statuses: [500, 200, 200], delay: .milliseconds(100))
+        let stats = center(transport)
+        stats.markNoteShown()
+        let waiting = [StatsTests.crash(), StatsTests.crash(), StatsTests.exits()]
+        stats.add(waiting, now: now)
+        async let first = stats.send(now: now)
+        await transport.waitUntilBegun()
+        let during = StatsTests.crash()
+        stats.add([during], now: now)
+        let firstResult = await first
+        XCTAssertEqual(firstResult, .failed)
+        let after = StatsTests.exits()
+        stats.add([after], now: now.addingTimeInterval(60))
+        let retryAt = now.addingTimeInterval(3_600)
+        XCTAssertTrue(stats.isDue(now: retryAt))
+        XCTAssertEqual(stats.nextBody, String(decoding: try Stats.body(waiting), as: UTF8.self), "and the screen shows what the retry takes")
+        let retry = await stats.send(now: retryAt)
+        XCTAssertEqual(retry, .sent(rows: 3), "the retry takes only what was waiting when the day's send began")
+        let body = try XCTUnwrap(transport.bodies.last)
+        XCTAssertEqual(try JSONDecoder().decode(Stats.Batch.self, from: body).rows, waiting)
+        XCTAssertEqual(stats.rows, [during, after])
+        XCTAssertFalse(stats.isDue(now: retryAt.addingTimeInterval(StatsSchedule.day - 1)), "the rest wait a day")
+        let next = await stats.send(now: retryAt.addingTimeInterval(StatsSchedule.day))
+        XCTAssertEqual(next, .sent(rows: 2))
+    }
+
+    func testARelaunchWhileTheFirstRequestIsOutKeepsWhatTheDaysSendOwes() async {
+        let slow = FakeStatsTransport(statuses: [200], delay: .seconds(60))
+        let stats = center(slow)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash(), StatsTests.exits()], now: now)
+        let out = Task { await stats.send(now: now) }
+        await slow.waitUntilBegun()
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 2, "kept before the request goes")
+        // The app ends with the request out and starts again.
+        let relaunched = center(FakeStatsTransport(statuses: [200]))
+        relaunched.add([StatsTests.crash()], now: now)
+        let result = await relaunched.send(now: now)
+        XCTAssertEqual(result, .sent(rows: 2), "what was waiting, and not the row that came in after")
+        XCTAssertEqual(relaunched.rows.count, 1)
+        stats.setOn(false, now: now)
+        _ = await out.value
+    }
+
     func testTheTrimKeepsPositionsSoEqualRowsAreToldApart() {
         let old = StatsTests.crash(day: "2026-10-01"), a = StatsTests.crash(), b = StatsTests.exits()
         XCTAssertEqual(StatsQueue.kept([a, b, a], now: now), [0, 1, 2])
