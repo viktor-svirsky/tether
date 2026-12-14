@@ -239,7 +239,7 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.needed([app_storage]), {"NSPrivacyAccessedAPICategoryUserDefaults": ["SwiftUI.AppStorage"]})
         self.assertEqual(check.needed([app_storage, "_OBJC_CLASS_$_NSUserDefaults"]),
                          {"NSPrivacyAccessedAPICategoryUserDefaults": ["OBJC_CLASS_$_NSUserDefaults", "SwiftUI.AppStorage"]})
-        self.assertEqual(check.problems([app_storage], {"NSPrivacyTracking": False}),
+        self.assertEqual(check.problems([app_storage], {"NSPrivacyTracking": False}, stores={"own"}),
                          ["links SwiftUI.AppStorage but doesn't declare NSPrivacyAccessedAPICategoryUserDefaults"])
         # Only a Swift symbol: the same letters in a C name aren't SwiftUI's type.
         self.assertEqual(check.needed(["_x7SwiftUI10AppStorageV"]), {})
@@ -273,15 +273,32 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check.problems(links[1:2], with_reasons("AC6B.1")), [missing])
         # A suite alone isn't the bundle's own defaults.
         self.assertEqual(check.problems(links[2:], with_reasons("1C8F.1"), app_group=True), [])
-        # SwiftUI's AppStorage doesn't show its store, the standard one or the app group's: a widget
-        # that gives it the group's passes with 1C8F.1 alone. The app's settings are its own, which
-        # BUNDLE_REASONS says from reading its code, so there it needs CA92.1.
+        # SwiftUI's AppStorage doesn't show its store, so a bundle that links it has to say which one in
+        # APP_STORAGE_STORES, and give that store's reason. One that doesn't say fails, whatever it gives.
         app_storage = "_$s7SwiftUI10AppStorageVMa"
-        self.assertEqual(check.problems([app_storage], with_reasons("1C8F.1"), app_group=True), [])
-        app = check.BUNDLE_REASONS["Tether.app"]
-        self.assertEqual(check.problems([app_storage], with_reasons("1C8F.1"), app_group=True, reasons=app),
-                         [f"links {defaults} but doesn't give CA92.1, its reasons in BUNDLE_REASONS"])
-        self.assertEqual(check.problems([app_storage], with_reasons("CA92.1", "1C8F.1"), app_group=True, reasons=app), [])
+        unsaid = "links SwiftUI.AppStorage but APP_STORAGE_STORES doesn't say which store it uses"
+        self.assertEqual(check.problems([app_storage], with_reasons("CA92.1", "1C8F.1"), app_group=True), [unsaid])
+        self.assertEqual(check.problems([app_storage], with_reasons("CA92.1"), stores=set()), [unsaid])
+        self.assertEqual(check.problems([app_storage], with_reasons("1C8F.1"), app_group=True, stores={"app group"}), [])
+        self.assertEqual(check.problems([app_storage], with_reasons("1C8F.1"), app_group=True, stores={"own"}),
+                         [f"uses AppStorage with the own store but doesn't give CA92.1 for {defaults}"])
+        self.assertEqual(check.problems([app_storage], with_reasons("CA92.1"), stores={"own"}), [])
+        self.assertEqual(check.problems([app_storage], with_reasons("CA92.1"), app_group=True, stores={"own", "app group"}),
+                         [f"is in an app group and links UserDefaults but doesn't give 1C8F.1 for {defaults}",
+                          f"uses AppStorage with the app group store but doesn't give 1C8F.1 for {defaults}"])
+        self.assertEqual(check.problems([app_storage], with_reasons("CA92.1"), stores={"standard"}),
+                         ["has an AppStorage store APP_STORAGE_STORES doesn't know: 'standard'"])
+        # Undeclared, the missing category is the problem, and the store still has to be said.
+        self.assertEqual(check.problems([app_storage], {"NSPrivacyTracking": False}, stores={"own"}),
+                         [f"links SwiftUI.AppStorage but doesn't declare {defaults}"])
+        self.assertEqual(check.problems([app_storage], {"NSPrivacyTracking": False}),
+                         [f"links SwiftUI.AppStorage but doesn't declare {defaults}", unsaid])
+        # The app's settings are its own defaults.
+        app = check.APP_STORAGE_STORES["Tether.app"]
+        self.assertEqual(check.problems([app_storage], with_reasons("1C8F.1"), app_group=True, stores=app),
+                         [f"uses AppStorage with the own store but doesn't give CA92.1 for {defaults}"])
+        self.assertEqual(check.problems([app_storage], with_reasons("CA92.1", "1C8F.1"), app_group=True,
+                                        reasons=check.BUNDLE_REASONS["Tether.app"], stores=app), [])
         # Without UserDefaults declared, the missing category is the problem.
         self.assertEqual(check.problems(links[1:2], {"NSPrivacyTracking": False}),
                          [f"links @selector(standardUserDefaults) but doesn't declare {defaults}"])
@@ -295,6 +312,39 @@ class CheckTests(unittest.TestCase):
             with self.subTest(selector=generic):
                 self.assertNotIn(generic, check.SELECTORS)
                 self.assertEqual(check.needed([f"@selector({generic})"]), {})
+
+    def test_each_bundle_that_uses_app_storage_says_its_store(self):
+        # APP_STORAGE_STORES comes from reading the code, so it has an entry exactly for the bundles
+        # whose code uses AppStorage, and every store it names is one the check knows.
+        def uses(folder):
+            return any("AppStorage" in line.split("//", 1)[0]
+                       for path in (ROOT / folder).rglob("*.swift") for line in path.read_text().splitlines())
+        for folder, bundle in [("Sources", "Tether.app"), ("Widgets", "TetherWidgets.appex")]:
+            with self.subTest(bundle=bundle):
+                self.assertEqual(bundle in check.APP_STORAGE_STORES, uses(folder))
+        self.assertTrue(uses("Sources"))
+        for stores in check.APP_STORAGE_STORES.values():
+            self.assertTrue(stores)
+            self.assertLessEqual(stores, set(check.STORE_REASONS))
+
+    def test_the_apps_app_storage_uses_its_own_settings_store(self):
+        # Every @AppStorage in the app is made with store: model.settingsDefaults, or a store passed
+        # down from it, so none falls back to a store the code doesn't name. settingsDefaults is
+        # UserDefaults.standard, or the demo's suite of the app's own, never the app group's.
+        made = [(path.name, line.strip()) for path in sorted((ROOT / "Sources").rglob("*.swift"))
+                for line in path.read_text().splitlines() if "AppStorage(" in line.split("//", 1)[0]]
+        self.assertTrue(made)
+        for file, line in made:
+            with self.subTest(file=file, line=line):
+                self.assertRegex(line, r"store: (model\.settingsDefaults|store)\)$")
+        passed = [line.strip() for path in (ROOT / "Sources").rglob("*.swift")
+                  for line in path.read_text().splitlines() if "NoticeSwitch(kind:" in line]
+        self.assertEqual(passed, ["NoticeSwitch(kind: kind, store: model.settingsDefaults)"])
+        model = (ROOT / "Sources" / "Model.swift").read_text()
+        self.assertEqual(sorted(set(l.strip() for l in model.splitlines() if l.strip().startswith("settingsDefaults ="))),
+                         ["settingsDefaults = .standard", "settingsDefaults = demo?.settingsDefaults() ?? .standard"])
+        demo = (ROOT / "Sources" / "DemoMode.swift").read_text()
+        self.assertNotIn("group.", demo.split("settingsSuite", 1)[1].split("\n", 1)[0])
 
     def test_tethers_code_gets_its_defaults_in_ways_the_check_sees(self):
         # The check can't see a UserDefaults read only through objectForKey: after it's passed in, so
@@ -786,14 +836,22 @@ class BinaryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("doesn't declare NSPrivacyAccessedAPICategoryUserDefaults", result.stderr)
 
-    def test_app_storage_in_the_app_groups_store_needs_only_its_reason(self):
+    def test_app_storage_needs_its_store_said_and_that_stores_reason(self):
         source = self.APP_STORAGE.replace('@AppStorage("k")', '@AppStorage("k", store: UserDefaults(suiteName: "group.probe"))')
         self.assertIn('store: UserDefaults(suiteName: "group.probe")', source)
         bundle = self.swift_bundle(source, "Shared")
         (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": False, "NSPrivacyAccessedAPITypes": [
             {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": ["1C8F.1"]}]}))
+        # The binary can't show the store, so a bundle APP_STORAGE_STORES doesn't name fails.
         result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Shared.appex links SwiftUI.AppStorage but APP_STORAGE_STORES doesn't say which store it uses", result.stderr)
+        for stores, said in [({"app group"}, []),
+                             ({"own"}, ["Shared.appex uses AppStorage with the own store but doesn't give CA92.1 "
+                                        "for NSPrivacyAccessedAPICategoryUserDefaults"])]:
+            with self.subTest(stores=stores), mock.patch.dict(check.APP_STORAGE_STORES, {"Shared.appex": stores}), \
+                    mock.patch("sys.stdout", new_callable=io.StringIO):
+                self.assertEqual(check.check(bundle, app_group=True), said)
 
     def test_own_defaults_need_ca92_beside_the_app_groups_in_a_swift_executable(self):
         # A widget that reads its own defaults as well as the app group's.

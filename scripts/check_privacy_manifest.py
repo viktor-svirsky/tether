@@ -42,8 +42,9 @@ A bundle that sends standardUserDefaults uses its own defaults, not just the app
 to give CA92.1, Apple's reason for those, whatever else it gives. The check can't see which keys it
 reads, so AC6B.1, for the managed configuration keys alone, doesn't stand in for it. SwiftUI's
 AppStorage puts a bundle in the UserDefaults category too, but its symbol doesn't show which store
-it uses, the standard one or one it's given, like the app group's. So which reason that needs comes
-from reading the code, in BUNDLE_REASONS: the app's @AppStorage settings are its own, CA92.1.
+it uses, its own defaults or the app group's. So a bundle that links it has to say which, from
+reading its code, in APP_STORAGE_STORES, and give that store's reason: CA92.1 for its own, 1C8F.1
+for the app group's. One that doesn't say fails, so a new @AppStorage can't pass on a guess.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
@@ -125,10 +126,21 @@ APP_GROUP_REASON = "1C8F.1"
 OWN_DEFAULTS_REASON = "CA92.1"
 OWN_DEFAULTS = "@selector(standardUserDefaults)"
 
+# Where a bundle's SwiftUI AppStorage keeps its values, which its symbol can't show, and the reason
+# Apple gives for each store: "own" is the bundle's own defaults, UserDefaults.standard or a suite of
+# its own, and "app group" is the group's suite the widgets share.
+STORE_REASONS = {"own": OWN_DEFAULTS_REASON, "app group": APP_GROUP_REASON}
+# Bundle: the stores its @AppStorage uses, from reading its code. The app's settings (SettingsView,
+# NotificationsView) all pass model.settingsDefaults: UserDefaults.standard, or in demo mode a suite of
+# the app's own, never the group's. The widgets don't use AppStorage.
+APP_STORAGE_STORES = {
+    "Tether.app": {"own"},
+}
+
 # Bundle: for a category it links, the reasons its manifest has to give, from reading its calls, when
 # the symbol alone can't tell which reason applies. In Apple's words, for the app:
 # - CA92.1, defaults "only accessible to the app itself": its own settings in UserDefaults.standard
-#   and @AppStorage (CopiedToast, Model, SettingsView).
+#   (CopiedToast, Model, SettingsView).
 # - C617.1, metadata "of files inside the app container": the log's size, in Caches (DebugLog).
 # - 35F9.1, boot time "to measure the amount of time that has elapsed between events that occurred
 #   within the app or to perform calculations to enable timers": the Go runtime's clock.
@@ -280,10 +292,11 @@ def reasons_for(manifest, category):
     }
 
 
-def problems(symbols, manifest, app_group=False, reasons=None):
+def problems(symbols, manifest, app_group=False, reasons=None, stores=None):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
     app_group says the bundle is signed into an app group, so its UserDefaults, if it links them,
-    needs the app group reason too. reasons is the bundle's entry in BUNDLE_REASONS."""
+    needs the app group reason too. reasons is the bundle's entry in BUNDLE_REASONS, and stores its
+    entry in APP_STORAGE_STORES."""
     reasons = reasons or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
@@ -335,6 +348,16 @@ def problems(symbols, manifest, app_group=False, reasons=None):
     if (OWN_DEFAULTS in {name(s) for s in symbols} and defaults in have
             and OWN_DEFAULTS_REASON not in reasons_for(manifest, defaults)):
         out.append(f"sends standardUserDefaults, its own defaults, but doesn't give {OWN_DEFAULTS_REASON} for {defaults}")
+    if "SwiftUI.AppStorage" in linked.get(defaults, []):
+        if not stores:
+            out.append("links SwiftUI.AppStorage but APP_STORAGE_STORES doesn't say which store it uses")
+        elif defaults in have:
+            for store in sorted(stores):
+                reason = STORE_REASONS.get(store)
+                if reason is None:
+                    out.append(f"has an AppStorage store APP_STORAGE_STORES doesn't know: {store!r}")
+                elif reason not in reasons_for(manifest, defaults):
+                    out.append(f"uses AppStorage with the {store} store but doesn't give {reason} for {defaults}")
     for category, wanted in sorted(reasons.items()):
         missing = sorted(set(wanted) - reasons_for(manifest, category))
         if category in linked and category in have and missing:
@@ -465,7 +488,8 @@ def check(bundle, app_group=False):
     found = needed(symbols)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
-    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, app_group, BUNDLE_REASONS.get(bundle.name))]
+    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, app_group, BUNDLE_REASONS.get(bundle.name),
+                                                     APP_STORAGE_STORES.get(bundle.name))]
 
 
 def main(args):
