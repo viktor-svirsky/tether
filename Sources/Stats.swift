@@ -18,6 +18,9 @@ enum Stats {
     /// When the next send may go, and how many failed in a row, for the backoff.
     static let nextSendKey = "stats.nextSend"
     static let failuresKey = "stats.failures"
+    /// How many rows at the queue's front are still owed by the day's send, while it takes more than
+    /// one request. Rows that came in after it began wait for the next day.
+    static let owedKey = "stats.owed"
     /// When stats were last turned on, or first seen on. A report about time before it is dropped, so
     /// nothing from while they were off goes out (#431).
     static let onSinceKey = "stats.onSince"

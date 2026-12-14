@@ -364,6 +364,54 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertTrue(stats.isDue(now: now), "the rest go at the next round")
         result = await stats.send(now: now)
         XCTAssertEqual(result, .sent(rows: 20))
+        XCTAssertFalse(stats.isDue(now: now), "and then not again that day")
+    }
+
+    func testRowsThatCameInDuringADaysSendOverSeveralRequestsWaitForTheNextDay() async throws {
+        let transport = FakeStatsTransport(statuses: [200, 200, 200], delay: .seconds(1))
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add((0..<70).map { _ in StatsTests.crash() }, now: now)
+        async let first = stats.send(now: now)
+        await transport.waitUntilBegun()
+        let late = StatsTests.exits()
+        stats.add([late], now: now)
+        let firstResult = await first
+        XCTAssertEqual(firstResult, .sent(rows: StatsSchedule.maxRows))
+        XCTAssertTrue(stats.isDue(now: now), "the rest of what was waiting goes at the next round")
+        let second = await stats.send(now: now)
+        XCTAssertEqual(second, .sent(rows: 20), "without the row that came in meanwhile")
+        XCTAssertEqual(stats.rows, [late])
+        XCTAssertFalse(stats.isDue(now: now.addingTimeInterval(StatsSchedule.day - 1)), "which waits a day")
+        XCTAssertTrue(stats.isDue(now: now.addingTimeInterval(StatsSchedule.day)))
+        let next = await stats.send(now: now.addingTimeInterval(StatsSchedule.day))
+        XCTAssertEqual(next, .sent(rows: 1))
+        let body = try XCTUnwrap(transport.bodies.last)
+        XCTAssertEqual(try JSONDecoder().decode(Stats.Batch.self, from: body).rows, [late])
+    }
+
+    func testARelaunchInTheMiddleOfADaysSendKeepsWhatItStillOwes() async {
+        let transport = FakeStatsTransport(statuses: [200, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add((0..<70).map { _ in StatsTests.crash() }, now: now)
+        _ = await stats.send(now: now)
+        let relaunched = center(transport)
+        relaunched.add([StatsTests.exits()], now: now)
+        let result = await relaunched.send(now: now)
+        XCTAssertEqual(result, .sent(rows: 20), "what was owed, and not the new row")
+        XCTAssertEqual(relaunched.rows.count, 1)
+    }
+
+    func testTurningOffForgetsWhatADaysSendStillOwed() async {
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add((0..<70).map { _ in StatsTests.crash() }, now: now)
+        _ = await stats.send(now: now)
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20)
+        stats.setOn(false)
+        XCTAssertNil(defaults.object(forKey: Stats.owedKey))
     }
 
     func testHomesNoteCountsAsSeenOnlyAfterASecondInSight() {

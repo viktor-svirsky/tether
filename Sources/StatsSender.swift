@@ -267,6 +267,11 @@ final class StatsCenter {
     }
 
     var isOn: Bool { Stats.isOn(in: defaults) }
+    /// The rows still owed by a day's send under way over several requests, or nil between days.
+    private var owedRows: Int? {
+        let owed = defaults.integer(forKey: Stats.owedKey)
+        return owed > 0 ? owed : nil
+    }
     var noteShown: Bool { defaults.bool(forKey: Stats.noteShownKey) }
     var lastSent: Date? { defaults.object(forKey: Stats.lastSentKey) as? Date }
     var lastSentRows: Int { defaults.integer(forKey: Stats.lastSentRowsKey) }
@@ -288,7 +293,7 @@ final class StatsCenter {
             clearQueue()
             rows = []
             expiryOwed = false
-            for key in [Stats.lastSentKey, Stats.lastSentRowsKey, Stats.nextSendKey, Stats.failuresKey, Stats.onSinceKey] {
+            for key in [Stats.lastSentKey, Stats.lastSentRowsKey, Stats.nextSendKey, Stats.failuresKey, Stats.owedKey, Stats.onSinceKey] {
                 defaults.removeObject(forKey: key)
             }
         }
@@ -353,7 +358,13 @@ final class StatsCenter {
     /// The JSON of the request under way, or else the one the next request carries, as the Stats
     /// screen shows it.
     var nextBody: String {
-        (sendingBody ?? (try? Stats.body(StatsSchedule.batch(rows)))).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        (sendingBody ?? (try? Stats.body(nextBatch))).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    /// What the next request takes. A day's send takes what was waiting when it began, in as many
+    /// requests as that needs; rows that come in meanwhile, at the queue's end, wait for the next day.
+    private var nextBatch: [StatsRow] {
+        StatsSchedule.batch(Array(rows.prefix(min(owedRows ?? rows.count, rows.count))))
     }
 
     /// Whether a send may go now: on, somewhere to send, the note seen, rows waiting, and its time.
@@ -380,11 +391,10 @@ final class StatsCenter {
     func send(now: Date = Date()) async -> StatsSendResult {
         expire(now: now)
         guard isDue(now: now), let config else { return .notDue }
-        let batch = StatsSchedule.batch(rows)
+        let owed = min(owedRows ?? rows.count, rows.count)
+        let batch = nextBatch
         guard let body = try? Stats.body(batch) else { return .notDue }
-        // Rows that didn't fit this request go in the next round. Rows that come in while it's out
-        // don't count: they wait for the next day like any other.
-        let leftOver = rows.count > batch.count
+        let stillOwed = owed - batch.count
         let started = generation
         let transport = transport
         let userAgent = userAgent
@@ -412,10 +422,17 @@ final class StatsCenter {
             defaults.set(count, forKey: Stats.lastSentRowsKey)
             defaults.set(0, forKey: Stats.failuresKey)
             // More waiting than one request takes: the next round sends the rest.
-            defaults.set(leftOver && !rows.isEmpty ? now : now.addingTimeInterval(StatsSchedule.day), forKey: Stats.nextSendKey)
+            if stillOwed > 0, !rows.isEmpty {
+                defaults.set(stillOwed, forKey: Stats.owedKey)
+                defaults.set(now, forKey: Stats.nextSendKey)
+            } else {
+                defaults.removeObject(forKey: Stats.owedKey)
+                defaults.set(now.addingTimeInterval(StatsSchedule.day), forKey: Stats.nextSendKey)
+            }
             log("stats: sent \(count) rows")
         case let .dropped(count, status):
             removeSent(batch, now: now)
+            defaults.removeObject(forKey: Stats.owedKey)
             defaults.set(0, forKey: Stats.failuresKey)
             defaults.set(now.addingTimeInterval(StatsSchedule.day), forKey: Stats.nextSendKey)
             log("stats: \(count) rows refused (\(status)), dropped")
