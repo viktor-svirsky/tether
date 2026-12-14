@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Tether's privacy manifest (#429). No tracking, and no data collected: Tether sends nothing to its
+     developer. The traffic it relays goes where the user's devices send it. The DNS lookups it relays
+     go to Cloudflare (1.1.1.1 and 1.0.0.1) unless the user picks another resolver in Settings. The log
+     and backups leave the iPhone only when the user shares them.
+     UserDefaults: CA92.1 for the settings, 1C8F.1 for the app group the widgets read.
+     File timestamp: C617.1, the log's size (DebugLog) and the Go server's stat calls.
+     System boot time: 35F9.1, the Go runtime's clock (mach_absolute_time), for timers and elapsed time.
+     scripts/check_privacy_manifest.py checks the built app links nothing else it would need. -->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+				<string>1C8F.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
