@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Tether's privacy manifest (#429). No tracking and no data collected: nothing leaves the iPhone.
+<!-- Tether's privacy manifest (#429). No tracking, and no data collected: Tether sends nothing to its
+     developer. The traffic it relays and the DNS lookups it sends to the resolver the user picks go
+     where the user's devices and settings send them, and the log and backups leave the iPhone only
+     when the user shares them.
      UserDefaults: CA92.1 for the settings, 1C8F.1 for the app group the widgets read.
      File timestamp: C617.1, the log's size (DebugLog) and the Go server's stat calls.
      System boot time: 35F9.1, the Go runtime's clock (mach_absolute_time), for timers and elapsed time.
