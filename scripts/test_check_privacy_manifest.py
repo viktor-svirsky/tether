@@ -1682,6 +1682,23 @@ class WidgetSourceTests(unittest.TestCase):
         ]
         self.assertEqual(found, self.PINNED)
 
+    @staticmethod
+    def reads_the_group_check(line):
+        """Whether a line reads an identifier named available, as SharedGroup.available is, or asks
+        for a group's container. @available and #available are Swift's availability checks, not it."""
+        return bool(re.search(r"(?<![@#\w])available\b", line)) or "containerurl" in line.lower()
+
+    def test_it_tells_the_group_check_from_availability(self):
+        for line in ["guard SharedGroup.available else { return }", "static let available = true",
+                     "let ok = available && x", "FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g)",
+                     "let u = fm.containerURL(forSecurityApplicationGroupIdentifier: g)"]:
+            with self.subTest(line=line):
+                self.assertTrue(self.reads_the_group_check(line))
+        for line in ["@available(iOS 17, *)", "if #available(iOS 17, *) { x() }", "guard #available(iOS 18, *) else { return }",
+                     "let unavailable = 1", "availableSoon()"]:
+            with self.subTest(line=line):
+                self.assertFalse(self.reads_the_group_check(line))
+
     def test_nothing_else_decides_whether_the_group_is_there(self):
         # Nothing else in the widgets' code decides whether the group is there: available is read
         # where defaults is opened and where WidgetState.load gives up, and nowhere else.
@@ -1689,7 +1706,7 @@ class WidgetSourceTests(unittest.TestCase):
             (path.relative_to(ROOT).as_posix(), line.strip())
             for path in self.files()
             for line in self.code(path.read_text())
-            if "available" in line or "containerurl" in line.lower()
+            if self.reads_the_group_check(line)
         ], [
             ("Sources/WidgetState.swift", "guard SharedGroup.available else { return WidgetState(problem: noGroup) }"),
             ("Sources/WidgetState.swift", "static let available = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil"),
