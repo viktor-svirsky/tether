@@ -61,6 +61,16 @@ def with_reasons(*reasons):
 FIRST_REASON = {"NSPrivacyAccessedAPICategoryUserDefaults": "CA92.1"}
 
 
+# The command, run as build-ipa.sh runs it but taking every bundle as reviewed: the probes the
+# tests build aren't Tether's bundles, and the tests that check them are what reads their code.
+PROBE_COMMAND = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import check_privacy_manifest as c; "
+                 "c.reviewed = lambda name: True; sys.exit(c.main(sys.argv[1:]))")
+
+
+def command(*args):
+    return [sys.executable, "-I", "-c", PROBE_COMMAND, str(Path(check.__file__).resolve().parent), *map(str, args)]
+
+
 def manifest(*categories, tracking=False):
     m = {"NSPrivacyTracking": tracking}
     # With no categories the key is left out: TN3181 calls an empty list invalid.
@@ -578,6 +588,21 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(err.getvalue(), "error: Other.appex is in neither BUNDLE_REASONS nor GROUP_ONLY, "
                                          "so no reading of its code backs its reasons\n")
 
+    def test_only_the_probe_command_takes_a_probe_as_reviewed(self):
+        self.assertTrue(check.reviewed("Tether.app"))
+        self.assertTrue(check.reviewed("TetherWidgets.appex"))
+        self.assertFalse(check.reviewed("Probe.app"))
+        with tempfile.TemporaryDirectory() as d:
+            bundle = Path(d) / "Probe.app"
+            bundle.mkdir()
+            unreviewed = "error: Probe.app is in neither BUNDLE_REASONS nor GROUP_ONLY, so no reading of its code backs its reasons"
+            real = subprocess.run([sys.executable, str(Path(check.__file__)), str(bundle)], capture_output=True, text=True)
+            probe = subprocess.run(command(bundle), capture_output=True, text=True)
+        self.assertEqual(real.returncode, 1)
+        self.assertEqual(real.stderr.splitlines(), [unreviewed, "error: Probe.app has no PrivacyInfo.xcprivacy"])
+        self.assertEqual(probe.returncode, 1)
+        self.assertEqual(probe.stderr.splitlines(), ["error: Probe.app has no PrivacyInfo.xcprivacy"])
+
     def test_reasons_cover_a_category_reached_through_getattrlist(self):
         timestamps = "NSPrivacyAccessedAPICategoryFileTimestamp"
         m = manifest(timestamps, "NSPrivacyAccessedAPICategoryDiskSpace")
@@ -790,7 +815,7 @@ class EntryShapeTests(unittest.TestCase):
                 (bundle / "PrivacyInfo.xcprivacy").write_bytes(privacy)
                 (bundle / "Info.plist").write_bytes(info if isinstance(info, bytes) else plistlib.dumps(info))
                 bundles.append(bundle)
-            result = subprocess.run([sys.executable, str(Path(check.__file__)), *map(str, bundles)], capture_output=True, text=True)
+            result = subprocess.run(command(*bundles), capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
         self.assertNotIn("Traceback", result.stderr)
         for i, case in enumerate(cases):
@@ -913,7 +938,7 @@ class BinaryTests(unittest.TestCase):
     def run_check(self, *categories, bundle=None):
         bundle = bundle or self.bundle
         (bundle / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(*categories)))
-        return subprocess.run([sys.executable, str(Path(check.__file__)), str(bundle)], capture_output=True, text=True)
+        return subprocess.run(command(str(bundle)), capture_output=True, text=True)
 
     def test_it_finds_what_a_real_executable_links(self):
         self.assertEqual(check.needed(check.undefined_symbols(self.bundle / "Probe")), {
@@ -1046,7 +1071,7 @@ class BinaryTests(unittest.TestCase):
             self.write_reasons(bundle, "CA92.1", "1C8F.1")
             self.assertEqual(self.check_in_group(bundle), [])
         # The command has no reading of it, so in an app group it asks for one.
-        result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
+        result = subprocess.run(command("--app-group", str(bundle)), capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(f"Shared.appex {UNREAD}", result.stderr)
 
@@ -1076,7 +1101,7 @@ class BinaryTests(unittest.TestCase):
         self.write_reasons(bundle, "CA92.1", "1C8F.1")
         # Signed into an app group, nothing says whether its code reads the group's defaults.
         self.assertEqual(self.check_in_group(bundle), [f"Defaults.appex {UNREAD}"])
-        result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
+        result = subprocess.run(command("--app-group", str(bundle)), capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(f"Defaults.appex {UNREAD}", result.stderr)
         # Read to use the group's defaults, it gives the group's reason.
@@ -1086,7 +1111,7 @@ class BinaryTests(unittest.TestCase):
             self.assertEqual(self.check_in_group(bundle), [f"Defaults.appex {NEEDS_GROUP}"])
         self.write_reasons(bundle, "CA92.1", "1C8F.1")
         # Outside an app group, the group's reason is a mistake.
-        result = subprocess.run([sys.executable, str(Path(check.__file__)), str(bundle)], capture_output=True, text=True)
+        result = subprocess.run(command(str(bundle)), capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(f"Defaults.appex {OUTSIDE}", result.stderr)
 
@@ -1096,7 +1121,7 @@ class BinaryTests(unittest.TestCase):
         bundle = self.swift_bundle(name="TetherWidgets")
         self.write_reasons(bundle, "1C8F.1")
         self.assertEqual(self.check_in_group(bundle), [])
-        result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
+        result = subprocess.run(command("--app-group", str(bundle)), capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         # Its own defaults' reason would say it has some.
         self.write_reasons(bundle, "CA92.1", "1C8F.1")
@@ -1109,7 +1134,7 @@ class BinaryTests(unittest.TestCase):
         bundle = self.swift_bundle(source, "TetherWidgets")
         self.write_reasons(bundle, "1C8F.1")
         self.assertEqual(self.check_in_group(bundle), [f"TetherWidgets.appex {other_store('@selector(standardUserDefaults)')}"])
-        result = subprocess.run([sys.executable, str(Path(check.__file__)), "--app-group", str(bundle)], capture_output=True, text=True)
+        result = subprocess.run(command("--app-group", str(bundle)), capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
 class ManifestTests(unittest.TestCase):

@@ -567,6 +567,12 @@ def check(bundle, app_group=False):
     return [f"{bundle.name} {p}" for p in out]
 
 
+def reviewed(name):
+    """Whether a reading of the bundle's code backs its reasons: its entry in BUNDLE_REASONS, or the
+    source audit behind GROUP_ONLY."""
+    return name in BUNDLE_REASONS or name in GROUP_ONLY
+
+
 def main(args):
     if args[:1] == ["--group-only"]:
         # Whether a bundle is in GROUP_ONLY, for build-ipa.sh: only then does its manifest rest on
@@ -582,10 +588,9 @@ def main(args):
         return 2
     errors = []
     for b in bundles:
-        # Each bundle's reasons rest on a reading of its code: its entry in BUNDLE_REASONS, or the
-        # source audit behind GROUP_ONLY. A bundle with neither has nothing behind its manifest.
+        # A bundle with no reading of its code has nothing behind its manifest's reasons.
         name = Path(b).name
-        if name not in BUNDLE_REASONS and name not in GROUP_ONLY:
+        if not reviewed(name):
             errors.append(f"{name} is in neither BUNDLE_REASONS nor GROUP_ONLY, so no reading of its code backs its reasons")
         try:
             errors += check(b, app_group)
