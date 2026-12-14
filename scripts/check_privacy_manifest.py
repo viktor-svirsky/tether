@@ -20,10 +20,11 @@ category that an app like Tether can use.
 getattrlist and its variants are in two categories, file timestamp and disk space, and which one a
 call falls in depends on the attributes it asks for, which the symbol doesn't show. So a bundle that
 links one has to declare both, unless REVIEWED has an approval from someone who read the calls. An
-approval names the categories the calls fall in and pins the files it read, the call sites and the
-lock files of the dependencies that could add a call, by SHA-256. When one of them changes, the
-approval no longer holds and the check fails until someone reads the calls again. Neither bundle
-links one today.
+approval names the categories the calls fall in and pins, by SHA-256, every input the bundle is built
+from (BUNDLE_INPUTS): its source folders whole, so a new file counts, and the Go server with its
+go.sum. When any of them changes, the approval no longer holds and the check fails until someone
+reads the calls again; `--digest PATH...` prints the hashes for a new approval. Neither bundle links
+one today.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
@@ -79,12 +80,22 @@ SHARED = {"getattrlist", "fgetattrlist", "getattrlistat"}
 SHARED_CATEGORIES = ("NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategoryFileTimestamp")
 
 # Bundle: {shared symbol: an approval}. An approval is {"categories": [the ones its calls fall in],
-# "sources": {path from the repo root: its SHA-256}}, with every file the reviewer read to decide.
+# "sources": {path from the repo root: digest(path)}}, covering each of the bundle's BUNDLE_INPUTS.
 # Neither bundle links a shared symbol today, so neither has an approval.
 REVIEWED = {
     "Tether.app": {},
     "TetherWidgets.appex": {},
 }
+
+# Bundle: what its executable is built from, from project.yml's sources for its target, and for the
+# app the Go server it links (WireGuard/, with go.mod and go.sum for its dependencies).
+BUNDLE_INPUTS = {
+    "Tether.app": ("Sources", "WireGuard"),
+    "TetherWidgets.appex": ("Widgets", "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift"),
+}
+
+# Left out of a folder's digest: build output and hidden files, which aren't inputs.
+SKIPPED = {"build", "__pycache__"}
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -129,9 +140,24 @@ def name(symbol):
     return symbol.split("$", 1)[0]
 
 
-def approval(review, symbol, root=ROOT):
+def digest(path):
+    """A file's SHA-256, or a folder's: the SHA-256 of each file under it, by its path inside, so a
+    file added, removed, renamed or changed anywhere in it changes the digest."""
+    if path.is_file():
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    lines = []
+    for file in sorted(path.rglob("*")):
+        inside = file.relative_to(path)
+        if any(part.startswith(".") or part in SKIPPED for part in inside.parts) or not file.is_file():
+            continue
+        lines.append(f"{inside.as_posix()}\0{hashlib.sha256(file.read_bytes()).hexdigest()}\n")
+    return hashlib.sha256("".join(lines).encode()).hexdigest()
+
+
+def approval(review, symbol, root=ROOT, inputs=()):
     """The categories that review, a bundle's entry in REVIEWED, approves for symbol, and why it
-    doesn't hold when it doesn't: (categories, None), (None, why), or (None, None) for no approval."""
+    doesn't hold when it doesn't: (categories, None), (None, why), or (None, None) for no approval.
+    inputs is the bundle's entry in BUNDLE_INPUTS, which the approval has to pin, each of them."""
     entry = (review or {}).get(symbol)
     if entry is None:
         return None, None
@@ -143,25 +169,28 @@ def approval(review, symbol, root=ROOT):
         return None, f"REVIEWED's categories for {symbol} aren't one or both of {' and '.join(SHARED_CATEGORIES)}"
     if not isinstance(sources, dict) or not sources:
         return None, f"REVIEWED's approval for {symbol} pins no files"
+    unpinned = [i for i in inputs if i not in sources]
+    if unpinned:
+        return None, f"REVIEWED's approval for {symbol} doesn't pin {', '.join(unpinned)}, which the bundle is built from"
     top = root.resolve()
-    for path, digest in sorted(sources.items(), key=lambda item: str(item[0])):
+    for path, pin in sorted(sources.items(), key=lambda item: str(item[0])):
         if not isinstance(path, str) or not path or Path(path).is_absolute() or top not in (top / path).resolve().parents:
             return None, f"REVIEWED's approval for {symbol} pins {path!r}, which isn't a path in the repo"
-        file = (top / path).resolve()
-        if not file.is_file():
+        pinned = (top / path).resolve()
+        if not pinned.exists():
             return None, f"REVIEWED's approval for {symbol} pins {path}, which isn't there"
-        if hashlib.sha256(file.read_bytes()).hexdigest() != digest:
+        if digest(pinned) != pin:
             return None, f"{path} changed since REVIEWED approved {symbol}: read its calls again"
     return set(categories), None
 
 
-def needed(symbols, review=None, root=ROOT):
+def needed(symbols, review=None, root=ROOT, inputs=()):
     """Each category the symbols put an executable in, with the symbols that did. A shared symbol
     puts it in both its categories, or in the ones review approves while the approval holds."""
     names = {name(s) for s in symbols}
     found = {category: sorted(names & apis) for category, apis in CATEGORIES.items() if names & apis}
     for symbol in sorted(names & SHARED):
-        categories, _ = approval(review, symbol, root)
+        categories, _ = approval(review, symbol, root, inputs)
         for category in sorted(categories or SHARED_CATEGORIES):
             found[category] = sorted(set(found.get(category, [])) | {symbol})
     for category, parts in MANGLED.items():
@@ -273,11 +302,11 @@ def reasons_for(manifest, category):
     }
 
 
-def problems(symbols, manifest, app_group=False, reasons=None, review=None, root=ROOT):
+def problems(symbols, manifest, app_group=False, reasons=None, review=None, root=ROOT, inputs=()):
     """What's wrong, as lines to print. Empty when the manifest covers what the executable links.
     app_group says the bundle is signed into an app group, so its UserDefaults, if it links them,
-    needs the app group reason too. reasons is the bundle's entry in BUNDLE_REASONS, and review its
-    entry in REVIEWED."""
+    needs the app group reason too. reasons, review and inputs are the bundle's entries in
+    BUNDLE_REASONS, REVIEWED and BUNDLE_INPUTS."""
     reasons = reasons or {}
     if not isinstance(manifest, dict):
         return ["the manifest isn't a dictionary"]
@@ -319,9 +348,9 @@ def problems(symbols, manifest, app_group=False, reasons=None, review=None, root
             out.append(f"{category} is declared more than once")
         seen.add(category)
     have = declared(manifest)
-    linked = needed(symbols, review, root)
+    linked = needed(symbols, review, root, inputs)
     for symbol in sorted({name(s) for s in symbols} & SHARED):
-        _, why = approval(review, symbol, root)
+        _, why = approval(review, symbol, root, inputs)
         if why:
             out.append(f"links {symbol}, but {why}")
     for category, used in sorted(linked.items()):
@@ -450,14 +479,19 @@ def check(bundle, app_group=False):
         # output changed or it read the wrong file, and the check would pass without looking.
         return [f"{bundle.name}: nm found no imported symbols in {executable.name}"]
     symbols = symbols + selectors(executable)
-    review = REVIEWED.get(bundle.name)
-    found = needed(symbols, review)
+    review, inputs = REVIEWED.get(bundle.name), BUNDLE_INPUTS.get(bundle.name, ())
+    found = needed(symbols, review, inputs=inputs)
     linked = [f"{c} ({len(s)})" for c, s in sorted(found.items())]
     print(f"{bundle.name}: links {', '.join(linked) or 'no required-reason API by symbol'}")
-    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, app_group, BUNDLE_REASONS.get(bundle.name), review)]
+    return [f"{bundle.name} {p}" for p in problems(symbols, manifest, app_group, BUNDLE_REASONS.get(bundle.name), review, inputs=inputs)]
 
 
 def main(args):
+    if args[:1] == ["--digest"]:
+        # For a new approval in REVIEWED: each path from the repo root, with its digest.
+        for path in args[1:]:
+            print(f'"{path}": "{digest(ROOT / path)}",')
+        return 0 if args[1:] else 2
     app_group = "--app-group" in args
     bundles = [a for a in args if a != "--app-group"]
     if not bundles:

@@ -130,6 +130,89 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(check.problems(["_getattrlist"], manifest(timestamp, disk), review=review, root=root),
                              ["links getattrlist, but go.sum changed since REVIEWED approved getattrlist: read its calls again"])
 
+    def test_a_review_of_a_folder_stops_holding_when_a_file_is_added_to_it(self):
+        timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "Sources").mkdir()
+            (root / "Sources" / "Dates.swift").write_text("getattrlist(path, &dates, ...)\n")
+            review = {"getattrlist": {"categories": [timestamp], "sources": {"Sources": check.digest(root / "Sources")}}}
+            ok = check.problems(["_getattrlist"], manifest(timestamp), review=review, root=root, inputs=("Sources",))
+            self.assertEqual(ok, [])
+            # Hidden files and build output aren't inputs, so they leave the approval alone.
+            (root / "Sources" / ".DS_Store").write_bytes(b"x")
+            (root / "Sources" / "build").mkdir()
+            (root / "Sources" / "build" / "Tether.o").write_bytes(b"x")
+            self.assertEqual(check.approval(review, "getattrlist", root, ("Sources",)), ({timestamp}, None))
+            stale = ["links getattrlist, but Sources changed since REVIEWED approved getattrlist: read its calls again"]
+            for change in ["a new file", "a removed file", "a renamed file", "a new file in a new folder"]:
+                with self.subTest(change=change):
+                    (root / "Sources" / "Dates.swift").write_text("getattrlist(path, &dates, ...)\n")
+                    for extra in ["Disk.swift", "Moved.swift", "Volumes/Disk.swift"]:
+                        (root / "Sources" / extra).unlink(missing_ok=True)
+                    if change == "a new file":
+                        (root / "Sources" / "Disk.swift").write_text("getattrlist(path, &volume, ...)\n")
+                    elif change == "a removed file":
+                        (root / "Sources" / "Dates.swift").unlink()
+                    elif change == "a renamed file":
+                        (root / "Sources" / "Dates.swift").rename(root / "Sources" / "Moved.swift")
+                    else:
+                        (root / "Sources" / "Volumes").mkdir(exist_ok=True)
+                        (root / "Sources" / "Volumes" / "Disk.swift").write_text("getattrlist(path, &volume, ...)\n")
+                    self.assertEqual(check.needed(["_getattrlist"], review, root, ("Sources",)),
+                                     {disk: ["getattrlist"], timestamp: ["getattrlist"]})
+                    self.assertEqual(check.problems(["_getattrlist"], manifest(timestamp, disk), review=review, root=root,
+                                                    inputs=("Sources",)), stale)
+
+    def test_a_review_has_to_pin_everything_the_bundle_is_built_from(self):
+        timestamp = "NSPrivacyAccessedAPICategoryFileTimestamp"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for folder in ["Sources", "WireGuard"]:
+                (root / folder).mkdir()
+                (root / folder / "x").write_text(folder)
+            pins = {"Sources": check.digest(root / "Sources")}
+            review = {"getattrlist": {"categories": [timestamp], "sources": pins}}
+            self.assertEqual(check.approval(review, "getattrlist", root, ("Sources", "WireGuard")), (None,
+                             "REVIEWED's approval for getattrlist doesn't pin WireGuard, which the bundle is built from"))
+            pins["WireGuard"] = check.digest(root / "WireGuard")
+            self.assertEqual(check.approval(review, "getattrlist", root, ("Sources", "WireGuard")), ({timestamp}, None))
+
+    def test_bundle_inputs_are_what_project_yml_builds_each_bundle_from(self):
+        targets = {"Tether": "Tether.app", "TetherWidgets": "TetherWidgets.appex"}
+        built, target, in_sources = {}, None, False
+        for line in (ROOT / "project.yml").read_text().splitlines():
+            if line.startswith("  ") and not line.startswith("   ") and line.strip().endswith(":"):
+                target, in_sources = line.strip()[:-1], False
+            elif line.startswith("    ") and not line.startswith("     "):
+                in_sources = line.strip() == "sources:"
+            elif in_sources and line.startswith("      - "):
+                item = line.strip()[2:]
+                built.setdefault(target, set()).add(item[len("path: "):] if item.startswith("path: ") else item)
+            # The app links the Go server, built from WireGuard/ into this framework.
+            if "framework: WireGuard/" in line:
+                built.setdefault(target, set()).add("WireGuard")
+        for name, bundle in targets.items():
+            inputs = check.BUNDLE_INPUTS[bundle]
+            with self.subTest(bundle=bundle):
+                self.assertTrue(built.get(name), f"no sources for {name} in project.yml")
+                for path in sorted(built[name]):
+                    self.assertTrue(any(path == i or path.startswith(i + "/") for i in inputs),
+                                    f"{bundle} is built from {path}, which BUNDLE_INPUTS leaves out")
+                for path in inputs:
+                    self.assertTrue((ROOT / path).exists(), path)
+        self.assertEqual(set(check.BUNDLE_INPUTS), set(check.REVIEWED))
+
+    def test_digest_prints_what_an_approval_pins(self):
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(check.main(["--digest", "WireGuard/go.sum", "Widgets"]), 0)
+        self.assertEqual(out.getvalue().splitlines(), [
+            f'"WireGuard/go.sum": "{sha(ROOT / "WireGuard" / "go.sum")}",',
+            f'"Widgets": "{check.digest(ROOT / "Widgets")}",',
+        ])
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(check.main(["--digest"]), 2)
+
     def test_a_review_that_isnt_well_formed_doesnt_hold(self):
         timestamp, disk = "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace"
         boot = "NSPrivacyAccessedAPICategorySystemBootTime"
@@ -188,6 +271,13 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual(check.check(bundle), ["Probe.app links getattrlist but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace"])
                 with mock.patch.dict(check.REVIEWED, {"Probe.app": review}):
                     self.assertEqual(check.check(bundle), [])
+                    # The bundle's inputs count: one the approval doesn't pin voids it.
+                    with mock.patch.dict(check.BUNDLE_INPUTS, {"Probe.app": ("Widgets",)}):
+                        self.assertEqual(check.check(bundle), [
+                            "Probe.app links getattrlist, but REVIEWED's approval for getattrlist doesn't pin Widgets, "
+                            "which the bundle is built from",
+                            "Probe.app links getattrlist but doesn't declare NSPrivacyAccessedAPICategoryDiskSpace",
+                        ])
 
     def test_getattrlistbulk_is_only_a_file_timestamp_api(self):
         self.assertEqual(check.needed(["_getattrlistbulk"]), {"NSPrivacyAccessedAPICategoryFileTimestamp": ["getattrlistbulk"]})
