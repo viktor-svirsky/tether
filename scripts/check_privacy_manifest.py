@@ -20,11 +20,11 @@ category that an app like Tether can use.
 getattrlist and its variants are in two categories, file timestamp and disk space, and which one a
 call falls in depends on the attributes it asks for, which the symbol doesn't show. So a bundle that
 links one has to declare both, unless REVIEWED has an approval from someone who read the calls. An
-approval names the categories the calls fall in and pins, by SHA-256, every input the bundle is built
-from (BUNDLE_INPUTS): its source folders whole, so a new file counts, and the Go server with its
-go.sum. When any of them changes, the approval no longer holds and the check fails until someone
-reads the calls again; `--digest PATH...` prints the hashes for a new approval. Neither bundle links
-one today.
+approval names the categories the calls fall in and pins, by SHA-256, every input the bundle is
+built from (BUNDLE_INPUTS): its source folders whole, so a new file counts, the Go server with its
+go.sum, and the build settings. When any of them changes, the approval no longer holds and the check
+fails until someone reads the calls again; `--digest PATH...` prints the hashes for a new approval.
+Neither bundle links one today.
 
 The API lists are Apple's, from "Describing use of required reason API"
 (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
@@ -87,11 +87,14 @@ REVIEWED = {
     "TetherWidgets.appex": {},
 }
 
-# Bundle: what its executable is built from, from project.yml's sources for its target, and for the
-# app the Go server it links (WireGuard/, with go.mod and go.sum for its dependencies).
+# Bundle: what its executable is built from: project.yml's sources for its target and the build
+# settings themselves (project.yml, and the scripts that build the IPA), so a change to how it's
+# built, like a new framework or flag, voids an approval too. For the app also the Go server it links
+# (WireGuard/, with go.mod and go.sum for its dependencies) and the script that builds it.
+BUILD = ("project.yml", "scripts/build-ipa.sh")
 BUNDLE_INPUTS = {
-    "Tether.app": ("Sources", "WireGuard"),
-    "TetherWidgets.appex": ("Widgets", "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift"),
+    "Tether.app": ("Sources", "WireGuard", "scripts/build-wireguard.sh", *BUILD),
+    "TetherWidgets.appex": ("Widgets", "Sources/TetherShared.swift", "Sources/WidgetState.swift", "Sources/Copy.swift", *BUILD),
 }
 
 # Left out of a folder's digest, as paths from the repo root: the Go server's build output, which

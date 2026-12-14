@@ -217,6 +217,10 @@ class CheckTests(unittest.TestCase):
                                     f"{bundle} is built from {path}, which BUNDLE_INPUTS leaves out")
                 for path in inputs:
                     self.assertTrue((ROOT / path).exists(), path)
+                # How it's built counts as much as its code: a new framework or flag can reach an API.
+                for path in ["project.yml", "scripts/build-ipa.sh"]:
+                    self.assertIn(path, inputs)
+        self.assertIn("scripts/build-wireguard.sh", check.BUNDLE_INPUTS["Tether.app"])
         self.assertEqual(set(check.BUNDLE_INPUTS), set(check.REVIEWED))
 
     def test_digest_prints_what_an_approval_pins(self):
