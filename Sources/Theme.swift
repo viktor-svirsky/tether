@@ -6,6 +6,7 @@ import UIKit
 enum Theme {
     static let paper = color(.paper)
     static let dot = color(.dot)
+    static let track = color(.track)
     static let ink = color(.ink)
     static let secondary = color(.secondary)
     static let card = color(.card)
@@ -156,6 +157,21 @@ private struct LiveCard: ViewModifier {
                 if scheme == .dark { RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.cardEdge, lineWidth: 1) }
             }
     }
+}
+
+/// A label with its icon on the first line of the title, not centred on all of its lines, which left
+/// it floating beside a paragraph (#412).
+struct FirstLineLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+extension LabelStyle where Self == FirstLineLabelStyle {
+    static var firstLine: FirstLineLabelStyle { FirstLineLabelStyle() }
 }
 
 /// A switch drawn in ink. On: an ink track with a paper knob, so the knob stays visible in dark

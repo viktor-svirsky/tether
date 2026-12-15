@@ -40,6 +40,9 @@ struct AddDeviceSheet: View {
     @State private var replacing: WireGuardSetup.Peer?
     /// The Copied capsule at the bottom, after a copy button's tap (L4).
     @State private var copied: Date?
+    /// The QR code holds a working config, so it's hidden unless Tether is active: the app switcher's
+    /// snapshot is taken as the scene leaves, see `scan` (#427).
+    @Environment(\.scenePhase) private var scenePhase
 
     enum Kind: Hashable { case phone, computer }
 
@@ -70,6 +73,8 @@ struct AddDeviceSheet: View {
                         .navigationTitle("Add a device")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar { closeButton }
+                        // Paper, so the question doesn't show blurred behind the bar once scrolled (#415).
+                        .paperBar()
                 }
             }
             .navigationDestination(for: AddDeviceWay.self) { way in
@@ -294,6 +299,7 @@ struct AddDeviceSheet: View {
         .navigationTitle(replacing.map { "New config for \($0.name)" } ?? "Use WireGuard")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { closeButton }
+        .paperBar()
         // It connected while another page showed: the keyboard comes up for its name here.
         .onAppear { if naming.device != nil, replacing == nil { nameFocused = true } }
         // iOS keeps the focused field's text above the keyboard, but on a slow device it can leave
@@ -487,7 +493,7 @@ struct AddDeviceSheet: View {
                 .accessibilityIdentifier("add.joinFirst")
         } else if let problem = model.wireGuardReadyProblem {
             // A new code for this time couldn't be saved, and the old one no longer works.
-            note(problem)
+            note("\(problem) If this stays, share the log from Settings.")
                 .accessibilityIdentifier("add.codeProblem")
         }
     }
@@ -508,6 +514,11 @@ struct AddDeviceSheet: View {
                 .resizable()
                 .scaledToFit()
                 .frame(maxWidth: 200)
+                // Blank, at the same size, while the scene is inactive or in the background, so the app
+                // switcher's snapshot has no config in it (#427). No animation: the snapshot mustn't
+                // catch it halfway.
+                .opacity(QRCodeVisibility.opacity(sceneActive: scenePhase == .active))
+                .animation(nil, value: scenePhase)
                 // The QR standard's quiet zone, four modules or more, which dark paper doesn't give
                 // (#178). White in dark mode too, with the card's edge there instead of a shadow.
                 .padding(22)
@@ -719,6 +730,7 @@ struct AddDeviceSheet: View {
         .navigationTitle("Use the proxy")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { closeButton }
+        .paperBar()
         .onAppear { proxyProgress = ProxyProgress(at: model.proxyStats) }
         .onChange(of: model.proxyStats) { _, stats in
             let was = proxyProgress?.working

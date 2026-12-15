@@ -265,8 +265,13 @@ struct DemoState {
     /// A carrier that gives the iPhone IPv6 only: Tether listens on a documentation IPv6 address too.
     private var ipv6Only: Bool { [.addDeviceComputerIPv6, .proxyIPv6, .nameNotAnswered].contains(scenario) }
 
-    /// When this build stops opening: two days on for `expiring` and `manyWarnings`, never for the others.
-    var expires: Date? { [.expiring, .manyWarnings].contains(scenario) ? DemoScenario.now.addingTimeInterval(2 * 86_400) : nil }
+    /// When this build stops opening: two days on for `expiring` and `manyWarnings`, installed five
+    /// days ago, never for the others.
+    var expiry: AppExpiry.Profile? {
+        [.expiring, .manyWarnings].contains(scenario)
+            ? AppExpiry.Profile(expires: DemoScenario.now.addingTimeInterval(2 * 86_400), created: DemoScenario.now.addingTimeInterval(-5 * 86_400))
+            : nil
+    }
 
     /// Home offers notifications at launch (M7).
     var offersNotifications: Bool { scenario == .askNotifications }

@@ -62,7 +62,7 @@ final class StatusCardTests: TetherUITestCase {
         XCTAssertEqual(label(of: "status.title"), "Tether can't save its keys")
         XCTAssertEqual(label(of: "wireguard.problem"), "It tries again by itself. If this stays, share the log in a GitHub issue.")
         XCTAssertEqual(reveal(element("wireguard.shareLog")).label, "Share the log")
-        XCTAssertEqual(reveal(element("wireguard.issues")).label, Copy.issuesLink)
+        XCTAssertEqual(reveal(element("wireguard.issues")).label, Copy.issuesLinkLabel)
         assertNowhere(element("wireguard.reset"))
     }
 
@@ -132,7 +132,9 @@ final class StatusCardTests: TetherUITestCase {
     /// A sideloaded build stops opening when its 7-day profile runs out, so the main screen says so first.
     func testAnExpiringBuildSaysToRefreshIt() {
         launch(.expiring)
-        XCTAssertEqual(label(of: "app.expiry"), "Tether stops opening in 2 days. Refresh it in SideStore or AltStore, or reinstall it, before then.")
+        let warning = label(of: "app.expiry")
+        XCTAssertNotNil(warning.range(of: #"^Tether stops opening in 2 days if it hasn't been refreshed since \S+ \S+\. Refresh it in SideStore or AltStore, or reinstall it, before then\.$"#,
+                                      options: .regularExpression), warning)
     }
 
     func testNoExpiryWarningWithDaysToGo() {
@@ -202,6 +204,68 @@ final class StatusCardTests: TetherUITestCase {
             app.terminate()
         }
     }
+
+    /// Nor do the sheets: scrolled, Settings' big title doesn't show behind its bar (#415).
+    /// Also at the largest text size, where the ghost was larger and darker than the bar's title.
+    func testAScrolledSettingsSheetKeepsItsBarClear() throws {
+        for (appearance, arguments) in Self.appearances {
+            XCUIDevice.shared.appearance = appearance
+            launch(.sharing, arguments: arguments)
+            openSettings()
+            // The list's title, not the bar's: the bar keeps "Settings" for VoiceOver but doesn't show it.
+            let title = app.collectionViews.staticTexts["Settings"]
+            XCTAssertTrue(title.waitForExistence(timeout: 5), "Settings' title is missing")
+            try assertUnchanged(app.navigationBars["Settings"].frame, whenScrolling: title, appearance)
+            app.terminate()
+        }
+    }
+
+    /// Nor the Add a device sheet's WireGuard steps (#415).
+    func testAScrolledAddDeviceSheetKeepsItsBarClear() throws {
+        for (appearance, arguments) in Self.appearances {
+            XCUIDevice.shared.appearance = appearance
+            launch(.sharing, arguments: arguments)
+            openAddDevice()
+            try assertUnchanged(app.navigationBars["Use WireGuard"].frame, whenScrolling: element("add.step1"), appearance)
+            app.terminate()
+        }
+    }
+
+    /// A row that opens something ends in a mark that says what (#411): Home's device rows and
+    /// Settings' Diagnostics, Help and Share the log. A row that only shows more on the spot, like
+    /// the wake help, has none. Read from the row's trailing end, where only the mark is drawn.
+    func testRowsThatOpenSomethingEndInAMark() throws {
+        launch(.sharing)
+        try assertMark(true, at: reveal(element("device.iPad")), "a device's row")
+        openSettings()
+        for (id, marked) in [("settings.diagnostics", true), ("settings.help", true), ("settings.log", true), ("settings.wake", false)] {
+            try assertMark(marked, at: reveal(element(id)), id)
+        }
+    }
+
+    /// Whether anything stands out from the paper at the row's trailing end: the mark is in the
+    /// secondary colour, well above the dot grid's 1.2:1, and nothing else is drawn there.
+    private func assertMark(_ marked: Bool, at row: XCUIElement, _ name: String,
+                            file: StaticString = #filePath, line: UInt = #line) throws {
+        waitUntilStill(row)
+        let f = row.frame
+        let end = CGRect(x: f.maxX - 56, y: f.minY + 4, width: 56, height: max(f.height - 8, 1))
+        let px = try pixels(of: end)
+        let counts = Dictionary(px.map { ($0, 1) }, uniquingKeysWith: +)
+        let paper = try XCTUnwrap(counts.max { $0.value < $1.value }?.key)
+        let drawn = px.filter { ContrastReading.contrast($0, paper) >= 3 }.count
+        if marked {
+            XCTAssertGreaterThan(drawn, 10, "\(name) has no mark at its end", file: file, line: line)
+        } else {
+            XCTAssertEqual(drawn, 0, "\(name) has a mark, but it opens nothing", file: file, line: line)
+        }
+    }
+
+    /// Light, dark, and light at the largest text size.
+    private static let appearances: [(XCUIDevice.Appearance, [String])] = [
+        (.light, []), (.dark, []),
+        (.light, ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
+    ]
 
     /// Scrolls `under` up behind `strip` and checks the strip didn't change: nothing in it stands out
     /// from how it looked at rest more than the dot grid does. Skips where the screen can't scroll that far.

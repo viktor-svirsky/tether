@@ -105,6 +105,45 @@ struct DashLabel: View {
     }
 }
 
+/// What a row opens, shown by a quiet mark at its end (#411): another page, a sheet, a web page or
+/// the share sheet. A row that only shows a value, or changes something in place, has none.
+enum RowMark {
+    case page, sheet, link, share
+
+    var symbol: String {
+        switch self {
+        case .page: "chevron.right"
+        case .sheet: "chevron.up"
+        case .link: "arrow.up.right"
+        case .share: "square.and.arrow.up"
+        }
+    }
+}
+
+/// The mark itself: small, in the secondary colour, and skipped by VoiceOver, which says the row is
+/// a button and its hint or the screen that opens says the rest.
+struct RowMarkView: View {
+    let mark: RowMark
+
+    var body: some View {
+        Image(systemName: mark.symbol)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.secondary)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// The row's content across the row, with `mark` at its end.
+    func rowMark(_ mark: RowMark) -> some View {
+        HStack(spacing: 8) {
+            self.frame(maxWidth: .infinity, alignment: .leading)
+            RowMarkView(mark: mark)
+        }
+        .contentShape(.rect)
+    }
+}
+
 /// A section's title in ink, as text the UI tests find as written, with an (i) when the section
 /// has help behind it.
 struct PaperHeader: View {
@@ -168,9 +207,8 @@ enum PaperMotion {
 }
 
 extension View {
-    /// The bar of a paper screen: no visible title (the list's `PaperTitle` shows it) and no bar
-    /// background, so the paper and its dots run up to the top. `navigationTitle` still names the
-    /// screen for VoiceOver and the UI tests.
+    /// The bar of a paper screen: no visible title (the list's `PaperTitle` shows it), on `paperBar`.
+    /// `navigationTitle` still names the screen for VoiceOver and the UI tests.
     func paperNavigationBar(_ title: String) -> some View {
         navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -179,6 +217,13 @@ extension View {
                     Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
                 }
             }
-            .toolbarBackground(.hidden, for: .navigationBar)
+            .paperBar()
+    }
+
+    /// A navigation bar of plain paper, without the dots, so what scrolls under it never shows through:
+    /// a see-through bar showed what scrolled under it blurred behind the bar (#404, #415).
+    func paperBar() -> some View {
+        toolbarBackground(Theme.paper, for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
     }
 }

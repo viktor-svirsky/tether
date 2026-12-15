@@ -147,7 +147,7 @@ final class DemoScenarioTests: XCTestCase {
         XCTAssertTrue(session.sharing, "on screen it doesn't stop")
         XCTAssertTrue(session.showsStaleConfig)
         XCTAssertNotNil(session.lastStop)
-        XCTAssertNotNil(DemoState(.manyWarnings).expires)
+        XCTAssertNotNil(DemoState(.manyWarnings).expiry)
     }
 
     func testTheProxyOffDemoHasNoProxyAndOnlyAskNotificationsOffersThem() {

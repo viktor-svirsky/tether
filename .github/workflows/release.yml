@@ -184,6 +184,7 @@ jobs:
           go -C WireGuard test ./...
           swift test
           python3 scripts/test_make_source.py
+          python3 scripts/test_check_privacy_manifest.py
           scripts/test-next-version.sh
           scripts/test-which-release.sh
           scripts/test-release-notes.sh

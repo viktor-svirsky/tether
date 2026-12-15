@@ -243,8 +243,9 @@ final class Model: ObservableObject {
     /// The hotspot was up at the watcher's last round, so the check runs again when it comes up.
     private var hotspotWasUp = false
 
-    /// When this build stops opening, from its provisioning profile. Nil without one.
-    private(set) var expires: Date? = AppExpiry.installed { didSet { refreshExpiryWarning() } }
+    /// When this build stops opening, from its provisioning profile. Nil without one, and after a
+    /// launch past its date, see `AppExpiry.known` (#424).
+    private(set) var expiry: AppExpiry.Profile? = AppExpiry.known(AppExpiry.installed, launched: Date()) { didSet { refreshExpiryWarning() } }
     /// "Tether stops opening in 2 days ...", in the last three days before `expires`. Refreshed by
     /// the 1 s sampler, so it appears on time even on a screen where nothing else changes.
     @Published private(set) var expiryWarning: String?
@@ -376,7 +377,7 @@ final class Model: ObservableObject {
         #if DEBUG
         if let demo {
             self.demo = demo
-            expires = demo.expires
+            expiry = demo.expiry
             refreshExpiryWarning() // didSet doesn't run for a property set in its own class's init
             localNetworkDenied = demo.localNetworkDenied
             showsLocalNetworkIntro = demo.showsLocalNetworkIntro
@@ -507,7 +508,7 @@ final class Model: ObservableObject {
         #if DEBUG
         if demo != nil { now = DemoScenario.now }
         #endif
-        let warning = expires.flatMap { AppExpiry.warning(expires: $0, now: now) }
+        let warning = expiry.flatMap { AppExpiry.warning(expires: $0.expires, created: $0.created, now: now) }
         if warning != expiryWarning { expiryWarning = warning }
     }
 
@@ -538,7 +539,7 @@ final class Model: ObservableObject {
     private func notify() -> Task<Void, Never>? {
         let notices = notifier.check(Notifier.Round(now: Date(), onScreen: session.sceneActive, hotspot: session.running,
                                                     sharing: session.sharing, devices: session.notifiedPeers,
-                                                    connected: session.connectedNow, expires: expires,
+                                                    connected: session.connectedNow, expires: expiry?.expires, installed: expiry?.created,
                                                     idleStopped: session.idleStopped, limitAlerts: session.limitAlerts,
                                                     keptOut: session.blockedWithoutVPN))
         if notifier.wouldTell { offerNotices() }

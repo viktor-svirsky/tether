@@ -26,7 +26,12 @@ targets:
   Tether:
     type: application
     platform: iOS
-    sources: [Sources]
+    # The privacy manifest is a resource, named so it doesn't depend on XcodeGen knowing the type (#429).
+    sources:
+      - path: Sources
+        excludes: [PrivacyInfo.xcprivacy]
+      - path: Sources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       - framework: WireGuard/build/TetherWG.xcframework
         embed: false # a static library, linked into the app
@@ -91,7 +96,10 @@ targets:
     type: app-extension
     platform: iOS
     sources:
-      - Widgets
+      - path: Widgets
+        excludes: [PrivacyInfo.xcprivacy]
+      - path: Widgets/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - Sources/TetherShared.swift
       - Sources/WidgetState.swift
       - Sources/Copy.swift
