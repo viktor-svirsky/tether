@@ -3,6 +3,7 @@ import SwiftUI
 struct MainView: View {
     @ObservedObject private var model = Model.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var showSettings = false
     @State private var addingDevice = false
@@ -43,7 +44,7 @@ struct MainView: View {
     }
 
     /// A sheet or the intro covers Home, so its chart needn't move.
-    private var covered: Bool { showSettings || addingDevice || model.showsLocalNetworkIntro }
+    private var covered: Bool { showSettings || addingDevice || model.showsStats || model.showsLocalNetworkIntro }
 
     var body: some View {
         NavigationStack {
@@ -152,6 +153,8 @@ struct MainView: View {
             }
             .sheet(isPresented: $showSettings) { SettingsView(model: model) }
             .sheet(isPresented: $addingDevice) { AddDeviceSheet(model: model) }
+            // Home's stats note: What's sent (#431).
+            .sheet(isPresented: $model.showsStats) { StatsSheet(model: model) }
             // Only its Continue closes it, see `LocalNetworkIntro`.
             .fullScreenCover(isPresented: .constant(model.showsLocalNetworkIntro)) { LocalNetworkIntroView(model: model) }
             // Some demos open on a sheet, for the screenshots and the tests.
@@ -159,6 +162,8 @@ struct MainView: View {
                 if model.opensSettings { showSettings = true }
                 if model.opensAddDevice { addingDevice = true }
             }
+            .onChange(of: covered, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
+            .onChange(of: scenePhase, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
         }
     }
 

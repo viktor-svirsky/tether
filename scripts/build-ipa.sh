@@ -3,7 +3,7 @@
 # certificate). The release workflow runs it, and it works the same on any Mac with Xcode:
 #   scripts/build-ipa.sh 1.2.0 out/
 # Writes out/Tether.ipa and out/LICENSES.txt, the licenses of the code inside it (also in the app),
-# and out/xcodebuild.log.
+# out/Tether-dSYMs.zip, the symbols the stats' crash stacks are read with (#431), and out/xcodebuild.log.
 # The build number is the commit count (see project.yml), so it needs the full git history.
 set -euo pipefail
 
@@ -26,11 +26,15 @@ if [[ -f $shallow ]] && grep -qxFf "$shallow" <(git rev-list HEAD); then
 fi
 
 xcodegen generate --quiet
+# Where anonymous stats go (#431), from release.yml. Without both, the app sends nothing. Only
+# whether they're set is printed: the key is public by nature, but the log needn't carry it.
+if [[ -n ${TETHER_STATS_URL:-} && -n ${TETHER_STATS_KEY:-} ]]; then echo "stats: on"; else echo "stats: nowhere to send"; fi
 # The whole log goes to out/xcodebuild.log, and a failed build prints its errors and its end (#146).
 log=$out/xcodebuild.log
 if ! xcodebuild archive -project Tether.xcodeproj -scheme Tether -configuration Release \
     -destination generic/platform=iOS -archivePath "$work/Tether.xcarchive" -derivedDataPath "$work/dd" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= MARKETING_VERSION="$version" \
+    TETHER_STATS_URL="${TETHER_STATS_URL:-}" TETHER_STATS_KEY="${TETHER_STATS_KEY:-}" \
     LD_GENERATE_MAP_FILE=YES \
     > "$log" 2>&1; then
     awk '/(^| )error: / && n++ < 20' "$log" >&2
@@ -110,6 +114,14 @@ for bin in "$appex" "$app"; do
     [[ $signed == *"<string>$group</string>"* ]] || { echo "$bin is signed without the app group $group" >&2; exit 1; }
 done
 
+# The archive's own symbols, kept with the release: a crash stack names each binary by its UUID, and
+# only this build's dSYMs have those UUIDs, so a rebuild of the same version can't stand in for them.
+dsyms=$work/Tether.xcarchive/dSYMs
+[[ -d $dsyms/Tether.app.dSYM ]] || { echo "the archive has no Tether.app.dSYM" >&2; exit 1; }
+uuid=$(dwarfdump --uuid "$app/Tether" | awk '{print $2}')
+dwarfdump --uuid "$dsyms/Tether.app.dSYM" | grep -qF "$uuid" || { echo "Tether.app.dSYM isn't the app's ($uuid)" >&2; exit 1; }
+rm -f "$out/Tether-dSYMs.zip"
+(cd "$dsyms" && zip -qry "$out/Tether-dSYMs.zip" .)
 # Each bundle carries a privacy manifest that declares what its executable links (#429). plutil
 # -lint first, as TN3181 says, to check each is a valid plist the way Apple's tools read it: Python's
 # plistlib skips XML elements it doesn't know, so the check below is no proof of that on its own.

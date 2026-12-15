@@ -65,6 +65,11 @@ private struct HomeNoteRow: View {
                         HStack(spacing: 20) { notificationLinks }
                         VStack(alignment: .leading, spacing: 0) { notificationLinks }
                     }
+                } else if note == .statsOn {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 20) { statsLinks }
+                        VStack(alignment: .leading, spacing: 0) { statsLinks }
+                    }
                 } else if note.isNote {
                     link(Copy.gotIt, id: "\(note.id).gotIt") { model.dismiss(note) }
                 }
@@ -78,6 +83,19 @@ private struct HomeNoteRow: View {
         // The mark on the first line, and the words in the warnings' size (#412). The links set their own.
         .labelStyle(.firstLine)
         .font(.subheadline)
+        // Nothing is sent until the note has been in sight once, or answered (#431). In sight means
+        // most of it in the list's visible part, not only made: a list makes rows before they scroll in.
+        .onScrollVisibilityChange(threshold: 0.8) { visible in
+            if note == .statsOn { model.statsNote(onScreen: visible) }
+        }
+        .onDisappear { if note == .statsOn { model.statsNote(onScreen: false) } }
+    }
+
+    /// What's sent opens the Stats screen and keeps the note. Turn off and Got it take it away (#431).
+    @ViewBuilder private var statsLinks: some View {
+        link(Copy.statsWhatsSent, id: "\(note.id).whatsSent") { model.showsStats = true }
+        link(Copy.statsTurnOff, id: "\(note.id).turnOff") { model.turnStatsOffFromNote() }
+        link(Copy.gotIt, id: "\(note.id).gotIt") { model.dismiss(note) }
     }
 
     @ViewBuilder private var notificationLinks: some View {
@@ -92,6 +110,7 @@ private struct HomeNoteRow: View {
         case .lastStop: "stop.circle"
         case .stopIgnored: "hand.raised"
         case .offerNotifications: "bell"
+        case .statsOn: "chart.bar"
         }
     }
 

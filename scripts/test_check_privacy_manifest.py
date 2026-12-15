@@ -1162,7 +1162,7 @@ class BinaryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
 class ManifestTests(unittest.TestCase):
-    """The files in the repo: valid, no tracking, nothing collected, and the reasons Apple lists."""
+    """The files in the repo: valid, no tracking, only the app's anonymous stats collected, and the reasons Apple lists."""
 
     REASONS = {
         "NSPrivacyAccessedAPICategoryUserDefaults": {"CA92.1", "1C8F.1"},
@@ -1177,7 +1177,14 @@ class ManifestTests(unittest.TestCase):
         m = self.load("Sources/PrivacyInfo.xcprivacy")
         self.assertIs(m["NSPrivacyTracking"], False)
         self.assertNotIn("NSPrivacyTrackingDomains", m, "only for tracking, which is off")
-        self.assertEqual(m["NSPrivacyCollectedDataTypes"], [])
+        # The anonymous stats (#431): crash reports and exit counts, not linked to the user, not for
+        # tracking, for analytics. Anything else collected would be new data leaving the iPhone.
+        collected = {e["NSPrivacyCollectedDataType"]: (e["NSPrivacyCollectedDataTypeLinked"], e["NSPrivacyCollectedDataTypeTracking"],
+                                                       e["NSPrivacyCollectedDataTypePurposes"]) for e in m["NSPrivacyCollectedDataTypes"]}
+        analytics = (False, False, ["NSPrivacyCollectedDataTypePurposeAnalytics"])
+        self.assertEqual(collected, {"NSPrivacyCollectedDataTypeCrashData": analytics,
+                                     "NSPrivacyCollectedDataTypePerformanceData": analytics})
+        self.assertEqual(len(m["NSPrivacyCollectedDataTypes"]), 2)
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
         self.assertEqual(types, self.REASONS)
         self.assertEqual(check.problems([], m, app_group=True), [])

@@ -30,6 +30,7 @@ struct SettingsView: View {
     /// The sections whose help shows, by the id of their help text.
     @State private var helpShown: Set<String> = []
     @State private var showDiagnostics = false
+    @State private var showStats = false
     @State private var showNotifications = false
     /// Help > Start without opening Tether is open.
     @State private var wakeShown = false
@@ -96,6 +97,7 @@ struct SettingsView: View {
             }
             .navigationDestination(isPresented: $showDiagnostics) { DiagnosticsView(model: model) }
             .navigationDestination(isPresented: $showNotifications) { NotificationsView(model: model) }
+            .navigationDestination(isPresented: $showStats) { StatsView(model: model) }
             .sheet(isPresented: $backingUp) { BackupSheet(model: model) }
             // Any file: the first bytes say whether it's a backup.
             .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in
@@ -362,6 +364,19 @@ struct SettingsView: View {
                 DashLabel("Diagnostics").rowMark(.page)
             }
             .accessibilityIdentifier("settings.diagnostics")
+            // Anonymous stats (#431): the switch, then the screen of what's sent.
+            Toggle(isOn: Binding { model.statsOn } set: { model.setStatsOn($0) }) {
+                DashLabel(Copy.statsSetting, note: Copy.statsSettingNote)
+            }
+            .toggleStyle(.ink)
+            .accessibilityIdentifier("settings.stats")
+            Button { showStats = true } label: {
+                row(Copy.statsWhatsSent, value: model.statsLastSent)
+            }
+            // A row, not a link: the title in ink.
+            .foregroundStyle(Theme.ink)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("settings.statsScreen")
             Link(destination: URL(string: "https://github.com/viktor-svirsky/tether")!) {
                 DashLabel("Help and source code").rowMark(.link)
             }
@@ -376,7 +391,7 @@ struct SettingsView: View {
         .paperRow()
     }
 
-    static let logHelp = "The log is a text file of what Tether did lately, for a bug report. Keys and full addresses are left out."
+    static let logHelp = "The log is a text file of what Tether did lately, for a bug report. Keys and full addresses are left out. " + Copy.statsHelp
 
     @ViewBuilder private var about: some View {
         Section {

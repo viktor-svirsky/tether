@@ -26,6 +26,10 @@
 	<true/>
 	<key>TetherAppGroup</key>
 	<string>group.$(APP_BUNDLE_ID)</string>
+	<key>TetherStatsKey</key>
+	<string>$(TETHER_STATS_KEY)</string>
+	<key>TetherStatsURL</key>
+	<string>$(TETHER_STATS_URL)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

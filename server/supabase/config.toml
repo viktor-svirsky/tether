@@ -1,0 +1,8 @@
+# The anonymous stats backend (#430, #431), for the Supabase CLI. Only what differs from the CLI's
+# defaults is here. The project itself isn't made from this repository: see server/README.md.
+project_id = "tether-stats"
+
+[functions.ingest]
+# Supabase's new publishable keys aren't JWTs, so the gateway can't check them: the function does,
+# against SUPABASE_PUBLISHABLE_KEYS.
+verify_jwt = false
