@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	golang.org/x/crypto v0.61.0
-	golang.org/x/net v0.64.0
+	golang.org/x/net v0.65.0
 	golang.zx2c4.com/wireguard v0.0.0-20261006164505-2631ce99a06f
 	gvisor.dev/gvisor v0.0.0-20261110005303-e042b7fed96f
 )
