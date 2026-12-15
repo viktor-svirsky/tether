@@ -131,8 +131,9 @@ final class StatsCenter {
     private var starting = false
     /// Turning stats off moves this on, so a send that was under way changes nothing when it returns.
     private var generation = 0
-    /// Rows past 14 days are off the screen but still on the file, since rewriting it failed. Nothing
-    /// is sent until the file is trimmed too, since a send takes its batch off the file's front.
+    /// Rows past 14 days are off the screen but still on the file, since it couldn't be read, put right
+    /// or rewritten. Nothing is sent until the file is trimmed too, since a send takes its batch off the
+    /// file's front.
     private var expiryOwed = false
     /// While the file can't be trimmed: how many of the rows a day's send owes are off the screen and
     /// still on the file. The count kept in the settings goes by the file, and drops only once the file
@@ -158,6 +159,7 @@ final class StatsCenter {
                 expireFile(now: now)
             } else {
                 rows = unsettledRows
+                trimShown(now: now)
             }
         } else {
             clearQueue()
@@ -276,7 +278,10 @@ final class StatsCenter {
         guard isOn, sending == nil else { return }
         if unsettled {
             willChange?()
-            guard settle(now: now) else { return }
+            guard settle(now: now) else {
+                trimShown(now: now)
+                return
+            }
         }
         guard expiryOwed || unread || rows.contains(where: { $0.day < oldest }) else { return }
         willChange?()
@@ -289,6 +294,7 @@ final class StatsCenter {
         guard let file = queue.read() else {
             if !unread { log("stats: the queue can't be read yet") }
             unread = true
+            trimShown(now: now)
             return
         }
         unread = false
@@ -302,6 +308,19 @@ final class StatsCenter {
             owedOffScreen = owedRows.map { $0 - Self.owedKept(file, owed: $0, now: now) } ?? 0
             log("stats: couldn't trim the queue: \(error)")
         }
+    }
+
+    /// While the file can't be read or put right: rows past 14 days leave the screen and the request
+    /// it shows, and the file, and the count of what a day's send owes, stay as they are until it can be.
+    /// By age only: rows over the file's limits are the file's trim to drop, which can keep some the
+    /// screen's own rows, trimmed round by round, would lose.
+    private func trimShown(now: Date) {
+        let oldest = Stats.day(now.addingTimeInterval(-Double(StatsQueue.maxAgeDays) * 86_400))
+        let kept = rows.indices.filter { rows[$0].day >= oldest }
+        guard kept.count < rows.count else { return }
+        if let owed = owedOnScreen { owedOffScreen += owed - kept.filter { $0 < owed }.count }
+        rows = kept.map { rows[$0] }
+        expiryOwed = true
     }
 
     /// The queue was just trimmed from `untrimmed`, whose first rows are what a day's send still
@@ -386,12 +405,14 @@ final class StatsCenter {
 
     /// How long Home's note has to stay in sight to count as seen.
     static let noteSeenAfter: TimeInterval = 1
-    private var noteInSightSince: Date?
+    /// On the clock the wait for `checkNoteSeen` sleeps on, so setting the iPhone's clock back or
+    /// forward during that second doesn't change whether it's up.
+    private var noteInSightSince: ContinuousClock.Instant?
 
     /// Home's note is in sight: on screen, with nothing over it and the app in front. Or it isn't any
     /// more. It counts as seen once it has stayed in sight for `noteSeenAfter`, which `checkNoteSeen`
     /// looks at, so a note under a sheet, behind the lock screen or there for a moment doesn't count.
-    func noteInSight(_ inSight: Bool, now: Date = Date()) {
+    func noteInSight(_ inSight: Bool, now: ContinuousClock.Instant = .now) {
         if !inSight {
             noteInSightSince = nil
         } else if noteInSightSince == nil {
@@ -401,8 +422,8 @@ final class StatsCenter {
     }
 
     /// Marks the note shown if it has been in sight long enough by `now`.
-    func checkNoteSeen(now: Date = Date()) {
-        guard let since = noteInSightSince, now.timeIntervalSince(since) >= Self.noteSeenAfter else { return }
+    func checkNoteSeen(now: ContinuousClock.Instant = .now) {
+        guard let since = noteInSightSince, since.duration(to: now) >= .seconds(Self.noteSeenAfter) else { return }
         markNoteShown()
     }
 
