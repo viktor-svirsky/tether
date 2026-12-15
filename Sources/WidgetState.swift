@@ -127,10 +127,10 @@ struct WidgetState: Codable, Equatable {
 }
 
 enum SharedGroup {
-    /// The group the build asks for, group.<the app's bundle ID>, from TetherAppGroup in Info.plist
+    /// The group a build asks for, group.<the app's bundle ID>, from TetherAppGroup in its Info.plist
     /// (project.yml), so a build under another team's bundle ID has its own.
-    static var original: String {
-        Bundle.main.object(forInfoDictionaryKey: "TetherAppGroup") as? String ?? "group.com.vsvirskyi.phoneshare"
+    static func requested(_ info: [String: Any]?) -> String {
+        info?["TetherAppGroup"] as? String ?? "group.com.vsvirskyi.phoneshare"
     }
 
     /// SideStore and AltStore give an app group a name of the signer's own, and list the new names
@@ -139,17 +139,25 @@ enum SharedGroup {
     static let id: String = {
         let app = Bundle.main.bundleURL.pathExtension == "appex"
             ? Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()) : Bundle.main
-        for bundle in [Bundle.main, app].compactMap({ $0 }) {
-            if let groups = bundle.object(forInfoDictionaryKey: "ALTAppGroups") as? [String], let first = groups.first { return first }
-        }
-        return original
+        return group(in: [Bundle.main, app].compactMap { $0?.infoDictionary })
     }()
 
-    /// UserDefaults is thread-safe (Apple documents it so), but the SDK doesn't mark it Sendable.
-    nonisolated(unsafe) static let defaults = UserDefaults(suiteName: id)
+    /// The group for these Info.plists, the bundle's own first: the first name under ALTAppGroups in
+    /// the first that lists one, or else the bundle's own TetherAppGroup.
+    static func group(in infos: [[String: Any]]) -> String {
+        for info in infos {
+            if let groups = info["ALTAppGroups"] as? [String], let first = groups.first { return first }
+        }
+        return requested(infos.first)
+    }
 
     /// The signature really carries the group. Without it `UserDefaults(suiteName:)` still gives a
     /// store, but each process its own, so the widgets would say Stopped for ever: a signer that
     /// drops the entitlement (some do, with their own profile) is told apart by the container.
     static let available = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil
+
+    /// The group's store, and none without the group: the store a suite name opens then is the
+    /// process's own, which isn't what the privacy manifests give a reason for (#429).
+    /// UserDefaults is thread-safe (Apple documents it so), but the SDK doesn't mark it Sendable.
+    nonisolated(unsafe) static let defaults = available ? UserDefaults(suiteName: id) : nil
 }

@@ -71,6 +71,22 @@ final class WireGuardSetupTests: XCTestCase {
         XCTAssertTrue(setup.clientConfig(for: ready, host: "172.20.10.1").contains("\nEndpoint = 172.20.10.1:51820\n"))
     }
 
+    /// The QR code holds a config that names the iPhone without the fallback comment, so it stays as
+    /// dense as one with an address; the file keeps the comment for a Linux laptop or a router (#65).
+    func testTheQRCodeLeavesTheFallbackCommentOut() throws {
+        var setup = WireGuardSetup.new()
+        setup.prepareReady()
+        let ready = try XCTUnwrap(setup.ready)
+        let file = setup.clientConfig(for: ready, host: "tether-0078.local", fallback: "2607:fb91:88a2:e822::a")
+        XCTAssertTrue(file.contains("\n# Where .local names don't work: Endpoint = [2607:fb91:88a2:e822::a]:51820\nEndpoint = tether-0078.local:51820\n"))
+        let qr = WireGuardSetup.qrText(file)
+        XCTAssertEqual(qr, setup.clientConfig(for: ready, host: "tether-0078.local"), "the same config, less the comment")
+        XCTAssertLessThanOrEqual(qr.utf8.count, setup.clientConfig(for: ready, host: "172.20.10.1").utf8.count + 8,
+                                 "no denser than a code with 172.20.10.1")
+        let plain = setup.clientConfig(for: ready, host: "2607:fb91::1")
+        XCTAssertEqual(WireGuardSetup.qrText(plain), plain, "nothing to leave out")
+    }
+
     func testAKeyThatIsNotAKeyHasNoPublicKey() {
         XCTAssertEqual(WireGuardSetup.publicKey(of: Data([1, 2, 3])), Data())
         XCTAssertEqual(WireGuardSetup.publicKey(of: Data()), Data())

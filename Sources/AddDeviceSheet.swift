@@ -40,6 +40,9 @@ struct AddDeviceSheet: View {
     @State private var replacing: WireGuardSetup.Peer?
     /// The Copied capsule at the bottom, after a copy button's tap (L4).
     @State private var copied: Date?
+    /// The QR code holds a working config, so it's hidden unless Tether is active: the app switcher's
+    /// snapshot is taken as the scene leaves, see `scan` (#427).
+    @Environment(\.scenePhase) private var scenePhase
 
     enum Kind: Hashable { case phone, computer }
 
@@ -70,6 +73,8 @@ struct AddDeviceSheet: View {
                         .navigationTitle("Add a device")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar { closeButton }
+                        // Paper, so the question doesn't show blurred behind the bar once scrolled (#415).
+                        .paperBar()
                 }
             }
             .navigationDestination(for: AddDeviceWay.self) { way in
@@ -202,7 +207,7 @@ struct AddDeviceSheet: View {
                     localNetworkWarning
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
-                        .background(Self.box)
+                        .background(Theme.box)
                         .transition(.opacity)
                 }
                 VStack(spacing: 0) {
@@ -294,6 +299,7 @@ struct AddDeviceSheet: View {
         .navigationTitle(replacing.map { "New config for \($0.name)" } ?? "Use WireGuard")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { closeButton }
+        .paperBar()
         // It connected while another page showed: the keyboard comes up for its name here.
         .onAppear { if naming.device != nil, replacing == nil { nameFocused = true } }
         // iOS keeps the focused field's text above the keyboard, but on a slow device it can leave
@@ -375,7 +381,7 @@ struct AddDeviceSheet: View {
                 .accessibilityIdentifier("add.name")
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(Self.box)
+                .background(Theme.box)
                 // The box, for the tests: the text field's own frame is only the text.
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("add.nameBox")
@@ -406,15 +412,6 @@ struct AddDeviceSheet: View {
     /// Why the device's name couldn't be saved.
     private var nameProblem: String? {
         model.wireGuardDeviceProblem.flatMap { $0.device == naming.device ? $0.text : nil }
-    }
-
-    /// A box on the paper for what's typed or copied, and for a warning: the card's colour with a
-    /// thin edge in the secondary colour, 3:1 or more like a control's edge, since white on paper
-    /// alone doesn't show. No shadow: that's the live card's, for what moves.
-    private static var box: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(Theme.card)
-            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.secondary, lineWidth: 1) }
     }
 
     /// A short ease when a step's state changes. Nothing moves with Reduce Motion: it changes at once.
@@ -458,8 +455,9 @@ struct AddDeviceSheet: View {
             .transition(.opacity)
     }
 
-    /// The device picks how it gets the config. The browser needs the hotspot, and on a carrier
-    /// with IPv6 only the code does too, see `HotspotSession.deviceHost`.
+    /// The device picks how it gets the config. The browser needs the hotspot. On a carrier with IPv6
+    /// only the code and the file name the iPhone, so they show before any device joins, see
+    /// `HotspotSession.deviceHost`, but only while mDNS can answer the name.
     @ViewBuilder private func config(_ progress: AddDeviceProgress) -> some View {
         if let device = progress.device {
             note("\(device.name) has it")
@@ -495,7 +493,7 @@ struct AddDeviceSheet: View {
                 .accessibilityIdentifier("add.joinFirst")
         } else if let problem = model.wireGuardReadyProblem {
             // A new code for this time couldn't be saved, and the old one no longer works.
-            note(problem)
+            note("\(problem) If this stays, share the log from Settings.")
                 .accessibilityIdentifier("add.codeProblem")
         }
     }
@@ -516,6 +514,11 @@ struct AddDeviceSheet: View {
                 .resizable()
                 .scaledToFit()
                 .frame(maxWidth: 200)
+                // Blank, at the same size, while the scene is inactive or in the background, so the app
+                // switcher's snapshot has no config in it (#427). No animation: the snapshot mustn't
+                // catch it halfway.
+                .opacity(QRCodeVisibility.opacity(sceneActive: scenePhase == .active))
+                .animation(nil, value: scenePhase)
                 // The QR standard's quiet zone, four modules or more, which dark paper doesn't give
                 // (#178). White in dark mode too, with the card's edge there instead of a shadow.
                 .padding(22)
@@ -541,11 +544,17 @@ struct AddDeviceSheet: View {
 
     /// `hosts`: where the page is, see `HotspotSession.pageHosts`. On a carrier that gives the iPhone
     /// IPv6 only, 172.20.10.1 and then the iPhone's IPv6 address, the one a Mac reaches. A Mac with
-    /// IPv6 off for the hotspot can't reach either (#94).
+    /// IPv6 off for the hotspot can't reach either (#94). None there before a device joins, while the
+    /// file, which names the iPhone, can already be shared.
     @ViewBuilder private func download(hosts: [String], file: URL?) -> some View {
-        Text("Open this in the computer's browser while Tether is on screen:")
-            .font(.subheadline)
-            .accessibilityIdentifier("add.laptop")
+        if hosts.isEmpty {
+            note("The address to open in the computer's browser shows up here once it's on the hotspot.")
+                .accessibilityIdentifier("add.laptopLater")
+        } else {
+            Text("Open this in the computer's browser while Tether is on screen:")
+                .font(.subheadline)
+                .accessibilityIdentifier("add.laptop")
+        }
         if let first = hosts.first {
             addressRow(ConfigPage.url(host: first), id: "add.address", copyID: "add.copy")
         }
@@ -624,7 +633,7 @@ struct AddDeviceSheet: View {
                 .accessibilityIdentifier(copyID)
         }
         .padding(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 6))
-        .background(Self.box)
+        .background(Theme.box)
     }
 
     // MARK: The proxy (#78)
@@ -645,7 +654,7 @@ struct AddDeviceSheet: View {
                     localNetworkWarning
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
-                        .background(Self.box)
+                        .background(Theme.box)
                         .transition(.opacity)
                 }
                 if let problem = model.proxyProblem {
@@ -653,7 +662,7 @@ struct AddDeviceSheet: View {
                         .font(.subheadline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
-                        .background(Self.box)
+                        .background(Theme.box)
                         .accessibilityIdentifier("add.proxy.problem")
                         .transition(.opacity)
                 }
@@ -721,6 +730,7 @@ struct AddDeviceSheet: View {
         .navigationTitle("Use the proxy")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { closeButton }
+        .paperBar()
         .onAppear { proxyProgress = ProxyProgress(at: model.proxyStats) }
         .onChange(of: model.proxyStats) { _, stats in
             let was = proxyProgress?.working
@@ -938,6 +948,10 @@ private struct KindButtonStyle: ButtonStyle {
 /// The one filled button of a page, Done or Continue: paper text on an ink capsule, so it keeps
 /// its contrast in both modes (ink is light in dark mode). It grows with the text.
 struct InkCapsuleButtonStyle: ButtonStyle {
+    /// Off until something is filled in: the secondary colour, so it reads as off and its text stays
+    /// legible, where 40% of the ink left it at 1.5:1 (#407).
+    var dimmed = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
@@ -946,7 +960,7 @@ struct InkCapsuleButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.vertical, 4)
             .padding(.horizontal, 20)
-            .background(Theme.ink, in: Capsule())
+            .background(dimmed ? Theme.secondary : Theme.ink, in: Capsule())
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
@@ -1110,7 +1124,8 @@ extension StepMark.Look {
 
 /// The ready device's QR code and file, made once for each config: a new ready device, or a new
 /// hotspot address. The sheet redraws every second with the speeds the model publishes, and making
-/// them on each redraw cost a CIContext and a file write every second.
+/// them on each redraw cost a CIContext and a file write every second. The QR code leaves the
+/// config's comment lines out, see `WireGuardSetup.qrText`.
 @MainActor
 enum ReadyCode {
     private static var made: (text: String, qr: UIImage?, file: URL?)?
@@ -1119,7 +1134,7 @@ enum ReadyCode {
     /// A file that couldn't be written is tried again on the next redraw.
     static func `for`(_ text: String) -> (qr: UIImage?, file: URL?) {
         if let made, made.text == text, made.file != nil { return (made.qr, made.file) }
-        let code = (text: text, qr: QRCode.image(text), file: ConfigFile.write(text, named: ""))
+        let code = (text: text, qr: QRCode.image(WireGuardSetup.qrText(text)), file: ConfigFile.write(text, named: ""))
         made = code
         return (code.qr, code.file)
     }

@@ -100,6 +100,20 @@ final class AccessibilityTests: TetherUITestCase {
         try audit(types: [.textClipped], only: "traffic.")
     }
 
+    /// At the largest text size the peak under the graph is one line however wide it is: "PEAK", the
+    /// value, "30 S", three lines, never the value broken over two (#406).
+    func testTheGraphsPeakStaysOneLineAtTheLargestTextSize() {
+        launch(.sharing, arguments: largestText + ["-demoDownSpeed", "123400000"])
+        let graph = reveal(element("traffic.history"))
+        waitUntilStill(graph)
+        let traits = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+        let size = UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: traits).pointSize
+        let line = UIFont.monospacedSystemFont(ofSize: size, weight: .regular).lineHeight
+        // The plot's capped height, the gap under it, three lines and the gaps between them.
+        let expected = 160 + 14 + 3 * line + 2 * 4
+        XCTAssertLessThan(graph.frame.height, expected + line / 2, "a line more than PEAK, the value and 30 S: \(graph.frame.height), line \(line)")
+    }
+
     // MARK: devices and the QR code
 
     /// The button and the sheet's steps and Share file button get the full audit, in both appearances.
@@ -192,6 +206,22 @@ final class AccessibilityTests: TetherUITestCase {
         app.buttons["Remove"].firstMatch.tap()
     }
 
+    /// At a large text size a device's use wraps rather than being cut off, as "9.5 GB of 10 GB this…"
+    /// was on a connected device's row (#405). The system's clipped-text audit doesn't see it.
+    func testLargeTextKeepsADevicesUseWhole() {
+        launch(.limits, arguments: accessibilityXL)
+        let font = UIFont.preferredFont(forTextStyle: .subheadline,
+                                        compatibleWith: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraLarge))
+        for (name, used) in [("iPad", "9.5 GB of 10 GB this month"), ("Pixel", "1.5 GB of 1 GB this month")] {
+            let row = reveal(element("device.\(name)"), maxSwipes: 30)
+            let text = row.staticTexts[used]
+            let needs = (used as NSString).size(withAttributes: [.font: font]).width
+            if needs > text.frame.width + 1 {
+                XCTAssertGreaterThan(text.frame.height, 1.5 * font.lineHeight, "\(name)'s use is cut to one line: \(text.frame), needs \(needs)")
+            }
+        }
+    }
+
     func testLargeTextGrowsTheDeviceRows() {
         launch(.sharing)
         let normal = reveal(element("device.iPad")).frame.height
@@ -258,6 +288,18 @@ final class AccessibilityTests: TetherUITestCase {
         launch(.sharing)
         openDevice("iPad")
         try audit()
+    }
+
+    /// The old-address warning under a device's row on Home, now secondary text with an ink
+    /// triangle (#412), keeps its contrast in both appearances.
+    func testTheOldAddressWarningOnARowPassesTheAudit() throws {
+        for appearance in [XCUIDevice.Appearance.light, .dark] {
+            XCUIDevice.shared.appearance = appearance
+            launch(.oldAddress)
+            reveal(element("device.Windows PC"))
+            try audit()
+            app.terminate()
+        }
     }
 
     func testDarkModeWaitingScreen() {

@@ -42,8 +42,8 @@ enum Copy {
     static let resumeProxy = "Resume the proxy"
     static let proxyIsOn = "The proxy is on. To turn it off, tap Proxy under Devices."
 
-    /// The foot of Home while sharing (M11), in sentence text.
-    static let stopHint = "To stop, turn off Personal Hotspot. Stop on the widget and in Control Center works only while Tether is not on screen."
+    /// The foot of Home while sharing (M11), in sentence text, read in one pass (#413).
+    static let stopHint = "To stop, turn off Personal Hotspot. Once you leave Tether, Stop on the widget or in Control Center works too."
     /// A note on Home: Stop on a widget or in Control Center was pressed while Tether was open (M11).
     static let stopIgnored = "Stop does nothing while Tether is open. To stop, turn off Personal Hotspot."
     /// Every note on Home goes with this link, which takes it away (H3, M7, M11).
@@ -55,6 +55,8 @@ enum Copy {
 
     /// Where to send the log, under Share the log (M9).
     static let issuesLink = "github.com/viktor-svirsky/tether/issues"
+    /// What VoiceOver reads for `issuesLink`: the audit finds the address itself not human-readable.
+    static let issuesLinkLabel = "Tether's issues on GitHub"
 
     /// What every copy button and copied row says for a moment (L4).
     static let copied = "Copied"
@@ -65,8 +67,9 @@ enum Copy {
     static let resetDaySetting = "Data counts reset on"
     static let onlyThroughVPNSetting = "Only share through a VPN"
     static let dnsSetting = "DNS"
-    /// Under the Your devices header it reads as one sentence. iOS's own switch is "Local Network" (M3).
-    static let localNetworksSetting = "The iPhone's Wi-Fi and VPN networks"
+    /// Under the Your devices header it reads as one sentence, its verb saying what on does (#413).
+    /// iOS's own switch is "Local Network" (M3).
+    static let localNetworksSetting = "Reach the iPhone's Wi-Fi and VPN networks"
     /// The same switch in a restore's list, where no header goes before it.
     static let localNetworksChange = "Devices reach the iPhone's Wi-Fi and VPN networks"
     /// The header over the notification switches.
@@ -74,4 +77,27 @@ enum Copy {
     /// Under Restore when the devices here changed between its tap and the confirmation (#388): the
     /// list above it is the new one.
     static let restoreDevicesChanged = "The devices here changed. Check the list, then tap Restore again."
+
+    /// Anonymous stats (#430, #431): Home's note, the switch in Settings, and the Stats screen.
+    static let statsNote = "Tether sends anonymous stats, like crashes and how sharing went, to get more stable. Never addresses, sites or device names."
+    static let statsSetting = "Share anonymous stats"
+    static let statsSettingNote = "Crashes and how sharing went. Never addresses, sites or device names."
+    static let statsWhatsSent = "What's sent"
+    static let statsTurnOff = "Turn off"
+    static let statsTitle = "Stats"
+    static let statsWaiting = "Waiting to send"
+    static let statsWaitingHelp = "Tether keeps these on the iPhone and sends them about once a day. Turning stats off deletes them."
+    static let statsEmpty = "Nothing yet. Stats are sent about once a day."
+    static let statsOffQueue = "Nothing. Stats are off, and what was waiting was deleted."
+    static let statsOffDeletePending = "Nothing is sent. Stats are off, and what was waiting is deleted as soon as the iPhone lets Tether."
+    static let statsShowData = "Show the data as sent"
+    static let statsLastSent = "Last sent"
+    static let statsNeverSent = "Never sent"
+    static let statsNever = "Addresses, ports or hostnames, sites, what your devices send, device names, keys, configs, any ID, exact times, location, your carrier."
+    static let statsWhereTitle = "Where it goes"
+    static let statsWhere = "To Tether's own database on Supabase. The server keeps no address, but Supabase keeps it in its request logs for a while. Diagnostic reports (crashes, hangs, slow launches and the like) are deleted after 90 days, and the daily counts of how Tether stopped after 180."
+    /// Under Where it goes in a build that has nowhere to send, like one built from source.
+    static let statsNowhere = "This build has nowhere to send them, so nothing leaves the iPhone."
+    /// The sentence the Help section's (i) gains.
+    static let statsHelp = "Anonymous stats help make Tether more stable. What's sent shows each one."
 }

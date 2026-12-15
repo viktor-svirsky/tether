@@ -151,6 +151,8 @@ jobs:
           persist-credentials: false # nothing here pushes with git, and the token shouldn't sit in .git/config
           fetch-depth: 0 # the build number is the commit count, and the tags give the last version
       - uses: ./.github/actions/build-tools
+        with:
+          go-cache: false # a release builds from nothing restored from an earlier run (#428)
       - name: Pick the version
         id: version
         env:
@@ -174,7 +176,7 @@ jobs:
           fi
           cat "$RUNNER_TEMP/changes.md"
       - name: Unit tests
-        # Go too: build-tools takes the newest Go 1.27.x now, which may be newer than CI's (#145).
+        # Go too, though build-tools pins the same Go as CI now (#145, #428).
         run: |
           go version
           xcodebuild -version
@@ -182,6 +184,7 @@ jobs:
           go -C WireGuard test ./...
           swift test
           python3 scripts/test_make_source.py
+          python3 scripts/test_check_privacy_manifest.py
           scripts/test-next-version.sh
           scripts/test-which-release.sh
           scripts/test-release-notes.sh
@@ -202,6 +205,9 @@ jobs:
         run: scripts/build-ipa.sh "$VERSION" "$RUNNER_TEMP/out"
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          # Where anonymous stats go (#431). Unset, the app sends nothing.
+          TETHER_STATS_URL: ${{ secrets.TETHER_STATS_URL }}
+          TETHER_STATS_KEY: ${{ secrets.TETHER_STATS_KEY }}
       - name: Write source.json
         run: scripts/make_source.py "$RUNNER_TEMP/out/Tether.ipa" "v$VERSION" > "$RUNNER_TEMP/out/source.json"
         env:
@@ -233,7 +239,7 @@ jobs:
           } > "$out/notes.md"
           # X.Y.0 waits as a draft for the phone check and the publish job. A patch goes out now.
           if [[ $VERSION == *.0 ]]; then draft=true; else draft=false; fi
-          gh release create "v$VERSION" "$out/Tether.ipa" "$out/source.json" "$out/LICENSES.txt" \
+          gh release create "v$VERSION" "$out/Tether.ipa" "$out/source.json" "$out/LICENSES.txt" "$out/Tether-dSYMs.zip" \
             -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Tether $VERSION" --notes-file "$out/notes.md" \
             --draft="$draft"
           echo "draft=$draft" >> "$GITHUB_OUTPUT"

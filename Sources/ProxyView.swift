@@ -51,7 +51,7 @@ struct ProxyView: View {
         List {
             if let problem {
                 Section {
-                    InkWarningLabel(problem)
+                    WarningLabel(problem)
                         .accessibilityIdentifier("proxy.problem")
                 }
                 .paperRow()
@@ -128,6 +128,7 @@ struct ProxyView: View {
         .watchesSpeed(model.deviceSpeed, of: proxy.id)
         .navigationTitle(ProxyStatus.name)
         .navigationBarTitleDisplayMode(.inline)
+        .paperBar()
         .dataLimitQuestions($limitQuestions, limitChoice)
     }
 

@@ -4,7 +4,8 @@ import Foundation
 /// A name for this iPhone on the hotspot, `tether-xxxx.local`, for a config to point at in place of
 /// the iPhone's IPv6 address (#65). On a carrier that gives the iPhone IPv6 only, that address comes
 /// with each cellular session, so a config with it stops working when it changes. The name follows
-/// the address. The config page offers it to a Mac, see `HotspotSession.name(for:)`.
+/// the address. Every config names it on an IPv6 hotspot while mDNS can answer it, see
+/// `HotspotSession.deviceHost`.
 ///
 /// The 4 hex digits are the start of the server's public key, so the name stays the same across
 /// launches and a reinstall, as long as the keys do: the keys are in the Keychain. New keys mean every
@@ -42,7 +43,8 @@ struct HostNameRecord: Equatable {
 }
 
 /// The real one, with Bonjour (DNSServiceRegisterRecord). Only an AAAA record, on the hotspot's
-/// bridge: the name is only given to devices that reached Tether over IPv6, and WireGuard for iPhone,
+/// bridge: the name is only given on an IPv6 hotspot, and a computer that reached the page over
+/// IPv4 gets 172.20.10.1 instead, see `HotspotSession.deviceHost`. WireGuard for iPhone,
 /// iPad and Mac takes an IPv4 address over an IPv6 one whenever a name has both, with no fallback. An
 /// A record for 172.20.10.1 would send a Mac on an IPv6-only hotspot, which can't reach it, there.
 /// After ktg3769's fork (fe2ec29).

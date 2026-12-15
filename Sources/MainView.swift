@@ -3,6 +3,7 @@ import SwiftUI
 struct MainView: View {
     @ObservedObject private var model = Model.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var showSettings = false
     @State private var addingDevice = false
@@ -43,7 +44,7 @@ struct MainView: View {
     }
 
     /// A sheet or the intro covers Home, so its chart needn't move.
-    private var covered: Bool { showSettings || addingDevice || model.showsLocalNetworkIntro }
+    private var covered: Bool { showSettings || addingDevice || model.showsStats || model.showsLocalNetworkIntro }
 
     var body: some View {
         NavigationStack {
@@ -142,8 +143,18 @@ struct MainView: View {
             // screens pushed from here use it for their back button.
             .navigationTitle("Tether")
             .toolbar(.hidden, for: .navigationBar)
+            // With no bar, paper over the status bar, so what scrolls under it never shows behind the clock (#404).
+            .overlay(alignment: .top) {
+                GeometryReader { geometry in
+                    Theme.paper.frame(height: geometry.safeAreaInsets.top).ignoresSafeArea(edges: .top)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
             .sheet(isPresented: $showSettings) { SettingsView(model: model) }
             .sheet(isPresented: $addingDevice) { AddDeviceSheet(model: model) }
+            // Home's stats note: What's sent (#431).
+            .sheet(isPresented: $model.showsStats) { StatsSheet(model: model) }
             // Only its Continue closes it, see `LocalNetworkIntro`.
             .fullScreenCover(isPresented: .constant(model.showsLocalNetworkIntro)) { LocalNetworkIntroView(model: model) }
             // Some demos open on a sheet, for the screenshots and the tests.
@@ -151,6 +162,8 @@ struct MainView: View {
                 if model.opensSettings { showSettings = true }
                 if model.opensAddDevice { addingDevice = true }
             }
+            .onChange(of: covered, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
+            .onChange(of: scenePhase, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
         }
     }
 
@@ -183,8 +196,8 @@ private extension DeviceStatus {
 }
 
 /// A device on Home, like the board: a dash and the name, what it used on the right, and its state
-/// in words under it, after the live dot when it's connected. One that isn't connected is drawn in
-/// the secondary colour. Where the two don't fit on one line, as "3.12 GB of 10 GB this month" with a
+/// in words under it, after the live dot when it's connected, and at the end the mark that it opens a
+/// screen. One that isn't connected is drawn in the secondary colour. Where the two don't fit on one line, as "3.12 GB of 10 GB this month" with a
 /// long name, and always at the accessibility text sizes, the use goes under the name, or the name
 /// would break inside words.
 struct HomeDeviceRow: View {
@@ -197,6 +210,16 @@ struct HomeDeviceRow: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        HStack(spacing: 10) {
+            lines.frame(maxWidth: .infinity, alignment: .leading)
+            // It opens the device's screen, where its problems are fixed. The system's chevron is hidden:
+            // its grey is the system's, not the paper's (#411).
+            RowMarkView(mark: .page)
+        }
+        .frame(minHeight: 44)
+    }
+
+    private var lines: some View {
         VStack(alignment: .leading, spacing: 4) {
             if textSize.isAccessibilitySize {
                 stacked
@@ -214,13 +237,13 @@ struct HomeDeviceRow: View {
                 if status == .connected {
                     Circle().fill(Theme.live).frame(width: 6, height: 6).accessibilityHidden(true)
                 }
-                Text(state)
+                Text(state).fixedSize(horizontal: false, vertical: true)
             }
             .font(.subheadline)
             .foregroundStyle(Theme.secondary)
-            if let newConfig { OldAddressLabel(reason: newConfig).font(.footnote) }
+            // A step further down than the lines above, so it reads as its own line (#412).
+            if let newConfig { OldAddressLabel(reason: newConfig).padding(.top, 4) }
         }
-        .frame(minHeight: 44)
     }
 
     private var stacked: some View {
@@ -241,6 +264,8 @@ struct HomeDeviceRow: View {
         Text(used)
             .font(.subheadline)
             .foregroundStyle(Theme.secondary)
+            // A List row can settle on one line for it, cutting "this month" off at the large sizes (#405).
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -294,8 +319,6 @@ struct SpeedHistoryGraph: View {
     @ObservedObject var history: SpeedHistory
     /// A sheet covers Home: the line steps instead of moving, as nobody sees it.
     var covered = false
-    /// The peak and "30 s" under it. A device's screen says its peak on the line above (#382).
-    var showsFooter = true
     var identifier = "traffic.history"
     /// Off while another screen is pushed over Home.
     @State private var onScreen = false
@@ -321,6 +344,10 @@ struct SpeedHistoryGraph: View {
 
     static let ease: TimeInterval = 0.3
 
+    private var peakText: Text {
+        Text(Format.speed(SpeedLine.peak(samples)))
+    }
+
     private var footer: AnyLayout {
         textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
@@ -342,18 +369,29 @@ struct SpeedHistoryGraph: View {
             }
             .frame(height: height)
             // Side by side, or one under the other at the accessibility sizes, where the peak would break.
-            if showsFooter {
-                footer {
-                    Text("Peak \(Format.speed(SpeedLine.peak(samples)))")
-                        .contentTransition(.numericText())
-                        .animation(moving ? .easeOut(duration: Self.ease) : nil, value: SpeedLine.peak(samples))
-                    if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
-                    Text("30 s")
+            footer {
+                if textSize.isAccessibilitySize {
+                    // Its own line, which shrinks a little rather than break: "PEAK 3.2 / MBIT/S" read
+                    // as two values, and "123.4 MBIT/S" doesn't fit a line at the largest size (#406).
+                    Text("Peak")
+                    peakText.lineLimit(1).minimumScaleFactor(0.6)
+                } else {
+                    Text("Peak ") + peakText
+                    Spacer(minLength: 8)
                 }
-                .monoCaps()
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text("30 s")
             }
+            .contentTransition(.numericText())
+            .animation(moving ? .easeOut(duration: Self.ease) : nil, value: SpeedLine.peak(samples))
+            // Without monoCaps' spacing at the accessibility sizes, so less has to shrink. Before
+            // monoCaps: the innermost tracking wins.
+            .tracking(textSize.isAccessibilitySize ? 0 : 2)
+            .monoCaps()
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // The whole graph, drawn or not: with no samples yet VoiceOver would frame only the footer,
+        // too small a target for the audit.
+        .contentShape(.accessibility, Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Speed history, last 30 seconds")
         .accessibilityValue(samples.isEmpty ? "Waiting for traffic samples" :
@@ -376,7 +414,7 @@ struct SpeedHistoryGraph: View {
     }
 
     private func plot(_ size: CGSize) -> some View {
-        let down = SpeedLine.points(frame.shown, \.down, top: frame.top, size: size)
+        let down = SpeedLine.line(SpeedLine.points(frame.shown, \.down, top: frame.top, size: size), size: size)
         let up = SpeedLine.dots(frame.shown, \.up, top: frame.top, size: size)
         let start = start
         return ZStack(alignment: .topLeading) {
@@ -436,6 +474,8 @@ private struct LiveDot: View {
 struct SpeedRow: View {
     let down: Double
     let up: Double
+    /// Home's, or a device's on its screen (#402).
+    var identifier = "traffic"
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -450,15 +490,15 @@ struct SpeedRow: View {
             speed("arrow.down", down)
                 .foregroundStyle(Theme.ink)
                 .accessibilityLabel("Download \(Format.speed(down))")
-                .accessibilityIdentifier("traffic.download")
+                .accessibilityIdentifier("\(identifier).download")
             speed("arrow.up", up)
                 .foregroundStyle(Theme.secondary)
                 .accessibilityLabel("Upload \(Format.speed(up))")
-                .accessibilityIdentifier("traffic.upload")
+                .accessibilityIdentifier("\(identifier).upload")
         }
         .animation(SpeedHistoryGraph.motionAllowed(reduceMotion: reduceMotion) ? .snappy(duration: 0.3) : nil, value: [down, up])
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("traffic.speeds")
+        .accessibilityIdentifier("\(identifier).speeds")
     }
 
     /// "↓ 3.2" big, with "Mbit/s" small and secondary after it.

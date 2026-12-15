@@ -14,11 +14,24 @@ settings:
     APP_BUNDLE_ID: com.vsvirskyi.phoneshare
     MARKETING_VERSION: "" # the release passes its version, and other builds take the last one, see postBuildScripts
     CURRENT_PROJECT_VERSION: "1" # the built app gets the commit count instead, see postBuildScripts
+    # Where anonymous stats go (#431): the ingest function and its publishable key. Only release.yml
+    # passes them, from the repository's secrets, so a build from source has nowhere to send.
+    TETHER_STATS_URL: ""
+    TETHER_STATS_KEY: ""
+  configs:
+    # The release's symbols, for its crash stacks (build-ipa.sh keeps them).
+    Release:
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
 targets:
   Tether:
     type: application
     platform: iOS
-    sources: [Sources]
+    # The privacy manifest is a resource, named so it doesn't depend on XcodeGen knowing the type (#429).
+    sources:
+      - path: Sources
+        excludes: [PrivacyInfo.xcprivacy]
+      - path: Sources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       - framework: WireGuard/build/TetherWG.xcframework
         embed: false # a static library, linked into the app
@@ -75,13 +88,18 @@ targets:
         NSSupportsLiveActivities: true
         TetherAppGroup: group.$(APP_BUNDLE_ID)
         NSBonjourServices: [_tether._tcp] # see LocalNetworkCheck
+        TetherStatsURL: $(TETHER_STATS_URL) # see StatsConfig
+        TetherStatsKey: $(TETHER_STATS_KEY)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
   TetherWidgets:
     type: app-extension
     platform: iOS
     sources:
-      - Widgets
+      - path: Widgets
+        excludes: [PrivacyInfo.xcprivacy]
+      - path: Widgets/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - Sources/TetherShared.swift
       - Sources/WidgetState.swift
       - Sources/Copy.swift

@@ -1,0 +1,4 @@
+{
+  "fmt": { "lineWidth": 140 },
+  "lint": { "rules": { "tags": ["recommended"] } }
+}

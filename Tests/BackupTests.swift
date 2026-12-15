@@ -465,7 +465,7 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(Copy.resetDaySetting, "Data counts reset on")
         XCTAssertEqual(Copy.onlyThroughVPNSetting, "Only share through a VPN")
         XCTAssertEqual(Copy.dnsSetting, "DNS")
-        XCTAssertEqual(Copy.localNetworksSetting, "The iPhone's Wi-Fi and VPN networks")
+        XCTAssertEqual(Copy.localNetworksSetting, "Reach the iPhone's Wi-Fi and VPN networks")
         XCTAssertEqual(Copy.notifyMeWhen, "Notify me when")
     }
 

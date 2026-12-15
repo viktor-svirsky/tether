@@ -97,6 +97,8 @@ enum HomeNote: Equatable, Identifiable {
     case stopIgnored
     /// Notifications were never asked about, and Tether has something to tell (M7).
     case offerNotifications
+    /// Anonymous stats are on and this build sends them: shown once, before anything is sent (#431).
+    case statsOn
 
     /// Its accessibility identifier: the old warnings keep theirs.
     var id: String {
@@ -107,6 +109,7 @@ enum HomeNote: Equatable, Identifiable {
         case .lastStop: "note.lastStop"
         case .stopIgnored: "note.stopIgnored"
         case .offerNotifications: "note.notifications"
+        case .statsOn: "note.stats"
         }
     }
 
@@ -119,6 +122,7 @@ enum HomeNote: Equatable, Identifiable {
         case .lastStop: 3
         case .stopIgnored: 4
         case .offerNotifications: 5
+        case .statsOn: 6
         }
     }
 
@@ -134,6 +138,7 @@ enum HomeNote: Equatable, Identifiable {
         case let .lastStop(stop): stop.text(now: now, calendar: calendar, locale: locale)
         case .stopIgnored: Copy.stopIgnored
         case .offerNotifications: Copy.offerNotifications
+        case .statsOn: Copy.statsNote
         }
     }
 

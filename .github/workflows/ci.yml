@@ -44,6 +44,56 @@ jobs:
           echo "Push runs that passed on $GITHUB_SHA: $count"
           echo "passed=$([[ $count != 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
+  # The stats server's ingest function (#431): its checks of what a row may hold, on Linux, where
+  # it's quick. The database's own checks are in its migration and run when the project is set up.
+  stats-server:
+    name: Stats server
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    # A throwaway Postgres for the migration and ingest_stats' tests. Its password never leaves the job.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    defaults:
+      run:
+        working-directory: server/supabase/functions/ingest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Deno from npm, pinned with its hashes in server/package-lock.json, so no third-party action
+      # is needed. No install scripts: the package finds its binary without them.
+      - name: Install Deno
+        working-directory: server
+        run: |
+          npm ci --ignore-scripts
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Format, lint, types and tests
+        run: |
+          deno fmt --check
+          deno lint
+          deno check *.ts
+          deno test --no-prompt
+      - name: Migration and database tests
+        working-directory: server/supabase
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          command -v psql || { sudo apt-get update && sudo apt-get install -y postgresql-client; }
+          sh tests/run.sh
+
   # The Go server's tests and the app's build and tests run as two jobs at once (#146).
   go:
     name: Go server
@@ -148,6 +198,7 @@ jobs:
       - name: Release script tests
         run: |
           python3 scripts/test_make_source.py
+          python3 scripts/test_check_privacy_manifest.py
           scripts/test-next-version.sh
           scripts/test-which-release.sh
           scripts/test-release-notes.sh

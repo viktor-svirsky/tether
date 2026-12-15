@@ -40,7 +40,7 @@ laptop, tablet, phone  ──hotspot──▶  Tether on iPhone  ──cellular�
 or router (WireGuard)
 ```
 
-Your device still joins the hotspot, but its WireGuard client hands the traffic to Tether, and Tether sends it out from the iPhone. Calls, games, streaming and SSH all work. There's no account and nothing in the cloud.
+Your device still joins the hotspot, but its WireGuard client hands the traffic to Tether, and Tether sends it out from the iPhone. Calls, games, streaming and SSH all work. There's no account, and nothing goes to the cloud but the anonymous stats a release build sends (see Privacy).
 
 <a name="install-tether-on-your-iphone"></a>
 
@@ -100,8 +100,8 @@ Apple doesn't allow the silent audio trick, so you install it with SideStore or 
 ## Privacy
 
 - Tether only listens on the hotspot, never on other Wi-Fi networks. WireGuard only lets in devices you added. The proxy has no password, so while it's on, any device on the hotspot can use it.
-- There's no account, no analytics and nothing in the cloud.
-- Tether itself talks only to the DNS server you pick (Cloudflare's 1.1.1.1 unless you change it).
+- There's no account and no tracking. Release builds send anonymous stats about crashes and how often iOS stopped Tether, to make it more stable: the app's version, the iOS major version, the iPhone's model family and the day, never your devices, your traffic, your addresses or anything that ties them to your iPhone. They're on until you turn off Settings > Share anonymous stats, and What's sent under it shows each one before it goes. A build you make yourself sends nothing. The server's code is in [server/](server/README.md).
+- Otherwise Tether itself talks only to the DNS server you pick (Cloudflare's 1.1.1.1 unless you change it).
 - The log you can share leaves out your keys and full addresses.
 
 ## For developers

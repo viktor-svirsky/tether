@@ -30,6 +30,7 @@ struct SettingsView: View {
     /// The sections whose help shows, by the id of their help text.
     @State private var helpShown: Set<String> = []
     @State private var showDiagnostics = false
+    @State private var showStats = false
     @State private var showNotifications = false
     /// Help > Start without opening Tether is open.
     @State private var wakeShown = false
@@ -96,6 +97,7 @@ struct SettingsView: View {
             }
             .navigationDestination(isPresented: $showDiagnostics) { DiagnosticsView(model: model) }
             .navigationDestination(isPresented: $showNotifications) { NotificationsView(model: model) }
+            .navigationDestination(isPresented: $showStats) { StatsView(model: model) }
             .sheet(isPresented: $backingUp) { BackupSheet(model: model) }
             // Any file: the first bytes say whether it's a backup.
             .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in
@@ -150,14 +152,18 @@ struct SettingsView: View {
             .foregroundStyle(Theme.secondary)
     }
 
-    /// A value on the right of a row, in the secondary colour.
-    private func row(_ title: String, value: String) -> some View {
+    /// A value on the right of a row, in the secondary colour, and with `mark`, what the row opens
+    /// after it (#411).
+    private func row(_ title: String, value: String, mark: RowMark? = nil) -> some View {
         LabeledContent {
-            Text(value)
-                .foregroundStyle(Theme.secondary)
-                .multilineTextAlignment(.trailing)
-                .contentTransition(.opacity)
-                .animation(PaperMotion.change(reduceMotion: reduceMotion), value: value)
+            HStack(spacing: 8) {
+                Text(value)
+                    .foregroundStyle(Theme.secondary)
+                    .multilineTextAlignment(.trailing)
+                    .contentTransition(.opacity)
+                    .animation(PaperMotion.change(reduceMotion: reduceMotion), value: value)
+                if let mark { RowMarkView(mark: mark) }
+            }
         } label: {
             DashLabel(title)
         }
@@ -301,7 +307,7 @@ struct SettingsView: View {
     private var notifications: some View {
         Section {
             Button { showNotifications = true } label: {
-                row("Notifications", value: noticeSummary)
+                row("Notifications", value: noticeSummary, mark: .page)
             }
             // A row, not a link: the title in ink.
             .foregroundStyle(Theme.ink)
@@ -318,12 +324,14 @@ struct SettingsView: View {
                 // Without the keys there's nothing to back up or to compare a backup with.
                 DashLabel("Back up", note: model.keysReadable ? "Your devices' keys and these settings, locked with a passphrase."
                     : "Not while Tether can't read its keys.")
+                    .rowMark(.sheet)
             }
             .foregroundStyle(Theme.ink)
             .disabled(!model.keysReadable)
             .accessibilityIdentifier("backup.make")
             Button { picking = true } label: {
-                DashLabel("Restore from a backup")
+                // The file picker comes up as a sheet.
+                DashLabel("Restore from a backup").rowMark(.sheet)
             }
             .foregroundStyle(Theme.ink)
             .disabled(!model.keysReadable)
@@ -349,19 +357,32 @@ struct SettingsView: View {
                 PaperHelp(text: WakeHelp.lines.joined(separator: "\n"), id: "settings.wakeHelp")
             }
             ShareLink(item: LogFile(), preview: SharePreview("Tether log")) {
-                DashLabel("Share the log")
+                DashLabel("Share the log").rowMark(.share)
             }
             .accessibilityIdentifier("settings.log")
             Button { showDiagnostics = true } label: {
-                DashLabel("Diagnostics")
+                DashLabel("Diagnostics").rowMark(.page)
             }
             .accessibilityIdentifier("settings.diagnostics")
+            // Anonymous stats (#431): the switch, then the screen of what's sent.
+            Toggle(isOn: Binding { model.statsOn } set: { model.setStatsOn($0) }) {
+                DashLabel(Copy.statsSetting, note: Copy.statsSettingNote)
+            }
+            .toggleStyle(.ink)
+            .accessibilityIdentifier("settings.stats")
+            Button { showStats = true } label: {
+                row(Copy.statsWhatsSent, value: model.statsLastSent)
+            }
+            // A row, not a link: the title in ink.
+            .foregroundStyle(Theme.ink)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("settings.statsScreen")
             Link(destination: URL(string: "https://github.com/viktor-svirsky/tether")!) {
-                DashLabel("Help and source code")
+                DashLabel("Help and source code").rowMark(.link)
             }
             .accessibilityIdentifier("settings.help")
             Link(destination: URL(string: "https://discord.gg/c9DVf9bjSE")!) {
-                DashLabel("Chat on Discord")
+                DashLabel("Chat on Discord").rowMark(.link)
             }
             .accessibilityIdentifier("settings.discord")
         } header: {
@@ -370,14 +391,14 @@ struct SettingsView: View {
         .paperRow()
     }
 
-    static let logHelp = "The log is a text file of what Tether did lately, for a bug report. Keys and full addresses are left out."
+    static let logHelp = "The log is a text file of what Tether did lately, for a bug report. Keys and full addresses are left out. " + Copy.statsHelp
 
     @ViewBuilder private var about: some View {
         Section {
             row("Version", value: Model.version)
                 .accessibilityIdentifier("settings.version")
-            if let expires = model.expires {
-                row("Stops opening", value: expires.formatted(date: .abbreviated, time: .omitted))
+            if let expiry = model.expiry {
+                row("Stops opening", value: expiry.expires.formatted(date: .abbreviated, time: .omitted))
                     .accessibilityIdentifier("settings.expires")
             }
             row("License", value: "MIT")
@@ -385,8 +406,8 @@ struct SettingsView: View {
             header("About")
         } footer: {
             // Not behind an (i): when the build stops opening is a status, not help.
-            if model.expires != nil {
-                note(AppExpiry.about)
+            if let expiry = model.expiry {
+                note(AppExpiry.about(created: expiry.created))
                     .accessibilityIdentifier("settings.expiresFooter")
             }
         }

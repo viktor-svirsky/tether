@@ -33,6 +33,9 @@ enum Palette {
         case paper
         /// The faint dot grid on the paper. Light enough that secondary text over a dot still reads.
         case dot
+        /// The empty part of a meter on the card, like the data limit's (#410). Darker than the dots in
+        /// dark mode, where dark greys a step apart don't show.
+        case track
         /// Text, icons and filled buttons.
         case ink
         /// Second-line text: details, counts, footers.
@@ -58,6 +61,7 @@ enum Palette {
         switch role {
         case .paper: RGB(0xFAFAF7)
         case .dot: RGB(0xE6E5DF)
+        case .track: RGB(0xE6E5DF)
         case .ink: RGB(0x141413)
         case .secondary: RGB(0x676661)
         case .card: RGB(0xFFFFFF)
@@ -71,6 +75,7 @@ enum Palette {
         switch role {
         case .paper: RGB(0x0E0E0D)
         case .dot: RGB(0x262624)
+        case .track: RGB(0x3F3F3C)
         case .ink: RGB(0xF2F1EC)
         case .secondary: RGB(0xA3A29C)
         case .card: RGB(0x1A1A19)

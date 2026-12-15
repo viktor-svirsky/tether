@@ -63,7 +63,8 @@ final class SettingsBackupTests: TetherUITestCase {
         waitUntilGone(element("backup.mismatch"))
         XCTAssertTrue(create.isEnabled, "12 matching")
         try audit()
-        create.tap()
+        // Above the keyboard: the boxed fields push it down to where the keyboard is on a 6.3" iPhone.
+        reveal(create).tap()
         XCTAssertTrue(element("backup.ready").waitForExistence(timeout: 10), "no Backup ready")
         let name = element("backup.file").label
         XCTAssertTrue(name.hasPrefix("Tether backup 20") && name.hasSuffix(".tetherbackup"), name)
@@ -79,7 +80,7 @@ final class SettingsBackupTests: TetherUITestCase {
         openBackUp()
         type("twelve chars", into: "backup.passphrase")
         type("twelve chars", into: "backup.again")
-        element("backup.create").tap()
+        reveal(element("backup.create")).tap()
         XCTAssertTrue(element("backup.share").waitForExistence(timeout: 10))
         element("backup.share").tap()
         let sheet = app.otherElements["ActivityListView"].firstMatch

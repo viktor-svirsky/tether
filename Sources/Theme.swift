@@ -6,6 +6,7 @@ import UIKit
 enum Theme {
     static let paper = color(.paper)
     static let dot = color(.dot)
+    static let track = color(.track)
     static let ink = color(.ink)
     static let secondary = color(.secondary)
     static let card = color(.card)
@@ -24,6 +25,15 @@ enum Theme {
 
     /// The gap between the dots of the grid, in points.
     static let dotSpacing: CGFloat = 16
+
+    /// A box on the paper for what's typed or copied, and for a warning: the card's colour with a
+    /// thin edge in the secondary colour, 3:1 or more like a control's edge, since white on paper
+    /// alone doesn't show. No shadow: that's the live card's, for what moves.
+    static var box: some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(card)
+            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(secondary, lineWidth: 1) }
+    }
 }
 
 /// The dot grid, one row of dots taller than the view. `offset` (0 up to one spacing) moves it.
@@ -147,6 +157,21 @@ private struct LiveCard: ViewModifier {
                 if scheme == .dark { RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.cardEdge, lineWidth: 1) }
             }
     }
+}
+
+/// A label with its icon on the first line of the title, not centred on all of its lines, which left
+/// it floating beside a paragraph (#412).
+struct FirstLineLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+extension LabelStyle where Self == FirstLineLabelStyle {
+    static var firstLine: FirstLineLabelStyle { FirstLineLabelStyle() }
 }
 
 /// A switch drawn in ink. On: an ink track with a paper knob, so the knob stays visible in dark

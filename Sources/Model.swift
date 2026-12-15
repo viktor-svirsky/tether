@@ -35,6 +35,9 @@
 //   CopiedToast.swift   "Copied" for a moment after a copy, on every screen that copies
 //   DebugLog.swift      the log Settings shares, kept in a file, Foundation only
 //   LogRedaction.swift  what each line of that log leaves out, Foundation only
+//   Stats.swift         the anonymous stats' rows, as sent, and their words on screen, Foundation only;
+//     StatsQueue.swift keeps the rows waiting, StatsSender.swift sends them once a day (both Foundation only),
+//     StatsMetricKit.swift turns MetricKit's reports into rows, and StatsView.swift is the Stats screen
 //   DemoMode.swift      fake app state for the UI tests, Debug builds only
 //   Fakes.swift         the stand-in server, page and sound the tests and demos share, Debug builds only
 //   Shortcuts.swift     the Shortcuts actions; ShortcutReply.swift has what they say, Foundation only
@@ -116,6 +119,7 @@ final class Model: ObservableObject {
         if stopIgnored { notes.append(.stopIgnored) }
         // Only while it can still be answered: Allow in Settings answers it too.
         if offersNotifications, noticePermission == .notAsked { notes.append(.offerNotifications) }
+        if showsStatsNote { notes.append(.statsOn) }
         return notes
     }
 
@@ -132,7 +136,89 @@ final class Model: ObservableObject {
         case .offerNotifications:
             NoticeOffer.decline(in: settingsDefaults)
             offersNotifications = false
+        case .statsOn:
+            // Only UserDefaults changes, so Home is told by hand. Answered is seen, however quickly.
+            objectWillChange.send()
+            stats.markNoteShown()
+            settingsDefaults.set(true, forKey: Self.statsNoteDismissedKey)
         case .lowBattery, .staleConfig, .expiry: break // they go once they're no longer true
+        }
+    }
+
+    // MARK: Anonymous stats (#430, #431)
+
+    /// The queue, the switch and the daily send. MetricKit fills it, see `StatsMetricKit`.
+    let stats: StatsCenter
+    private var metricKit: StatsMetricKit?
+    /// Home's note on stats was answered: Got it, or Turn off.
+    static let statsNoteDismissedKey = "stats.noteDismissed"
+    /// Home's note shows in a demo that asks for it, see `DemoState.showsStatsNote`.
+    private var demoShowsStatsNote = false
+
+    /// The note on Home, once: stats on, a build that sends them, and after the Local Network screen.
+    var showsStatsNote: Bool {
+        stats.isOn && (stats.config != nil || demoShowsStatsNote) && !showsLocalNetworkIntro
+            && !settingsDefaults.bool(forKey: Self.statsNoteDismissedKey)
+    }
+
+    /// The switch in Settings and on the Stats screen.
+    var statsOn: Bool { stats.isOn }
+
+    /// Off deletes what was waiting and stops MetricKit's reports, see `StatsCenter.setOn`.
+    func setStatsOn(_ on: Bool) {
+        stats.setOn(on)
+        if on { metricKit?.start() } else { metricKit?.stop() }
+    }
+
+    /// Turn off on Home's note: the switch goes off, and so does the note.
+    func turnStatsOffFromNote() {
+        // Answered is seen: turned on again later, stats can be sent without the note, which is gone.
+        stats.markNoteShown()
+        settingsDefaults.set(true, forKey: Self.statsNoteDismissedKey)
+        setStatsOn(false)
+    }
+
+    /// Home's note is in the list's visible part, and whether something covers Home or the app is in the background.
+    /// Only a note in sight for a second counts as seen, and only then can stats be sent (#431).
+    private var statsNoteOnScreen = false
+    private var homeCovered = true
+    private var homeActive = false
+
+    func statsNote(onScreen: Bool) {
+        statsNoteOnScreen = onScreen
+        statsNoteSightChanged()
+    }
+
+    func home(covered: Bool, active: Bool) {
+        homeCovered = covered
+        homeActive = active
+        statsNoteSightChanged()
+    }
+
+    private func statsNoteSightChanged() {
+        let inSight = statsNoteOnScreen && !homeCovered && homeActive
+        stats.noteInSight(inSight)
+        guard inSight, !stats.noteShown else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(StatsCenter.noteSeenAfter))
+            self?.stats.checkNoteSeen()
+        }
+    }
+
+    /// Home's What's sent opens the Stats screen.
+    @Published var showsStats = false
+
+    /// When the last batch went: "Today at 9:12 AM", "Never", or "Off".
+    var statsLastSent: String {
+        stats.isOn ? Format.lastConnected(stats.lastSent, now: screenNow, calendar: .current) : "Off"
+    }
+
+    /// MetricKit's reports, kept while stats are on, and a line in the log either way, so a phone can
+    /// show whether they come at all.
+    private func statsDelivered(_ deliveries: [StatsDelivery], line: String) {
+        Self.append(line)
+        for delivery in deliveries {
+            stats.add(delivery.rows, from: delivery.begin)
         }
     }
 
@@ -157,8 +243,9 @@ final class Model: ObservableObject {
     /// The hotspot was up at the watcher's last round, so the check runs again when it comes up.
     private var hotspotWasUp = false
 
-    /// When this build stops opening, from its provisioning profile. Nil without one.
-    private(set) var expires: Date? = AppExpiry.installed { didSet { refreshExpiryWarning() } }
+    /// When this build stops opening, from its provisioning profile. Nil without one, and after a
+    /// launch past its date, see `AppExpiry.known` (#424).
+    private(set) var expiry: AppExpiry.Profile? = AppExpiry.known(AppExpiry.installed, launched: Date()) { didSet { refreshExpiryWarning() } }
     /// "Tether stops opening in 2 days ...", in the last three days before `expires`. Refreshed by
     /// the 1 s sampler, so it appears on time even on a screen where nothing else changes.
     @Published private(set) var expiryWarning: String?
@@ -183,6 +270,11 @@ final class Model: ObservableObject {
         #endif
         return DebugLog(directory: DebugLog.defaultDirectory, source: WireGuardServer.takeLog)
     }()
+
+    /// "1.1.0": the version people see, the one stats carry.
+    nonisolated static var shortVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+    }
 
     /// "1.1.0 (66)": the version people see, and the build number from the commit count.
     nonisolated static var version: String {
@@ -264,6 +356,15 @@ final class Model: ObservableObject {
         noticeCenter = SystemNoticeCenter(log: Self.append)
         #endif
         notifier = Notifier(defaults: settingsDefaults)
+        // Only a release build has somewhere to send, from release.yml (#431).
+        try? FileManager.default.removeItem(at: StatsQueue.oldURL)
+        #if DEBUG
+        stats = StatsCenter(defaults: settingsDefaults, queue: demo?.statsQueue() ?? StatsQueue(url: StatsQueue.defaultURL),
+                            config: nil, appVersion: Self.shortVersion, now: demo != nil ? DemoScenario.now : Date(), log: Self.append)
+        #else
+        stats = StatsCenter(defaults: settingsDefaults, queue: StatsQueue(url: StatsQueue.defaultURL),
+                            config: StatsConfig(info: Bundle.main.infoDictionary), appVersion: Self.shortVersion, log: Self.append)
+        #endif
         Self.settleLocalNetworks(settingsDefaults, secrets: secrets) // before the session reads it (#230)
         poster = NoticePoster(center: noticeCenter)
         #if DEBUG
@@ -272,20 +373,26 @@ final class Model: ObservableObject {
         session = Self.session(secrets: secrets, settings: settingsDefaults)
         #endif
         session.willChange = { [weak self] in self?.objectWillChange.send() }
+        stats.willChange = { [weak self] in self?.objectWillChange.send() }
         #if DEBUG
         if let demo {
             self.demo = demo
-            expires = demo.expires
+            expiry = demo.expiry
             refreshExpiryWarning() // didSet doesn't run for a property set in its own class's init
             localNetworkDenied = demo.localNetworkDenied
             showsLocalNetworkIntro = demo.showsLocalNetworkIntro
             staleConfigShown = session.showsStaleConfig
             if demo.scenario == .notifying { postDemoNoticeInBackground() }
             offersNotifications = demo.offersNotifications
+            demoShowsStatsNote = demo.showsStatsNote
             return // no watcher, sampler or scene observers
         }
         #endif
         refreshExpiryWarning()
+        ConfigFile.removeAll() // a config left by a crash while Add a device was open (#426)
+        let metricKit = StatsMetricKit { [weak self] deliveries, line in self?.statsDelivered(deliveries, line: line) }
+        self.metricKit = metricKit
+        if stats.isOn { metricKit.start() }
         let calls = SystemCalls()
         callWatch = CallWatch(calls: calls, cellular: Self.cellular, log: Self.append)
         session.callOn = { calls.calls.contains { !$0.ended } }
@@ -314,6 +421,7 @@ final class Model: ObservableObject {
                 self?.checkLocalNetworkWhenTheHotspotComesUp()
                 self?.publishWidgets()
                 self?.notify()
+                self?.stats.sendIfDue()
                 // The slack lets iOS wake the app for this together with other timers.
                 let interval = KeepAlivePolicy.watchInterval(sceneActive: self?.session.sceneActive ?? false)
                 try? await Task.sleep(for: interval.every, tolerance: interval.tolerance)
@@ -348,10 +456,11 @@ final class Model: ObservableObject {
 
     /// The session with the real server, sound, page and hotspot.
     private static func session(secrets: SecretStore, settings: UserDefaults) -> HotspotSession {
-        HotspotSession(devices: WireGuardDevices(secrets: secrets), server: WireGuardServer(log: Self.append),
+        let addressKeeper = HotspotAddressKeeper(defaults: .standard)
+        return HotspotSession(devices: WireGuardDevices(secrets: secrets), server: WireGuardServer(log: Self.append),
                        keepAlive: KeepAlive(log: Self.append), page: ConfigPageServer(),
                        sceneActive: UIApplication.shared.applicationState != .background,
-                       hotspotAddress: HotspotAddressKeeper(defaults: .standard).address,
+                       hotspotAddress: addressKeeper.address,
                        carrierIPv6Only: Interfaces.carrierIPv6Only,
                        idleStopAfter: { IdleStop.After.saved(in: settings) },
                        lowBatteryStop: { LowBatteryStop.Level.saved(in: settings) },
@@ -361,7 +470,7 @@ final class Model: ObservableObject {
                            settleLocalNetworks(settings, secrets: secrets) // once the Keychain can be read
                            return !LocalNetworks.allowed(in: settings)
                        }, usageDefaults: settings, noteDefaults: settings, settingsDefaults: settings,
-                       resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append),
+                       resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append), hadIPv6: addressKeeper.hadIPv6,
                        cellular: { "\(Interfaces.pdpIp0(in: Interfaces.addresses())), \(cellular.dataLine())" },
                        internetVPN: { Interfaces.reading(nat64: WireGuardServer.nat64Prefix) },
                        onlyThroughVPN: { settings.bool(forKey: HotspotSession.onlyThroughVPNKey) },
@@ -399,7 +508,7 @@ final class Model: ObservableObject {
         #if DEBUG
         if demo != nil { now = DemoScenario.now }
         #endif
-        let warning = expires.flatMap { AppExpiry.warning(expires: $0, now: now) }
+        let warning = expiry.flatMap { AppExpiry.warning(expires: $0.expires, created: $0.created, now: now) }
         if warning != expiryWarning { expiryWarning = warning }
     }
 
@@ -430,7 +539,7 @@ final class Model: ObservableObject {
     private func notify() -> Task<Void, Never>? {
         let notices = notifier.check(Notifier.Round(now: Date(), onScreen: session.sceneActive, hotspot: session.running,
                                                     sharing: session.sharing, devices: session.notifiedPeers,
-                                                    connected: session.connectedNow, expires: expires,
+                                                    connected: session.connectedNow, expires: expiry?.expires, installed: expiry?.created,
                                                     idleStopped: session.idleStopped, limitAlerts: session.limitAlerts,
                                                     keptOut: session.blockedWithoutVPN))
         if notifier.wouldTell { offerNotices() }
@@ -734,7 +843,7 @@ final class Model: ObservableObject {
     }
 
     /// Now, or the demo's clock in a demo.
-    private var screenNow: Date {
+    var screenNow: Date {
         #if DEBUG
         if demo != nil { return DemoScenario.now }
         #endif

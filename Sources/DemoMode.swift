@@ -113,6 +113,8 @@ enum DemoScenario: String, CaseIterable {
     /// Like `restoreBackup`, with Add a device closed a moment ago and a device that connected with its
     /// code since the server last read the handshakes: Restore reads them, and finds the list changed (#388).
     case restoreBackupNewDevice
+    /// Like `sharing`, with Home's note on anonymous stats (#431), a crash and a day's exits waiting.
+    case stats
 
     static let argument = "-TetherDemo"
 
@@ -180,7 +182,10 @@ struct DemoState {
             return
         }
         if [.noDevices, .wireGuardUnsaved, .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceConnects].contains(scenario) { return }
-        downSpeed = 3_200_000
+        // -demoDownSpeed sets another, for a test of a wide peak (#406). At most 500 Mbit/s: the 30 s
+        // of history it seeds come out of the iPad's 3 GB, which a faster one would overrun.
+        let chosen = UserDefaults.standard.double(forKey: "demoDownSpeed")
+        downSpeed = chosen > 0 ? min(chosen, 500_000_000) : 3_200_000
         upSpeed = 400_000
     }
 
@@ -191,7 +196,7 @@ struct DemoState {
         case .sharing, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice:
+             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .stats:
             var setup = WireGuardSetup.new()
             let ipad = setup.addPeer(name: "iPad")
             if scenario == .paused, let ipad { setup.pausePeer(ipad.id, .byYou) }
@@ -251,7 +256,7 @@ struct DemoState {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
         return ([.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
+                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .stats] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
 
     /// The demos with the proxy on.
@@ -260,11 +265,34 @@ struct DemoState {
     /// A carrier that gives the iPhone IPv6 only: Tether listens on a documentation IPv6 address too.
     private var ipv6Only: Bool { [.addDeviceComputerIPv6, .proxyIPv6, .nameNotAnswered].contains(scenario) }
 
-    /// When this build stops opening: two days on for `expiring` and `manyWarnings`, never for the others.
-    var expires: Date? { [.expiring, .manyWarnings].contains(scenario) ? DemoScenario.now.addingTimeInterval(2 * 86_400) : nil }
+    /// When this build stops opening: two days on for `expiring` and `manyWarnings`, installed five
+    /// days ago, never for the others.
+    var expiry: AppExpiry.Profile? {
+        [.expiring, .manyWarnings].contains(scenario)
+            ? AppExpiry.Profile(expires: DemoScenario.now.addingTimeInterval(2 * 86_400), created: DemoScenario.now.addingTimeInterval(-5 * 86_400))
+            : nil
+    }
 
     /// Home offers notifications at launch (M7).
     var offersNotifications: Bool { scenario == .askNotifications }
+
+    /// Home shows the note on anonymous stats (#431). A demo has nowhere to send, so only this one does.
+    var showsStatsNote: Bool { scenario == .stats }
+
+    /// The stats queue, in its own folder, emptied at each launch. `stats` starts with a crash and a
+    /// day's exits from the demo's day. Never the app's.
+    func statsQueue() -> StatsQueue {
+        let queue = StatsQueue(url: FileManager.default.temporaryDirectory.appendingPathComponent("TetherDemoStats/stats-queue.json"))
+        try? queue.delete()
+        guard scenario == .stats else { return queue }
+        let crash = StatsDiagnostic(StatsDiagnostic.Input(kind: .crash, end: DemoScenario.now, appVersion: "1.15",
+                                                          osVersion: "iPhone OS 26.1 (23B85)", deviceType: "iPhone17,1",
+                                                          exceptionType: 1, exceptionCode: 0, signal: 11))
+        let exits = StatsDailyExits(end: DemoScenario.now, appVersion: "1.15", osVersion: "iPhone OS 26.1 (23B85)", deviceType: "iPhone17,1",
+                                    background: .init(normal: 4, memoryPressure: 1), foreground: .init(normal: 2))
+        try? queue.append([crash.map(StatsRow.diagnostic), exits.map(StatsRow.dailyExits)].compactMap { $0 }, now: DemoScenario.now)
+        return queue
+    }
 
     /// The stop Home's note tells of (H3): 4:00 PM on the demo's day.
     var lastStop: LastStop? {

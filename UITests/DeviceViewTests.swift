@@ -25,10 +25,15 @@ final class DeviceViewTests: TetherUITestCase {
     /// demo's iPad carries all of the demo's traffic, so its speeds and peak are the main screen's.
     func testAConnectedDeviceShowsItsOwnSpeedGraph() {
         launch(.sharing)
+        let homeSpeed = reveal(element("traffic.download")).frame.height
+        let homeGraph = element("traffic.history").frame.height
         openDevice("iPad")
         XCTAssertEqual(reveal(element("device.speedHistory.download")).label, "Download 3.2 Mbit/s")
         XCTAssertEqual(element("device.speedHistory.upload").label, "Upload 400 kbit/s")
         let graph = reveal(element("device.speedHistory"))
+        // The main screen's card, not a smaller line, and the graph with its peak and "30 s" under it (#402).
+        XCTAssertEqual(element("device.speedHistory.download").frame.height, homeSpeed, accuracy: 1)
+        XCTAssertEqual(graph.frame.height, homeGraph, accuracy: 1)
         XCTAssertEqual(graph.label, "Speed history, last 30 seconds")
         XCTAssertEqual(graph.value as? String, "Peak download 3.2 Mbit/s, peak upload 400 kbit/s")
         // Closing the screen empties it, and a demo has no sampler to read it again.
@@ -102,6 +107,9 @@ final class DeviceViewTests: TetherUITestCase {
         launch(.sharing)
         openDevice("iPad")
         let ping = reveal(element("device.link.ping")).label
+        // Audited with the link section in view, not at the end of the screen: there, with the speed graph's row
+        // scrolled away above, the audit on iOS 27.1 never finished, every run (#391). Without the graph it did.
+        try audit(only: "device.")
         XCTAssertTrue(sectionHeader("Link to this iPhone").exists)
         XCTAssertTrue(ping.contains("Ping") && ping.contains("4 ms"), ping)
         XCTAssertTrue(reveal(element("device.link.jitter")).label.contains("1 ms"))
@@ -111,7 +119,6 @@ final class DeviceViewTests: TetherUITestCase {
         let footer = reveal(element("device.linkFooter")).label
         XCTAssertTrue(footer.hasPrefix("20 pings over the hotspot at") && footer.contains("5:59"), footer)
         XCTAssertTrue(reveal(app.buttons["device.measureLink"].firstMatch).exists)
-        try audit(only: "device.")
         goBack(to: "Tether")
         openDevice("Windows PC")
         assertNowhere(element("device.link.ping"), element("device.lastHandshake"), message: "not connected: no link section")

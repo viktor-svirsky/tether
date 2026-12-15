@@ -13,7 +13,7 @@ final class DemoScenarioTests: XCTestCase {
                                                     .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig,
                                                     .notUsingTether, .vpnIPv4Only, .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
-                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice]
+                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .stats]
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
                                               .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceConnects]
 
@@ -147,7 +147,7 @@ final class DemoScenarioTests: XCTestCase {
         XCTAssertTrue(session.sharing, "on screen it doesn't stop")
         XCTAssertTrue(session.showsStaleConfig)
         XCTAssertNotNil(session.lastStop)
-        XCTAssertNotNil(DemoState(.manyWarnings).expires)
+        XCTAssertNotNil(DemoState(.manyWarnings).expiry)
     }
 
     func testTheProxyOffDemoHasNoProxyAndOnlyAskNotificationsOffersThem() {
@@ -263,5 +263,16 @@ final class DemoScenarioTests: XCTestCase {
         XCTAssertEqual(now.map(\.name), ["iPad", "Windows PC", "Device"])
         XCTAssertEqual(session.restore(backup, cutOff: now), .restored)
         XCTAssertFalse(DemoState(.restoreBackup).makeSession().addWindowOpen)
+    }
+
+    /// Only `stats` shows Home's note on anonymous stats, with a crash and a day's exits waiting (#431).
+    func testOnlyTheStatsDemoHasRowsWaiting() {
+        for scenario in DemoScenario.allCases {
+            let state = DemoState(scenario)
+            XCTAssertEqual(state.showsStatsNote, scenario == .stats, "\(scenario)")
+            let rows = state.statsQueue().load()
+            XCTAssertEqual(rows.map { $0.title(now: DemoScenario.now).components(separatedBy: ",").first },
+                           scenario == .stats ? ["Crash", "Day's exits"] : [], "\(scenario)")
+        }
     }
 }
