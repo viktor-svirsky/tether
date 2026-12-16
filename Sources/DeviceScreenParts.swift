@@ -75,7 +75,7 @@ struct InkOutline: View {
 enum DeviceScreenMotion {
     /// A line that comes and goes inside a row. List animates whole rows itself. With Reduce Motion
     /// the animation is nil, so the line appears in place.
-    static let appear = AnyTransition.opacity.combined(with: .move(edge: .top))
+    @MainActor static let appear = AnyTransition.opacity.combined(with: .move(edge: .top))
 }
 
 extension View {

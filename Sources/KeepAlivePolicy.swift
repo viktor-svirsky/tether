@@ -61,16 +61,17 @@ enum KeepAlivePolicy {
 /// The retry loop `KeepAlive` runs while iOS gives it background time after an audio event: start the
 /// sound, and again once a second until it plays or that hold ends. Foundation only, so it's tested
 /// with a fake sound and clock; `KeepAlive` gives it the real ones.
+@MainActor
 final class KeepAliveRetry {
     private let start: () -> Void
     private let sounding: () -> Bool
-    private let after: (TimeInterval, @escaping () -> Void) -> Void
+    private let after: (TimeInterval, @escaping @MainActor () -> Void) -> Void
     private let log: (String) -> Void
     private let done: () -> Void
 
     /// `after` runs its work that many seconds later, `done` ends the hold once the sound plays.
     init(start: @escaping () -> Void, sounding: @escaping () -> Bool,
-         after: @escaping (TimeInterval, @escaping () -> Void) -> Void, log: @escaping (String) -> Void,
+         after: @escaping (TimeInterval, @escaping @MainActor () -> Void) -> Void, log: @escaping (String) -> Void,
          done: @escaping () -> Void) {
         self.start = start
         self.sounding = sounding

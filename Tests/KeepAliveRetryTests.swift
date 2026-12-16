@@ -1,12 +1,14 @@
 import XCTest
 @testable import TetherCore
 
+@MainActor
 final class KeepAliveRetryTests: XCTestCase {
     /// A sound that starts playing at a given try, and a clock that runs the waiting work by hand.
+    @MainActor
     private final class Fake {
         var startsUntilSound: Int
         var starts = 0
-        var waits: [(TimeInterval, () -> Void)] = []
+        var waits: [(TimeInterval, @MainActor () -> Void)] = []
         var lines: [String] = []
         var done = 0
         init(soundsAtTry: Int) { startsUntilSound = soundsAtTry }

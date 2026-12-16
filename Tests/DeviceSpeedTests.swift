@@ -23,8 +23,8 @@ final class DeviceSpeedTests: XCTestCase {
     private var samples: [SpeedSample] { session.deviceSpeed.history.samples }
 
     /// Sharing, with the iPad and the Windows PC both connected.
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         usageDefaults.removePersistentDomain(forName: "DeviceSpeedTests")
         var setup = WireGuardSetup.new()
         ipad = setup.addPeer(name: "iPad")
