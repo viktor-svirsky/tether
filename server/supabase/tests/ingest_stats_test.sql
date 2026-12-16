@@ -17,7 +17,7 @@ begin
 end $$;
 
 -- As the ingest function calls it, with the secret key's role: that role needs the tables as well as
--- the function, which runs as its caller. A plain Postgres, like a newer project, grants it nothing.
+-- the function, which runs as its caller. Whatever a project grants by default, it keeps select and insert.
 set role service_role;
 select public.ingest_stats(jsonb_build_array(
   jsonb_build_object('type', 'diagnostic', 'day', current_date, 'app_version', '1.2.3', 'ios_major', 26,
@@ -118,6 +118,11 @@ begin
   if has_table_privilege('anon', 'public.diagnostics', 'select')
      or has_table_privilege('anon', 'public.daily_exits', 'insert') then
     raise exception 'anon can reach a table';
+  end if;
+  -- The secret key's role reads (for the day's cap) and adds, nothing more.
+  if has_table_privilege('service_role', 'public.diagnostics', 'update, delete, truncate, references, trigger')
+     or has_table_privilege('service_role', 'public.daily_exits', 'update, delete, truncate, references, trigger') then
+    raise exception 'service_role can do more than read and add';
   end if;
 end $$;
 
