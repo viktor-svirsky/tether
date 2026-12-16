@@ -140,7 +140,8 @@ final class FakeServer: WireGuardServing {
         }
         return ServerSnapshot(totals: totals, peers: peers, proxy: proxy, stale: running ? stale : nil,
                               recentStale: running ? earlierStale + [stale].compactMap(\.self) : [],
-                              diagnostics: running ? runDiagnostics : ServerDiagnostics(), probes: running ? probes : [:])
+                              diagnostics: running ? runDiagnostics : ServerDiagnostics(), probes: running ? probes : [:],
+                              carrier: running ? carrier : CarrierQuality())
     }
 
     func freshSnapshot() -> ServerSnapshot {
@@ -173,6 +174,15 @@ final class FakeServer: WireGuardServing {
     func stopProbes() {
         guard running else { return }
         probeStops += 1
+    }
+
+    /// The carrier's result, reported only while running, and the address each `probeCarrier` asked to ping.
+    var carrier = CarrierQuality()
+    private(set) var carrierCalls: [String] = []
+
+    func probeCarrier(_ target: String) {
+        guard running else { return }
+        carrierCalls.append(target)
     }
 }
 

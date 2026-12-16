@@ -1,0 +1,201 @@
+package main
+
+import (
+	"errors"
+	"math"
+	"net"
+	"net/netip"
+	"sync"
+	"time"
+
+	"golang.org/x/net/icmp"
+	"golang.org/x/net/ipv4"
+)
+
+// The carrier (#378): the server pings an address on the internet from the iPhone itself, the way
+// it pings a device (probe.go), and says how long the replies took, how much that jumps and how many
+// got lost. Swift picks the address, the DNS server the devices' lookups go to, and starts a series
+// when Tether comes on screen while sharing, and StopProbes ends it when Tether leaves the screen.
+//
+// The pings go out on the devices' ping socket (icmp.go), each with an identifier no waiting ping
+// has, so a device pinging the same address never takes a reply of these or the other way round.
+// receivePings hands their replies to the series. IPv4 only, like the devices' pings, and not
+// through NAT64 yet: an iPhone with no IPv4 route says so in the result instead.
+//
+// A ping that can't be sent is skipped, counted neither sent nor lost: that's Tether's socket, not
+// the link. No route is the link, though: before any ping went out it ends the series as no route,
+// and after, each such ping counts as sent and lost.
+
+// carrierWait is how long a ping's reply is waited for. A busy cellular link holds packets in its
+// queues for longer than the hotspot does, see probeWait.
+const carrierWait = 2 * time.Second
+
+// carrierResult is the last series to the carrier's side, as statsMessage sends it. Measuring is set
+// while a new one runs, with the last one's numbers kept. NoRoute says the iPhone had no route for
+// the first ping, so none went out: on an IPv6-only carrier without a CLAT, or with no connection. Times are in milliseconds,
+// as in probeResult. All zero, with At 0, before a series ended.
+type carrierResult struct {
+	Target    string  `json:"target"`
+	Measuring bool    `json:"measuring"`
+	Sent      int     `json:"sent"`
+	Got       int     `json:"got"`
+	PingMs    float64 `json:"pingMs"`
+	JitterMs  float64 `json:"jitterMs"`
+	NoRoute   bool    `json:"noRoute"`
+	At        int64   `json:"at"`
+}
+
+// carrierProbe is the series running and the last result. mu comes after Server.mu, never before,
+// and nothing under it takes Server.mu: it's held while a ping is written, see sendCarrierPing.
+type carrierProbe struct {
+	mu      sync.Mutex
+	running *carrierRun
+	last    carrierResult
+}
+
+// out is set once a ping went out, and noRoute when the first one couldn't for lack of a route.
+type carrierRun struct {
+	target  netip.Addr
+	series  *probeSeries
+	stop    chan struct{}
+	out     bool
+	noRoute bool
+	told    bool // a ping that couldn't be sent was logged: once a series is enough
+}
+
+// begin starts a series to target, nil when one runs already.
+func (c *carrierProbe) begin(target netip.Addr, count int, wait time.Duration) *carrierRun {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.running != nil {
+		return nil
+	}
+	c.running = &carrierRun{target: target, series: newProbeSeries(0, count, wait), stop: make(chan struct{})}
+	return c.running
+}
+
+// end ends the running series, if any. The last result stays.
+func (c *carrierProbe) end() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.running != nil {
+		close(c.running.stop)
+		c.running = nil
+	}
+}
+
+// reply gives the reply to ping seq of run, which came at, to the series if it still runs.
+func (c *carrierProbe) reply(run *carrierRun, seq uint16, at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.running == run {
+		run.series.reply(seq, at)
+	}
+}
+
+// result is the last series', measuring while one runs.
+func (c *carrierProbe) result() carrierResult {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r := c.last
+	if c.running != nil {
+		r.Measuring, r.Target = true, c.running.target.String()
+	}
+	return r
+}
+
+// ProbeCarrier pings target from the iPhone count times, every apart, see carrier.go. While a series
+// runs, another does nothing.
+func (s *Server) ProbeCarrier(target netip.Addr, count int, every time.Duration) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return errors.New("not running")
+	}
+	run := s.carrier.begin(target, count, s.carrierWait)
+	if run == nil {
+		return nil
+	}
+	// Under s.mu, which Close takes to set closed before it waits for these, like a device's series.
+	s.probes.done.Add(1)
+	go func() {
+		defer s.probes.done.Done()
+		s.runCarrier(run, every)
+	}()
+	return nil
+}
+
+func (s *Server) runCarrier(run *carrierRun, every time.Duration) {
+	// Here, with no lock held: opening the socket takes s.mu.
+	s.pings.once.Do(s.startPinging)
+	c := &s.carrier
+	if _, ok := s.pingSeries(len(run.series.sent), every, run.series.wait, run.stop, func(seq int) bool { return s.sendCarrierPing(run, seq) }); !ok {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.running != run {
+		return
+	}
+	c.running = nil
+	p := run.series.result()
+	if p.Sent == 0 && !run.noRoute {
+		return // nothing went out, for a reason the log has: the last result stays
+	}
+	c.last = carrierResult{Target: run.target.String(), Sent: p.Sent, Got: p.Got, PingMs: p.PingMs, JitterMs: p.JitterMs,
+		NoRoute: run.noRoute, At: s.now().Unix()}
+}
+
+// sendCarrierPing sends ping seq of a series, see carrier.go for one that can't be sent. False once
+// the series was stopped, or ended with no route before any ping went out. carrier.mu is held through
+// the write, so once StopProbes returns no ping of a stopped series goes out, and a reply can't come
+// before its time is taken. The time is taken before the ping is built: microseconds, nothing next to
+// a carrier's round trip.
+func (s *Server) sendCarrierPing(run *carrierRun, seq int) bool {
+	c := &s.carrier
+	c.mu.Lock()
+	if c.running != run {
+		c.mu.Unlock()
+		return false
+	}
+	run.series.send(seq, time.Now())
+	err := s.ownPing(run, seq)
+	if err == nil || (noRoute(err) && run.out) {
+		run.out = true
+	} else {
+		run.series.sent[seq] = time.Time{}
+		run.noRoute = noRoute(err)
+	}
+	tell := err != nil && !noRoute(err) && !run.told
+	if tell {
+		run.told = true
+	}
+	c.mu.Unlock()
+	if tell {
+		s.notice("ping to the carrier's side: %v", err) // after the lock: notice can take s.mu
+	}
+	return !run.noRoute
+}
+
+// sendOwnPing writes ping seq of the carrier's series to the ping socket, under an identifier of its
+// own, see receivePings. Called with carrier.mu held, so it never takes s.mu.
+func (s *Server) sendOwnPing(run *carrierRun, seq int) error {
+	conn := s.pings.conn.Load()
+	if conn == nil {
+		return errors.New("no ping socket")
+	}
+	// A series is 50 pings at most, see probeCarrier, so it needs no cap of its own.
+	id, ok := s.pings.add(waitingPing{own: run, dst: run.target, at: s.now()}, math.MaxInt)
+	if !ok {
+		return errors.New("every identifier is waiting")
+	}
+	b, err := (&icmp.Message{Type: ipv4.ICMPTypeEcho, Body: &icmp.Echo{ID: int(id), Seq: seq, Data: make([]byte, probeData)}}).Marshal(nil)
+	if err == nil {
+		to := s.toNet(netip.AddrPortFrom(run.target, 0)).Addr()
+		_, err = conn.WriteTo(b, &net.UDPAddr{IP: to.AsSlice()})
+	}
+	if err != nil {
+		s.pings.take(id, run.target, s.now())
+	}
+	return err
+}

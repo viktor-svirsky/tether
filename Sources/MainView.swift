@@ -122,6 +122,11 @@ struct MainView: View {
                 AddDeviceSection(model: model, first: model.wireGuardPeers.isEmpty && !model.proxyOn) { addingDevice = true }
                     .paperRow()
 
+                // Only where the status card says Sharing, the same as measuring, see `HotspotSession.measureCarrier`.
+                if model.homeStatus == .sharing {
+                    CarrierSection(model: model)
+                }
+
                 // At the foot of the screen, like the board: turning the hotspot off is the switch. Kept
                 // out is sharing too. A sentence, not the board's mono capitals: it's an instruction (M11).
                 if sharing {

@@ -12,12 +12,13 @@
 //     HomeNotes.swift shows those warnings and notes
 //   LastStop.swift      the last stop, kept for a note on the main screen, Foundation only
 //   DevicesView.swift   a device's own screen; DeviceScreenParts.swift has what it shares with the proxy's
-//   HomeSections.swift  Add a device on the main screen, and the status card's way out of a WireGuard problem
+//   HomeSections.swift  Add a device and the carrier on the main screen, and the status card's way out of a WireGuard problem
 //   ProxyView.swift     the HTTP proxy's own screen (#78)
 //   AddDeviceSheet.swift the steps to add a device, with the QR code for it
 //   AddDeviceProgress.swift  how far adding a device has got, for the sheet, Foundation only
 //   DeviceStatus.swift  what a device's row and screen say: connected, not, or paused, Foundation only
 //   LinkQuality.swift   a device's link to this iPhone, as measured, and what its screen says of it, Foundation only
+//   CarrierQuality.swift  this iPhone's link to the internet, as measured, and what the main screen says of it, Foundation only
 //   ConfigPage.swift    the page on the hotspot that hands out the next device's config, Foundation only
 //   ConfigPageHandler.swift  what the page answers to each request, Foundation only
 //   ConfigPageServer.swift  serves that page on the hotspot address
@@ -78,6 +79,8 @@ final class Model: ObservableObject {
     var wireGuardPeerStats: [String: PeerStats] { session.wireGuardPeerStats }
     /// Each device's link to this iPhone (#378), see `HotspotSession.linkQuality`.
     var linkQuality: [String: LinkQuality] { session.linkQuality }
+    /// This iPhone's link to the internet (#378), see `HotspotSession.carrierQuality`.
+    var carrierQuality: CarrierQuality { session.carrierQuality }
     var wireGuardReady: WireGuardSetup.Ready? { session.wireGuardReady }
     var wireGuardReadyProblem: String? { session.wireGuardReadyProblem }
     var wireGuardDeviceProblem: HotspotSession.DeviceProblem? { session.wireGuardDeviceProblem }
@@ -398,8 +401,10 @@ final class Model: ObservableObject {
         session.callOn = { calls.calls.contains { !$0.ended } }
         session.localNetworkIntroduced = { [weak self] in !(self?.localNetworkIntro.shown ?? true) }
         observeScene()
+        session.localNetworkDenied = { [weak self] in self?.localNetworkDenied ?? false }
         localNetwork.onChange = { [weak self] denied in
             self?.localNetworkDenied = denied
+            self?.session.localNetworkAccessChanged()
             Self.append("Local Network access: \(denied ? "denied" : "allowed")")
         }
         showsLocalNetworkIntro = localNetworkIntro.shown
@@ -472,6 +477,7 @@ final class Model: ObservableObject {
                        }, usageDefaults: settings, noteDefaults: settings, settingsDefaults: settings,
                        resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append), hadIPv6: addressKeeper.hadIPv6,
                        cellular: { "\(Interfaces.pdpIp0(in: Interfaces.addresses())), \(cellular.dataLine())" },
+                       radio: { radio.dataRadio },
                        internetVPN: { Interfaces.reading(nat64: WireGuardServer.nat64Prefix) },
                        onlyThroughVPN: { settings.bool(forKey: HotspotSession.onlyThroughVPNKey) },
                        log: Self.append)
@@ -524,7 +530,9 @@ final class Model: ObservableObject {
     /// Logs the calls, see `CallWatch`.
     private var callWatch: CallWatch?
     /// Shared, so the call lines and the hotspot line number the lines the same way.
-    private static let cellular = Cellular(radio: SystemRadio())
+    private static let cellular = Cellular(radio: radio)
+    /// The carrier's network on the main screen reads it too (#378).
+    private static let radio = SystemRadio()
     /// Tells the session at once when the network changes, so Only share through a VPN pauses the
     /// devices as the VPN goes, not at the next round.
     private let pathMonitor = NWPathMonitor()
@@ -855,6 +863,9 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.measureLink(of:)`.
     func measureLink(of id: WireGuardSetup.Peer.ID) { session.measureLink(of: id) }
+
+    /// See `HotspotSession.measureCarrier()`.
+    func measureCarrier() { session.measureCarrier() }
 
     /// See `HotspotSession.setLimit`.
     func setLimit(_ id: WireGuardSetup.Peer.ID, _ limit: UInt64?) { session.setLimit(id, limit) }

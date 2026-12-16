@@ -169,6 +169,18 @@ final class CallWatchTests: XCTestCase {
         }
     }
 
+    /// The data line's own radio, for the carrier's network on the main screen (#378). With no data
+    /// line said, the only line's, and none when there are two.
+    func testTheDataRadioIsTheDataLines() {
+        let lte = "CTRadioAccessTechnologyLTE", nr = "CTRadioAccessTechnologyNR"
+        XCTAssertEqual(oneLine.dataRadio, lte)
+        XCTAssertEqual(FakeRadio(dataLine: second, radios: [first: nr, second: lte]).dataRadio, lte)
+        XCTAssertNil(FakeRadio(dataLine: second, radios: [first: lte]).dataRadio, "the data line has no service")
+        XCTAssertEqual(FakeRadio(dataLine: nil, radios: [first: nr]).dataRadio, nr)
+        XCTAssertNil(FakeRadio(dataLine: nil, radios: [first: nr, second: lte]).dataRadio, "which one carries data is unknown")
+        XCTAssertNil(FakeRadio(dataLine: nil, radios: [:]).dataRadio)
+    }
+
     /// A line keeps the number it got when first seen, also when a line that sorts before it shows up later.
     func testALineSeenLaterGetsTheNextNumber() {
         let radio = FakeRadio(dataLine: nil, radios: [second: "CTRadioAccessTechnologyLTE"])

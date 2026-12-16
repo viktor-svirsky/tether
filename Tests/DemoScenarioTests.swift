@@ -58,6 +58,26 @@ final class DemoScenarioTests: XCTestCase {
         XCTAssertEqual(session.lastConnected(of: pc.id), DemoScenario.now.addingTimeInterval(-2 * 3600))
     }
 
+    /// The carrier on Home (#378): 38 ms on 5G, a minute before the demo's clock, or no route on the
+    /// IPv6-only carrier's demos, said as such. Nothing measured while the hotspot is off or WireGuard
+    /// isn't running.
+    func testTheCarrierIsMeasuredWhereWireGuardRuns() {
+        let measured = DemoScenario.now.addingTimeInterval(-60)
+        let notRunning = waiting.union([.wireGuardLocked, .wireGuardNeedsReset, .wireGuardUnsaved])
+        for scenario in DemoScenario.allCases {
+            let carrier = DemoState(scenario).makeSession().carrierQuality
+            if notRunning.contains(scenario) {
+                XCTAssertEqual(carrier, CarrierQuality(), "\(scenario)")
+            } else if [.addDeviceComputerIPv6, .proxyIPv6, .nameNotAnswered].contains(scenario) {
+                XCTAssertEqual(carrier, CarrierQuality(target: "1.1.1.1", noRoute: true, at: measured, network: "5G", ipv6Only: true), "\(scenario)")
+            } else {
+                XCTAssertEqual(carrier.ping, 38, "\(scenario)")
+                XCTAssertFalse(carrier.ipv6Only, "\(scenario)")
+                XCTAssertEqual(carrier.at, measured, "\(scenario)")
+            }
+        }
+    }
+
     /// The iPad connects from an address on the hotspot, so its screen says it (#73). Not while it's paused.
     func testTheIPadConnectsFromAHotspotAddress() throws {
         for scenario in [DemoScenario.sharing, .paused] {

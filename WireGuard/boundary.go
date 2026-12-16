@@ -59,6 +59,9 @@ type statsMessage struct {
 	// Probes are the devices' links to this iPhone, as the last series measured them (#378), in
 	// address order, see probe.go.
 	Probes []probeResult `json:"probes"`
+	// Carrier is the iPhone's link to the internet, as the last series to the DNS server measured
+	// it (#378), see carrier.go.
+	Carrier carrierResult `json:"carrier"`
 }
 
 // staleStats is a config that no longer works. Kind is staleDevice or staleServer, and "" with At 0
@@ -198,6 +201,24 @@ func probe(target string, count, every int) error {
 	return server.Probe(addr, count, time.Duration(every)*time.Millisecond)
 }
 
+// probeCarrier pings target from the iPhone, count times, every ms apart, see Server.ProbeCarrier.
+// What probe refuses is refused here too.
+func probeCarrier(target string, count, every int) error {
+	addr, err := netip.ParseAddr(target)
+	if err != nil || !addr.Is4() {
+		return fmt.Errorf("carrier: %q isn't an IPv4 address", target)
+	}
+	if count < 1 || count > 50 || every < 100 {
+		return fmt.Errorf("carrier: %d pings %d ms apart, want 1 to 50 at least 100 ms apart", count, every)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if server == nil {
+		return fmt.Errorf("carrier: not running")
+	}
+	return server.ProbeCarrier(addr, count, time.Duration(every)*time.Millisecond)
+}
+
 // stopProbes ends the running series, see Server.StopProbes.
 func stopProbes() {
 	mu.Lock()
@@ -234,7 +255,8 @@ func (s *Server) statsMessage() statsMessage {
 	for _, a := range st.Connected {
 		connected[a] = true
 	}
-	m := statsMessage{V: messageVersion, Up: st.Up, Down: st.Down, Peers: []peerStats{}, Diag: s.diagStats()}
+	// Before s.mu, which nothing under carrier.mu takes, see sendCarrierPing.
+	m := statsMessage{V: messageVersion, Up: st.Up, Down: st.Down, Peers: []peerStats{}, Diag: s.diagStats(), Carrier: s.carrier.result()}
 	addresses := s.addresses()
 	s.mu.Lock()
 	defer s.mu.Unlock()

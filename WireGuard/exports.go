@@ -227,7 +227,19 @@ func TetherWGProbe(target *C.char, count, everyMs C.int) (result *C.char) {
 	return cerr(probe(C.GoString(target), int(count), int(everyMs)))
 }
 
-// TetherWGStopProbes ends the running series, when Tether leaves the screen.
+// TetherWGProbeCarrier pings target from the iPhone, count times, everyMs apart, to measure its link
+// to the internet (#378). The result comes in the stats. Returns nil, or an error message.
+//
+//export TetherWGProbeCarrier
+func TetherWGProbeCarrier(target *C.char, count, everyMs C.int) (result *C.char) {
+	defer survive(&result)
+	if target == nil {
+		return C.CString("no address")
+	}
+	return cerr(probeCarrier(C.GoString(target), int(count), int(everyMs)))
+}
+
+// TetherWGStopProbes ends the running series, the carrier's too, when Tether leaves the screen.
 //
 //export TetherWGStopProbes
 func TetherWGStopProbes() {
