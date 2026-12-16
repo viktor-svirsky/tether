@@ -113,6 +113,9 @@ enum DemoScenario: String, CaseIterable {
     /// Like `restoreBackup`, with Add a device closed a moment ago and a device that connected with its
     /// code since the server last read the handshakes: Restore reads them, and finds the list changed (#388).
     case restoreBackupNewDevice
+    /// Like `restoreBackup`, on the first launch, with the backup tapped in Files (#383): iOS's copy
+    /// waits behind the screen about Local Network, and Continue goes on to Settings' Restore sheet.
+    case restoreOpenedFile
     /// Like `sharing`, with Home's note on anonymous stats (#431), a crash and a day's exits waiting.
     case stats
 
@@ -196,7 +199,7 @@ struct DemoState {
         case .sharing, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .stats:
+             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats:
             var setup = WireGuardSetup.new()
             let ipad = setup.addPeer(name: "iPad")
             if scenario == .paused, let ipad { setup.pausePeer(ipad.id, .byYou) }
@@ -256,7 +259,7 @@ struct DemoState {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
         return ([.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .stats] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
+                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
 
     /// The demos with the proxy on.
@@ -317,7 +320,7 @@ struct DemoState {
 
     /// The backup the restore demos open, sealed at launch, nil for the others.
     func backupFile() -> Data? {
-        guard [.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice].contains(scenario) else { return nil }
+        guard [.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile].contains(scenario) else { return nil }
         var other = WireGuardSetup.new()
         _ = other.addPeer(name: "iPad")
         _ = other.addPeer(name: "MacBook\u{7}") // saved by another app or a bug: restore drops the bell
@@ -330,7 +333,25 @@ struct DemoState {
         return file
     }
 
-    var showsLocalNetworkIntro: Bool { scenario == .localNetworkIntro }
+    /// Where the restore demos' backup waits to be opened, as iOS puts a file tapped in Files in
+    /// Documents/Inbox (#383), which only iOS may write to.
+    static var inbox: URL { FileManager.default.temporaryDirectory.appendingPathComponent("DemoInbox", isDirectory: true) }
+
+    /// The restore demos' backup, written to `inbox` for Model to open as one tapped in Files, nil for
+    /// the others.
+    func openedBackup() -> URL? {
+        guard let file = backupFile() else { return nil }
+        let url = Self.inbox.appendingPathComponent(Backup.fileName(made: DemoScenario.now, calendar: .current))
+        do {
+            try FileManager.default.createDirectory(at: Self.inbox, withIntermediateDirectories: true)
+            try file.write(to: url)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    var showsLocalNetworkIntro: Bool { [.localNetworkIntro, .restoreOpenedFile].contains(scenario) }
 
     /// The real session, run the way the app would have by the time the screen shows: the hotspot comes
     /// up or doesn't, the iPad's tunnel is up or not, and two samples a second apart give the speed.

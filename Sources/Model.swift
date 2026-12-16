@@ -301,12 +301,9 @@ final class Model: ObservableObject {
     #if DEBUG
     /// Set in a demo launch (`-TetherDemo`, see DemoMode.swift). Nothing real runs then.
     private var demo: DemoState?
-    /// The `settingsScreen` and restore demos open on the Settings sheet.
-    var opensSettings: Bool { [.settingsScreen, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice].contains(demo?.scenario) }
-    /// The restore demos open Settings' Restore sheet on their backup (#372).
-    var opensRestore: RestoreFile? {
-        demo?.backupFile().map { RestoreFile(name: Backup.fileName(made: DemoScenario.now, calendar: .current), contents: .success($0)) }
-    }
+    /// The `settingsScreen` demo opens on the Settings sheet. The restore demos open their backup as
+    /// a file tapped in Files, see `openBackup`.
+    var opensSettings: Bool { demo?.scenario == .settingsScreen }
     /// The `replaceDevice` demo opens Add a device to give the Windows PC a new config (M1).
     var addDeviceReplaces: WireGuardSetup.Peer.ID? {
         demo?.scenario == .replaceDevice ? wireGuardPeers.first { $0.name == "Windows PC" }?.id : nil
@@ -385,6 +382,7 @@ final class Model: ObservableObject {
             if demo.scenario == .notifying { postDemoNoticeInBackground() }
             offersNotifications = demo.offersNotifications
             demoShowsStatsNote = demo.showsStatsNote
+            if let url = demo.openedBackup() { openBackup(url, inbox: DemoState.inbox) }
             return // no watcher, sampler or scene observers
         }
         #endif
@@ -765,6 +763,23 @@ final class Model: ObservableObject {
             TetherBackup(setup: $0, settings: TetherBackup.Settings(from: settingsDefaults),
                          made: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)), app: Self.version)
         }
+    }
+
+    /// A backup file tapped in Files or Mail (#383), read, until Settings' Restore sheet takes it.
+    @Published private(set) var openedBackup: RestoreFile?
+
+    /// A file another app opens Tether with: Settings opens on Restore with it, as if it had been
+    /// picked there. Anything but a file is left alone.
+    func openBackup(_ url: URL, inbox: URL = Backup.inbox) {
+        guard let file = RestoreFile.opened(url, inbox: inbox) else { return }
+        Self.append("restore: a file opened from another app")
+        openedBackup = file
+    }
+
+    /// The opened file, once, for the Restore sheet.
+    func takeOpenedBackup() -> RestoreFile? {
+        defer { openedBackup = nil }
+        return openedBackup
     }
 
     /// The count only: never names or keys (#162).

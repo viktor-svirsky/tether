@@ -4,8 +4,10 @@ import XCTest
 /// it on a backup made at launch with another server key, holding the iPad (its own key, so not
 /// this iPhone's iPad), a MacBook whose saved name has a control character, the proxy, the 15th as
 /// the reset day, and Only share through a VPN off, as the demo has it. `restoreBackupNewDevice` adds
-/// a device that connects with Add a device's code just before Restore is confirmed. Files, which picks
-/// the file, isn't Tether's to test. The crypto and the session's side are covered by the unit tests
+/// a device that connects with Add a device's code just before Restore is confirmed. The demos hand
+/// their backup over as a file tapped in Files (#383), through the same code as `onOpenURL`, and
+/// `restoreOpenedFile` does it on the first launch. Files, which picks the file, and iOS handing it to
+/// Tether, aren't Tether's to test. The crypto and the session's side are covered by the unit tests
 /// (BackupTests, BackupRestoreTests).
 final class RestoreBackupTests: TetherUITestCase {
     /// DemoState.backupPassphrase.
@@ -124,6 +126,25 @@ final class RestoreBackupTests: TetherUITestCase {
         confirmRestore()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
         waitUntilGone(element("restore.restore"))
+    }
+
+    /// A backup tapped in Files on the first launch (#383), as on a new iPhone: the screen about Local
+    /// Network comes first, and its Continue goes on to Settings' Restore sheet with the file, which opens.
+    func testABackupOpenedOnTheFirstLaunchWaitsForTheIntroThenOpensRestore() {
+        launch(.restoreOpenedFile, screen: "intro.title")
+        sleep(3) // past the 600 ms Settings waits, so the check means something
+        XCTAssertFalse(element("restore.passphrase").exists, "not over the intro")
+        element("intro.continue").tap()
+        let field = element("restore.passphrase")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "no Restore sheet after Continue")
+        XCTAssertEqual(element("restore.file").label, "Tether backup 2026-10-17.tetherbackup")
+        field.tap()
+        field.typeText(passphrase)
+        element("restore.open").tap()
+        XCTAssertTrue(element("restore.made").waitForExistence(timeout: 10), "no preview")
+        XCTAssertTrue(reveal(element("restore.device.MacBook")).exists)
+        element("backup.close").tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5), "Restore closes on Settings")
     }
 
     /// The dialog's Restore, not the sheet's.

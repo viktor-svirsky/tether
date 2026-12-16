@@ -38,9 +38,6 @@ struct SettingsView: View {
     @State private var backingUp = false
     @State private var picking = false
     @State private var restoring: RestoreFile?
-    #if DEBUG
-    @State private var demoRestoreOpened = false
-    #endif
     /// The Notifications row's value. The switches are saved where `Notifier` reads them, which
     /// SwiftUI doesn't watch, so it's read again when their page closes and when iOS's answer changes.
     @State private var noticeSummary: String
@@ -108,15 +105,20 @@ struct SettingsView: View {
             }
             .sheet(item: $restoring, onDismiss: readNoticeSummary) { RestoreSheet(model: model, file: $0) }
         }
-        #if DEBUG
-        // The restore demos open on the Restore sheet, once Settings is up.
-        .task {
-            guard !demoRestoreOpened, let file = model.opensRestore else { return }
-            demoRestoreOpened = true
-            try? await Task.sleep(for: .milliseconds(600))
-            restoring = file
+        // A backup tapped in Files or Mail (#383), and the restore demos' backup: the Restore sheet, as
+        // for a file picked here. Back up and the picker close first. A Restore sheet that's up gives
+        // way to it, as nothing is restored before its confirmation. After a moment, once Settings
+        // or the sheet closing has finished moving.
+        .onChange(of: model.openedBackup?.id, initial: true) {
+            guard model.openedBackup != nil else { return }
+            backingUp = false
+            picking = false
+            Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                // Taken only now: Settings closed in the meantime leaves it for the next time it opens.
+                if let file = model.takeOpenedBackup() { restoring = file }
+            }
         }
-        #endif
         // Settings may have changed it while Tether was away.
         .task { await model.refreshNoticePermission() }
         .onChange(of: model.noticePermission) { readNoticeSummary() }
@@ -323,7 +325,7 @@ struct SettingsView: View {
             Button { backingUp = true } label: {
                 // Without the keys there's nothing to back up or to compare a backup with.
                 DashLabel("Back up", note: model.keysReadable ? "Your devices' keys and these settings, locked with a passphrase."
-                    : "Not while Tether can't read its keys.")
+                    : BackupHelp.keysUnreadable)
                     .rowMark(.sheet)
             }
             .foregroundStyle(Theme.ink)
