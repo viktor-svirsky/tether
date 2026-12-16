@@ -11,6 +11,9 @@ begin
     end if;
   end loop;
 end $$;
+-- Like tether-stats: every new table in public is granted to the API's roles, so the migrations have to
+-- take back what those roles shouldn't have.
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 create schema cron;
 -- Like pg_cron's own table, so the tests can run what was scheduled.
 create table cron.job (jobid bigint generated always as identity primary key, jobname text unique, schedule text, command text);
