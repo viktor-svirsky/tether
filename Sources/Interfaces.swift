@@ -171,7 +171,7 @@ enum Interfaces {
         withUnsafeMutableBytes(of: &address) { $0[12..<16].copyBytes(from: [1, 1, 1, 1]) }
         var text = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
         guard inet_ntop(AF_INET6, &address, &text, socklen_t(text.count)) != nil else { return nil }
-        return String(cString: text)
+        return string(text)
     }
 
     /// Where iOS would send from toward one address.
@@ -245,7 +245,12 @@ enum Interfaces {
                 getnameinfo($0, length, &name, socklen_t(name.count), nil, 0, NI_NUMERICHOST)
             }
         }
-        return found == 0 ? .local(String(cString: name)) : .unknown
+        return found == 0 ? .local(string(name)) : .unknown
+    }
+
+    /// A C string a call filled into `chars`, up to its terminating zero.
+    private static func string(_ chars: [CChar]) -> String {
+        String(decoding: chars.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
     /// Every address but loopback's, IPv4 and IPv6, as "name: address".
@@ -260,7 +265,7 @@ enum Interfaces {
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
             let name = String(cString: p.pointee.ifa_name)
-            let addr = String(cString: host)
+            let addr = string(host)
             if name != "lo0" { out.append("\(name): \(addr)") }
         }
         return out
