@@ -663,6 +663,8 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testRowsThatExpireWhileASentBatchCantBeTakenOffLeaveTheScreen() async throws {
+        // Before the send is held: a skip from readOnlyFolder() would leave it waiting forever.
+        try XCTSkipIf(getuid() == 0, "root writes anywhere")
         let transport = FakeStatsTransport(statuses: [200, 200], held: true)
         let stats = center(transport)
         stats.markNoteShown()
@@ -705,6 +707,8 @@ final class StatsSenderTests: XCTestCase {
     }
 
     func testOnlyAgeTakesRowsOffTheScreenWhileTheFileCantBePutRight() async throws {
+        // Before the send is held: a skip from readOnlyFolder() would leave it waiting forever.
+        try XCTSkipIf(getuid() == 0, "root writes anywhere")
         let transport = FakeStatsTransport(statuses: [200, 200], held: true)
         let stats = center(transport)
         stats.markNoteShown()
