@@ -144,6 +144,24 @@ These need another person or a game account, so they aren't scripted.
 | Restore on another install | Install Tether signed with another certificate (new keys), then restore the same file there | The iPad connects to it without being added. Time how long Make the backup and Open take on the iPhone: that's the KDF's speed there |
 | Anonymous stats on a real iPhone | MetricKit sends real reports about once a day, so put a simulated one in the queue instead. Copy a `stats-queue.json` holding one `daily_exits` row marked `"app_version":"0.0.1"` into Tether's data container at `Library/Application Support/Stats/` (`xcrun devicectl device copy to --domain-type appDataContainer`), then relaunch Tether with `xcrun devicectl device process launch --terminate-existing`. Afterwards delete the 0.0.1 row from `daily_exits`. For opting out, turn Stats off in Tether first, put a row marked 0.0.2 the same way and relaunch, then empty the queue with `{"rows":[]}` before turning Stats back on | Within a minute the 0.0.1 row is in `daily_exits` exactly as the file had it, with nothing else stored. With Stats off, no 0.0.2 row arrives. Checked on Dec 14, 2026 with build 836 (1.15.1): the simulated row arrived intact |
 
+## Mutation testing
+
+Mutation testing makes one small change to the code at a time (a `<=` into `<`, a `false` into `true`, a condition negated) and runs the tests against it. A change no test fails on is a survivor: a line the tests run without checking what it does. Each change runs the tests again, so it runs by hand on a few files and is no part of CI: Actions > Mutation > Run workflow, with the Swift files, the Go files in `WireGuard/` and how many Go mutants run at once. Its summary gives the counts and up to 20 survivors, and the JSON reports are the run's `mutation-swift` and `mutation-go` artifacts. Survivors never fail it. It fails only when a tool can't be downloaded or doesn't match its SHA-256, the unmutated tests fail, there's no report, or nothing was mutated.
+
+Swift uses [swift-mutation-testing](https://github.com/ericodx/swift-mutation-testing) on the TetherCore sources in `Package.swift`, with one worker, because the tests share fixed UserDefaults suites. The two default files, `LowBatteryStop.swift` and `ConfigPageHandler.swift`, took about 80 s on a Mac for 40 mutants. Locally, with the binary from its release (the version and SHA-256 are in `mutation.yml`):
+
+```sh
+scripts/build-wireguard.sh
+swift-mutation-testing . --sources-path Sources/LowBatteryStop.swift --testing-framework xctest \
+  --concurrency 1 --operator-tier experimental --no-cache
+```
+
+Go uses [Gremlins](https://github.com/go-gremlins/gremlins), on macOS only, since the server uses Darwin-only calls. It runs only the tests that reach each mutant (`--test-selection`), and a kill's tests once more (`--confirm-kills=1`), so a flaky test doesn't count as a kill. `exports.go`, the handwritten C bridge, is never mutated. It needs the whole Go suite to pass first, so it doesn't run on a Mac whose firewall drops ping.
+
+A survivor usually needs a test of the behavior the change broke, one that checks what a caller or the user sees, not one that repeats the line. Run the file again to see the mutant killed. Some survivors change nothing anyone can see, like `Battery.unknown` charging or not, which never stops sharing since its level is unknown. Say so in the pull request, or keep the mutant out with a comment that gives the reason: `// swift-mutation-testing:disable-next-line <reason>` in Swift, `//nomutant:<type> <reason>` in Go. A suppression without a reason isn't accepted.
+
+The stats server's Deno code (`server/`) is left out. StrykerJS, the JavaScript tool, has no Deno runner, only one that runs the whole suite for each mutant, and the ingest function is small, with the database checking the same limits again.
+
 ## Releases
 
 ### Check a minor release before it's public
