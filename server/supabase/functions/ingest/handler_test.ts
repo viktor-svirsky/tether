@@ -36,7 +36,7 @@ Deno.test("a batch goes to the database with the secret key, and nothing about t
   const { handle, calls, lines } = setup();
   const response = await handle(post({ rows: [row, { type: "nope" }] }));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { inserted: 1, refused: 1, capped: 0 });
+  assert.deepEqual(await response.json(), { inserted: 1, refused: 1, capped: 0, repeated: 0 });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, "https://example.supabase.co/rest/v1/rpc/ingest_stats");
   const headers = calls[0].init.headers as Record<string, string>;
@@ -70,7 +70,7 @@ Deno.test("a batch where nothing fits doesn't reach the database", async () => {
   const { handle, calls } = setup();
   const response = await handle(post({ rows: [{ ...row, ios_major: 3 }] }));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { inserted: 0, refused: 1, capped: 0 });
+  assert.deepEqual(await response.json(), { inserted: 0, refused: 1, capped: 0, repeated: 0 });
   assert.equal(calls.length, 0);
 });
 
@@ -107,6 +107,8 @@ Deno.test("an answer from the database that doesn't account for every row is a t
     () => Response.json({ inserted: 1, refused: 0, capped: 0 }),
     () => Response.json({ inserted: 3, refused: -1, capped: 0 }),
     () => Response.json({ inserted: 1.5, refused: 0.5, capped: 0 }),
+    () => Response.json({ inserted: 0, refused: 0, capped: 0, repeated: 1 }),
+    () => Response.json({ inserted: 0, refused: 0, capped: 0, repeated: "2" }),
   ];
   for (const answer of answers) {
     const { handle, lines } = setup(answer);
@@ -118,7 +120,7 @@ Deno.test("an answer from the database that doesn't account for every row is a t
   const { handle } = setup(() => Response.json({ inserted: 1, refused: 0, capped: 1 }));
   const response = await handle(post({ rows: [row, row, { type: "nope" }] }));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { inserted: 1, refused: 1, capped: 1 });
+  assert.deepEqual(await response.json(), { inserted: 1, refused: 1, capped: 1, repeated: 0 });
 });
 
 Deno.test("a body over the limit is refused whether or not its length is given", async () => {
@@ -165,4 +167,42 @@ Deno.test("JSON with a charset is taken", async () => {
   const response = await handle(post({ rows: [row] }, { "Content-Type": "application/json; charset=utf-8" }));
   assert.equal(response.status, 200);
   assert.equal(calls.length, 1);
+});
+
+const token = "0123456789abcdef0123456789abcdef";
+const tokenSHA256 = "3eb1bd439947eb762998e566ccc2e099c791118b2f40579cc4f7da2b5061b7f9";
+
+Deno.test("a batch's token goes to the database as its SHA-256 only (#446)", async () => {
+  const { handle, calls, lines } = setup();
+  const response = await handle(post({ rows: [row] }, { "Idempotency-Key": token }));
+  assert.equal(response.status, 200);
+  const sent = String(calls[0].init.body);
+  const body = JSON.parse(sent);
+  assert.deepEqual(Object.keys(body).sort(), ["batch", "token_sha256"]);
+  assert.equal(body.batch.length, 1);
+  assert.equal(body.token_sha256, tokenSHA256);
+  assert.ok(!sent.includes(token));
+  assert.ok(lines.every((line) => !line.includes(token) && !line.includes(tokenSHA256)));
+});
+
+Deno.test("without a token, as 1.15.2 sends, the database gets the batch alone", async () => {
+  const { handle, calls } = setup();
+  assert.equal((await handle(post({ rows: [row] }))).status, 200);
+  assert.deepEqual(Object.keys(JSON.parse(String(calls[0].init.body))), ["batch"]);
+});
+
+Deno.test("a token that isn't 32 lowercase hex digits is refused before the database", async () => {
+  const { handle, calls } = setup();
+  for (const bad of ["", "x", token.toUpperCase(), token + "0", token.slice(1), "g".repeat(32)]) {
+    assert.equal((await handle(post({ rows: [row] }, { "Idempotency-Key": bad }))).status, 400, bad);
+  }
+  assert.equal(calls.length, 0);
+});
+
+Deno.test("a batch the database already has is answered as taken, so the app deletes it", async () => {
+  const { handle, lines } = setup(() => Response.json({ inserted: 0, refused: 0, capped: 0, repeated: 2 }));
+  const response = await handle(post({ rows: [row, row, { type: "nope" }] }, { "Idempotency-Key": token }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { inserted: 0, refused: 1, capped: 0, repeated: 2 });
+  assert.deepEqual(lines, ["ingest: 0 in, 1 refused, 0 over the day's cap, 2 already in"]);
 });

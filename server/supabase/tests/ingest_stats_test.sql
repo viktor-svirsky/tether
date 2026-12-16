@@ -26,7 +26,7 @@ select public.ingest_stats(jsonb_build_array(
     'iphone_family', 'iPhone17', 'background', '{"normal": 1}'::jsonb, 'foreground', '{"normal": 1}'::jsonb)
 )) as as_service_role \gset
 reset role;
-select pg_temp.check(:'as_service_role'::jsonb, '{"inserted": 2, "refused": 0, "capped": 0}', 'as service_role');
+select pg_temp.check(:'as_service_role'::jsonb, '{"inserted": 2, "refused": 0, "capped": 0, "repeated": 0}', 'as service_role');
 delete from public.diagnostics;
 delete from public.daily_exits;
 
@@ -38,7 +38,7 @@ select pg_temp.check(public.ingest_stats(jsonb_build_array(
   pg_temp.exits() || jsonb_build_object('day', current_date - 16),
   pg_temp.diag() || '{"day": "not a day"}',
   pg_temp.diag() || '{"ios_major": 25}')),
-  '{"inserted": 2, "refused": 5, "capped": 0}', 'a mixed batch');
+  '{"inserted": 2, "refused": 5, "capped": 0, "repeated": 0}', 'a mixed batch');
 
 -- A stack too big for the table is left off, and the report kept.
 do $$
@@ -48,7 +48,7 @@ declare
   before bigint := (select count(*) from public.diagnostics);
 begin
   if pg_column_size(big -> 'call_stack') < 65536 then raise exception 'the test stack is too small'; end if;
-  perform pg_temp.check(public.ingest_stats(jsonb_build_array(big)), '{"inserted": 1, "refused": 0, "capped": 0}', 'a big stack');
+  perform pg_temp.check(public.ingest_stats(jsonb_build_array(big)), '{"inserted": 1, "refused": 0, "capped": 0, "repeated": 0}', 'a big stack');
   if (select call_stack from public.diagnostics order by id desc limit 1) is not null
      or (select count(*) from public.diagnostics) <> before + 1 then
     raise exception 'the big stack was kept, or the report wasn''t';
@@ -80,9 +80,14 @@ begin
     raise exception 'diagnostics passed their budget by more than a row';
   end if;
   perform pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.exits())),
-    '{"inserted": 1, "refused": 0, "capped": 0}', 'exits beside full diagnostics');
+    '{"inserted": 1, "refused": 0, "capped": 0, "repeated": 0}', 'exits beside full diagnostics');
   perform pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag())),
-    '{"inserted": 0, "refused": 0, "capped": 1}', 'a small report once the day is full');
+    '{"inserted": 0, "refused": 0, "capped": 1, "repeated": 0}', 'a small report once the day is full');
+  -- A batch sent again is answered as in, full day or not, so the app doesn't keep it (#446).
+  insert into public.ingest_tokens (token_hash) values (decode(repeat('e', 64), 'hex'));
+  perform pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag()), repeat('e', 64)),
+    '{"inserted": 0, "refused": 0, "capped": 0, "repeated": 1}', 'a batch sent again once the day is full');
+  delete from public.ingest_tokens;
 end $$;
 
 -- Exits stop at the day's 256 KB, counting 64 bytes a row beside its own size.
@@ -105,23 +110,69 @@ end $$;
 update public.diagnostics set received = current_date - 1;
 update public.daily_exits set received = current_date - 1;
 select pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag(48), pg_temp.exits())),
-  '{"inserted": 2, "refused": 0, "capped": 0}', 'the next day');
+  '{"inserted": 2, "refused": 0, "capped": 0, "repeated": 0}', 'the next day');
+
+-- A batch sent again with its token, after the answer was lost (#446), goes in once. The token's
+-- SHA-256 is all the server keeps, in a table of its own, and only once a row of its batch went in.
+truncate public.diagnostics, public.daily_exits;
+select pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag(), pg_temp.exits()), repeat('a', 64)),
+  '{"inserted": 2, "refused": 0, "capped": 0, "repeated": 0}', 'a batch with a token');
+select pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag(), pg_temp.exits()), repeat('a', 64)),
+  '{"inserted": 0, "refused": 0, "capped": 0, "repeated": 2}', 'the same batch again');
+-- A retry can carry fewer rows, after some expired on the iPhone: still nothing goes in.
+select pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag()), repeat('a', 64)),
+  '{"inserted": 0, "refused": 0, "capped": 0, "repeated": 1}', 'what was left of the batch');
+-- Rows just like those, from another batch, are other reports.
+select pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag(), pg_temp.exits()), repeat('b', 64)),
+  '{"inserted": 2, "refused": 0, "capped": 0, "repeated": 0}', 'the same rows with another token');
+-- Without a token, as 1.15.2 sends, every batch goes in, and leaves no token behind.
+select pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag())),
+  '{"inserted": 1, "refused": 0, "capped": 0, "repeated": 0}', 'no token');
+select pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag()), null),
+  '{"inserted": 1, "refused": 0, "capped": 0, "repeated": 0}', 'no token, again');
+select pg_temp.check(to_jsonb((select count(*) from public.diagnostics)), '4', 'diagnostics kept');
+select pg_temp.check(to_jsonb((select count(*) from public.ingest_tokens)), '2', 'tokens kept');
+-- A batch of which nothing went in leaves no token, so its retry is taken as new.
+select pg_temp.check(public.ingest_stats(jsonb_build_array(pg_temp.diag() || '{"ios_major": 25}'), repeat('c', 64)),
+  '{"inserted": 0, "refused": 1, "capped": 0, "repeated": 0}', 'a batch that all was refused');
+select pg_temp.check(to_jsonb((select count(*) from public.ingest_tokens)), '2', 'no token for nothing taken');
+-- Only a SHA-256 in hex is a token.
+do $$ begin
+  perform public.ingest_stats(jsonb_build_array(pg_temp.exits()), 'not a hash');
+  raise exception 'took a token that isn''t a hash';
+exception when raise_exception then
+  if sqlerrm = 'took a token that isn''t a hash' then raise; end if;
+end $$;
+-- The token table holds the hash and the day it came, nothing else.
+select pg_temp.check(to_jsonb(array(select column_name::text from information_schema.columns
+  where table_schema = 'public' and table_name = 'ingest_tokens' order by ordinal_position)),
+  '["token_hash", "received"]', 'the token table''s columns');
+truncate public.diagnostics, public.daily_exits, public.ingest_tokens;
 
 -- Only the secret key's role may call it, and nobody else reads the tables.
 do $$
 begin
-  if has_function_privilege('anon', 'public.ingest_stats(jsonb)', 'execute')
-     or has_function_privilege('authenticated', 'public.ingest_stats(jsonb)', 'execute')
-     or not has_function_privilege('service_role', 'public.ingest_stats(jsonb)', 'execute') then
+  if has_function_privilege('anon', 'public.ingest_stats(jsonb, text)', 'execute')
+     or has_function_privilege('authenticated', 'public.ingest_stats(jsonb, text)', 'execute')
+     or not has_function_privilege('service_role', 'public.ingest_stats(jsonb, text)', 'execute') then
     raise exception 'wrong execute grants';
+  end if;
+  -- The one-argument function is gone, so a call without a token isn't ambiguous.
+  if to_regprocedure('public.ingest_stats(jsonb)') is not null then
+    raise exception 'ingest_stats(jsonb) is still there';
   end if;
   if has_table_privilege('anon', 'public.diagnostics', 'select')
      or has_table_privilege('anon', 'public.daily_exits', 'insert') then
     raise exception 'anon can reach a table';
   end if;
+  if has_table_privilege('anon', 'public.ingest_tokens', 'select') or has_table_privilege('authenticated', 'public.ingest_tokens', 'insert') then
+    raise exception 'anon or authenticated can reach the tokens';
+  end if;
   -- The secret key's role reads (for the day's cap) and adds, nothing more.
   if has_table_privilege('service_role', 'public.diagnostics', 'update, delete, truncate, references, trigger')
-     or has_table_privilege('service_role', 'public.daily_exits', 'update, delete, truncate, references, trigger') then
+     or has_table_privilege('service_role', 'public.daily_exits', 'update, delete, truncate, references, trigger')
+     or has_table_privilege('service_role', 'public.ingest_tokens', 'update, delete, truncate, references, trigger')
+     or not has_table_privilege('service_role', 'public.ingest_tokens', 'select, insert') then
     raise exception 'service_role can do more than read and add';
   end if;
 end $$;
@@ -165,5 +216,18 @@ begin
 end $$;
 select pg_temp.check(to_jsonb(array(select current_date - day from public.diagnostics order by day)), '[90, 0]', 'crash reports kept');
 select pg_temp.check(to_jsonb(array(select current_date - day from public.daily_exits order by day)), '[180, 0]', 'exits kept');
+
+-- Tokens go after 17 days: by then the rows of their batch are past the 15 days a row's day may be
+-- behind, so a retry that late is refused anyway.
+insert into public.ingest_tokens (token_hash, received)
+select sha256(age::text::bytea), current_date - age from unnest(array[18, 17, 0]) age;
+do $$
+declare
+  job cron.job;
+begin
+  select * into strict job from cron.job where jobname = 'stats-token-retention';
+  execute job.command;
+end $$;
+select pg_temp.check(to_jsonb(array(select current_date - received from public.ingest_tokens order by received)), '[17, 0]', 'tokens kept');
 
 \echo 'ingest_stats: all passed'
