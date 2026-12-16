@@ -174,15 +174,19 @@ enum ConfigPage {
 
     /// The proxy auto-config file (#346), the one field a Mac, a Windows PC, an iPhone or Android takes
     /// in place of the server and port. It names the proxy at `proxy`, the address the request came in
-    /// on (nil while the proxy is off), with DIRECT after it: a device that left the hotspot with the
-    /// file still cached goes direct once the proxy doesn't answer. Names only the device's own network
-    /// knows, and addresses on it, go direct, and so do the private ranges while the local networks are
-    /// blocked, which the proxy would refuse (localNets in WireGuard/local.go). Plain string checks, not
-    /// isInNet, which looks the name up, and JavaScript old enough for any PAC runtime.
-    static func pac(proxy: String?, localNetworks: Bool = false) -> Response {
+    /// on, with DIRECT after it, whether the proxy is on or not: while it's off nothing listens there,
+    /// the connection is refused and the device goes direct, and a file a browser keeps (Chrome keeps a
+    /// good one for hours) is right once the proxy is on again. Only without an address to name (nil)
+    /// is it DIRECT alone. Names only the device's own network knows, and addresses on it, go direct,
+    /// and so do the iPhone's own addresses, `own`, which the proxy refuses (own_test.go), and the
+    /// private ranges while the local networks are blocked (localNets in WireGuard/local.go). An
+    /// IPv4-mapped IPv6 address (::ffff:192.168.1.1, or ::ffff:c0a8:101 as a browser may pass it) is
+    /// read as the IPv4 one. Plain string checks, not isInNet, which looks the name up, and JavaScript
+    /// old enough for any PAC runtime.
+    static func pac(proxy: String?, localNetworks: Bool = false, own: [String] = []) -> Response {
         guard let proxy else {
             return pacResponse("""
-            // Tether's proxy is off.
+            // Tether has no address to name here.
             function FindProxyForURL(url, host) {
               return "DIRECT";
             }
@@ -192,14 +196,57 @@ enum ConfigPage {
         let server = proxy.contains(":") ? "[\(proxy)]" : proxy
         let private6 = localNetworks ? "" : #"\#n    if (/^f[cd][0-9a-f]{2}:/.test(h)) return "DIRECT";"#
         let private4 = localNetworks ? "" : #"\#n    if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) return "DIRECT";"#
+        let own = ownAddresses(own).map { "\"\($0)\"" }.joined(separator: ", ")
         return pacResponse(#"""
         // Tether's proxy on the iPhone's hotspot. Devices go direct on any other network.
+        var own = [\#(own)];
+        function part(s) {
+          var out = [], t, k, m;
+          if (s == "") return out;
+          t = s.split(":");
+          for (k = 0; k < t.length; k++) {
+            if (k == t.length - 1 && (m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(t[k]))) {
+              if (parseInt(m[1], 10) > 255 || parseInt(m[2], 10) > 255 || parseInt(m[3], 10) > 255 || parseInt(m[4], 10) > 255) return null;
+              out.push(parseInt(m[1], 10) * 256 + parseInt(m[2], 10));
+              out.push(parseInt(m[3], 10) * 256 + parseInt(m[4], 10));
+            } else if (/^[0-9a-f]{1,4}$/.test(t[k])) {
+              out.push(parseInt(t[k], 16));
+            } else {
+              return null;
+            }
+          }
+          return out;
+        }
+        function words(s) {
+          var i = s.indexOf("%"), j, a, b;
+          if (i >= 0) s = s.substring(0, i);
+          j = s.indexOf("::");
+          if (j >= 0 && s.indexOf("::", j + 1) >= 0) return null;
+          a = part(j >= 0 ? s.substring(0, j) : s);
+          b = j >= 0 ? part(s.substring(j + 2)) : [];
+          if (!a || !b) return null;
+          if (j < 0) return a.length == 8 ? a : null;
+          if (a.length + b.length > 7) return null;
+          while (a.length + b.length < 8) a.push(0);
+          return a.concat(b);
+        }
         function FindProxyForURL(url, host) {
-          var h = host.toLowerCase(), m, a, b;
+          var h = host.toLowerCase(), m, a, b, w, k;
           if (h.charAt(0) == "[") h = h.substring(1, h.length - 1);
           if (h.charAt(h.length - 1) == ".") h = h.substring(0, h.length - 1);
+          if (h.indexOf(":") >= 0 && (w = words(h))) {
+            if (w[0] + w[1] + w[2] + w[3] + w[4] == 0 && w[5] == 65535) {
+              h = (w[6] >> 8) + "." + (w[6] & 255) + "." + (w[7] >> 8) + "." + (w[7] & 255);
+            } else {
+              for (k = 0; k < 8; k++) w[k] = w[k].toString(16);
+              h = w.join(":");
+            }
+          }
+          for (k = 0; k < own.length; k++) {
+            if (own[k] == h) return "DIRECT";
+          }
           if (h.indexOf(":") >= 0) {
-            if (h == "::1" || /^fe[89ab][0-9a-f]:/.test(h)) return "DIRECT";\#(private6)
+            if (h == "0:0:0:0:0:0:0:1" || /^fe[89ab][0-9a-f]:/.test(h)) return "DIRECT";\#(private6)
           } else if ((m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h))) {
             a = parseInt(m[1], 10);
             b = parseInt(m[2], 10);
@@ -212,6 +259,18 @@ enum ConfigPage {
         }
 
         """#)
+    }
+
+    /// `hosts` as the PAC compares them: an IPv6 address as eight words in hex, without leading zeros
+    /// or a zone, an IPv4 one as it is. Anything else is left out.
+    private static func ownAddresses(_ hosts: [String]) -> [String] {
+        hosts.compactMap { host in
+            if let bytes = ipv6(host) {
+                return stride(from: 0, to: 16, by: 2).map { String(Int(bytes[$0]) << 8 | Int(bytes[$0 + 1]), radix: 16) }.joined(separator: ":")
+            }
+            var v4 = in_addr()
+            return inet_pton(AF_INET, host, &v4) == 1 ? host : nil
+        }
     }
 
     private static func pacResponse(_ script: String) -> Response {

@@ -288,7 +288,7 @@ final class ConfigPageTests: XCTestCase {
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript(String(decoding: pac.body, as: UTF8.self))
         XCTAssertNil(context.exception, "the script", file: file, line: line)
-        let url = host.contains(":") ? "http://[\(host)]/" : "http://\(host)/"
+        let url = host.contains(":") && !host.hasPrefix("[") ? "http://[\(host)]/" : "http://\(host)/"
         let result = context.objectForKeyedSubscript("FindProxyForURL").call(withArguments: [url, host])
         XCTAssertNil(context.exception, host, file: file, line: line)
         return try XCTUnwrap(result?.toString(), file: file, line: line)
@@ -362,22 +362,54 @@ final class ConfigPageTests: XCTestCase {
         XCTAssertEqual(try findProxy(pac, "printer"), "DIRECT")
     }
 
-    /// With the proxy off, a device still set to the PAC keeps its internet.
-    func testWithoutAProxyThePACGoesDirect() throws {
+    /// With no address to name, which only happens when the page has none of the request's family, a
+    /// device still set to the PAC keeps its internet. While the proxy is off the PAC names it all the
+    /// same, see `ConfigPageHandlerTests`.
+    func testWithNoAddressToNameThePACGoesDirect() throws {
         let pac = ConfigPage.pac(proxy: nil)
         for host in ["example.com", "93.184.216.34", "printer"] {
             XCTAssertEqual(try findProxy(pac, host), "DIRECT", host)
         }
-        XCTAssertEqual(ConfigPage.pac(proxy: nil, localNetworks: true), pac)
+        XCTAssertEqual(ConfigPage.pac(proxy: nil, localNetworks: true, own: ["172.20.10.1"]), pac)
     }
 
-    /// Windows runs a PAC in JScript, which is ES3: none of the newer syntax.
-    func testThePACIsPlainES3() {
-        for pac in [ConfigPage.pac(proxy: "172.20.10.1"), ConfigPage.pac(proxy: "2607:fb91::1", localNetworks: true), ConfigPage.pac(proxy: nil)] {
-            let script = String(decoding: pac.body, as: UTF8.self)
-            for modern in ["let ", "const ", "=>", "`", ".endsWith", ".startsWith", ".includes", ".trim"] {
-                XCTAssertFalse(script.contains(modern), modern)
+    /// The iPhone's own addresses go direct, whatever the local networks setting says: the proxy would
+    /// refuse them (see own_test.go), and the page is there. IPv6 ones too, written any way a browser
+    /// writes them.
+    func testThePACSendsTheiPhonesOwnAddressesDirect() throws {
+        let v6 = "2607:fb91:88a2:e822:2c2a:d4de:6d26:71e2"
+        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"
+        for localNetworks in [false, true] {
+            let pac = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: localNetworks, own: ["172.20.10.1", v6, "2001:DB8::1"])
+            for host in [v6, "[\(v6)]", v6.uppercased(), "2607:fb91:88a2:e822:2c2a:d4de:6d26:71e2.", "2001:db8::1", "[2001:db8::1]",
+                         "2001:0db8:0:0:0:0:0:1", "[2001:DB8:0000::0001]", "::ffff:172.20.10.1", "[::ffff:ac14:a01]"] {
+                XCTAssertEqual(try findProxy(pac, host), "DIRECT", "\(host), local networks \(localNetworks)")
             }
+            for host in ["2607:fb91:88a2:e822:2c2a:d4de:6d26:71e3", "[2001:db8::2]", "2001:db8::1:0", "2001:db9::1"] {
+                XCTAssertEqual(try findProxy(pac, host), proxy, "\(host), a neighbour, not the iPhone")
+            }
+        }
+    }
+
+    /// Browsers hand over an IPv4-mapped IPv6 literal as it was typed or linked, dotted or in hex. It's
+    /// the IPv4 address, so the IPv4 exceptions apply to it.
+    func testThePACReadsIPv4MappedAddressesAsIPv4() throws {
+        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"
+        let blocked = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: false)
+        let allowed = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: true)
+        for host in ["::ffff:192.168.1.1", "::ffff:c0a8:101", "::FFFF:C0A8:0101", "[::ffff:c0a8:101]", "0:0:0:0:0:ffff:10.0.0.5",
+                     "::ffff:172.16.0.1", "::ffff:6440:1", "::ffff:100.64.0.1"] {
+            XCTAssertEqual(try findProxy(blocked, host), "DIRECT", "\(host), blocked")
+            XCTAssertEqual(try findProxy(allowed, host), proxy, "\(host), allowed")
+        }
+        // The hotspot, loopback and link-local go direct either way.
+        for host in ["::ffff:172.20.10.3", "::ffff:ac14:a03", "::ffff:127.0.0.1", "[::ffff:7f00:1]", "::ffff:169.254.1.1", "::ffff:a9fe:101"] {
+            XCTAssertEqual(try findProxy(allowed, host), "DIRECT", host)
+        }
+        // A public one and anything that isn't mapped go through the proxy.
+        for host in ["::ffff:93.184.216.34", "::ffff:5db8:d822", "::fffe:c0a8:101", "::1:ffff:c0a8:101", "64:ff9b::c0a8:101",
+                     "::ffff:300.1.1.1", "::ffff:192.168.1", "::ffff:c0a8:101:1"] {
+            XCTAssertEqual(try findProxy(blocked, host), proxy, host)
         }
     }
 

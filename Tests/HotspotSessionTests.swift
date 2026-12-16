@@ -1606,6 +1606,26 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(server.page, [hotspot, v6])
     }
 
+    /// Add a device shows the PAC's address only where the page listens (#346), and redraws when that
+    /// changes: each address as its listener gets ready, none once the page fails.
+    func testTheSessionSaysWhereThePageIsReadyAndRedraws() {
+        makeSession()
+        let v6 = "2607:fb91:88a2:e822::a"
+        address = v6
+        session.syncWithHotspot()
+        var changes = 0
+        session.willChange = { changes += 1 }
+        XCTAssertEqual(session.pageReadyHosts, [], "started, not ready")
+        page.becomeReady([hotspot])
+        XCTAssertEqual(session.pageReadyHosts, [hotspot])
+        XCTAssertEqual(changes, 1, "a redraw, so the sheet shows it")
+        page.becomeReady([hotspot, v6])
+        XCTAssertEqual(session.pageReadyHosts, [hotspot, v6])
+        XCTAssertEqual(changes, 2)
+        page.fail()
+        XCTAssertEqual(session.pageReadyHosts, [])
+    }
+
     /// Another app has port 80: Tether's page fails, WireGuard goes on, and the devices must not
     /// reach that app through the tunnel. Not on the next round's try either.
     func testAPageThatFailsStaysClosedThroughTheTunnel() {
@@ -1710,29 +1730,49 @@ final class HotspotSessionTests: XCTestCase {
 
     /// The PAC (#346) is answered while sharing, with Add a device closed and Tether in the background:
     /// a Mac or a Windows PC set to it fetches it again by itself at each network change. It follows
-    /// the proxy's switch and the local networks setting at each request. Paused, it still names the
-    /// proxy: going direct would carry the device's data as hotspot data, which the pause stops.
-    func testThePageServesThePACInTheBackgroundWhileTheProxyIsOn() throws {
+    /// the local networks setting at each request, and names the proxy whether it's on, off or paused:
+    /// off, nothing listens there and the device goes direct, and a file the browser keeps is right
+    /// once it's on. A pause stops the proxy's own traffic, but a device that goes direct then keeps
+    /// using the hotspot, which the pause doesn't stop.
+    func testThePageServesThePACInTheBackgroundWhateverTheProxysSwitch() throws {
         makeSession()
         address = hotspot
         session.syncWithHotspot()
         session.leftScreen()
         session.syncWithHotspot()
         XCTAssertTrue(page.running, "the page listens in the background")
-        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: nil), "off: a device left on it goes direct")
+        let named = ConfigPage.pac(proxy: hotspot, own: [hotspot])
+        XCTAssertEqual(page.ask(.pac), named, "off: it still names the proxy, with DIRECT after it")
         XCTAssertTrue(session.setProxy(on: true))
-        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot))
-        XCTAssertEqual(page.ask(.pacHead), ConfigPage.pac(proxy: hotspot).forHead)
+        XCTAssertEqual(page.ask(.pac), named)
+        XCTAssertEqual(page.ask(.pacHead), named.forHead)
         blockLocal = false
-        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, localNetworks: true))
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, localNetworks: true, own: [hotspot]))
         session.pauseWireGuardDevice(try XCTUnwrap(session.proxy?.id))
-        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, localNetworks: true), "paused")
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, localNetworks: true, own: [hotspot]), "paused")
         XCTAssertTrue(session.wireGuardPeers.isEmpty, "nothing added")
         XCTAssertTrue(session.setProxy(on: false))
-        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: nil))
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, localNetworks: true, own: [hotspot]))
     }
 
-    /// On an IPv6-only carrier a Mac fetches the PAC at the IPv6 address, and gets the proxy there.
+    /// With Only share through a VPN on and no VPN, the devices are kept out, the proxy included, and
+    /// the PAC still names it: a device set to it goes direct when the proxy doesn't answer, which is
+    /// the hotspot's own traffic, not Tether's.
+    func testThePACNamesTheProxyWhileTheVPNSwitchKeepsDevicesOut() {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        XCTAssertTrue(session.setProxy(on: true))
+        onlyThroughVPN = true
+        session.checkVPN()
+        XCTAssertTrue(session.blockedWithoutVPN)
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, own: [hotspot]))
+        XCTAssertTrue(session.setProxy(on: false))
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, own: [hotspot]), "off as well")
+    }
+
+    /// On an IPv6-only carrier a Mac fetches the PAC at the IPv6 address, and gets the proxy there. The
+    /// iPhone's own addresses, both, go direct on either.
     func testOnAnIPv6HotspotThePACNamesTheProxyOfTheRequestsFamily() {
         ipv6Only = true
         makeSession()
@@ -1740,8 +1780,8 @@ final class HotspotSessionTests: XCTestCase {
         address = v6
         session.syncWithHotspot()
         XCTAssertTrue(session.setProxy(on: true))
-        XCTAssertEqual(page.ask(.pac, from: "2607:fb91:88a2:e822::5"), ConfigPage.pac(proxy: v6))
-        XCTAssertEqual(page.ask(.pac, from: "172.20.10.3"), ConfigPage.pac(proxy: hotspot), "a Windows PC there takes IPv4")
+        XCTAssertEqual(page.ask(.pac, from: "2607:fb91:88a2:e822::5"), ConfigPage.pac(proxy: v6, own: [hotspot, v6]))
+        XCTAssertEqual(page.ask(.pac, from: "172.20.10.3"), ConfigPage.pac(proxy: hotspot, own: [hotspot, v6]), "a Windows PC there takes IPv4")
     }
 
     func testADownloadThatCantBeSavedGivesNothing() {

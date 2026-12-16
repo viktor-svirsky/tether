@@ -834,6 +834,7 @@ final class Model: ObservableObject {
 
     var deviceHost: String? { session.deviceHost }
     var pageHosts: [String] { session.pageHosts }
+    var pageReadyHosts: [String] { session.pageReadyHosts }
 
     /// See `HotspotSession.usage(of:)`.
     func usage(of id: WireGuardSetup.Peer.ID) -> MonthlyUsage.Usage { session.usage(of: id) }

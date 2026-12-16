@@ -85,7 +85,7 @@ final class ProxyTests: TetherUITestCase {
             XCTAssertEqual(reveal(element("add.proxy.where\(i + 1)")).label, place)
         }
         XCTAssertEqual(reveal(element("add.proxy.turnOff")).label,
-                       "A Mac or a Windows PC keeps a server and port on other networks too, so turn the proxy off there when you leave this hotspot. Set to the URL, it uses its own connection there by itself.")
+                       "A Mac or a Windows PC keeps a server and port on other networks too, so turn the proxy off there when you leave this hotspot. Set to the URL, it goes direct on another network, but it follows whatever that network serves at the address, so remove it on networks you don't trust.")
         XCTAssertEqual(label(of: "add.proxy.step3"), "Step 3 of 3, Open a page on it")
         XCTAssertEqual(value(of: element("add.proxy.step3")), "Waiting")
         XCTAssertEqual(reveal(element("add.proxy.result")).label, "Waiting for the first page")
