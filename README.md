@@ -108,7 +108,6 @@ Apple doesn't allow the silent audio trick, so you install it with SideStore or 
 
 [![CI](https://github.com/viktor-svirsky/tether/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/viktor-svirsky/tether/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/viktor-svirsky/tether/graph/badge.svg)](https://codecov.io/gh/viktor-svirsky/tether)
-[![CodeRabbit reviews](https://img.shields.io/coderabbit/prs/github/viktor-svirsky/tether?label=CodeRabbit%20reviews)](https://coderabbit.ai)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/viktor-svirsky/tether/badge)](https://scorecard.dev/viewer/?uri=github.com/viktor-svirsky/tether)
 
 Run `swift test` (after `scripts/build-wireguard.sh` or `xcodegen generate`, since the tests link the WireGuard server) and `go -C WireGuard test ./...`. Both run on a Mac, no device needed. The file map is at the top of `Sources/Model.swift`, [TESTING.md](TESTING.md) covers the UI tests, and [RELEASING.md](RELEASING.md) covers releases.
