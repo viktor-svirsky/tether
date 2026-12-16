@@ -76,6 +76,24 @@ func TestBlockingLocalNetworksRefusesTheNetworksTheIPhoneIsOn(t *testing.T) {
 	}
 }
 
+// The widest networks that count are exactly /16 and /48: one bit wider is ignored.
+func TestTheWidestNetworksThatCountAsTheIPhonesAre16And48(t *testing.T) {
+	s := startAlone(t)
+	ownAre(s, "100.20.0.5/16", "100.30.0.5/15", "2a00:1:2::5/48", "2a00:5:6::5/47")
+	s.refreshLocal()
+	blockLocal(s, true)
+	for _, a := range []string{"100.20.200.1", "2a00:1:2:ffff::1"} {
+		if s.leaves(netip.MustParseAddr(a)) {
+			t.Errorf("%s is on the iPhone's network and went out with Block", a)
+		}
+	}
+	for _, a := range []string{"100.31.9.9", "2a00:5:7::1"} {
+		if !s.leaves(netip.MustParseAddr(a)) {
+			t.Errorf("%s is on a network too wide to count and stayed inside", a)
+		}
+	}
+}
+
 // A device's connection to a private address is refused with Block and works with Allow.
 func TestATCPConnectionToAPrivateAddressFollowsTheSetting(t *testing.T) {
 	s, c := setup(t)
