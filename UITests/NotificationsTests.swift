@@ -108,7 +108,7 @@ final class NotificationsTests: TetherUITestCase {
         XCTAssertFalse(app.navigationBars["Settings"].waitForExistence(timeout: 2), "a tap on the title opened Settings")
     }
 
-    static let whenToStopHelp = "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. When unplugged stops as soon as it isn't. Open Tether to share again, or run Start Tether from a Shortcuts automation for When Charger Is Connected."
+    static let whenToStopHelp = "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. When unplugged stops as soon as the iPhone is unplugged. Open Tether to share again, or run Start Tether from a Shortcuts automation for When Charger Is Connected."
 
     /// Off stays off after the sheet closes, and the row counts one fewer.
     func testASwitchTurnedOffStaysOff() {
