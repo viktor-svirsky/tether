@@ -50,7 +50,9 @@
 //     extension (Widgets/)
 //   WidgetPublisher.swift  when the widgets and the Live Activity hear from Tether, Foundation only
 
-import ActivityKit
+// ActivityKit doesn't mark Activity Sendable, so without this Swift 6 rejects calling its own async
+// update and end from the main actor, the only place Tether holds one (followLiveActivity).
+@preconcurrency import ActivityKit
 import Network
 import OSLog
 import SwiftUI

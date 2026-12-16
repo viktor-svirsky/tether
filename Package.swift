@@ -1,4 +1,4 @@
-// swift-tools-version:5.9
+// swift-tools-version:6.0
 // Only for `swift test` on the Mac. The app itself builds from project.yml. TetherWG is the
 // WireGuard server in Go: run scripts/build-wireguard.sh first (xcodegen runs it too).
 import PackageDescription
