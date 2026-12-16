@@ -14,7 +14,7 @@ struct StartTetherIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
         let model = Model.shared
         // It would share, and the next round stop at the battery level, or unplugged, again (#311, #362).
-        if let refused = model.refuseStartAtLowBattery() { return .result(value: false, dialog: "\(refused)") }
+        if let refused = await model.refuseStartAtLowBattery() { return .result(value: false, dialog: "\(refused)") }
         let keptAlive = model.wake()
         let state = model.shortcutState()
         return .result(value: state.sharing, dialog: "\(ShortcutReply.start(state, keptAlive: keptAlive))")

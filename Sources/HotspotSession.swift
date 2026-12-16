@@ -481,8 +481,17 @@ final class HotspotSession {
     /// Start Tether, refused as `startRefusedAtLowBattery` says. A session still sharing, the battery
     /// gone below the level since the last round, stops now as that round would, so the action's
     /// reply that sharing stopped is true. The reading it was refused for, nil when it wasn't.
-    func refuseStartAtLowBattery() -> BelowBatteryStop? {
+    /// A refusal waits `settle` and reads again first: a charger automation can resume a suspended
+    /// Tether before iOS has told it the charger is in (#362).
+    func refuseStartAtLowBattery(
+        settle: @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(1)) }
+    ) async -> BelowBatteryStop? {
         guard startRefusedAtLowBattery else { return nil }
+        await settle()
+        guard startRefusedAtLowBattery else {
+            log("Start Tether: charging on a second reading")
+            return nil
+        }
         stopAtLowBattery()
         // A refusal on a reading iOS hasn't updated yet would be silent otherwise (#362).
         if let below = belowBatteryStop { log("Start Tether refused: \(below.logText)") }
