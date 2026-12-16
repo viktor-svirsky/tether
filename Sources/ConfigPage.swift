@@ -12,8 +12,19 @@ enum ConfigPage {
     /// In the page's download link, and a download without it gets the page: each download claims
     /// the ready device, and another site can make a browser on the hotspot fetch a URL it knows, but
     /// can't read the page for this (#158). New with each launch, like the page's code window.
-    static let token = (0..<16).map { _ in String("0123456789abcdef".randomElement()!) }.joined()
-    static var downloadPath: String { "\(configPath)?t=\(token)" }
+    static let token = randomCode()
+
+    /// The page's download link. `nonce`: a code new with each page, so a repeat download goes only to
+    /// the link it was fetched with, see `ConfigPageHandler`.
+    static func downloadPath(nonce: String?) -> String {
+        "\(configPath)?t=\(token)" + (nonce.map { "&n=\($0)" } ?? "")
+    }
+
+    static func newNonce() -> String { randomCode() }
+
+    private static func randomCode() -> String {
+        (0..<16).map { _ in String("0123456789abcdef".randomElement()!) }.joined()
+    }
 
     /// The address to type, without the port when it's 80.
     static func url(host: String, port: UInt16 = port) -> String {
@@ -31,7 +42,9 @@ enum ConfigPage {
     /// rebinding), and gets a 400, so its script can't read a config (#158). A HEAD asks for the same
     /// as a GET, without the body. Download managers send one first.
     enum Request: Equatable {
-        case page, config, pageHead, configHead, notFound, notGet, malformed
+        case page, pageHead, notFound, notGet, malformed
+        /// A download, or its HEAD, with the page's token. `nonce`: the code in the link, nil without one.
+        case config(nonce: String? = nil), configHead(nonce: String? = nil)
         /// A GET of the config without the page's token: it gets the page, with a 404 so a
         /// download tool doesn't save it as the config.
         case configWithoutToken
@@ -63,9 +76,18 @@ enum ConfigPage {
             case "/": self = head ? .pageHead : .page
             case Substring(ConfigPage.configPath):
                 let query = target.drop { $0 != "?" }.dropFirst().prefix { $0 != "#" }
-                let tokened = query.split(separator: "&").contains { $0 == "t=\(ConfigPage.token)" }
-                self = tokened ? (head ? .configHead : .config) : head ? .pageHead : .configWithoutToken
+                let items = query.split(separator: "&")
+                let tokened = items.contains { $0 == "t=\(ConfigPage.token)" }
+                let nonce = items.first { $0.hasPrefix("n=") }.map { String($0.dropFirst(2)) }.flatMap { $0.isEmpty ? nil : $0 }
+                self = tokened ? (head ? .configHead(nonce: nonce) : .config(nonce: nonce)) : head ? .pageHead : .configWithoutToken
             default: self = .notFound
+            }
+        }
+
+        var nonce: String? {
+            switch self {
+            case let .config(nonce), let .configHead(nonce): nonce
+            default: nil
             }
         }
     }
@@ -212,15 +234,16 @@ enum ConfigPage {
         }
     }
 
-    static func page(_ state: State, stale: Stale? = nil, tunnel: Tunnel? = nil, status: Status = .ok) -> Response {
-        Response(status: status, contentType: "text/html; charset=utf-8", body: Data(html(state, stale, tunnel).utf8))
+    /// `nonce`: the code for a ready page's download link, see `downloadPath`.
+    static func page(_ state: State, stale: Stale? = nil, tunnel: Tunnel? = nil, nonce: String? = nil, status: Status = .ok) -> Response {
+        Response(status: status, contentType: "text/html; charset=utf-8", body: Data(html(state, stale, tunnel, nonce).utf8))
     }
 
-    private static func html(_ state: State, _ stale: Stale?, _ tunnel: Tunnel?) -> String {
+    private static func html(_ state: State, _ stale: Stale?, _ tunnel: Tunnel?, _ nonce: String?) -> String {
         let content = switch state {
         case .ready:
             """
-            <p><a class="button" href="\(downloadPath)">Download the config</a></p>
+            <p><a class="button" href="\(downloadPath(nonce: nonce).replacingOccurrences(of: "&", with: "&amp;"))">Download the config</a></p>
             <p>Then import it in the WireGuard app.</p>
             <p>Turn the tunnel on. Tether on the iPhone then shows this device as connected.</p>
             <details open>

@@ -200,7 +200,7 @@ final class HotspotSessionTests: XCTestCase {
         session.openAddWindow()
         let ready = try XCTUnwrap(session.wireGuardReady)
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("Endpoint = [\(v6)]:51820\n"))
-        XCTAssertTrue(body(page.ask(.config, from: "2607:fb91:88a2:e822:1868:49e0:74e1:bee3")).contains("Endpoint = [\(v6)]:51820\n"))
+        XCTAssertTrue(body(page.ask(.config(), from: "2607:fb91:88a2:e822:1868:49e0:74e1:bee3")).contains("Endpoint = [\(v6)]:51820\n"))
         address = nil
         session.syncWithHotspot()
         XCTAssertEqual(session.deviceHost, hotspot, "the usual address while there's no hotspot")
@@ -218,8 +218,8 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(session.pageHosts, [hotspot, v6])
         XCTAssertEqual(session.deviceHost, v6, "the QR code: iPhones and iPads take no IPv4 there either")
         session.openAddWindow()
-        XCTAssertTrue(body(page.ask(.config, from: "172.20.10.2")).contains("Endpoint = 172.20.10.1:51820\n"))
-        XCTAssertTrue(body(page.ask(.config, from: "2607:fb91:88a2:e822::99")).contains("Endpoint = [\(v6)]:51820\n"))
+        XCTAssertTrue(body(page.ask(.config(), from: "172.20.10.2")).contains("Endpoint = 172.20.10.1:51820\n"))
+        XCTAssertTrue(body(page.ask(.config(), from: "2607:fb91:88a2:e822::99")).contains("Endpoint = [\(v6)]:51820\n"))
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot, v6])
 
         address = hotspot // IPv4 from the carrier again: only 172.20.10.1
@@ -279,8 +279,8 @@ final class HotspotSessionTests: XCTestCase {
         address = a
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "172.20.10.2")
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "172.20.10.2")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let (overV4, overV6) = (session.wireGuardPeers[0], session.wireGuardPeers[1])
         let rounds: [(address: String?, v4: Bool, v6: Bool, line: UInt)] = [
             (a, false, false, #line),
@@ -438,7 +438,7 @@ final class HotspotSessionTests: XCTestCase {
         let scanned = try XCTUnwrap(session.wireGuardReady)
         server.connected = [scanned.address]
         session.sampleTraffic()
-        XCTAssertEqual(page.ask(.config, from: "2607:fb91:88a2:e822::99").status, .ok)
+        XCTAssertEqual(page.ask(.config(), from: "2607:fb91:88a2:e822::99").status, .ok)
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [v6, v6])
         XCTAssertEqual(WireGuardDevices(secrets: secrets).setup.peers.map(\.host), [v6, v6], "saved")
         XCTAssertFalse(session.wireGuardPeers.contains { session.needsNewConfig($0) })
@@ -452,7 +452,7 @@ final class HotspotSessionTests: XCTestCase {
         address = a
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let peer = try XCTUnwrap(session.wireGuardPeers.first)
         let rounds: [(address: String?, needsNewConfig: Bool, line: UInt)] = [
             (a, false, #line),
@@ -481,7 +481,7 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("\nDNS = 10.7.0.1\n"))
         dns = .servers(["94.140.14.14", "94.140.15.15"])
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("\nDNS = 10.7.0.1\n"))
-        XCTAssertTrue(body(page.ask(.config)).contains("\nDNS = 10.7.0.1\n"))
+        XCTAssertTrue(body(page.ask(.config())).contains("\nDNS = 10.7.0.1\n"))
     }
 
     /// Where Tether sends lookups to 10.7.0.1 goes with each start and each change of the setting.
@@ -611,7 +611,7 @@ final class HotspotSessionTests: XCTestCase {
         let scanned = try XCTUnwrap(session.wireGuardReady)
         server.connected = [scanned.address]
         session.sampleTraffic()
-        _ = page.ask(.config)
+        _ = page.ask(.config())
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot, hotspot])
         for address in [nil, hotspot] {
             self.address = address
@@ -654,7 +654,7 @@ final class HotspotSessionTests: XCTestCase {
         address = a
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let peer = try XCTUnwrap(session.wireGuardPeers.first)
         address = b
         session.syncWithHotspot()
@@ -675,7 +675,7 @@ final class HotspotSessionTests: XCTestCase {
         address = a
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let peer = try XCTUnwrap(session.wireGuardPeers.first)
         address = b
         session.syncWithHotspot()
@@ -706,7 +706,7 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("Endpoint = \(name):51820\n"), "the QR code and the file")
         let v6Client = "2607:fb91:88a2:e822::99"
         XCTAssertFalse(body(page.ask(.page, from: v6Client)).contains("Tether-Mac.conf"))
-        XCTAssertTrue(body(page.ask(.config, from: v6Client)).contains("Endpoint = \(name):51820\n"), "an iPad in Safari, or a Mac")
+        XCTAssertTrue(body(page.ask(.config(), from: v6Client)).contains("Endpoint = \(name):51820\n"), "an iPad in Safari, or a Mac")
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [name])
         XCTAssertEqual(WireGuardDevices(secrets: secrets).setup.peers.map(\.host), [name], "saved")
 
@@ -935,14 +935,14 @@ final class HotspotSessionTests: XCTestCase {
         session.openAddWindow()
         let ready = try XCTUnwrap(session.wireGuardReady)
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("Endpoint = 172.20.10.1:51820\n"))
-        let config = body(page.ask(.config, from: "172.20.10.2"))
+        let config = body(page.ask(.config(), from: "172.20.10.2"))
         XCTAssertTrue(config.contains("Endpoint = 172.20.10.1:51820\n"))
         XCTAssertFalse(config.contains("# Where .local"), config)
         XCTAssertEqual(names?.changes, [])
 
         address = "2607:fb91:88a2:e822::a"
         session.syncWithHotspot()
-        let v4 = body(page.ask(.config, from: "172.20.10.3"))
+        let v4 = body(page.ask(.config(), from: "172.20.10.3"))
         XCTAssertTrue(v4.contains("Endpoint = 172.20.10.1:51820\n"), v4)
         XCTAssertFalse(v4.contains("# Where .local"), v4)
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot, hotspot])
@@ -978,7 +978,7 @@ final class HotspotSessionTests: XCTestCase {
         session.syncWithHotspot()
         session.openAddWindow()
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: try XCTUnwrap(session.wireGuardReady))).contains("Endpoint = [\(a)]:51820\n"))
-        let config = body(page.ask(.config, from: "2607:fb91:88a2:e822::99"))
+        let config = body(page.ask(.config(), from: "2607:fb91:88a2:e822::99"))
         XCTAssertTrue(config.contains("Endpoint = [\(a)]:51820\n"), config)
         XCTAssertFalse(config.contains("# Where .local"), config)
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [a])
@@ -1032,7 +1032,7 @@ final class HotspotSessionTests: XCTestCase {
         address = "2607:fb91:88a2:e822::a"
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let peer = try XCTUnwrap(session.wireGuardPeers.first)
         XCTAssertEqual(peer.host, name())
         XCTAssertNil(session.newConfig(peer))
@@ -1041,7 +1041,7 @@ final class HotspotSessionTests: XCTestCase {
         names?.refuses = "taken by another device on the hotspot"
         XCTAssertEqual(session.newConfig(peer), .nameNotAnswered, "its own words, not an old address")
         XCTAssertTrue(session.needsNewConfig(peer))
-        XCTAssertTrue(body(page.ask(.config, from: "2607:fb91:88a2:e822::98")).contains("Endpoint = [2607:fb91:88a2:e822::a]:51820\n"))
+        XCTAssertTrue(body(page.ask(.config(), from: "2607:fb91:88a2:e822::98")).contains("Endpoint = [2607:fb91:88a2:e822::a]:51820\n"))
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: try XCTUnwrap(session.wireGuardReady))).contains("Endpoint = [2607:fb91:88a2:e822::a]:51820\n"))
         names?.refuses = nil
         names?.confirms = true
@@ -1166,7 +1166,7 @@ final class HotspotSessionTests: XCTestCase {
         address = a
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let peer = try XCTUnwrap(session.wireGuardPeers.first)
         server.connected = [peer.address]
         server.endpoints = [peer.address: "[2607:fb91:88a2:e822::99]:51820"]
@@ -1652,15 +1652,32 @@ final class HotspotSessionTests: XCTestCase {
 
     private func body(_ response: ConfigPage.Response) -> String { String(decoding: response.body, as: UTF8.self) }
 
+    /// The code in a page's download link, new with each page. Nil for a page without one.
+    private func linkCode(_ response: ConfigPage.Response) -> String? {
+        let html = body(response)
+        guard let start = html.range(of: "href=\"\(ConfigPage.configPath)?")?.upperBound else { return nil }
+        let query = html[start...].prefix { $0 != "\"" }.replacingOccurrences(of: "&amp;", with: "&")
+        return ConfigPage.Request(Data("GET \(ConfigPage.configPath)?\(query) HTTP/1.1\r\n\r\n".utf8), hosts: []).nonce
+    }
+
+    /// The download link of the page a browser on `client` gets now.
+    private func link(from client: String = "172.20.10.2") -> ConfigPage.Request {
+        .config(nonce: linkCode(page.ask(.page, from: client)))
+    }
+
+    private func privateKey(_ response: ConfigPage.Response) -> Substring? {
+        body(response).split(separator: "\n").first { $0.hasPrefix("PrivateKey = ") }
+    }
+
     /// A download is a device added: it's listed, and the next one gets a new key, so two devices never share one.
     func testOnScreenADownloadAddsTheDevice() throws {
         makeSession()
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow()
-        XCTAssertTrue(body(page.ask(.page)).contains("href=\"\(ConfigPage.downloadPath)\""))
+        XCTAssertTrue(body(page.ask(.page)).contains("href=\"/Tether.conf?t=\(ConfigPage.token)&amp;n="))
         let ready = try XCTUnwrap(session.wireGuardReady)
-        let first = page.ask(.config)
+        let first = page.ask(.config())
         XCTAssertEqual(first.status, .ok)
         XCTAssertEqual(body(first), session.wireGuardConfig(for: ready))
         XCTAssertTrue(first.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-Device.conf\""))
@@ -1669,7 +1686,7 @@ final class HotspotSessionTests: XCTestCase {
         let next = try XCTUnwrap(session.wireGuardReady)
         XCTAssertNotEqual(next.address, ready.address, "a new key for the next device")
         XCTAssertEqual(server.lastSetup?.serverPeers.map(\.address), [ready.address, next.address], "both let in")
-        let second = page.ask(.config, from: "172.20.10.3")
+        let second = page.ask(.config(), from: "172.20.10.3")
         XCTAssertEqual(body(second), session.wireGuardConfig(for: next))
         XCTAssertNotEqual(body(second), body(first))
         XCTAssertTrue(second.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-Device-2.conf\""))
@@ -1681,7 +1698,7 @@ final class HotspotSessionTests: XCTestCase {
         session.syncWithHotspot()
         session.openAddWindow()
         let ready = try XCTUnwrap(session.wireGuardReady)
-        _ = page.ask(.config)
+        _ = page.ask(.config())
         let next = session.wireGuardReady
         server.connected = [ready.address]
         session.sampleTraffic()
@@ -1699,13 +1716,13 @@ final class HotspotSessionTests: XCTestCase {
         session.leftScreen()
         let ready = session.wireGuardReady
         XCTAssertTrue(body(page.ask(.page)).contains("Open Tether on the iPhone"))
-        let config = page.ask(.config)
+        let config = page.ask(.config())
         XCTAssertEqual(config.status, .notFound)
         XCTAssertFalse(body(config).contains("PrivateKey"))
         XCTAssertTrue(session.wireGuardPeers.isEmpty)
         XCTAssertEqual(session.wireGuardReady, ready)
         session.cameOnScreen()
-        XCTAssertEqual(page.ask(.config).status, .ok)
+        XCTAssertEqual(page.ask(.config()).status, .ok)
     }
 
     func testADownloadThatCantBeSavedGivesNothing() {
@@ -1716,7 +1733,7 @@ final class HotspotSessionTests: XCTestCase {
         session.openAddWindow()
         let ready = session.wireGuardReady
         secrets.savesFail = true
-        let config = page.ask(.config)
+        let config = page.ask(.config())
         XCTAssertEqual(config.status, .unavailable)
         XCTAssertFalse(body(config).contains("PrivateKey"), "a key that isn't saved could never connect")
         XCTAssertTrue(session.wireGuardPeers.isEmpty)
@@ -1724,21 +1741,49 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(logged.contains("WireGuard: 172.20.10.2 asked for the config, but the new device couldn't be saved"), "\(logged)")
     }
 
-    /// A browser or download manager that fetches twice gets the same config, and only one device is listed.
-    func testTheSameDeviceAskingAgainSoonGetsTheSameConfig() {
+    /// A browser or download manager that fetches the same link twice gets the same config, and only
+    /// one device is listed.
+    func testTheSameLinkFetchedAgainSoonGetsTheSameConfig() {
         makeSession()
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow()
-        let first = page.ask(.config, from: "172.20.10.2")
+        let fetched = link(from: "172.20.10.2")
+        XCTAssertNotNil(fetched.nonce)
+        let first = page.ask(fetched, from: "172.20.10.2")
         now = now.addingTimeInterval(ConfigPageHandler.repeatWithin - 1)
-        XCTAssertEqual(page.ask(.configHead, from: "172.20.10.2"), first.forHead)
-        XCTAssertEqual(page.ask(.config, from: "172.20.10.2"), first)
+        XCTAssertEqual(page.ask(.configHead(nonce: fetched.nonce), from: "172.20.10.2"), first.forHead)
+        XCTAssertEqual(page.ask(fetched, from: "172.20.10.2"), first)
         XCTAssertEqual(session.wireGuardPeers.count, 1)
-        let other = page.ask(.config, from: "172.20.10.3")
+        let other = page.ask(link(from: "172.20.10.3"), from: "172.20.10.3")
         XCTAssertNotEqual(other.body, first.body, "another device gets its own")
         now = now.addingTimeInterval(ConfigPageHandler.repeatWithin + 1)
-        XCTAssertNotEqual(page.ask(.config, from: "172.20.10.3").body, other.body, "a few seconds later it's a new device")
+        XCTAssertNotEqual(page.ask(fetched, from: "172.20.10.2").body, first.body, "a few seconds later it's a new device")
+        XCTAssertEqual(session.wireGuardPeers.count, 3)
+    }
+
+    /// Through the proxy or a tunnel every device asks from the iPhone's own address, like devices
+    /// behind one router. Each page's link is its own, so two devices a second apart get a key each,
+    /// and a HEAD with another link doesn't name the first one's file.
+    func testTwoDevicesAskingFromOneAddressGetAKeyEach() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        let mac = link(from: hotspot), laptop = link(from: hotspot)
+        XCTAssertNotNil(mac.nonce)
+        XCTAssertNotEqual(mac.nonce, laptop.nonce, "a new code with each page")
+        let first = page.ask(mac, from: hotspot)
+        XCTAssertEqual(first.status, .ok)
+        XCTAssertNotEqual(link(from: hotspot).nonce, mac.nonce, "a page never shows the last download's code")
+        now = now.addingTimeInterval(1)
+        let head = page.ask(.configHead(nonce: laptop.nonce), from: hotspot)
+        XCTAssertTrue(head.extraHeaders.contains("Content-Disposition: attachment; filename=\"\(WireGuardSetup.fileName(for: ""))\""), "\(head.extraHeaders)")
+        let second = page.ask(laptop, from: hotspot)
+        XCTAssertEqual(second.status, .ok)
+        XCTAssertNotEqual(try XCTUnwrap(privateKey(second)), try XCTUnwrap(privateKey(first)))
+        XCTAssertEqual(session.wireGuardPeers.count, 2)
+        XCTAssertNotEqual(page.ask(.config(), from: hotspot).body, second.body, "a download without a code is never a repeat")
         XCTAssertEqual(session.wireGuardPeers.count, 3)
     }
 
@@ -1747,9 +1792,10 @@ final class HotspotSessionTests: XCTestCase {
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow()
-        let first = page.ask(.config)
+        // The same link, so only the removal keeps it from being a repeat.
+        let first = page.ask(.config(nonce: "a"))
         session.removeWireGuardDevice(try XCTUnwrap(session.wireGuardPeers.first).id)
-        XCTAssertNotEqual(page.ask(.config).body, first.body)
+        XCTAssertNotEqual(page.ask(.config(nonce: "a")).body, first.body)
     }
 
     func testAHeadAddsNoDevice() {
@@ -1758,14 +1804,15 @@ final class HotspotSessionTests: XCTestCase {
         session.syncWithHotspot()
         session.openAddWindow()
         let ready = session.wireGuardReady
-        let head = page.ask(.configHead)
+        let head = page.ask(.configHead())
         XCTAssertEqual(head.status, .ok)
         XCTAssertTrue(head.headOnly)
-        XCTAssertEqual(page.ask(.pageHead), ConfigPage.page(.ready, tunnel: .notConnected).forHead)
+        let pageHead = page.ask(.pageHead)
+        XCTAssertEqual(pageHead, ConfigPage.page(.ready, tunnel: .notConnected, nonce: linkCode(pageHead)).forHead)
         XCTAssertTrue(session.wireGuardPeers.isEmpty)
         XCTAssertEqual(session.wireGuardReady, ready)
         session.leftScreen()
-        XCTAssertEqual(page.ask(.configHead).status, .notFound)
+        XCTAssertEqual(page.ask(.configHead()).status, .notFound)
     }
 
     func testAPageThatFailsEveryRoundIsLoggedOnce() {
@@ -1895,17 +1942,18 @@ final class HotspotSessionTests: XCTestCase {
         address = hotspot
         session.syncWithHotspot()
         XCTAssertEqual(page.ask(.page), ConfigPage.page(.openAddDevice, tunnel: .notConnected))
-        let closed = page.ask(.config)
+        let closed = page.ask(.config())
         XCTAssertEqual(closed.status, .notFound)
         XCTAssertFalse(body(closed).contains("PrivateKey"))
         XCTAssertTrue(session.wireGuardPeers.isEmpty)
         session.openAddWindow()
-        XCTAssertEqual(page.ask(.page), ConfigPage.page(.ready, tunnel: .notConnected))
+        let ready = page.ask(.page)
+        XCTAssertEqual(ready, ConfigPage.page(.ready, tunnel: .notConnected, nonce: linkCode(ready)))
         session.closeAddWindow()
         now = minutes(9.9)
-        XCTAssertEqual(page.ask(.config, from: "172.20.10.3").status, .ok)
+        XCTAssertEqual(page.ask(.config(), from: "172.20.10.3").status, .ok)
         now = minutes(10)
-        let late = page.ask(.config, from: "172.20.10.4")
+        let late = page.ask(.config(), from: "172.20.10.4")
         XCTAssertEqual(late.status, .notFound, "by the clock, before the watcher's next round")
         XCTAssertFalse(body(late).contains("PrivateKey"))
         XCTAssertEqual(session.wireGuardPeers.count, 1)
@@ -1995,7 +2043,7 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(letIn, [])
         session.syncWithHotspot() // tries again
         XCTAssertEqual(letIn, [])
-        XCTAssertEqual(page.ask(.config).status, .notFound)
+        XCTAssertEqual(page.ask(.config()).status, .notFound)
 
         let relaunched = FakeServer()
         let again = HotspotSession(devices: WireGuardDevices(secrets: secrets), server: relaunched, keepAlive: FakeSound(),
@@ -2998,7 +3046,7 @@ final class HotspotSessionTests: XCTestCase {
         session.syncWithHotspot()
         session.openAddWindow(replacing: pc.id)
         let ready = try XCTUnwrap(session.wireGuardReady)
-        let download = page.ask(.config)
+        let download = page.ask(.config())
         XCTAssertEqual(download.status, .ok)
         XCTAssertTrue(download.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-iPad.conf\""))
         XCTAssertEqual(session.wireGuardPeers.map(\.id), [pc.id])
@@ -3015,12 +3063,12 @@ final class HotspotSessionTests: XCTestCase {
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow()
-        let first = page.ask(.config)
+        let first = page.ask(.config(nonce: "a"))
         XCTAssertTrue(first.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-Device.conf\""))
         session.closeAddWindow()
         session.openAddWindow(replacing: ipad.id)
         let ready = try XCTUnwrap(session.wireGuardReady)
-        let second = page.ask(.config)
+        let second = page.ask(.config(nonce: "a"))
         XCTAssertTrue(second.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-iPad.conf\""), "the iPad's new config")
         XCTAssertEqual(session.wireGuardPeers.first { $0.id == ipad.id }?.publicKey, ready.publicKey, "the iPad took the new key")
     }
@@ -3034,12 +3082,12 @@ final class HotspotSessionTests: XCTestCase {
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow(replacing: ipad.id)
-        let first = page.ask(.config)
+        let first = page.ask(.config(nonce: "a"))
         XCTAssertTrue(first.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-iPad.conf\""))
         session.closeAddWindow()
         session.openAddWindow()
         let ready = try XCTUnwrap(session.wireGuardReady)
-        let second = page.ask(.config)
+        let second = page.ask(.config(nonce: "a"))
         XCTAssertTrue(second.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-Device.conf\""), "a new device's config")
         XCTAssertNotEqual(second.body, first.body)
         XCTAssertEqual(session.wireGuardPeers.count, 2, "listed next to the iPad")
@@ -3090,7 +3138,7 @@ final class HotspotSessionTests: XCTestCase {
         session.openAddWindow(replacing: first.id)
         let ready = try XCTUnwrap(session.wireGuardReady)
         let before = server.setups.count
-        XCTAssertEqual(page.ask(.config).status, .ok)
+        XCTAssertEqual(page.ask(.config()).status, .ok)
         XCTAssertEqual(session.wireGuardPeers.first { $0.id == first.id }?.address, ready.address, "claimed")
         try assertLeftBeforeTaken(first.address, since: before)
     }
