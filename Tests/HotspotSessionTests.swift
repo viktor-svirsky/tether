@@ -42,8 +42,8 @@ final class HotspotSessionTests: XCTestCase {
     /// test's instance before running the first, so an initializer would empty it only once.
     private let noteDefaults = UserDefaults(suiteName: "HotspotSessionTests.notes")!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         noteDefaults.removePersistentDomain(forName: "HotspotSessionTests.notes")
     }
     private var now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -52,7 +52,7 @@ final class HotspotSessionTests: XCTestCase {
 
     /// `saved` is a setup already in the Keychain at launch.
     private func makeSession(sceneActive: Bool = true, locked: Bool = false, saved: WireGuardSetup? = nil,
-                             cellular: @escaping () -> String = { "" }, log: @escaping @MainActor (String) -> Void = { _ in }) {
+                             cellular: @escaping @MainActor () -> String = { "" }, log: @escaping @MainActor (String) -> Void = { _ in }) {
         server = FakeServer()
         sound = FakeSound()
         page = FakePage()

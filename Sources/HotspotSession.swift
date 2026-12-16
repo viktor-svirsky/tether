@@ -268,7 +268,7 @@ final class HotspotSession {
     /// `checkVPN` ran once, so `vpnInterface` is a reading and not the nil it starts as.
     private var vpnRead = false
     /// Settings > Only share through a VPN, read each time, like the idle stop.
-    static let onlyThroughVPNKey = "sharing.onlyThroughVPN"
+    nonisolated static let onlyThroughVPNKey = "sharing.onlyThroughVPN"
     /// The switch as `checkVPN` last read it, so it knows when it was turned on. Nil before the first read.
     private var onlyThroughVPNWas: Bool?
     private let onlyThroughVPN: () -> Bool
