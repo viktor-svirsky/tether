@@ -46,6 +46,10 @@ class TetherUITestCase: XCTestCase {
     /// set on a device, so there this is always false.
     var onIPhoneDuo: Bool { ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4" }
 
+    /// How far the screen's content stops short of the window's right edge: the iPhone Duo keeps its
+    /// clock in a column there, over the window, so the app lays out 64 points narrower on that side (#449).
+    var trailingInset: CGFloat { onIPhoneDuo ? 64 : 0 }
+
     // MARK: finding
 
     /// Any element with this accessibility identifier, whatever its type.
