@@ -413,6 +413,28 @@ final class ConfigPageTests: XCTestCase {
         }
     }
 
+    /// Malformed IPv6 literals aren't read as an address: a dotted part only at the very end, no
+    /// leading zeros in it, and nothing after a failed read matches a prefix.
+    func testThePACSendsMalformedIPv6LiteralsThroughTheProxy() throws {
+        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"
+        let pac = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: false)
+        for host in ["0.0.0.0::1", "::ffff:192.168.001.1", "fe80:::2", "fd00::1::2", "1.2.3.4:ffff::"] {
+            XCTAssertEqual(try findProxy(pac, host), proxy, host)
+        }
+    }
+
+    /// Windows runs a PAC in JScript, which is ES3. A short list of newer syntax and methods none of
+    /// the scripts uses: a blacklist, not a proof that every runtime accepts them.
+    func testThePACUsesNoneOfTheNewerSyntaxOnAShortList() {
+        for pac in [ConfigPage.pac(proxy: "172.20.10.1", own: ["172.20.10.1", "2607:fb91::1"]),
+                    ConfigPage.pac(proxy: "2607:fb91::1", localNetworks: true), ConfigPage.pac(proxy: nil)] {
+            let script = String(decoding: pac.body, as: UTF8.self)
+            for modern in ["let ", "const ", "=>", "`", ".endsWith", ".startsWith", ".includes", ".trim", ".padStart", ".repeat("] {
+                XCTAssertFalse(script.contains(modern), modern)
+            }
+        }
+    }
+
     func testThePACsURLIsOnThePagesAddress() {
         XCTAssertEqual(ConfigPage.pacURL(host: "172.20.10.1"), "http://172.20.10.1/proxy.pac")
         XCTAssertEqual(ConfigPage.pacURL(host: "2607:fb91::1"), "http://[2607:fb91::1]/proxy.pac")

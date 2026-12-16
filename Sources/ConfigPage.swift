@@ -200,12 +200,13 @@ enum ConfigPage {
         return pacResponse(#"""
         // Tether's proxy on the iPhone's hotspot. Devices go direct on any other network.
         var own = [\#(own)];
-        function part(s) {
+        function part(s, end) {
           var out = [], t, k, m;
           if (s == "") return out;
           t = s.split(":");
           for (k = 0; k < t.length; k++) {
-            if (k == t.length - 1 && (m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(t[k]))) {
+            if (end && k == t.length - 1 && (m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(t[k]))) {
+              if (/(^|\.)0\d/.test(t[k])) return null;
               if (parseInt(m[1], 10) > 255 || parseInt(m[2], 10) > 255 || parseInt(m[3], 10) > 255 || parseInt(m[4], 10) > 255) return null;
               out.push(parseInt(m[1], 10) * 256 + parseInt(m[2], 10));
               out.push(parseInt(m[3], 10) * 256 + parseInt(m[4], 10));
@@ -222,8 +223,8 @@ enum ConfigPage {
           if (i >= 0) s = s.substring(0, i);
           j = s.indexOf("::");
           if (j >= 0 && s.indexOf("::", j + 1) >= 0) return null;
-          a = part(j >= 0 ? s.substring(0, j) : s);
-          b = j >= 0 ? part(s.substring(j + 2)) : [];
+          a = part(j >= 0 ? s.substring(0, j) : s, j < 0);
+          b = j >= 0 ? part(s.substring(j + 2), true) : [];
           if (!a || !b) return null;
           if (j < 0) return a.length == 8 ? a : null;
           if (a.length + b.length > 7) return null;
@@ -234,7 +235,9 @@ enum ConfigPage {
           var h = host.toLowerCase(), m, a, b, w, k;
           if (h.charAt(0) == "[") h = h.substring(1, h.length - 1);
           if (h.charAt(h.length - 1) == ".") h = h.substring(0, h.length - 1);
-          if (h.indexOf(":") >= 0 && (w = words(h))) {
+          if (h.indexOf(":") >= 0) {
+            // Not an address, so nothing below may match it by its start.
+            if (!(w = words(h))) return "PROXY \#(server):\#(ProxyAddress.port); DIRECT";
             if (w[0] + w[1] + w[2] + w[3] + w[4] == 0 && w[5] == 65535) {
               h = (w[6] >> 8) + "." + (w[6] & 255) + "." + (w[7] >> 8) + "." + (w[7] & 255);
             } else {

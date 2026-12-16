@@ -820,9 +820,9 @@ struct AddDeviceSheet: View {
                 .accessibilityIdentifier("add.proxy.isOn")
             ProxyPlaces()
             // A Mac sets it for its Wi-Fi, not for one network, and Windows for every network. Set to the
-            // URL, a device goes direct when nothing answers there, but any network may answer at
+            // URL, a device may go direct when nothing answers there, and any network may answer at
             // 172.20.10.1 (every iPhone's hotspot does) and what it serves sets the proxy.
-            Text("A Mac or a Windows PC keeps a server and port on other networks too, so turn the proxy off there when you leave this hotspot. Set to the URL, it goes direct on another network, but it follows whatever that network serves at the address, so remove it on networks you don't trust.")
+            Text("A Mac or a Windows PC keeps a server and port on other networks too, so turn the proxy off there when you leave this hotspot. Set to the URL, it may go direct here while the proxy is off. On another network it follows whatever that network serves at the address, so remove it on networks you don't trust.")
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("add.proxy.turnOff")
