@@ -62,26 +62,26 @@ final class ConfigPageServerTests: XCTestCase {
         let page = text(await exchange(Data("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8), port: port))
         XCTAssertTrue(page.hasPrefix("HTTP/1.1 200 OK\r\n"), page)
         XCTAssertTrue(page.hasSuffix("</html>\n"), "the whole body arrives before the close")
-        let config = text(await exchange(Data("GET \(ConfigPage.downloadPath) HTTP/1.1\r\n\r\n".utf8), port: port))
+        let config = text(await exchange(Data("GET \(ConfigPage.downloadPath(nonce: "a1b2")) HTTP/1.1\r\n\r\n".utf8), port: port))
         XCTAssertTrue(config.hasSuffix("\r\n\r\n[Interface]\n"), config)
-        XCTAssertEqual(asked.map(\.0), [.page, .config])
+        XCTAssertEqual(asked.map(\.0), [.page, .config(nonce: "a1b2")])
         XCTAssertEqual(asked.map(\.1), ["127.0.0.1", "127.0.0.1"], "who asked, for the log")
     }
 
     /// A page that pointed its own name at this address sends that name as Host, and gets a 400 (#158).
     func testAForeignHostGetsA400OverTheWire() async throws {
         let port = try await listen()
-        let reply = text(await exchange(Data("GET \(ConfigPage.downloadPath) HTTP/1.1\r\nHost: evil.example\r\n\r\n".utf8), port: port))
+        let reply = text(await exchange(Data("GET \(ConfigPage.downloadPath(nonce: "a1b2")) HTTP/1.1\r\nHost: evil.example\r\n\r\n".utf8), port: port))
         XCTAssertTrue(reply.hasPrefix("HTTP/1.1 400 Bad Request"), reply)
     }
 
     func testARequestInPiecesIsAnsweredOnceWhole() async throws {
         let port = try await listen()
         // One send, but the head is only complete at the end: the server must wait for all of it.
-        let head = "GET \(ConfigPage.downloadPath) HTTP/1.1\r\n" + String(repeating: "X-Pad: 1234567890\r\n", count: 200) + "\r\n"
+        let head = "GET \(ConfigPage.downloadPath(nonce: "a1b2")) HTTP/1.1\r\n" + String(repeating: "X-Pad: 1234567890\r\n", count: 200) + "\r\n"
         let reply = text(await exchange(Data(head.utf8), port: port))
         XCTAssertTrue(reply.hasPrefix("HTTP/1.1 200 OK"), reply)
-        XCTAssertEqual(asked.map(\.0), [.config])
+        XCTAssertEqual(asked.map(\.0), [.config(nonce: "a1b2")])
     }
 
     func testAHeadOver8KBIsRefused() async throws {

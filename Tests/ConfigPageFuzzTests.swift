@@ -21,10 +21,10 @@ final class ConfigPageFuzzTests: XCTestCase {
     func testAnyRequestIsReadWithoutACrash() {
         let seeds = [
             "GET / HTTP/1.1\r\nHost: 172.20.10.1\r\nUser-Agent: Mozilla/5.0\r\nAccept: */*\r\n\r\n",
-            "GET \(ConfigPage.downloadPath) HTTP/1.1\r\nHost: [fe80::1%bridge100]:80\r\n\r\n",
+            "GET \(ConfigPage.downloadPath(nonce: "0123456789abcdef")) HTTP/1.1\r\nHost: [fe80::1%bridge100]:80\r\n\r\n",
             "HEAD /Tether.conf?t=0 HTTP/1.0\r\nhost: 172.20.10.1:80\r\n\r\n",
         ].map { Array($0.utf8) }
-        let pieces = ["GET", "HEAD", " ", "/", "?", "#", "&", "t=", ":", "[", "]", "%", "\r\n", "Host:", "HTTP/1.",
+        let pieces = ["GET", "HEAD", " ", "/", "?", "#", "&", "t=", "n=", ":", "[", "]", "%", "\r\n", "Host:", "HTTP/1.",
                       "fe80::1", "172.20.10.1", "\u{0}", "é"].map { Array($0.utf8) } + [[0xFF], [0xC3]]
         var random = Seeded(state: 157)
         for i in 0..<100_000 {
@@ -42,8 +42,14 @@ final class ConfigPageFuzzTests: XCTestCase {
             if text?.contains("\r\n") != true {
                 XCTAssertEqual(request, .malformed, "iteration \(i)")
             }
-            if request == .config || request == .configHead {
+            switch request {
+            case let .config(nonce), let .configHead(nonce):
                 XCTAssertTrue(text?.contains("t=\(ConfigPage.token)") == true, "iteration \(i): a config without the token")
+                if let nonce {
+                    XCTAssertFalse(nonce.isEmpty, "iteration \(i)")
+                    XCTAssertTrue(text?.contains("n=\(nonce)") == true, "iteration \(i): a code that wasn't sent")
+                }
+            default: break
             }
         }
     }
