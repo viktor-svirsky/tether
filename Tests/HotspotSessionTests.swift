@@ -2359,13 +2359,13 @@ final class HotspotSessionTests: XCTestCase {
         shareInTheBackground()
         XCTAssertTrue(session.sharing)
         battery.percent = 15
-        XCTAssertTrue(session.refuseStartAtLowBattery())
+        XCTAssertEqual(session.refuseStartAtLowBattery(), BelowBatteryStop(percent: 15, level: .twenty), "what it was refused for")
         XCTAssertFalse(session.sharing)
         XCTAssertFalse(server.running)
         XCTAssertFalse(sound.playing)
         XCTAssertEqual(session.idleStopped?.lowBattery, .twenty)
         battery.charging = true
-        XCTAssertFalse(session.refuseStartAtLowBattery(), "charging, it isn't refused")
+        XCTAssertNil(session.refuseStartAtLowBattery(), "charging, it isn't refused")
     }
 
     /// Start Tether would share and the next round stop again, so it doesn't start (#311).
@@ -2390,6 +2390,75 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(session.sharing)
         XCTAssertTrue(server.running)
         XCTAssertTrue(sound.playing)
+    }
+
+    // MARK: Stopping when unplugged (#362)
+
+    /// Unplugging stops sharing in the background, whatever the percent, says it was unplugged, and
+    /// keeps the note for Home.
+    func testSharingStopsWhenUnpluggedInTheBackground() {
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 100, charging: true)
+        shareInTheBackground()
+        XCTAssertTrue(session.sharing, "charging")
+        battery.charging = false
+        now = minutes(1)
+        session.watch()
+        XCTAssertFalse(session.sharing)
+        XCTAssertFalse(server.running)
+        XCTAssertFalse(sound.playing, "so iOS suspends Tether")
+        XCTAssertEqual(session.idleStopped, IdleStopped(at: minutes(1), after: .never, lowBattery: .unplugged, batteryPercent: 100))
+        XCTAssertEqual(session.lastStop, LastStop(at: minutes(1), reason: .unplugged))
+        XCTAssertEqual(LastStop.load(from: noteDefaults), LastStop(at: minutes(1), reason: .unplugged))
+        let state = session.shortcutState()
+        XCTAssertTrue(state.lowBattery && state.unplugged, "Is Tether Sharing? says why")
+    }
+
+    /// On screen nothing stops, but the main screen says it will.
+    func testUnpluggedOnScreenDoesNotStopButSaysItWill() {
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 90, charging: false)
+        makeSession()
+        address = hotspot
+        session.watch()
+        XCTAssertTrue(session.sharing)
+        XCTAssertEqual(session.belowBatteryStop, BelowBatteryStop(percent: 90, level: .unplugged))
+        battery.charging = true
+        session.watch()
+        XCTAssertNil(session.belowBatteryStop, "charging")
+    }
+
+    /// The restart: a Shortcuts automation on When Charger Is Connected runs Start Tether. Unplugged
+    /// it's refused, as it would stop again; on the charger it shares again.
+    func testStartTetherSharesAgainOnceThePhoneIsPluggedIn() {
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: false)
+        shareInTheBackground()
+        XCTAssertEqual(session.idleStopped?.lowBattery, .unplugged)
+        XCTAssertEqual(session.refuseStartAtLowBattery(), BelowBatteryStop(percent: 70, level: .unplugged))
+        XCTAssertFalse(session.sharing)
+        battery.charging = true
+        now = minutes(3)
+        XCTAssertNil(session.refuseStartAtLowBattery(), "plugged in")
+        XCTAssertTrue(session.wake(byYou: true), "the sound plays, so iOS keeps Tether running")
+        XCTAssertTrue(session.sharing)
+        XCTAssertTrue(server.running)
+        XCTAssertNil(session.idleStopped)
+        session.watch()
+        XCTAssertTrue(session.sharing, "stays sharing on the charger")
+    }
+
+    /// iOS may have ended Tether since the stop: the automation launches it straight into the
+    /// background, on the charger, and Start Tether shares.
+    func testStartTetherOnTheChargerSharesAfterARelaunch() {
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: true)
+        makeSession(sceneActive: false)
+        address = hotspot
+        XCTAssertNil(session.refuseStartAtLowBattery())
+        session.wake(byYou: true)
+        session.watch()
+        XCTAssertTrue(session.sharing)
     }
 
     // MARK: Only share through a VPN

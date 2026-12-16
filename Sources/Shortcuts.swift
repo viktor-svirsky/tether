@@ -8,13 +8,13 @@ import AppIntents
 struct StartTetherIntent: AppIntent {
     static let title: LocalizedStringResource = "Start Tether"
     static let description = IntentDescription(
-        "Wakes Tether in the background, the same as opening it. It shares as soon as a device joins Personal Hotspot in the next 10 minutes. Put it after Set Personal Hotspot.")
+        "Wakes Tether in the background, the same as opening it. It shares as soon as a device joins Personal Hotspot in the next 10 minutes. Put it after Set Personal Hotspot, or in an automation for When Charger Is Connected.")
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
         let model = Model.shared
-        // It would share, and the next round stop at the battery level again (#311).
-        if model.refuseStartAtLowBattery() { return .result(value: false, dialog: "\(ShortcutReply.lowBatteryStart)") }
+        // It would share, and the next round stop at the battery level, or unplugged, again (#311, #362).
+        if let refused = model.refuseStartAtLowBattery() { return .result(value: false, dialog: "\(refused)") }
         let keptAlive = model.wake()
         let state = model.shortcutState()
         return .result(value: state.sharing, dialog: "\(ShortcutReply.start(state, keptAlive: keptAlive))")

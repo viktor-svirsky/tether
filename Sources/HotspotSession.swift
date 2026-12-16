@@ -472,18 +472,19 @@ final class HotspotSession {
     }
 
     /// Start Tether below the battery level, not charging, with Tether in the background: it would
-    /// share, and the next round stop again, so the action says why instead (#311). On screen, even
-    /// behind Siri or Control Center, nothing stops, so it isn't refused. Read now: a launch for the
-    /// action has had no round.
+    /// share, and the next round stop again, so the action says why instead (#311). At When unplugged
+    /// (#362) it shares once charging, from an automation on When Charger Is Connected, say. On
+    /// screen, even behind Siri or Control Center, nothing stops, so it isn't refused. Read now: a
+    /// launch for the action has had no round.
     var startRefusedAtLowBattery: Bool { inBackground && readBelowBatteryStop() != nil }
 
     /// Start Tether, refused as `startRefusedAtLowBattery` says. A session still sharing, the battery
     /// gone below the level since the last round, stops now as that round would, so the action's
-    /// reply that sharing stopped is true. Says whether it was refused.
-    func refuseStartAtLowBattery() -> Bool {
-        guard startRefusedAtLowBattery else { return false }
+    /// reply that sharing stopped is true. The reading it was refused for, nil when it wasn't.
+    func refuseStartAtLowBattery() -> BelowBatteryStop? {
+        guard startRefusedAtLowBattery else { return nil }
         stopAtLowBattery()
-        return true
+        return belowBatteryStop
     }
 
     /// Plays the silent sound while the hotspot is on, and for a while after it goes, see
@@ -753,7 +754,7 @@ final class HotspotSession {
         let proxyInUse = proxy.map { ProxyStatus($0, stats: proxyStats, hotspotOn: running, keptOut: blockedWithoutVPN, onlyFamily: vpnOnlyFamily).inUse } ?? false
         return ShortcutReply.State(running: running, connected: connected.count, problem: wireGuardProblem, proxyInUse: proxyInUse,
                                    idleStopped: idleStopped != nil, stoppedByYou: idleStopped?.byYou == true,
-                                   lowBattery: idleStopped?.lowBattery != nil,
+                                   lowBattery: idleStopped?.lowBattery != nil, unplugged: idleStopped?.lowBattery == .unplugged,
                                    keptAlive: !running || keepAlive.sounding, blockedWithoutVPN: blockedWithoutVPN)
     }
 
