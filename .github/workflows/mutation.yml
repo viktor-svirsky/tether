@@ -24,7 +24,8 @@ on:
         type: choice
         options: ["1", "2"]
         default: "2"
-  # Only while the workflow is new: the pull request that changes it runs it once with the defaults.
+  # Only while the workflow is new: a pull request that changes it runs it with the defaults, again at
+  # each push to it. To come out once a hosted run has shown how long the jobs take.
   pull_request:
     paths:
       - .github/workflows/mutation.yml
@@ -48,7 +49,7 @@ env:
 
 jobs:
   swift:
-    name: Swift
+    name: Mutation, Swift
     if: inputs.tools != 'go'
     runs-on: macos-26
     permissions:
@@ -110,6 +111,14 @@ jobs:
             --timeout 120 --build-timeout 600 --no-cache --timing \
             --output "$out/swift-report.json" --markdown-output "$out/swift-summary.md"
           [[ -s $out/swift-report.json ]] || { echo "::error::swift-mutation-testing wrote no report"; exit 1; }
+          # The exclusions name Sources/*.swift only: fail if the tool went further, into a folder.
+          python3 - "$out/swift-report.json" "${files[@]}" <<'EOF'
+          import json, sys
+          extra = [p for p in json.load(open(sys.argv[1]))["files"] if not any(p.endswith("/" + f) or p == f for f in sys.argv[2:])]
+          if extra:
+              print(f"::error::Mutated files that weren't picked: {', '.join(extra)}")
+              sys.exit(1)
+          EOF
       - name: Summary
         if: always()
         run: |
@@ -142,12 +151,12 @@ jobs:
 
   # Gremlins only runs on macOS here: the server uses Darwin-only syscalls, so it doesn't build on Linux.
   go:
-    name: Go server
+    name: Mutation, Go server
     if: inputs.tools != 'swift'
     runs-on: macos-26
     permissions:
       contents: read
-    timeout-minutes: 30 # an estimate: about 3 minutes of coverage, 3 to map the tests, then the mutants
+    timeout-minutes: 60 # about 3 minutes of coverage, 3 to map the tests, then the mutants at up to 5 minutes each; to set from the first hosted run
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -199,11 +208,23 @@ jobs:
           echo "Mutating ${files[*]}"
           out=$RUNNER_TEMP/mutation
           mkdir -p "$out"
-          gremlins unleash --workers "$GO_WORKERS" --test-selection --confirm-kills=1 \
+          # --timeout-max: a mutant that loops would otherwise get 5 times the whole suite's time.
+          gremlins unleash --workers "$GO_WORKERS" --test-selection --confirm-kills=1 --timeout-max 5m \
             "${exclude[@]}" --output "$out/go-report.json" .
           [[ -s $out/go-report.json ]] || { echo "::error::Gremlins wrote no report"; exit 1; }
-          total=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["mutants_total"])' "$out/go-report.json")
-          (( total > 0 )) || { echo "::error::Gremlins found no mutant in ${files[*]}"; exit 1; }
+          # Tested, not the total: skipped and uncovered mutants count in the total without a test run.
+          # The exclusions name WireGuard/*.go only: fail if Gremlins went into a folder.
+          python3 - "$out/go-report.json" "${files[@]}" <<'EOF'
+          import json, os, sys
+          r = json.load(open(sys.argv[1]))
+          extra = [f["file_name"] for f in r["files"] if f["mutations"] and os.path.basename(f["file_name"]) not in sys.argv[2:]]
+          if extra:
+              print(f"::error::Mutated files that weren't picked: {', '.join(extra)}")
+              sys.exit(1)
+          if not r["verdict"]["tested"]:
+              print(f"::error::Gremlins tested no mutant in {' '.join(sys.argv[2:])}")
+              sys.exit(1)
+          EOF
       - name: Summary
         if: always()
         run: |
@@ -215,7 +236,8 @@ jobs:
           print("### Go mutation testing\n")
           print(f"{r['mutants_total']} mutants: {r['mutants_killed']} killed, {r['mutants_lived']} survived, "
                 f"{r['mutants_timed_out'] + r['mutants_run_timed_out']} timed out, {r['mutants_not_viable']} didn't compile, "
-                f"{r['mutants_errored']} errored, {r['mutants_flaky']} flaky, {r['mutants_not_covered']} not run by any test.\n")
+                f"{r['mutants_errored']} errored, {r['mutants_flaky']} flaky, {r['mutants_not_covered']} not run by any test, "
+                f"{r['mutants_skipped']} skipped.\n")
           left = [(f["file_name"], m) for f in r["files"] for m in f["mutations"] if m["status"] in ("LIVED", "NOT COVERED")]
           left.sort(key=lambda fm: (fm[0], fm[1]["line"]))
           for name, m in left[:20]:
