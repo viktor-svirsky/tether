@@ -14,10 +14,36 @@ final class ConfigPageHandlerTests: XCTestCase {
 
     private func inputs(letIn: Bool = true, onScreen: Bool = true, noReady: Bool = false,
                         host: String? = "172.20.10.1", config: String? = nil, stale: [StaleConfig] = [],
-                        live: [String] = [], at: Date? = nil) -> ConfigPageHandler.Inputs {
+                        live: [String] = [], hosts: [String] = ["172.20.10.1", "2001:db8::1"], proxyOn: Bool = false,
+                        localNetworks: Bool = false, at: Date? = nil) -> ConfigPageHandler.Inputs {
         ConfigPageHandler.Inputs(letIn: letIn, onScreen: onScreen, ready: noReady ? nil : ready, host: host,
-                                 config: config ?? self.config, stale: stale, hosts: ["172.20.10.1", "2001:db8::1"], now: at ?? start,
-                                 live: live)
+                                 config: config ?? self.config, stale: stale, hosts: hosts, now: at ?? start,
+                                 live: live, proxyOn: proxyOn, localNetworks: localNetworks)
+    }
+
+    /// The PAC (#346) holds no key, only where the proxy is, so it's answered whatever the add window
+    /// and the screen: a Mac or a Windows PC fetches it again by itself at each network change. It
+    /// names the proxy on the address the request came in on, IPv4 or IPv6.
+    func testThePACNamesTheProxyWhereTheRequestCameIn() {
+        let handler = ConfigPageHandler()
+        for (letIn, onScreen) in [(false, false), (true, true), (true, false)] {
+            let on = inputs(letIn: letIn, onScreen: onScreen, proxyOn: true)
+            XCTAssertEqual(handler.answer(.pac, from: "172.20.10.3", on), .answer(ConfigPage.pac(proxy: "172.20.10.1")))
+            XCTAssertEqual(handler.answer(.pacHead, from: "172.20.10.3", on), .answer(ConfigPage.pac(proxy: "172.20.10.1").forHead))
+            XCTAssertEqual(handler.answer(.pac, from: "2001:db8::5", on), .answer(ConfigPage.pac(proxy: "2001:db8::1")))
+            XCTAssertEqual(handler.answer(.pac, from: "fe80::5%bridge100", on), .answer(ConfigPage.pac(proxy: "2001:db8::1")))
+        }
+        XCTAssertEqual(handler.answer(.pac, from: "172.20.10.3", inputs(proxyOn: true, localNetworks: true)),
+                       .answer(ConfigPage.pac(proxy: "172.20.10.1", localNetworks: true)))
+        XCTAssertEqual(handler.answer(.pac, from: "fe80::5%bridge100", inputs(hosts: ["172.20.10.1"], proxyOn: true)),
+                       .answer(ConfigPage.pac(proxy: nil)), "no proxy of its family to name")
+    }
+
+    /// Off, it says DIRECT, not 404: a device left on the PAC keeps its internet.
+    func testWithTheProxyOffThePACGoesDirect() {
+        let handler = ConfigPageHandler()
+        XCTAssertEqual(handler.answer(.pac, from: "172.20.10.3", inputs(localNetworks: true)), .answer(ConfigPage.pac(proxy: nil)))
+        XCTAssertEqual(handler.answer(.pacHead, from: "2001:db8::5", inputs()), .answer(ConfigPage.pac(proxy: nil).forHead))
     }
 
     func testThePageSaysWhatsMissing() {

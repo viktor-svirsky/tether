@@ -1,8 +1,9 @@
 import Foundation
 
 /// What the config page answers. It hands out the config only while the add window is open and
-/// Tether is on screen, the same as the QR code. A download comes back as `.download` for the
-/// session to save, see `HotspotSession.pageResponse`. A HEAD adds nothing. It keeps the last download, so the same device asking again soon gets the same config:
+/// Tether is on screen, the same as the QR code. The proxy's PAC (#346), which holds no key, at any
+/// time. A download comes back as `.download` for the session to save, see
+/// `HotspotSession.pageResponse`. A HEAD adds nothing. It keeps the last download, so the same device asking again soon gets the same config:
 /// a browser or download manager that fetches twice mustn't list a second device.
 struct ConfigPageHandler {
     /// What the session knows for this request.
@@ -26,6 +27,10 @@ struct ConfigPageHandler {
         /// tunnel, so a device asks from there. Devices behind one router share it, and go out
         /// through the router's tunnel.
         var live: [String] = []
+        /// The proxy is on, paused or not: the PAC names it, see `ConfigPage.pac`.
+        var proxyOn = false
+        /// The devices reach the iPhone's local networks, see `LocalNetworks`.
+        var localNetworks = false
     }
 
     enum Decision: Equatable {
@@ -80,6 +85,12 @@ struct ConfigPageHandler {
             }
             return .download(ready, host: host, config: config)
         case .configWithoutToken: return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, status: .notFound))
+        case .pac, .pacHead:
+            // Where the request came in: one listener for each family (`HotspotSession.boundHosts`).
+            let v6 = (address ?? client).contains(":")
+            let proxy = inputs.proxyOn ? inputs.hosts.first { $0.contains(":") == v6 } : nil
+            let pac = ConfigPage.pac(proxy: proxy, localNetworks: inputs.localNetworks)
+            return .answer(request == .pacHead ? pac.forHead : pac)
         case .notFound: return .answer(ConfigPage.notFound)
         case .notGet: return .answer(ConfigPage.notGet)
         case .malformed: return .answer(ConfigPage.malformed)

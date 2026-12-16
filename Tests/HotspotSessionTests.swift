@@ -1708,6 +1708,42 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(page.ask(.config).status, .ok)
     }
 
+    /// The PAC (#346) is answered while sharing, with Add a device closed and Tether in the background:
+    /// a Mac or a Windows PC set to it fetches it again by itself at each network change. It follows
+    /// the proxy's switch and the local networks setting at each request. Paused, it still names the
+    /// proxy: going direct would carry the device's data as hotspot data, which the pause stops.
+    func testThePageServesThePACInTheBackgroundWhileTheProxyIsOn() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.leftScreen()
+        session.syncWithHotspot()
+        XCTAssertTrue(page.running, "the page listens in the background")
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: nil), "off: a device left on it goes direct")
+        XCTAssertTrue(session.setProxy(on: true))
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot))
+        XCTAssertEqual(page.ask(.pacHead), ConfigPage.pac(proxy: hotspot).forHead)
+        blockLocal = false
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, localNetworks: true))
+        session.pauseWireGuardDevice(try XCTUnwrap(session.proxy?.id))
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, localNetworks: true), "paused")
+        XCTAssertTrue(session.wireGuardPeers.isEmpty, "nothing added")
+        XCTAssertTrue(session.setProxy(on: false))
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: nil))
+    }
+
+    /// On an IPv6-only carrier a Mac fetches the PAC at the IPv6 address, and gets the proxy there.
+    func testOnAnIPv6HotspotThePACNamesTheProxyOfTheRequestsFamily() {
+        ipv6Only = true
+        makeSession()
+        let v6 = "2607:fb91:88a2:e822:2c2a:d4de:6d26:71e2"
+        address = v6
+        session.syncWithHotspot()
+        XCTAssertTrue(session.setProxy(on: true))
+        XCTAssertEqual(page.ask(.pac, from: "2607:fb91:88a2:e822::5"), ConfigPage.pac(proxy: v6))
+        XCTAssertEqual(page.ask(.pac, from: "172.20.10.3"), ConfigPage.pac(proxy: hotspot), "a Windows PC there takes IPv4")
+    }
+
     func testADownloadThatCantBeSavedGivesNothing() {
         var logged: [String] = []
         makeSession(log: { logged.append($0) })

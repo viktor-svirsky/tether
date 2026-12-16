@@ -1395,7 +1395,8 @@ final class HotspotSession {
         let inputs = ConfigPageHandler.Inputs(letIn: readyLetIn, onScreen: sceneActive, ready: ready, host: host,
                                               config: ready.flatMap { wireGuardConfig(for: $0, host: host) },
                                               stale: snap.recentStale, hosts: boundHosts, now: now,
-                                              live: live.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) })
+                                              live: live.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) },
+                                              proxyOn: devices.setup.proxy?.on == true, localNetworks: !blockLocal())
         switch pageHandler.answer(request, from: client, inputs) {
         case let .answer(response):
             return response

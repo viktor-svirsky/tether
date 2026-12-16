@@ -2,8 +2,9 @@ import Foundation
 
 /// The page on the hotspot that gives the next device its config, for a device that can't scan the
 /// QR code: a laptop opens http://172.20.10.1, or the iPhone's IPv6 address on an IPv6-only hotspot
-/// (see `Interfaces.hotspotAddress`), and downloads it. ConfigPageServer.swift listens,
-/// HotspotSession decides what it hands out. Foundation only, so `swift test` covers it.
+/// (see `Interfaces.hotspotAddress`), and downloads it. It serves the proxy's PAC too, see `pac`.
+/// ConfigPageServer.swift listens, HotspotSession decides what it hands out. Foundation only, so
+/// `swift test` covers it.
 enum ConfigPage {
     /// 80, so the address is only the IP. The rule against listening below 1024 is macOS's, iOS
     /// never had it.
@@ -14,6 +15,8 @@ enum ConfigPage {
     /// can't read the page for this (#158). New with each launch, like the page's code window.
     static let token = (0..<16).map { _ in String("0123456789abcdef".randomElement()!) }.joined()
     static var downloadPath: String { "\(configPath)?t=\(token)" }
+    /// The proxy auto-config file, see `pac`.
+    static let pacPath = "/proxy.pac"
 
     /// The address to type, without the port when it's 80.
     static func url(host: String, port: UInt16 = port) -> String {
@@ -35,6 +38,8 @@ enum ConfigPage {
         /// A GET of the config without the page's token: it gets the page, with a 404 so a
         /// download tool doesn't save it as the config.
         case configWithoutToken
+        /// The proxy auto-config file (#346), see `ConfigPage.pac`.
+        case pac, pacHead
 
         /// `hosts`: where the page listens, see `HotspotSession.boundHosts`.
         init(_ head: Data, hosts: [String]) {
@@ -61,6 +66,7 @@ enum ConfigPage {
             let target = parts[1]
             switch target.prefix(while: { $0 != "?" && $0 != "#" }) {
             case "/": self = head ? .pageHead : .page
+            case Substring(ConfigPage.pacPath): self = head ? .pacHead : .pac
             case Substring(ConfigPage.configPath):
                 let query = target.drop { $0 != "?" }.dropFirst().prefix { $0 != "#" }
                 let tokened = query.split(separator: "&").contains { $0 == "t=\(ConfigPage.token)" }
@@ -165,6 +171,55 @@ enum ConfigPage {
         Response(status: .ok, contentType: "application/octet-stream",
                  extraHeaders: ["Content-Disposition: attachment; filename=\"\(fileName)\""], body: Data(text.utf8))
     }
+
+    /// The proxy auto-config file (#346), the one field a Mac, a Windows PC, an iPhone or Android takes
+    /// in place of the server and port. It names the proxy at `proxy`, the address the request came in
+    /// on (nil while the proxy is off), with DIRECT after it: a device that left the hotspot with the
+    /// file still cached goes direct once the proxy doesn't answer. Names only the device's own network
+    /// knows, and addresses on it, go direct, and so do the private ranges while the local networks are
+    /// blocked, which the proxy would refuse (localNets in WireGuard/local.go). Plain string checks, not
+    /// isInNet, which looks the name up, and JavaScript old enough for any PAC runtime.
+    static func pac(proxy: String?, localNetworks: Bool = false) -> Response {
+        guard let proxy else {
+            return pacResponse("""
+            // Tether's proxy is off.
+            function FindProxyForURL(url, host) {
+              return "DIRECT";
+            }
+
+            """)
+        }
+        let server = proxy.contains(":") ? "[\(proxy)]" : proxy
+        let private6 = localNetworks ? "" : #"\#n    if (/^f[cd][0-9a-f]{2}:/.test(h)) return "DIRECT";"#
+        let private4 = localNetworks ? "" : #"\#n    if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) return "DIRECT";"#
+        return pacResponse(#"""
+        // Tether's proxy on the iPhone's hotspot. Devices go direct on any other network.
+        function FindProxyForURL(url, host) {
+          var h = host.toLowerCase(), m, a, b;
+          if (h.charAt(0) == "[") h = h.substring(1, h.length - 1);
+          if (h.charAt(h.length - 1) == ".") h = h.substring(0, h.length - 1);
+          if (h.indexOf(":") >= 0) {
+            if (h == "::1" || /^fe[89ab][0-9a-f]:/.test(h)) return "DIRECT";\#(private6)
+          } else if ((m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h))) {
+            a = parseInt(m[1], 10);
+            b = parseInt(m[2], 10);
+            if (a == 127 || (a == 169 && b == 254)) return "DIRECT";
+            if (a == 172 && b == 20 && parseInt(m[3], 10) == 10 && parseInt(m[4], 10) < 16) return "DIRECT";\#(private4)
+          } else if (h.indexOf(".") < 0 || /\.local$/.test(h)) {
+            return "DIRECT";
+          }
+          return "PROXY \#(server):\#(ProxyAddress.port); DIRECT";
+        }
+
+        """#)
+    }
+
+    private static func pacResponse(_ script: String) -> Response {
+        Response(status: .ok, contentType: "application/x-ns-proxy-autoconfig", body: Data(script.utf8))
+    }
+
+    /// Where a device fetches the PAC: the page's address on `host`.
+    static func pacURL(host: String) -> String { url(host: host) + pacPath }
 
     /// What the page says.
     enum State {

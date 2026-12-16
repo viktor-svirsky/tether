@@ -1,3 +1,4 @@
+import JavaScriptCore
 import XCTest
 @testable import TetherCore
 
@@ -23,6 +24,12 @@ final class ConfigPageTests: XCTestCase {
             ("HEAD /Tether.conf?t=\(ConfigPage.token) HTTP/1.1\r\n\r\n", .configHead, #line),
             ("GET /Tether-Mac.conf?t=\(ConfigPage.token) HTTP/1.1\r\n\r\n", .notFound, #line), // the old link for a Mac (#65)
             ("HEAD /favicon.ico HTTP/1.1\r\n\r\n", .notFound, #line),
+            ("GET /proxy.pac HTTP/1.1\r\nHost: 172.20.10.1\r\n\r\n", .pac, #line), // #346
+            ("GET /proxy.pac?v=2 HTTP/1.1\r\n\r\n", .pac, #line),
+            ("HEAD /proxy.pac HTTP/1.1\r\n\r\n", .pacHead, #line),
+            ("GET /Proxy.pac HTTP/1.1\r\n\r\n", .notFound, #line),
+            ("GET /proxy.pac/ HTTP/1.1\r\n\r\n", .notFound, #line),
+            ("POST /proxy.pac HTTP/1.1\r\n\r\n", .notGet, #line),
             ("OPTIONS / HTTP/1.1\r\n\r\n", .notGet, #line),
             ("POST /Tether.conf HTTP/1.1\r\n\r\n", .notGet, #line),
             ("get / HTTP/1.1\r\n\r\n", .notGet, #line), // methods are case-sensitive
@@ -62,6 +69,7 @@ final class ConfigPageTests: XCTestCase {
             XCTAssertEqual(request(head, hosts: hosts), c.request, c.host ?? "none", line: c.line)
         }
         XCTAssertEqual(request("GET / HTTP/1.1\r\nhOsT:  evil.example \r\n\r\n"), .malformed, "the name is case-insensitive")
+        XCTAssertEqual(request("GET /proxy.pac HTTP/1.1\r\nHost: evil.example\r\n\r\n"), .malformed, "the PAC too")
     }
 
     /// Another site can make a browser on the hotspot fetch the download (an <img>, say), and each
@@ -129,6 +137,8 @@ final class ConfigPageTests: XCTestCase {
             (ConfigPage.notFound, "HTTP/1.1 404 Not Found"),
             (ConfigPage.notGet, "HTTP/1.1 405 Method Not Allowed"),
             (ConfigPage.malformed, "HTTP/1.1 400 Bad Request"),
+            (ConfigPage.pac(proxy: "172.20.10.1"), "HTTP/1.1 200 OK"),
+            (ConfigPage.pac(proxy: nil), "HTTP/1.1 200 OK"),
         ]
         for (response, status) in all {
             let p = try parts(response)
@@ -267,5 +277,112 @@ final class ConfigPageTests: XCTestCase {
         XCTAssertEqual(ConfigPage.url(host: "172.20.10.1", port: 8080), "http://172.20.10.1:8080")
         XCTAssertEqual(ConfigPage.url(host: "2607:fb91::1", port: 80), "http://[2607:fb91::1]")
         XCTAssertEqual(ConfigPage.url(host: "2607:fb91::1", port: 8080), "http://[2607:fb91::1]:8080")
+    }
+
+    // MARK: The PAC (#346)
+
+    /// What FindProxyForURL says for `host`, run in JavaScriptCore with none of a PAC runtime's own
+    /// functions (isPlainHostName, isInNet and the rest): the script mustn't need them, and isInNet
+    /// would look the name up, which the device can't do on its own off the hotspot.
+    private func findProxy(_ pac: ConfigPage.Response, _ host: String, file: StaticString = #filePath, line: UInt = #line) throws -> String {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript(String(decoding: pac.body, as: UTF8.self))
+        XCTAssertNil(context.exception, "the script", file: file, line: line)
+        let url = host.contains(":") ? "http://[\(host)]/" : "http://\(host)/"
+        let result = context.objectForKeyedSubscript("FindProxyForURL").call(withArguments: [url, host])
+        XCTAssertNil(context.exception, host, file: file, line: line)
+        return try XCTUnwrap(result?.toString(), file: file, line: line)
+    }
+
+    func testThePACIsAScriptNoPageCanRun() throws {
+        let p = try parts(ConfigPage.pac(proxy: "172.20.10.1"))
+        XCTAssertEqual(p.headers["Content-Type"], "application/x-ns-proxy-autoconfig")
+        XCTAssertNil(p.headers["Content-Disposition"], "the system reads it, nobody saves it")
+        let head = try parts(ConfigPage.pac(proxy: "172.20.10.1").forHead)
+        XCTAssertEqual(head.headers["Content-Length"], String(ConfigPage.pac(proxy: "172.20.10.1").body.count))
+        XCTAssertTrue(head.body.isEmpty)
+    }
+
+    /// The proxy for the internet, with DIRECT after it, so a device that left the hotspot with the
+    /// PAC still cached goes direct once the proxy doesn't answer. Names that only the device's own
+    /// network knows (a plain name, .local) and addresses on it go direct.
+    func testThePACSendsTheInternetThroughTheProxy() throws {
+        let pac = ConfigPage.pac(proxy: "172.20.10.1")
+        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"
+        let cases: [(host: String, answer: String, line: UInt)] = [
+            ("example.com", proxy, #line),
+            ("WWW.Example.COM", proxy, #line),
+            ("example.com.", proxy, #line),
+            ("93.184.216.34", proxy, #line),
+            ("2606:4700::1111", proxy, #line),
+            ("localnet.example", proxy, #line),
+            ("example.local.com", proxy, #line),
+            ("1.2.3", proxy, #line), // not an address: a name
+            ("172.32.0.1", proxy, #line), // just past 172.16.0.0/12
+            ("100.128.0.1", proxy, #line), // just past 100.64.0.0/10
+            ("198.18.0.1", proxy, #line), // a proxy app's fake addresses stay open, see local.go
+            ("printer", "DIRECT", #line),
+            ("localhost", "DIRECT", #line),
+            ("MacBook.local", "DIRECT", #line),
+            ("macbook.local.", "DIRECT", #line),
+            ("127.0.0.1", "DIRECT", #line),
+            ("172.20.10.3", "DIRECT", #line), // the hotspot itself
+            ("172.20.10.1", "DIRECT", #line),
+            ("169.254.10.20", "DIRECT", #line),
+            ("::1", "DIRECT", #line),
+            ("fe80::1c2d:3e4f:5a6b:7c8d", "DIRECT", #line),
+            ("[fe80::1]", "DIRECT", #line), // some runtimes keep the brackets
+        ]
+        for c in cases {
+            XCTAssertEqual(try findProxy(pac, c.host, line: c.line), c.answer, c.host, line: c.line)
+        }
+    }
+
+    /// The private ranges go where the local networks setting says (#230): blocked, the proxy would
+    /// refuse them, so they go direct; allowed, through the proxy to the iPhone's Wi-Fi or VPN.
+    func testThePACsPrivateRangesFollowTheLocalNetworksSetting() throws {
+        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"
+        let blocked = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: false)
+        let allowed = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: true)
+        for host in ["10.0.0.5", "172.16.0.1", "172.31.255.254", "192.168.1.1", "100.64.0.1", "100.127.255.254", "fd12:3456::1", "FC00::1"] {
+            XCTAssertEqual(try findProxy(blocked, host), "DIRECT", host)
+            XCTAssertEqual(try findProxy(allowed, host), proxy, host)
+        }
+        // The device's own network and names go direct either way.
+        for host in ["172.20.10.3", "169.254.10.20", "127.0.0.1", "fe80::1", "printer", "tv.local"] {
+            XCTAssertEqual(try findProxy(allowed, host), "DIRECT", host)
+        }
+        XCTAssertEqual(try findProxy(allowed, "fc::1"), proxy, "00fc::, not fc00::/7")
+    }
+
+    /// On an IPv6-only hotspot the proxy's address goes in brackets, as PAC wants it.
+    func testThePACWritesAnIPv6ProxyInBrackets() throws {
+        let pac = ConfigPage.pac(proxy: "2607:fb91:88a2:e822::1")
+        XCTAssertEqual(try findProxy(pac, "example.com"), "PROXY [2607:fb91:88a2:e822::1]:\(ProxyAddress.port); DIRECT")
+        XCTAssertEqual(try findProxy(pac, "printer"), "DIRECT")
+    }
+
+    /// With the proxy off, a device still set to the PAC keeps its internet.
+    func testWithoutAProxyThePACGoesDirect() throws {
+        let pac = ConfigPage.pac(proxy: nil)
+        for host in ["example.com", "93.184.216.34", "printer"] {
+            XCTAssertEqual(try findProxy(pac, host), "DIRECT", host)
+        }
+        XCTAssertEqual(ConfigPage.pac(proxy: nil, localNetworks: true), pac)
+    }
+
+    /// Windows runs a PAC in JScript, which is ES3: none of the newer syntax.
+    func testThePACIsPlainES3() {
+        for pac in [ConfigPage.pac(proxy: "172.20.10.1"), ConfigPage.pac(proxy: "2607:fb91::1", localNetworks: true), ConfigPage.pac(proxy: nil)] {
+            let script = String(decoding: pac.body, as: UTF8.self)
+            for modern in ["let ", "const ", "=>", "`", ".endsWith", ".startsWith", ".includes", ".trim"] {
+                XCTAssertFalse(script.contains(modern), modern)
+            }
+        }
+    }
+
+    func testThePACsURLIsOnThePagesAddress() {
+        XCTAssertEqual(ConfigPage.pacURL(host: "172.20.10.1"), "http://172.20.10.1/proxy.pac")
+        XCTAssertEqual(ConfigPage.pacURL(host: "2607:fb91::1"), "http://[2607:fb91::1]/proxy.pac")
     }
 }

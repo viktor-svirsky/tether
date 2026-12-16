@@ -781,6 +781,7 @@ struct AddDeviceSheet: View {
 
     /// Where the proxy is, to type into the device, and where each kind of device takes it. Two servers
     /// on a hotspot that gives Apple devices IPv6 only: 172.20.10.1 for the others, then the IPv6 one.
+    /// The PAC's URL the same way, on the page at each of those addresses, see `ConfigPage.pac`.
     @ViewBuilder private func proxySettings(_ servers: [String]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             addressRow(servers[0], caption: "Server", name: "Server", copyLabel: "Copy the server", id: "add.proxy.server",
@@ -795,14 +796,26 @@ struct AddDeviceSheet: View {
             }
             addressRow(ProxyAddress.port, caption: "Port", name: "Port", copyLabel: "Copy the port", id: "add.proxy.port",
                        copyID: "add.proxy.copyPort")
+            // One field in place of two, and a Mac or a Windows PC on it goes direct on other networks (#346).
+            Text("Or set an automatic proxy with this URL: Automatic proxy configuration on a Mac, Use setup script on Windows, Automatic on an iPhone or iPad.")
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("add.proxy.pacLabel")
+            addressRow(ConfigPage.pacURL(host: servers[0]), caption: "Proxy URL", name: "Proxy URL", copyLabel: "Copy the URL",
+                       id: "add.proxy.pac", copyID: "add.proxy.copyPAC")
+            if servers.count > 1 {
+                addressRow(ConfigPage.pacURL(host: servers[1]), caption: "Proxy URL for an iPhone, iPad or Mac", name: "Proxy URL for an iPhone, iPad or Mac",
+                           copyLabel: "Copy that URL", id: "add.proxy.pacIPv6", copyID: "add.proxy.copyPACIPv6")
+            }
             Text(Copy.proxyIsOn)
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("add.proxy.isOn")
             ProxyPlaces()
-            // A Mac sets it for its Wi-Fi, not for one network, and Windows for every network.
-            Text("A Mac or a Windows PC keeps the proxy on other networks too. Turn it off on that device when you leave this hotspot.")
+            // A Mac sets it for its Wi-Fi, not for one network, and Windows for every network. The PAC
+            // can't be fetched elsewhere, and its DIRECT fallback covers a cached one.
+            Text("A Mac or a Windows PC keeps a server and port on other networks too, so turn the proxy off there when you leave this hotspot. Set to the URL, it uses its own connection there by itself.")
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("add.proxy.turnOff")
