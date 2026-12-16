@@ -1792,9 +1792,10 @@ final class HotspotSessionTests: XCTestCase {
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow()
-        let first = page.ask(.config())
+        // The same link, so only the removal keeps it from being a repeat.
+        let first = page.ask(.config(nonce: "a"))
         session.removeWireGuardDevice(try XCTUnwrap(session.wireGuardPeers.first).id)
-        XCTAssertNotEqual(page.ask(.config()).body, first.body)
+        XCTAssertNotEqual(page.ask(.config(nonce: "a")).body, first.body)
     }
 
     func testAHeadAddsNoDevice() {
@@ -3062,12 +3063,12 @@ final class HotspotSessionTests: XCTestCase {
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow()
-        let first = page.ask(.config())
+        let first = page.ask(.config(nonce: "a"))
         XCTAssertTrue(first.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-Device.conf\""))
         session.closeAddWindow()
         session.openAddWindow(replacing: ipad.id)
         let ready = try XCTUnwrap(session.wireGuardReady)
-        let second = page.ask(.config())
+        let second = page.ask(.config(nonce: "a"))
         XCTAssertTrue(second.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-iPad.conf\""), "the iPad's new config")
         XCTAssertEqual(session.wireGuardPeers.first { $0.id == ipad.id }?.publicKey, ready.publicKey, "the iPad took the new key")
     }
@@ -3081,12 +3082,12 @@ final class HotspotSessionTests: XCTestCase {
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow(replacing: ipad.id)
-        let first = page.ask(.config())
+        let first = page.ask(.config(nonce: "a"))
         XCTAssertTrue(first.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-iPad.conf\""))
         session.closeAddWindow()
         session.openAddWindow()
         let ready = try XCTUnwrap(session.wireGuardReady)
-        let second = page.ask(.config())
+        let second = page.ask(.config(nonce: "a"))
         XCTAssertTrue(second.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-Device.conf\""), "a new device's config")
         XCTAssertNotEqual(second.body, first.body)
         XCTAssertEqual(session.wireGuardPeers.count, 2, "listed next to the iPad")
