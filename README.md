@@ -11,6 +11,7 @@
   <a href="https://github.com/viktor-svirsky/tether/releases"><img src="https://img.shields.io/github/downloads/viktor-svirsky/tether/Tether.ipa?displayAssetName=false&label=IPA%20downloads" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/iOS-26%2B-blue" alt="iOS 26+">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/viktor-svirsky/tether" alt="License: MIT"></a>
+  <a href="https://github.com/viktor-svirsky/tether/stargazers"><img src="https://img.shields.io/github/stars/viktor-svirsky/tether?style=social" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
@@ -70,6 +71,8 @@ Other ways to install (Feather, a paid certificate, building it on a Mac) are in
 The code works while Add a device is open and for 10 minutes after. No WireGuard app on the device, but a proxy setting? Pick No, use the proxy in Add a device, and set the server and port it shows as the device's proxy. Travel routers, IPv6-only carriers and per-device settings are in the [guide](docs/GUIDE.md#connect-a-device).
 
 A game console, TV or streaming stick can't run WireGuard. A travel router with WireGuard covers it, and every device behind the router. A Windows laptop can too: turn its tunnel on, then share it in Network Connections (the WireGuard tunnel's adapter > Properties > Sharing, tick Allow other network users to connect) with the console's Ethernet port, or with Mobile hotspot while it's on. If the console gets no internet, edit the tunnel in WireGuard and untick Block untunneled traffic. The console's traffic goes through the laptop, so the laptop has to stay on.
+
+Working? A ⭐ on GitHub helps other people with capped hotspots find Tether.
 
 ## Good to know
 
