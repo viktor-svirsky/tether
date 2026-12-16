@@ -1,8 +1,9 @@
 // The ingest function's request handling, apart from Deno.serve so the tests can call it.
 //
 // It takes one POST of `{"rows": [...]}` with the publishable key in `apikey`, checks every row,
-// and hands the ones that fit to `public.ingest_stats` with the secret key. It reads no address
-// header, and logs only counts.
+// and hands the ones that fit to `public.ingest_stats` with the secret key. The batch's random token,
+// in `Idempotency-Key`, goes on only as its SHA-256, so a batch sent again goes in once (#446). It
+// reads no address header, and logs only counts.
 
 import { keysIn, maxBodyBytes, validateBatch } from "./validate.ts";
 
@@ -18,6 +19,14 @@ export type Deps = {
   now: () => Date;
   log: (line: string) => void;
 };
+
+/// A batch's token: 16 random bytes in lowercase hex, the same on every retry of it.
+const tokenPattern = /^[0-9a-f]{32}$/;
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 function reply(status: number, body?: Record<string, unknown>): Response {
   return new Response(body ? JSON.stringify(body) : null, {
@@ -65,6 +74,8 @@ export function makeHandler(deps: Deps): (request: Request) => Promise<Response>
     const key = request.headers.get("apikey");
     if (!key || !publishable.includes(key)) return reply(401);
     if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return reply(415);
+    const token = request.headers.get("idempotency-key");
+    if (token !== null && !tokenPattern.test(token)) return reply(400);
 
     const body = await readBody(request);
     if (body === null) return reply(413);
@@ -78,7 +89,7 @@ export function makeHandler(deps: Deps): (request: Request) => Promise<Response>
     if (checked === null) return reply(400);
     if (checked.rows.length === 0) {
       deps.log(`ingest: 0 in, ${checked.refused} refused here`);
-      return reply(200, { inserted: 0, refused: checked.refused, capped: 0 });
+      return reply(200, { inserted: 0, refused: checked.refused, capped: 0, repeated: 0 });
     }
 
     let response: Response;
@@ -86,7 +97,7 @@ export function makeHandler(deps: Deps): (request: Request) => Promise<Response>
       response = await deps.fetch(`${deps.env.url}/rest/v1/rpc/ingest_stats`, {
         method: "POST",
         headers: { "apikey": secret, "Content-Type": "application/json" },
-        body: JSON.stringify({ batch: checked.rows }),
+        body: JSON.stringify(token === null ? { batch: checked.rows } : { batch: checked.rows, token_sha256: await sha256(token) }),
       });
     } catch {
       deps.log("ingest: the database couldn't be reached");
@@ -104,12 +115,17 @@ export function makeHandler(deps: Deps): (request: Request) => Promise<Response>
     const inserted = count(result?.inserted);
     const refusedThere = count(result?.refused);
     const capped = count(result?.capped);
-    if (inserted === null || refusedThere === null || capped === null || inserted + refusedThere + capped !== checked.rows.length) {
+    // A batch the database already has, from its token: every row of it counts here.
+    const repeated = count(result?.repeated ?? 0);
+    if (
+      inserted === null || refusedThere === null || capped === null || repeated === null ||
+      inserted + refusedThere + capped + repeated !== checked.rows.length
+    ) {
       deps.log("ingest: the database's answer didn't account for the batch");
       return reply(503);
     }
     const refused = checked.refused + refusedThere;
-    deps.log(`ingest: ${inserted} in, ${refused} refused, ${capped} over the day's cap`);
-    return reply(200, { inserted, refused, capped });
+    deps.log(`ingest: ${inserted} in, ${refused} refused, ${capped} over the day's cap, ${repeated} already in`);
+    return reply(200, { inserted, refused, capped, repeated });
   };
 }

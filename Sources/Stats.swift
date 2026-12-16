@@ -3,7 +3,8 @@ import Foundation
 // Anonymous stats (#430, #431): what Tether keeps on the iPhone and sends about once a day, to get
 // more stable. Only what's here can be sent: each row is a struct of enums, small numbers and a
 // version, plus a crash's call stack cut down to binaries and offsets. Nothing that names a device,
-// an address, a site or a person, and no ID. Foundation only, so `swift test` covers it; the
+// an address, a site or a person, and no ID: a batch goes with a random token of its own, in a header,
+// so the server takes it once however often it's sent (#446), and nothing ties two batches together. Foundation only, so `swift test` covers it; the
 // MetricKit side, which fills it, is StatsMetricKit.swift.
 
 /// The switch and what goes with it, in the settings' UserDefaults.
@@ -28,6 +29,11 @@ enum Stats {
     /// never the rows themselves, see `StatsCenter.sentMark`.
     /// Until they're off, nothing is sent, so they don't go twice.
     static let sentNotRemovedKey = "stats.sentNotRemoved"
+    /// A request that went out and came back with no answer that settles it, so it's tried again
+    /// (#446): its row count, its body's SHA-256 and the random token it carried, never the rows. The
+    /// retry carries the same token and the same rows, less any trimmed since, so the server, which
+    /// keeps the token of a batch it took, takes the batch once.
+    static let pendingKey = "stats.pending"
     /// The queue's file should be gone, since stats were turned off, and deleting it failed. Until it's
     /// gone, it isn't read, so nothing kept from before goes out.
     static let staleQueueKey = "stats.staleQueue"

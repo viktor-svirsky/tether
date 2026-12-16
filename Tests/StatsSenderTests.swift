@@ -835,7 +835,7 @@ final class StatsSenderTests: XCTestCase {
         configuration.protocolClasses = [StatsURLProtocol.self]
         StatsURLProtocol.status = 201
         StatsURLProtocol.seen = nil
-        let status = try await URLSessionStatsTransport(configuration: configuration).post(Data("{}".utf8), config: config, userAgent: "Tether/1.15")
+        let status = try await URLSessionStatsTransport(configuration: configuration).post(Data("{}".utf8), token: Self.token, config: config, userAgent: "Tether/1.15")
         XCTAssertEqual(status, 201)
         let request = try XCTUnwrap(StatsURLProtocol.seen)
         XCTAssertEqual(request.httpMethod, "POST")
@@ -855,7 +855,7 @@ final class StatsSenderTests: XCTestCase {
         StatsURLProtocol.urls = []
         StatsURLProtocol.redirect = URL(string: "https://elsewhere.example/collect")!
         defer { StatsURLProtocol.redirect = nil }
-        let status = try await URLSessionStatsTransport(configuration: configuration).post(Data("{}".utf8), config: config, userAgent: "Tether/1.15")
+        let status = try await URLSessionStatsTransport(configuration: configuration).post(Data("{}".utf8), token: Self.token, config: config, userAgent: "Tether/1.15")
         XCTAssertEqual(status, 307, "the address's own answer, not the 200 behind it")
         XCTAssertEqual(StatsURLProtocol.urls, [config.url], "the body went nowhere else")
         XCTAssertNil(StatsURLProtocol.seen)
@@ -866,6 +866,220 @@ final class StatsSenderTests: XCTestCase {
         let result = await stats.send(now: now)
         XCTAssertEqual(result, .failed)
         XCTAssertEqual(stats.rows.count, 1, "kept for the next try")
+    }
+
+    // MARK: A batch sent again (#446)
+
+    static let token = "0123456789abcdef0123456789abcdef"
+
+    func testATriedAgainBatchCarriesTheSameTokenAndRowsAndTheNextANewOne() async throws {
+        let transport = FakeStatsTransport(statuses: [500, 429, -1, 307, 200, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        var at = now
+        for _ in 0..<4 {
+            let result = await stats.send(now: at)
+            XCTAssertEqual(result, .failed)
+            at = at.addingTimeInterval(StatsSchedule.day)
+        }
+        let result = await stats.send(now: at)
+        XCTAssertEqual(result, .sent(rows: 1))
+        XCTAssertEqual(Set(transport.tokens).count, 1, "every try of the batch carries its token")
+        XCTAssertEqual(Set(transport.bodies).count, 1)
+        let token = try XCTUnwrap(transport.tokens.first)
+        XCTAssertNotNil(token.range(of: "^[0-9a-f]{32}$", options: .regularExpression), token)
+        XCTAssertNil(defaults.object(forKey: Stats.pendingKey), "forgotten once the server took it")
+        stats.add([StatsTests.exits()], now: at)
+        _ = await stats.send(now: at.addingTimeInterval(StatsSchedule.day))
+        XCTAssertEqual(transport.tokens.count, 6)
+        XCTAssertNotEqual(transport.tokens.last, token, "another batch, another token")
+    }
+
+    func testARefusedBatchsTokenIsntUsedAgain() async {
+        let transport = FakeStatsTransport(statuses: [400, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        _ = await stats.send(now: now)
+        XCTAssertNil(defaults.object(forKey: Stats.pendingKey))
+        stats.add([StatsTests.crash()], now: now)
+        _ = await stats.send(now: now.addingTimeInterval(StatsSchedule.day))
+        XCTAssertEqual(transport.tokens.count, 2)
+        XCTAssertNotEqual(transport.tokens[0], transport.tokens[1])
+    }
+
+    /// The server takes a batch whose token it has as already in. So a retry carries only rows of the
+    /// first try: an owed row from behind it would be counted as in, and lost.
+    func testWhenRowsOfAFailedBatchExpireItsRetryCarriesOnlyTheRestWithItsToken() async throws {
+        let transport = FakeStatsTransport(statuses: [500, 200, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        let old = (0..<5).map { _ in StatsTests.crash(day: "2026-10-03") }
+        let new = (0..<65).map { _ in StatsTests.exits() }
+        stats.add(old + new, now: now)
+        let first = await stats.send(now: now)
+        XCTAssertEqual(first, .failed)
+        // The 5 old rows of the 50 it carried pass 14 days before it's tried again.
+        let retryAt = now.addingTimeInterval(StatsSchedule.day)
+        stats.expire(now: retryAt)
+        let survivors = Array(new.prefix(45))
+        XCTAssertEqual(stats.nextBody, String(decoding: try Stats.body(survivors), as: UTF8.self), "the screen shows what the retry takes")
+        let retry = await stats.send(now: retryAt)
+        XCTAssertEqual(retry, .sent(rows: 45))
+        XCTAssertEqual(try JSONDecoder().decode(Stats.Batch.self, from: transport.bodies[1]).rows, survivors)
+        XCTAssertEqual(transport.tokens[1], transport.tokens[0])
+        let rest = await stats.send(now: retryAt)
+        XCTAssertEqual(rest, .sent(rows: 20), "what the day's send still owes")
+        XCTAssertNotEqual(transport.tokens[2], transport.tokens[0])
+        XCTAssertEqual(stats.rows, [])
+    }
+
+    func testWhenTheCapsTakeSomeOfAFailedBatchItsRetryCarriesTheRestWithItsToken() async throws {
+        let transport = FakeStatsTransport(statuses: [500, 200], held: true)
+        let stats = center(transport)
+        stats.markNoteShown()
+        let batch = (0..<50).map { _ in StatsTests.crash() }
+        stats.add(batch, now: now)
+        async let first = stats.send(now: now)
+        await transport.waitUntilBegun()
+        // Nothing is trimmed while it's out; once it fails, the cap takes the oldest 30.
+        stats.add((0..<180).map { _ in StatsTests.exits() }, now: now)
+        transport.release()
+        let firstResult = await first
+        XCTAssertEqual(firstResult, .failed)
+        XCTAssertEqual(stats.rows.count, StatsQueue.maxRows)
+        let retry = await stats.send(now: now.addingTimeInterval(3_600))
+        XCTAssertEqual(retry, .sent(rows: 20))
+        XCTAssertEqual(transport.tokens[1], transport.tokens[0])
+    }
+
+    func testWhenTheCapsTakeAllOfAFailedBatchTheNextRequestHasANewToken() async throws {
+        let transport = FakeStatsTransport(statuses: [500, 200], held: true)
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        async let first = stats.send(now: now)
+        await transport.waitUntilBegun()
+        stats.add((0..<StatsQueue.maxRows).map { _ in StatsTests.exits() }, now: now)
+        transport.release()
+        _ = await first
+        XCTAssertNil(defaults.object(forKey: Stats.pendingKey), "nothing of it is left to try again")
+        _ = await stats.send(now: now.addingTimeInterval(StatsSchedule.day))
+        XCTAssertEqual(transport.tokens.count, 2)
+        XCTAssertNotEqual(transport.tokens[1], transport.tokens[0])
+    }
+
+    func testARelaunchKeepsAFailedBatchsToken() async {
+        let transport = FakeStatsTransport(statuses: [500])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash(), StatsTests.exits()], now: now)
+        _ = await stats.send(now: now)
+        let again = FakeStatsTransport(statuses: [200])
+        let relaunched = center(again)
+        relaunched.add([StatsTests.crash()], now: now)
+        let result = await relaunched.send(now: now.addingTimeInterval(3_600))
+        XCTAssertEqual(result, .sent(rows: 2))
+        XCTAssertEqual(again.tokens, transport.tokens)
+    }
+
+    func testARelaunchWhileABatchIsOutKeepsItsToken() async {
+        let slow = FakeStatsTransport(statuses: [200], held: true)
+        let stats = center(slow)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        let out = Task { await stats.send(now: now) }
+        await slow.waitUntilBegun()
+        XCTAssertNotNil(defaults.string(forKey: Stats.pendingKey), "kept before the request goes")
+        let again = FakeStatsTransport(statuses: [200])
+        let relaunched = center(again)
+        _ = await relaunched.send(now: now)
+        stats.setOn(false, now: now)
+        _ = await out.value
+        XCTAssertEqual(again.tokens.count, 1)
+        XCTAssertEqual(again.tokens, slow.tokens)
+    }
+
+    func testATokenForRowsThatArentAtTheFrontIsntUsed() async throws {
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        // As after a restore: the settings name a batch the file doesn't start with.
+        let other = try XCTUnwrap(StatsCenter.sentMark([StatsTests.exits()]))
+        defaults.set("\(other) \(Self.token)", forKey: Stats.pendingKey)
+        let result = await stats.send(now: now)
+        XCTAssertEqual(result, .sent(rows: 1))
+        XCTAssertNotEqual(transport.tokens, [Self.token])
+    }
+
+    func testWhileRowsOfAFailedBatchExpireAndTheFileCantBeTrimmedTheScreenShowsWhatsLeftOfIt() async throws {
+        let transport = FakeStatsTransport(statuses: [500, 200, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        let new = (0..<65).map { _ in StatsTests.exits() }
+        stats.add((0..<5).map { _ in StatsTests.crash(day: "2026-10-03") } + new, now: now)
+        _ = await stats.send(now: now)
+        let later = now.addingTimeInterval(StatsSchedule.day)
+        try readOnlyFolder()
+        func shown(_ stats: StatsCenter) throws -> [StatsRow] {
+            try JSONDecoder().decode(Stats.Batch.self, from: Data(stats.nextBody.utf8)).rows
+        }
+        stats.expire(now: later)
+        XCTAssertEqual(try shown(stats), Array(new.prefix(45)), "off the screen, the file left as it is")
+        stats.expire(now: later)
+        XCTAssertEqual(try shown(stats).count, 45, "and a second round that fails changes nothing")
+        let relaunched = center(transport)
+        relaunched.expire(now: later)
+        XCTAssertEqual(try shown(relaunched).count, 45, "nor a relaunch")
+        XCTAssertFalse(relaunched.isDue(now: later))
+        try writable()
+        let retry = await relaunched.send(now: later)
+        XCTAssertEqual(retry, .sent(rows: 45))
+        XCTAssertEqual(transport.tokens[1], transport.tokens[0])
+        let rest = await relaunched.send(now: later)
+        XCTAssertEqual(rest, .sent(rows: 20))
+        XCTAssertNotEqual(transport.tokens[2], transport.tokens[0])
+    }
+
+    func testWhenAllOfAFailedBatchExpiresWhileTheFileCantBeTrimmedTheScreenShowsTheNextRequest() async throws {
+        let transport = FakeStatsTransport(statuses: [500])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add((0..<50).map { _ in StatsTests.crash(day: "2026-10-03") } + (0..<15).map { _ in StatsTests.exits() }, now: now)
+        _ = await stats.send(now: now)
+        try readOnlyFolder()
+        stats.expire(now: now.addingTimeInterval(StatsSchedule.day))
+        XCTAssertEqual(stats.rows.count, 15)
+        XCTAssertEqual(try JSONDecoder().decode(Stats.Batch.self, from: Data(stats.nextBody.utf8)).rows.count, 15)
+    }
+
+    func testTurningOffForgetsAFailedBatchsToken() async {
+        let stats = center(FakeStatsTransport(statuses: [500]))
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        _ = await stats.send(now: now)
+        XCTAssertNotNil(defaults.string(forKey: Stats.pendingKey))
+        stats.setOn(false, now: now)
+        XCTAssertNil(defaults.string(forKey: Stats.pendingKey))
+    }
+
+    func testTheTokenGoesInAHeaderAndNotInTheBody() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StatsURLProtocol.self]
+        StatsURLProtocol.status = 200
+        StatsURLProtocol.seen = nil
+        _ = try await URLSessionStatsTransport(configuration: configuration).post(Data("{}".utf8), token: Self.token, config: config, userAgent: "Tether/1.15")
+        XCTAssertEqual(StatsURLProtocol.seen?.value(forHTTPHeaderField: "Idempotency-Key"), Self.token)
+
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash()], now: now)
+        _ = await stats.send(now: now)
+        let token = try XCTUnwrap(transport.tokens.first)
+        XCTAssertFalse(String(decoding: try XCTUnwrap(transport.bodies.first), as: UTF8.self).contains(token))
     }
 
     func testTheAddressMustBeHTTPSAndTheKeyPlain() {
@@ -892,6 +1106,7 @@ final class FakeStatsTransport: StatsTransport, @unchecked Sendable {
     private var released = false
     private(set) var bodies: [Data] = []
     private(set) var userAgents: [String] = []
+    private(set) var tokens: [String] = []
     /// Posts whose task was cancelled while they waited.
     private(set) var cancelled = 0
     /// Posts begun, so a test can act while one is out rather than after a guessed wait.
@@ -921,7 +1136,7 @@ final class FakeStatsTransport: StatsTransport, @unchecked Sendable {
         lock.withLock { released = true }
     }
 
-    func post(_ body: Data, config: StatsConfig, userAgent: String) async throws -> Int {
+    func post(_ body: Data, token: String, config: StatsConfig, userAgent: String) async throws -> Int {
         lock.withLock { begun += 1 }
         if held {
             while !lock.withLock({ released }), !Task.isCancelled {
@@ -935,6 +1150,7 @@ final class FakeStatsTransport: StatsTransport, @unchecked Sendable {
         let status: Int = lock.withLock {
             bodies.append(body)
             userAgents.append(userAgent)
+            tokens.append(token)
             return statuses.isEmpty ? 500 : statuses.removeFirst()
         }
         if status < 0 { throw URLError(.notConnectedToInternet) }

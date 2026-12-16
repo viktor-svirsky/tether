@@ -40,16 +40,16 @@ enum StatsSendResult: Equatable {
 
 /// One POST to the ingest function.
 protocol StatsTransport: Sendable {
-    /// The status code.
-    func post(_ body: Data, config: StatsConfig, userAgent: String) async throws -> Int
+    /// The status code. `token` is the batch's, the same on every retry of it (#446).
+    func post(_ body: Data, token: String, config: StatsConfig, userAgent: String) async throws -> Int
 }
 
-/// URLSession, ephemeral: no cookies, no cache, no credentials kept. Only the key, the content type
-/// and the User-Agent go with the body.
+/// URLSession, ephemeral: no cookies, no cache, no credentials kept. Only the key, the content type,
+/// the User-Agent and the batch's token go with the body.
 struct URLSessionStatsTransport: StatsTransport, @unchecked Sendable {
     var configuration: URLSessionConfiguration = .ephemeral
 
-    func post(_ body: Data, config: StatsConfig, userAgent: String) async throws -> Int {
+    func post(_ body: Data, token: String, config: StatsConfig, userAgent: String) async throws -> Int {
         // A copy, so the one given is never changed. Only read here, so the struct is safe to share.
         let configuration = (configuration.copy() as? URLSessionConfiguration) ?? .ephemeral
         configuration.httpCookieStorage = nil
@@ -61,7 +61,7 @@ struct URLSessionStatsTransport: StatsTransport, @unchecked Sendable {
         // that address's own answer counts, so a redirect is a 3xx and the rows wait.
         let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
-        let (_, response) = try await session.upload(for: Self.request(config: config, userAgent: userAgent), from: body)
+        let (_, response) = try await session.upload(for: Self.request(config: config, userAgent: userAgent, token: token), from: body)
         return (response as? HTTPURLResponse)?.statusCode ?? 0
     }
 
@@ -74,13 +74,14 @@ struct URLSessionStatsTransport: StatsTransport, @unchecked Sendable {
     }
 
     /// Supabase's new keys go in `apikey`, never as a bearer token.
-    static func request(config: StatsConfig, userAgent: String) -> URLRequest {
+    static func request(config: StatsConfig, userAgent: String, token: String) -> URLRequest {
         var request = URLRequest(url: config.url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.httpShouldHandleCookies = false
         request.setValue(config.key, forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(token, forHTTPHeaderField: "Idempotency-Key")
         return request
     }
 }
@@ -139,6 +140,8 @@ final class StatsCenter {
     /// still on the file. The count kept in the settings goes by the file, and drops only once the file
     /// is trimmed, so it isn't taken off twice.
     private var owedOffScreen = 0
+    /// The same for the rows of a request to be tried again (`Stats.pendingKey`).
+    private var pendingOffScreen = 0
     /// The file is there but can't be read yet, as before the first unlock after a restart. Nothing is
     /// sent, and nothing is counted off what a day's send owes, until it can be; each round tries again.
     private var unread = false
@@ -185,6 +188,12 @@ final class StatsCenter {
         (try? Stats.body(batch)).map { "\(batch.count) \(digest($0))" }
     }
 
+    /// A batch's token: 16 random bytes, in lowercase hex. Made for the batch, and nothing else.
+    static func newToken() -> String {
+        var generator = SystemRandomNumberGenerator()
+        return (0..<16).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max, using: &generator)) }.joined()
+    }
+
     private static func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
@@ -193,10 +202,40 @@ final class StatsCenter {
     private func sentRows(in rows: [StatsRow]) -> [StatsRow]? {
         guard let mark = defaults.string(forKey: Stats.sentNotRemovedKey) else { return nil }
         let parts = mark.split(separator: " ")
-        guard parts.count == 2, let count = Int(parts[0]), count <= rows.count else { return nil }
+        guard parts.count == 2 else { return nil }
+        return Self.front(of: rows, count: parts[0], digest: parts[1])
+    }
+
+    /// The first `count` rows, if their body's SHA-256 is `digest`.
+    private static func front(of rows: [StatsRow], count: Substring, digest: Substring) -> [StatsRow]? {
+        guard let count = Int(count), count > 0, count <= rows.count else { return nil }
         let front = Array(rows.prefix(count))
-        guard let body = try? Stats.body(front), Self.digest(body) == parts[1] else { return nil }
+        guard let body = try? Stats.body(front), Self.digest(body) == digest else { return nil }
         return front
+    }
+
+    /// The request to be tried again: how many rows it still has, and its token. Its rows are the
+    /// front of the file's, since nothing goes in ahead of them.
+    private var pending: (count: Int, token: Substring)? {
+        guard let parts = defaults.string(forKey: Stats.pendingKey)?.split(separator: " "), parts.count == 3,
+              let count = Int(parts[0]), count > 0 else { return nil }
+        return (count, parts[2])
+    }
+
+    /// The rows of the request to be tried again, at the front of `rows`, and its token; nil when they
+    /// aren't there, as after the settings were restored without the file.
+    private func pendingBatch(in rows: [StatsRow]) -> (rows: [StatsRow], token: String)? {
+        guard let parts = defaults.string(forKey: Stats.pendingKey)?.split(separator: " "), parts.count == 3,
+              let front = Self.front(of: rows, count: parts[0], digest: parts[1]) else { return nil }
+        return (front, String(parts[2]))
+    }
+
+    private func setPending(_ batch: [StatsRow], token: String) {
+        if !batch.isEmpty, let mark = Self.sentMark(batch) {
+            defaults.set("\(mark) \(token)", forKey: Stats.pendingKey)
+        } else {
+            defaults.removeObject(forKey: Stats.pendingKey)
+        }
     }
 
     /// Does what the file still owes before anything reads it: deletes a stale one, and takes a sent
@@ -240,6 +279,7 @@ final class StatsCenter {
     /// Deletes the file, or marks it stale so it isn't read until it can be.
     private func clearQueue() {
         defaults.removeObject(forKey: Stats.sentNotRemovedKey)
+        defaults.removeObject(forKey: Stats.pendingKey)
         do {
             try queue.delete()
             defaults.removeObject(forKey: Stats.staleQueueKey)
@@ -306,6 +346,7 @@ final class StatsCenter {
             rows = StatsQueue.trim(file, now: now)
             expiryOwed = rows != file
             owedOffScreen = owedRows.map { $0 - Self.owedKept(file, owed: $0, now: now) } ?? 0
+            pendingOffScreen = pending.map { $0.count - Self.owedKept(file, owed: $0.count, now: now) } ?? 0
             log("stats: couldn't trim the queue: \(error)")
         }
     }
@@ -319,6 +360,7 @@ final class StatsCenter {
         let kept = rows.indices.filter { rows[$0].day >= oldest }
         guard kept.count < rows.count else { return }
         if let owed = owedOnScreen { owedOffScreen += owed - kept.filter { $0 < owed }.count }
+        if let count = pendingOnScreen { pendingOffScreen += count - kept.filter { $0 < count }.count }
         rows = kept.map { rows[$0] }
         expiryOwed = true
     }
@@ -329,10 +371,23 @@ final class StatsCenter {
     /// Called only once the file is written, trimmed.
     private func trimOwed(_ untrimmed: [StatsRow], now: Date) {
         owedOffScreen = 0
+        trimPending(untrimmed, now: now)
         guard let owed = owedRows else { return }
         let kept = Self.owedKept(untrimmed, owed: owed, now: now)
         setOwed(kept)
         if kept == 0 { closeDaysSend(now: now) }
+    }
+
+    /// The same for the request to be tried again: its retry carries only its rows that were kept,
+    /// which are the file's front, with its token. None kept, or rows that aren't its, and it's over.
+    private func trimPending(_ untrimmed: [StatsRow], now: Date) {
+        pendingOffScreen = 0
+        guard let batch = pendingBatch(in: untrimmed) else {
+            defaults.removeObject(forKey: Stats.pendingKey)
+            return
+        }
+        let kept = Self.owedKept(untrimmed, owed: batch.rows.count, now: now)
+        if kept < batch.rows.count { setPending(Array(rows.prefix(kept)), token: batch.token) }
     }
 
     /// The trim took the last of what a day's send owed, so that send is over: what's left waits for
@@ -351,6 +406,11 @@ final class StatsCenter {
     /// How many of the rows on the screen, from the front, a day's send owes, or nil between days.
     private var owedOnScreen: Int? {
         owedRows.map { min(max($0 - owedOffScreen, 0), rows.count) }
+    }
+
+    /// How many of the rows on the screen, from the front, the request to be tried again carries.
+    private var pendingOnScreen: Int? {
+        pending.map { min(max($0.count - pendingOffScreen, 0), rows.count) }
     }
 
     private func setOwed(_ owed: Int) {
@@ -389,6 +449,7 @@ final class StatsCenter {
             rows = []
             expiryOwed = false
             owedOffScreen = 0
+            pendingOffScreen = 0
             unread = false
             for key in [Stats.lastSentKey, Stats.lastSentRowsKey, Stats.nextSendKey, Stats.failuresKey, Stats.owedKey, Stats.onSinceKey] {
                 defaults.removeObject(forKey: key)
@@ -469,8 +530,10 @@ final class StatsCenter {
 
     /// What the next request takes. A day's send takes what was waiting when it began, in as many
     /// requests as that needs; rows that come in meanwhile, at the queue's end, wait for the next day.
+    /// A request that's tried again takes what's left of its own rows and nothing more.
     private var nextBatch: [StatsRow] {
-        StatsSchedule.batch(Array(rows.prefix(owedOnScreen ?? rows.count)))
+        if let count = pendingOnScreen, count > 0 { return Array(rows.prefix(count)) }
+        return StatsSchedule.batch(Array(rows.prefix(owedOnScreen ?? rows.count)))
     }
 
     /// Whether a send may go now: on, somewhere to send, the note seen, rows waiting, and its time.
@@ -498,16 +561,23 @@ final class StatsCenter {
         expire(now: now)
         guard isDue(now: now), let config else { return .notDue }
         let owed = owedOnScreen ?? rows.count
-        let batch = nextBatch
+        // A batch tried again goes with its token, so the server, which keeps the token of a batch it
+        // took, takes it once (#446). Not its rows, and it goes as a new one.
+        let retry = pendingBatch(in: rows)
+        if retry == nil { defaults.removeObject(forKey: Stats.pendingKey) }
+        let batch = retry?.rows ?? nextBatch
         guard let body = try? Stats.body(batch) else { return .notDue }
-        // What's waiting as a day's send begins is all it owes. Kept in the settings before the request
-        // goes, so a retry after a failure, or after a relaunch, takes no row that came in later.
+        let token = retry?.token ?? Self.newToken()
+        // What's waiting as a day's send begins is all it owes, and the batch and its token are what's
+        // tried again. Kept in the settings before the request goes, so a retry after a failure, or
+        // after a relaunch, takes no row that came in later, and goes as the same batch.
         setOwed(owed)
+        setPending(batch, token: token)
         let started = generation
         let transport = transport
         let userAgent = userAgent
         let task = Task<StatsSendResult, Never> {
-            guard let status = try? await transport.post(body, config: config, userAgent: userAgent) else { return .failed }
+            guard let status = try? await transport.post(body, token: token, config: config, userAgent: userAgent) else { return .failed }
             switch status {
             case 200..<300: return .sent(rows: batch.count)
             case 429, 500...: return .failed
@@ -530,6 +600,10 @@ final class StatsCenter {
             let taken = rows.count - StatsQueue.after(batch, in: rows).count
             let behind = Array(rows.dropFirst(taken))
             setOwed(owed - taken)
+            // Forgotten before the rows go: a crash between the two sends them again under a new token,
+            // which keeps them twice, rather than leaves rows just like them to go under this one, which
+            // loses them.
+            defaults.removeObject(forKey: Stats.pendingKey)
             if removeSent(batch, now: now) { trimOwed(behind, now: now) }
             defaults.set(now, forKey: Stats.lastSentKey)
             defaults.set(count, forKey: Stats.lastSentRowsKey)
@@ -543,6 +617,7 @@ final class StatsCenter {
             }
             log("stats: sent \(count) rows")
         case let .dropped(count, status):
+            defaults.removeObject(forKey: Stats.pendingKey)
             removeSent(batch, now: now)
             setOwed(0)
             defaults.set(0, forKey: Stats.failuresKey)
