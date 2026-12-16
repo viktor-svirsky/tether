@@ -35,7 +35,7 @@ final class AddDeviceTests: TetherUITestCase {
             let capsule = try drawnEdges(at: button.frame.midY)
             let window = app.windows.firstMatch.frame
             XCTAssertEqual(capsule.minX, title.minX, accuracy: 1, "\(scenario): its left edge")
-            XCTAssertEqual(window.maxX - capsule.maxX, title.minX - window.minX, accuracy: 1, "\(scenario): its right edge")
+            XCTAssertEqual(window.maxX - trailingInset - capsule.maxX, title.minX - window.minX, accuracy: 1, "\(scenario): its right edge")
             app.terminate()
         }
     }
