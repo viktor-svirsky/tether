@@ -191,11 +191,12 @@ final class CallWatchTests: XCTestCase {
         XCTAssertEqual(cellular.dataLine(), "data line: no service on line 2, line 1: no service")
     }
 
-    // MARK: pdp_ip0
+    // MARK: pdp_ip
 
-    /// pdp_ip0 carries the cellular data: whether it still has an address when the hotspot goes away
-    /// says whether the data went too, or only the hotspot.
-    func testWhatPdpIp0Has() {
+    /// Each cellular interface and what it has: whether the data still has an address when the hotspot
+    /// goes away says whether the data went too, or only the hotspot. Every pdp_ip, since the data line
+    /// isn't always pdp_ip0, and another is often VoLTE's (#366).
+    func testWhatEachCellularInterfaceHas() {
         let cases: [(interfaces: [String], said: String, line: UInt)] = [
             ([], "pdp_ip0: no address", #line),
             (["bridge100: 172.20.10.1", "en0: 192.168.1.5"], "pdp_ip0: no address", #line),
@@ -204,11 +205,16 @@ final class CallWatchTests: XCTestCase {
             (["pdp_ip0: 2607:fb91::1", "pdp_ip0: 192.0.0.2"], "pdp_ip0: IPv6", #line), // a CLAT's isn't the carrier's IPv4
             (["pdp_ip0: 10.20.30.40"], "pdp_ip0: IPv4", #line),
             (["pdp_ip0: 10.20.30.40", "pdp_ip0: 2607:fb91::1"], "pdp_ip0: IPv4 and IPv6", #line),
-            (["pdp_ip1: 2607:fb91::2"], "pdp_ip0: no address", #line), // VoLTE's own interface
+            (["pdp_ip1: 2607:fb91::2"], "pdp_ip1: IPv6", #line),
+            // An IPv6-only carrier's data line, and VoLTE's with IPv4: the case #366 is about.
+            (["pdp_ip1: 10.170.0.9", "pdp_ip0: 2607:fb91::1", "pdp_ip0: 192.0.0.4"], "pdp_ip0: IPv6, pdp_ip1: IPv4", #line),
+            (["pdp_ip10: 2607:fb91::3", "pdp_ip2: fe80::2%pdp_ip2", "pdp_ip0: 2607:fb91::1"],
+             "pdp_ip0: IPv6, pdp_ip2: no address, pdp_ip10: IPv6", #line), // in number order
         ]
         for c in cases {
-            XCTAssertEqual(Interfaces.pdpIp0(in: c.interfaces), c.said, line: c.line)
-            XCTAssertFalse(Interfaces.pdpIp0(in: c.interfaces).contains("2607"), line: c.line)
+            XCTAssertEqual(Interfaces.cellular(in: c.interfaces), c.said, line: c.line)
+            XCTAssertFalse(Interfaces.cellular(in: c.interfaces).contains("2607"), line: c.line)
+            XCTAssertFalse(Interfaces.cellular(in: c.interfaces).contains("10.170"), line: c.line)
             XCTAssertEqual(LogRedaction.redact(c.said), c.said, line: c.line)
         }
     }

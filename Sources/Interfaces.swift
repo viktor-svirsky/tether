@@ -51,12 +51,19 @@ enum Interfaces {
         lines.contains { $0.name == "pdp_ip0" && !$0.address.contains(":") && !isCLAT($0.address) }
     }
 
-    /// What pdp_ip0, usually the cellular data's interface, has, for the log: "pdp_ip0: IPv6", say, or
-    /// "pdp_ip0: no address". Never the address itself.
-    static func pdpIp0(in interfaces: [String]) -> String {
-        let lines = parse(interfaces).filter { $0.name == "pdp_ip0" && !$0.address.contains("%") }
-        let has = [carrierIPv4(lines) ? "IPv4" : nil, lines.contains { $0.address.contains(":") } ? "IPv6" : nil].compactMap { $0 }
-        return "pdp_ip0: " + (has.isEmpty ? "no address" : has.joined(separator: " and "))
+    /// What each cellular interface has, for the log: "pdp_ip0: IPv6, pdp_ip1: IPv4", say, in number
+    /// order, or "pdp_ip0: no address" with none. Every pdp_ip, since the data line isn't always
+    /// pdp_ip0 and another is often VoLTE's (#366). Never the address itself.
+    static func cellular(in interfaces: [String]) -> String {
+        let lines = parse(interfaces).filter { $0.name.hasPrefix("pdp_ip") }
+        let names = Set(lines.map(\.name)).sorted { (Int($0.dropFirst(6)) ?? .max, $0) < (Int($1.dropFirst(6)) ?? .max, $1) }
+        guard !names.isEmpty else { return "pdp_ip0: no address" }
+        return names.map { name in
+            let own = lines.filter { $0.name == name && !$0.address.contains("%") }
+            let ipv4 = own.contains { !$0.address.contains(":") && !isCLAT($0.address) }
+            let has = [ipv4 ? "IPv4" : nil, own.contains { $0.address.contains(":") } ? "IPv6" : nil].compactMap { $0 }
+            return "\(name): " + (has.isEmpty ? "no address" : has.joined(separator: " and "))
+        }.joined(separator: ", ")
     }
 
     private static func isCLAT(_ address: String) -> Bool {
