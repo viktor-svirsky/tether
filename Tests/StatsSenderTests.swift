@@ -662,6 +662,115 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertFalse(stats.isDue(now: later))
     }
 
+    func testRowsThatExpireWhileASentBatchCantBeTakenOffLeaveTheScreen() async throws {
+        // Before the send is held: a skip from readOnlyFolder() would leave it waiting forever.
+        try XCTSkipIf(getuid() == 0, "root writes anywhere")
+        let transport = FakeStatsTransport(statuses: [200, 200], held: true)
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add((0..<50).map { _ in StatsTests.crash() } + (0..<10).map { _ in StatsTests.crash(day: "2026-10-03") }
+            + (0..<10).map { _ in StatsTests.crash() }, now: now)
+        async let result = stats.send(now: now)
+        await transport.waitUntilBegun()
+        let late = StatsTests.exits()
+        stats.add([late], now: now)
+        try readOnlyFolder()
+        transport.release()
+        let answer = await result
+        XCTAssertEqual(answer, .sent(rows: 50))
+        XCTAssertNotNil(defaults.string(forKey: Stats.sentNotRemovedKey), "the sent rows are still on the file")
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20, "10 old ones and 10 new ones")
+
+        // A day on the 10 old ones expire, while the sent rows still can't be taken off the file.
+        let later = now.addingTimeInterval(86_400)
+        stats.expire(now: later)
+        XCTAssertNotNil(defaults.string(forKey: Stats.sentNotRemovedKey))
+        XCTAssertEqual(stats.rows.count, 11, "off the screen")
+        XCTAssertFalse(stats.rows.contains { $0.day == "2026-10-03" })
+        let shown = try JSONDecoder().decode(Stats.Batch.self, from: Data(stats.nextBody.utf8)).rows
+        XCTAssertEqual(shown.count, 10, "the preview shows what's still owed, not the late row")
+        XCTAssertFalse(shown.contains { $0.day == "2026-10-03" })
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20, "the count goes by the file, which still has them")
+        XCTAssertEqual(queue.load().count, 71, "and the file is left as it is")
+        let relaunched = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", transport: transport, now: later)
+        XCTAssertEqual(relaunched.rows.count, 11, "nor do they come back at a relaunch")
+        XCTAssertEqual(try JSONDecoder().decode(Stats.Batch.self, from: Data(relaunched.nextBody.utf8)).rows.count, 10)
+
+        try writable()
+        stats.expire(now: later)
+        XCTAssertNil(defaults.string(forKey: Stats.sentNotRemovedKey))
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 10, "taken off once, when the file is trimmed")
+        let next = await stats.send(now: later)
+        XCTAssertEqual(next, .sent(rows: 10))
+        XCTAssertEqual(stats.rows, [late], "the late row waits")
+        XCTAssertEqual(transport.bodies.count, 2, "and the sent rows went once")
+    }
+
+    func testOnlyAgeTakesRowsOffTheScreenWhileTheFileCantBePutRight() async throws {
+        // Before the send is held: a skip from readOnlyFolder() would leave it waiting forever.
+        try XCTSkipIf(getuid() == 0, "root writes anywhere")
+        let transport = FakeStatsTransport(statuses: [200, 200], held: true)
+        let stats = center(transport)
+        stats.markNoteShown()
+        func isExits(_ row: StatsRow) -> Bool { if case .dailyExits = row { true } else { false } }
+        stats.add((0..<50).map { _ in StatsTests.crash() } + (0..<10).map { _ in StatsTests.exits() }
+            + (0..<10).map { _ in StatsTests.crash(day: "2026-10-03") } + (0..<130).map { _ in StatsTests.crash() }, now: now)
+        async let result = stats.send(now: now)
+        await transport.waitUntilBegun()
+        stats.add((0..<60).map { _ in StatsTests.crash() }, now: now)
+        try readOnlyFolder()
+        transport.release()
+        _ = await result
+        XCTAssertNotNil(defaults.string(forKey: Stats.sentNotRemovedKey))
+
+        // Rows over the file's limits aren't the screen's to drop: the file's own trim decides those.
+        let later = now.addingTimeInterval(86_400)
+        stats.expire(now: now)
+        stats.expire(now: later)
+        let shown = stats.rows.filter(isExits).count
+
+        try writable()
+        stats.expire(now: later)
+        _ = await stats.send(now: later)
+        let sent = try JSONDecoder().decode(Stats.Batch.self, from: try XCTUnwrap(transport.bodies.last)).rows
+        XCTAssertLessThanOrEqual(sent.filter(isExits).count, shown, "nothing taken off the screen comes back to be sent")
+    }
+
+    func testRowsThatExpireWhileTheFileCantBeReadLeaveTheScreen() async throws {
+        try XCTSkipIf(getuid() == 0, "root reads anything")
+        let transport = FakeStatsTransport(statuses: [200, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add((0..<60).map { _ in StatsTests.crash(day: "2026-10-03") } + (0..<10).map { _ in StatsTests.crash() }, now: now)
+        _ = await stats.send(now: now)
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20, "10 old ones and 10 new ones")
+        let late = StatsTests.exits()
+        stats.add([late], now: now)
+
+        // Two days on the 10 old ones expire, while the file can't be read.
+        let path = queue.url.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path) }
+        let later = now.addingTimeInterval(2 * 86_400)
+        stats.expire(now: later)
+        XCTAssertEqual(stats.rows.count, 11, "off the screen")
+        XCTAssertFalse(stats.rows.contains { $0.day == "2026-10-03" })
+        let shown = try JSONDecoder().decode(Stats.Batch.self, from: Data(stats.nextBody.utf8)).rows
+        XCTAssertEqual(shown.count, 10, "the preview shows what's still owed, not the late row")
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 20, "nothing is counted off a file that can't be read")
+        XCTAssertFalse(stats.isDue(now: later))
+        stats.expire(now: later)
+        XCTAssertEqual(stats.rows.count, 11, "a second round that can't read it changes nothing")
+        XCTAssertEqual(try JSONDecoder().decode(Stats.Batch.self, from: Data(stats.nextBody.utf8)).rows.count, 10)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+        stats.expire(now: later)
+        XCTAssertEqual(defaults.integer(forKey: Stats.owedKey), 10, "taken off once, when the file is trimmed")
+        let result = await stats.send(now: later)
+        XCTAssertEqual(result, .sent(rows: 10))
+        XCTAssertEqual(stats.rows, [late], "the late row waits")
+    }
+
     func testTurningOffForgetsWhatADaysSendStillOwed() async {
         let transport = FakeStatsTransport(statuses: [200])
         let stats = center(transport)
@@ -675,17 +784,19 @@ final class StatsSenderTests: XCTestCase {
 
     func testHomesNoteCountsAsSeenOnlyAfterASecondInSight() {
         let stats = center()
-        stats.noteInSight(true, now: now)
+        // The clock Model's wait sleeps on, not the iPhone's clock, which can be set back during it.
+        let start = ContinuousClock.now
+        stats.noteInSight(true, now: start)
         XCTAssertFalse(stats.noteShown, "not at once")
-        stats.checkNoteSeen(now: now.addingTimeInterval(0.5))
+        stats.checkNoteSeen(now: start.advanced(by: .seconds(0.5)))
         XCTAssertFalse(stats.noteShown)
-        stats.noteInSight(false, now: now.addingTimeInterval(0.6))
-        stats.checkNoteSeen(now: now.addingTimeInterval(5))
+        stats.noteInSight(false, now: start.advanced(by: .seconds(0.6)))
+        stats.checkNoteSeen(now: start.advanced(by: .seconds(5)))
         XCTAssertFalse(stats.noteShown, "covered or gone before the second was up")
-        stats.noteInSight(true, now: now.addingTimeInterval(10))
-        stats.noteInSight(true, now: now.addingTimeInterval(10.5))
+        stats.noteInSight(true, now: start.advanced(by: .seconds(10)))
+        stats.noteInSight(true, now: start.advanced(by: .seconds(10.5)))
         XCTAssertFalse(stats.noteShown, "in sight again starts the second over, and staying in sight doesn't")
-        stats.checkNoteSeen(now: now.addingTimeInterval(11))
+        stats.checkNoteSeen(now: start.advanced(by: .seconds(11)))
         XCTAssertTrue(stats.noteShown)
         XCTAssertTrue(center().noteShown, "and it's kept")
     }
