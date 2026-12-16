@@ -1055,6 +1055,30 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Stats.Batch.self, from: Data(stats.nextBody.utf8)).rows.count, 15)
     }
 
+    /// The mark is put right before the file is written, so the app ending between the two can't leave
+    /// a mark for more rows than the file's front holds of the batch: rows just like them behind it
+    /// would go under its token, and the server would count them as in without keeping them.
+    func testAFailedBatchsMarkNamesWhatATrimKeepsBeforeTheFileIsWritten() async throws {
+        let transport = FakeStatsTransport(statuses: [500], held: true)
+        var watched = queue
+        var marks: [String?] = []
+        watched.willSave = { [defaults] in marks.append(defaults?.string(forKey: Stats.pendingKey)) }
+        let stats = StatsCenter(defaults: defaults, queue: watched, config: config, appVersion: "1.15", transport: transport, now: now)
+        stats.markNoteShown()
+        let batch = (0..<50).map { _ in StatsTests.crash() }
+        stats.add(batch, now: now)
+        async let first = stats.send(now: now)
+        await transport.waitUntilBegun()
+        stats.add((0..<180).map { _ in StatsTests.crash() }, now: now)
+        transport.release()
+        _ = await first
+        marks = []
+        stats.add([StatsTests.crash()], now: now)
+        XCTAssertEqual(marks.count, 1)
+        let survivors = try XCTUnwrap(StatsCenter.sentMark(Array(batch.prefix(19))))
+        XCTAssertEqual(marks.first??.hasPrefix("\(survivors) "), true, "the 19 the trim keeps, named before the file is written")
+    }
+
     func testTurningOffForgetsAFailedBatchsToken() async {
         let stats = center(FakeStatsTransport(statuses: [500]))
         stats.markNoteShown()

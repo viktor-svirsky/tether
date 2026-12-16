@@ -338,11 +338,13 @@ final class StatsCenter {
             return
         }
         unread = false
+        let previous = trimPending(file, now: now)
         do {
             rows = try queue.expire(now: now)
             expiryOwed = false
             trimOwed(file, now: now)
         } catch {
+            defaults.set(previous, forKey: Stats.pendingKey)
             rows = StatsQueue.trim(file, now: now)
             expiryOwed = rows != file
             owedOffScreen = owedRows.map { $0 - Self.owedKept(file, owed: $0, now: now) } ?? 0
@@ -371,23 +373,28 @@ final class StatsCenter {
     /// Called only once the file is written, trimmed.
     private func trimOwed(_ untrimmed: [StatsRow], now: Date) {
         owedOffScreen = 0
-        trimPending(untrimmed, now: now)
+        pendingOffScreen = 0
         guard let owed = owedRows else { return }
         let kept = Self.owedKept(untrimmed, owed: owed, now: now)
         setOwed(kept)
         if kept == 0 { closeDaysSend(now: now) }
     }
 
-    /// The same for the request to be tried again: its retry carries only its rows that were kept,
-    /// which are the file's front, with its token. None kept, or rows that aren't its, and it's over.
-    private func trimPending(_ untrimmed: [StatsRow], now: Date) {
-        pendingOffScreen = 0
+    /// For the request to be tried again, ahead of trimming the file from `untrimmed`: its retry
+    /// carries only its rows the trim keeps, which become the file's front, with its token. None kept,
+    /// or rows that aren't its, and it's over. Returns the mark as it was, for when the file can't be
+    /// written. Before the file, not after: if the app ends between the two, a mark that matches the
+    /// file's front still names only rows of the batch, which the server has, so nothing goes under
+    /// its token that the server would count as in without keeping it.
+    private func trimPending(_ untrimmed: [StatsRow], now: Date) -> String? {
+        let previous = defaults.string(forKey: Stats.pendingKey)
         guard let batch = pendingBatch(in: untrimmed) else {
             defaults.removeObject(forKey: Stats.pendingKey)
-            return
+            return previous
         }
-        let kept = Self.owedKept(untrimmed, owed: batch.rows.count, now: now)
-        if kept < batch.rows.count { setPending(Array(rows.prefix(kept)), token: batch.token) }
+        let kept = StatsQueue.kept(untrimmed, now: now).filter { $0 < batch.rows.count }
+        if kept.count < batch.rows.count { setPending(kept.map { untrimmed[$0] }, token: batch.token) }
+        return previous
     }
 
     /// The trim took the last of what a day's send owed, so that send is over: what's left waits for
@@ -507,10 +514,13 @@ final class StatsCenter {
             log("stats: couldn't keep \(new.count) rows: the queue can't be read yet")
             return
         }
+        let untrimmed = file + new.filter(\.isValid)
+        let previous = trim ? trimPending(untrimmed, now: now) : defaults.string(forKey: Stats.pendingKey)
         do {
             rows = try queue.append(new, now: now, trim: trim)
-            if trim { trimOwed(file + new.filter(\.isValid), now: now) }
+            if trim { trimOwed(untrimmed, now: now) }
         } catch {
+            defaults.set(previous, forKey: Stats.pendingKey)
             log("stats: couldn't keep \(new.count) rows: \(error)")
         }
     }

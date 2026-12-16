@@ -5,6 +5,8 @@ import Foundation
 /// the oldest dropped first, and rows older than 14 days are dropped unsent.
 struct StatsQueue {
     let url: URL
+    /// Called before each write of the file, for the tests: what's kept beside it has to be right by then.
+    var willSave: (() -> Void)?
 
     static let maxRows = 200
     static let maxBytes = 256 * 1024
@@ -120,6 +122,7 @@ struct StatsQueue {
     }
 
     private func save(_ rows: [StatsRow]) throws {
+        willSave?()
         guard !rows.isEmpty else {
             try delete()
             return
