@@ -223,7 +223,7 @@ final class HotspotSession {
     /// `mixed` once the sheet showed that code with an address too: the device may have scanned
     /// either, so it's saved on the address it reached, and its row asks for a new config after a change.
     private var codeGiven: (key: Data, host: String, mixed: Bool)?
-    /// What the cellular data has, like "pdp_ip0: IPv6, data line: LTE", read for the log when the
+    /// What the cellular interfaces have, like "pdp_ip0: IPv6, pdp_ip1: IPv4, data line: LTE", read for the log when the
     /// hotspot goes away (#191).
     private let cellular: @MainActor () -> String
     /// The data line's radio, see `RadioReading.dataRadio`, for the carrier's network (#378).
@@ -284,7 +284,7 @@ final class HotspotSession {
     /// `checkVPN` ran once, so `vpnInterface` is a reading and not the nil it starts as.
     private var vpnRead = false
     /// Settings > Only share through a VPN, read each time, like the idle stop.
-    static let onlyThroughVPNKey = "sharing.onlyThroughVPN"
+    nonisolated static let onlyThroughVPNKey = "sharing.onlyThroughVPN"
     /// The switch as `checkVPN` last read it, so it knows when it was turned on. Nil before the first read.
     private var onlyThroughVPNWas: Bool?
     private let onlyThroughVPN: () -> Bool

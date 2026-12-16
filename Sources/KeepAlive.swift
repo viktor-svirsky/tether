@@ -7,6 +7,7 @@ import UIKit
 /// asks iOS for background time and keeps starting the sound in it until it plays.
 /// Fine for a personally installed app. App Store review would reject it.
 /// `KeepAlivePolicy` says when it plays.
+@MainActor
 final class KeepAlive {
     private var player: AVAudioPlayer?
     private var observers: [NSObjectProtocol] = []
@@ -69,19 +70,24 @@ final class KeepAlive {
                 center.addObserver(
                     forName: AVAudioSession.interruptionNotification, object: session, queue: .main
                 ) { [weak self] note in
-                    self?.interrupted(note.userInfo ?? [:])
+                    // The values, not the userInfo, cross to the main actor: a dictionary of Any isn't Sendable.
+                    let info = note.userInfo ?? [:]
+                    let type = info[AVAudioSessionInterruptionTypeKey] as? UInt
+                    let reason = info[AVAudioSessionInterruptionReasonKey] as? UInt
+                    let options = info[AVAudioSessionInterruptionOptionKey] as? UInt
+                    MainActor.assumeIsolated { self?.interrupted(type: type, reason: reason, options: options) }
                 },
                 // Apple doesn't say which object posts these, so they listen to any. The observers
                 // themselves live through a reset.
                 center.addObserver(
                     forName: AVAudioSession.mediaServicesWereLostNotification, object: nil, queue: .main
                 ) { [weak self] _ in
-                    self?.restart(after: .mediaServicesLost)
+                    MainActor.assumeIsolated { self?.restart(after: .mediaServicesLost) }
                 },
                 center.addObserver(
                     forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main
                 ) { [weak self] _ in
-                    self?.restart(after: .mediaServicesReset)
+                    MainActor.assumeIsolated { self?.restart(after: .mediaServicesReset) }
                 },
             ]
         }
@@ -98,17 +104,17 @@ final class KeepAlive {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    private func interrupted(_ info: [AnyHashable: Any]) {
-        guard let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
+    private func interrupted(type raw: UInt?, reason: UInt?, options: UInt?) {
+        guard let raw else { return }
         switch AVAudioSession.InterruptionType(rawValue: raw) {
         case .began:
-            let reason = (info[AVAudioSessionInterruptionReasonKey] as? UInt).map(String.init) ?? "none"
+            let reason = reason.map(String.init) ?? "none"
             log("a call, Siri or an alarm interrupted the keep-alive sound (reason \(reason))")
             interrupted = true
             interruptedSinceTaken = true
             restart(after: .interruptionBegan)
         case .ended:
-            let options = AVAudioSession.InterruptionOptions(rawValue: info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            let options = AVAudioSession.InterruptionOptions(rawValue: options ?? 0)
             log("interruption over (shouldResume: \(options.contains(.shouldResume)))")
             restart(after: .interruptionEnded)
         default: break
@@ -164,7 +170,7 @@ final class KeepAlive {
     private lazy var retry = KeepAliveRetry(
         start: { [weak self] in self?.start() },
         sounding: { [weak self] in self?.sounding == true },
-        after: { seconds, work in DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work) },
+        after: { seconds, work in DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { work() } },
         log: { [weak self] in self?.log($0) },
         done: { [weak self] in self?.stopHoldingOn() })
 
