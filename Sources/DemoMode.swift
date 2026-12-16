@@ -293,7 +293,7 @@ struct DemoState {
                                                           exceptionType: 1, exceptionCode: 0, signal: 11))
         let exits = StatsDailyExits(end: DemoScenario.now, appVersion: "1.15", osVersion: "iPhone OS 26.1 (23B85)", deviceType: "iPhone17,1",
                                     background: .init(normal: 4, memoryPressure: 1), foreground: .init(normal: 2))
-        try? queue.append([crash.map(StatsRow.diagnostic), exits.map(StatsRow.dailyExits)].compactMap { $0 }, now: DemoScenario.now)
+        _ = try? queue.append([crash.map(StatsRow.diagnostic), exits.map(StatsRow.dailyExits)].compactMap { $0 }, now: DemoScenario.now)
         return queue
     }
 

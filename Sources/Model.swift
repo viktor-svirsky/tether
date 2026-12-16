@@ -50,7 +50,9 @@
 //     extension (Widgets/)
 //   WidgetPublisher.swift  when the widgets and the Live Activity hear from Tether, Foundation only
 
-import ActivityKit
+// ActivityKit doesn't mark Activity Sendable, so without this Swift 6 rejects calling its own async
+// update and end from the main actor, the only place Tether holds one (followLiveActivity).
+@preconcurrency import ActivityKit
 import Network
 import OSLog
 import SwiftUI
@@ -469,7 +471,7 @@ final class Model: ObservableObject {
                            return !LocalNetworks.allowed(in: settings)
                        }, usageDefaults: settings, noteDefaults: settings, settingsDefaults: settings,
                        resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append), hadIPv6: addressKeeper.hadIPv6,
-                       cellular: { "\(Interfaces.pdpIp0(in: Interfaces.addresses())), \(cellular.dataLine())" },
+                       cellular: { "\(Interfaces.cellular(in: Interfaces.addresses())), \(cellular.dataLine())" },
                        internetVPN: { Interfaces.reading(nat64: WireGuardServer.nat64Prefix) },
                        onlyThroughVPN: { settings.bool(forKey: HotspotSession.onlyThroughVPNKey) },
                        log: Self.append)

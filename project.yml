@@ -9,7 +9,7 @@ settings:
   base:
     DEVELOPMENT_TEAM: 33TVZ53MZ2 # your team ID, see Xcode > Settings > Accounts
     CODE_SIGN_STYLE: Automatic
-    SWIFT_VERSION: "5.0"
+    SWIFT_VERSION: "6.0"
     # The app's bundle ID. Pass APP_BUNDLE_ID to xcodebuild to change it.
     APP_BUNDLE_ID: com.vsvirskyi.phoneshare
     MARKETING_VERSION: "" # the release passes its version, and other builds take the last one, see postBuildScripts

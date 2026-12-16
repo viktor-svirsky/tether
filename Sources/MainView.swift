@@ -390,7 +390,7 @@ struct SpeedHistoryGraph: View {
                     Text("Peak")
                     peakText.lineLimit(1).minimumScaleFactor(0.6)
                 } else {
-                    Text("Peak ") + peakText
+                    Text("Peak \(peakText)")
                     Spacer(minLength: 8)
                 }
                 Text("30 s")
