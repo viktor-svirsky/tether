@@ -60,6 +60,11 @@ struct BelowBatteryStop: Equatable {
     let percent: Int
     let level: LowBatteryStop.Level
 
+    /// For the log.
+    var logText: String {
+        level == .unplugged ? "iPhone unplugged at \(percent)%" : "battery at \(percent)%, at or below \(level.rawValue)%"
+    }
+
     /// The main screen's line while Tether is open.
     var text: String {
         if level == .unplugged { return "The iPhone isn't charging. Sharing stops when you leave Tether." }

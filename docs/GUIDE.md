@@ -118,7 +118,7 @@ An iPhone left on a charger as a router, or in a car, can share only while it's 
 1. In Tether, set Settings > When to stop > Stop sharing at low battery to When unplugged. Once the iPhone isn't charging, Tether stops sharing in the background and tells you in a notification.
 2. In Shortcuts > Automation, tap +, choose Charger, then Is Connected and Run Immediately, and add **Start Tether**. Put **Set Personal Hotspot** set to On before it if the hotspot may be off by then.
 
-Plugging in then starts sharing again, without opening Tether. Without the automation, open Tether to share again: once sharing stops, iOS suspends Tether, so it can't see the charger come back by itself. Start Tether while the iPhone isn't charging says so and doesn't share.
+Plugging in then starts sharing again, without opening Tether. Without the automation, open Tether to share again: once sharing stops, iOS suspends Tether, so it can't see the charger come back by itself. Start Tether from Shortcuts or an automation, with Tether in the background and the iPhone not charging, says so and doesn't share.
 
 ## Widgets and the Live Activity
 

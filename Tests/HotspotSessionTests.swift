@@ -2461,6 +2461,43 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(session.sharing)
     }
 
+    /// Right after a relaunch iOS may not know the battery yet: Start Tether isn't refused and shares,
+    /// and the first round that reads unplugged stops it.
+    func testStartTetherWhileTheBatteryIsUnknownSharesUntilARoundReadsUnplugged() {
+        batteryLevel = .unplugged
+        battery = .unknown
+        makeSession(sceneActive: false)
+        address = hotspot
+        XCTAssertNil(session.refuseStartAtLowBattery())
+        session.wake(byYou: true)
+        session.watch()
+        XCTAssertTrue(session.sharing, "unknown never stops")
+        battery = LowBatteryStop.Battery(percent: 80, charging: false)
+        now = minutes(1)
+        session.watch()
+        XCTAssertFalse(session.sharing)
+        XCTAssertEqual(session.idleStopped?.lowBattery, .unplugged)
+    }
+
+    /// The log tells an unplugged stop and a refused Start Tether with the reading, so a device test
+    /// can see a refusal on a stale reading.
+    func testTheLogSaysUnpluggedAndWhyStartTetherWasRefused() {
+        var logged: [String] = []
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: false)
+        makeSession(sceneActive: false, log: { logged.append($0) })
+        address = hotspot
+        session.wake(byYou: true)
+        session.watch()
+        XCTAssertTrue(logged.contains("iPhone unplugged at 70%, stopping until Tether is opened"), "\(logged)")
+        XCTAssertNotNil(session.refuseStartAtLowBattery())
+        XCTAssertEqual(logged.last, "Start Tether refused: iPhone unplugged at 70%")
+        battery.percent = 15
+        batteryLevel = .twenty
+        XCTAssertNotNil(session.refuseStartAtLowBattery())
+        XCTAssertEqual(logged.last, "Start Tether refused: battery at 15%, at or below 20%")
+    }
+
     // MARK: Only share through a VPN
 
     /// With the switch on, no device gets through while no VPN carries the internet, and all do again

@@ -459,7 +459,7 @@ final class HotspotSession {
         let below = readBelowBatteryStop()
         if below != belowBatteryStop { belowBatteryStop = below }
         guard let below, sharing, inBackground, idleStopped == nil else { return }
-        log("battery at \(below.percent)%, at or below \(below.level.rawValue)%, stopping until Tether is opened")
+        log("\(below.logText), stopping until Tether is opened")
         stop(IdleStopped(at: now(), after: idleStopAfter(), lowBattery: below.level, batteryPercent: below.percent))
     }
 
@@ -484,6 +484,8 @@ final class HotspotSession {
     func refuseStartAtLowBattery() -> BelowBatteryStop? {
         guard startRefusedAtLowBattery else { return nil }
         stopAtLowBattery()
+        // A refusal on a reading iOS hasn't updated yet would be silent otherwise (#362).
+        if let below = belowBatteryStop { log("Start Tether refused: \(below.logText)") }
         return belowBatteryStop
     }
 
