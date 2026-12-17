@@ -41,15 +41,13 @@ final class ConfigPageHandlerTests: XCTestCase {
                        .answer(ConfigPage.pac(proxy: nil, own: ["172.20.10.1"])), "no proxy of its family to name")
     }
 
-    /// Whether the proxy is on isn't an input: the PAC names it, with nothing after it, on or off. A
-    /// device goes through it or nowhere, so a pause or a limit holds (with DIRECT after it, Safari goes
-    /// round a paused proxy), and a file a browser keeps is right once the proxy is on again.
+    /// Whether the proxy is on isn't an input: off, nothing listens at the address the PAC names, the
+    /// connection is refused and the device goes direct, and a file a browser keeps is right once the
+    /// proxy is turned on. It also names the proxy and DIRECT after it, in the script itself.
     func testThePACNamesTheProxyWhateverItsSwitch() throws {
         let handler = ConfigPageHandler()
         guard case let .answer(response) = handler.answer(.pac, from: "172.20.10.3", inputs()) else { return XCTFail("not an answer") }
-        let script = String(decoding: response.body, as: UTF8.self)
-        XCTAssertTrue(script.contains("PROXY 172.20.10.1:\(ProxyAddress.port)\";"))
-        XCTAssertFalse(script.contains("; DIRECT"), "nothing to go to round the proxy")
+        XCTAssertTrue(String(decoding: response.body, as: UTF8.self).contains("PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"))
     }
 
     func testThePageSaysWhatsMissing() {

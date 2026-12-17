@@ -77,7 +77,7 @@ final class ConfigPageServerTests: XCTestCase {
         let reply = text(await exchange(Data("GET /proxy.pac HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8), port: port))
         XCTAssertTrue(reply.hasPrefix("HTTP/1.1 200 OK\r\n"), reply)
         XCTAssertTrue(reply.contains("\r\nContent-Type: application/x-ns-proxy-autoconfig\r\n"), reply)
-        XCTAssertTrue(reply.hasSuffix("PROXY 127.0.0.1:\(ProxyAddress.port)\";\n}\n"), "the whole script arrives before the close: \(reply)")
+        XCTAssertTrue(reply.hasSuffix("PROXY 127.0.0.1:\(ProxyAddress.port); DIRECT\";\n}\n"), "the whole script arrives before the close: \(reply)")
         let head = text(await exchange(Data("HEAD /proxy.pac HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8), port: port))
         XCTAssertTrue(head.hasPrefix("HTTP/1.1 200 OK\r\n"), head)
         XCTAssertTrue(head.contains("\r\nContent-Type: application/x-ns-proxy-autoconfig\r\n"), head)

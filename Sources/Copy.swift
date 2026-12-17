@@ -35,7 +35,7 @@ enum Copy {
     static let proxyPauseFooter = "Pause stops everything on it for a while, or until you resume it."
     /// The question before Turn off the proxy (M4).
     static let turnOffProxyTitle = "Turn off the proxy?"
-    static let turnOffProxyMessage = "Devices set to it, by its server and port or by its URL, lose their connection. Its data count and limit are kept."
+    static let turnOffProxyMessage = "Devices set to its server and port lose their connection, and ones set to its URL may go direct. Its data count and limit are kept."
     static let turnOffProxyButton = "Turn Off"
     /// Add a device's proxy steps (H5).
     static let turnOnProxy = "Turn on the proxy"

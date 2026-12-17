@@ -303,12 +303,12 @@ final class ConfigPageTests: XCTestCase {
         XCTAssertTrue(head.body.isEmpty)
     }
 
-    /// The proxy for the internet, and nothing after it: with DIRECT a device goes round a paused proxy,
-    /// as Safari does when CONNECT is refused. Names that only the device's own network knows (a plain
-    /// name, .local) and addresses on it go direct.
+    /// The proxy for the internet, with DIRECT after it, so a device that left the hotspot with the
+    /// PAC still cached goes direct once the proxy doesn't answer. Names that only the device's own
+    /// network knows (a plain name, .local) and addresses on it go direct.
     func testThePACSendsTheInternetThroughTheProxy() throws {
         let pac = ConfigPage.pac(proxy: "172.20.10.1")
-        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port)"
+        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"
         let cases: [(host: String, answer: String, line: UInt)] = [
             ("example.com", proxy, #line),
             ("WWW.Example.COM", proxy, #line),
@@ -341,7 +341,7 @@ final class ConfigPageTests: XCTestCase {
     /// The private ranges go where the local networks setting says (#230): blocked, the proxy would
     /// refuse them, so they go direct; allowed, through the proxy to the iPhone's Wi-Fi or VPN.
     func testThePACsPrivateRangesFollowTheLocalNetworksSetting() throws {
-        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port)"
+        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"
         let blocked = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: false)
         let allowed = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: true)
         for host in ["10.0.0.5", "172.16.0.1", "172.31.255.254", "192.168.1.1", "100.64.0.1", "100.127.255.254", "fd12:3456::1", "FC00::1"] {
@@ -358,7 +358,7 @@ final class ConfigPageTests: XCTestCase {
     /// On an IPv6-only hotspot the proxy's address goes in brackets, as PAC wants it.
     func testThePACWritesAnIPv6ProxyInBrackets() throws {
         let pac = ConfigPage.pac(proxy: "2607:fb91:88a2:e822::1")
-        XCTAssertEqual(try findProxy(pac, "example.com"), "PROXY [2607:fb91:88a2:e822::1]:\(ProxyAddress.port)")
+        XCTAssertEqual(try findProxy(pac, "example.com"), "PROXY [2607:fb91:88a2:e822::1]:\(ProxyAddress.port); DIRECT")
         XCTAssertEqual(try findProxy(pac, "printer"), "DIRECT")
     }
 
@@ -378,7 +378,7 @@ final class ConfigPageTests: XCTestCase {
     /// writes them.
     func testThePACSendsTheiPhonesOwnAddressesDirect() throws {
         let v6 = "2607:fb91:88a2:e822:2c2a:d4de:6d26:71e2"
-        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port)"
+        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"
         for localNetworks in [false, true] {
             let pac = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: localNetworks, own: ["172.20.10.1", v6, "2001:DB8::1"])
             for host in [v6, "[\(v6)]", v6.uppercased(), "2607:fb91:88a2:e822:2c2a:d4de:6d26:71e2.", "2001:db8::1", "[2001:db8::1]",
@@ -399,7 +399,7 @@ final class ConfigPageTests: XCTestCase {
     /// Browsers hand over an IPv4-mapped IPv6 literal as it was typed or linked, dotted or in hex. It's
     /// the IPv4 address, so the IPv4 exceptions apply to it.
     func testThePACReadsIPv4MappedAddressesAsIPv4() throws {
-        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port)"
+        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"
         let blocked = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: false)
         let allowed = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: true)
         for host in ["::ffff:192.168.1.1", "::ffff:c0a8:101", "::FFFF:C0A8:0101", "[::ffff:c0a8:101]", "0:0:0:0:0:ffff:10.0.0.5",
@@ -421,7 +421,7 @@ final class ConfigPageTests: XCTestCase {
     /// Malformed IPv6 literals aren't read as an address: a dotted part only at the very end, no
     /// leading zeros in it, and nothing after a failed read matches a prefix.
     func testThePACSendsMalformedIPv6LiteralsThroughTheProxy() throws {
-        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port)"
+        let proxy = "PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"
         let pac = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: false)
         for host in ["0.0.0.0::1", "::ffff:192.168.001.1", "fe80:::2", "fd00::1::2", "1.2.3.4:ffff::"] {
             XCTAssertEqual(try findProxy(pac, host), proxy, host)
