@@ -106,12 +106,18 @@ jobs:
             --timeout 120 --build-timeout 600 --no-cache --timing \
             --output "$out/swift-report.json" --markdown-output "$out/swift-summary.md"
           [[ -s $out/swift-report.json ]] || { echo "::error::swift-mutation-testing wrote no report"; exit 1; }
-          # The exclusions name Sources/*.swift only: fail if the tool went further, into a folder.
+          # The exclusions name Sources/*.swift only: fail if the tool went further, into a folder. And
+          # if no mutant ran the tests: one that didn't compile or that no test reaches isn't tested.
           python3 - "$out/swift-report.json" "${files[@]}" <<'EOF'
           import json, sys
-          extra = [p for p in json.load(open(sys.argv[1]))["files"] if not any(p.endswith("/" + f) or p == f for f in sys.argv[2:])]
+          files = json.load(open(sys.argv[1]))["files"]
+          extra = [p for p in files if not any(p.endswith("/" + f) or p == f for f in sys.argv[2:])]
           if extra:
               print(f"::error::Mutated files that weren't picked: {', '.join(extra)}")
+              sys.exit(1)
+          tested = [m for f in files.values() for m in f["mutants"] if m["status"] in ("Killed", "Survived", "Timeout", "RuntimeError")]
+          if not tested:
+              print(f"::error::swift-mutation-testing tested no mutant in {' '.join(sys.argv[2:])}")
               sys.exit(1)
           EOF
       - name: Summary
