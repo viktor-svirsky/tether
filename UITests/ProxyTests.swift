@@ -331,7 +331,8 @@ final class ProxyTests: TetherUITestCase {
         openProxy()
         reveal(element("proxy.off")).tap()
         XCTAssertTrue(app.staticTexts[Copy.turnOffProxyTitle].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts[Copy.turnOffProxyMessage].exists)
+        // Past 128 characters, so by a predicate: a plain query throws.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", Copy.turnOffProxyMessage)).firstMatch.exists)
         cancelDialog()
         waitUntilGone(app.buttons[Copy.turnOffProxyButton].firstMatch)
         XCTAssertTrue(app.navigationBars["Proxy"].exists, "still on its screen")
