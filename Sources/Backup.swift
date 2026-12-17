@@ -266,6 +266,9 @@ extension TetherBackup.Settings {
 /// Neither the passphrase, the key nor what's inside ever goes to the log.
 enum Backup {
     static let fileExtension = "tetherbackup"
+    /// The file's type, as Info.plist declares it (project.yml), for the share sheet and for opening
+    /// the file from Files or Mail (#383). Fixed, not under the bundle ID, which a build can change.
+    static let typeIdentifier = "com.vsvirskyi.tether.backup"
     /// OWASP's figure for PBKDF2-HMAC-SHA256. The same on every iPhone, so an old slow one doesn't make weaker files.
     static let rounds: UInt32 = 600_000
     /// What a file may ask for: fewer is no protection, more could freeze Tether for minutes.
@@ -428,6 +431,11 @@ enum Backup {
         return bytes
     }
 
+    /// Where iOS puts a copy of a file another app opens Tether with, see `RestoreFile.opened`.
+    static var inbox: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Inbox", isDirectory: true)
+    }
+
     /// The file at `url`, read only to one byte past `maxSize`: a file that has it is too big to be one.
     static func read(_ url: URL) throws -> Data {
         let data: Data
@@ -493,6 +501,43 @@ enum Backup {
         lines.append("\(names.isEmpty ? "Connected devices" : "The rest") drop and connect again by themselves.")
         lines.append("A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
         return lines.joined(separator: " ")
+    }
+}
+
+/// A backup file picked in Files, or opened in another app (#383), read in full or refused, before
+/// the Restore sheet opens. No name when the picker itself failed.
+struct RestoreFile: Identifiable {
+    let id = UUID()
+    let name: String
+    let contents: Result<Data, Backup.Failure>
+
+    /// A file from the picker is lent to Tether only while it reads it. The read is coordinated, so a
+    /// file provider (iCloud Drive) writes or downloads the file first: it can wait for the network,
+    /// so call it off the main actor.
+    nonisolated static func read(_ url: URL) -> RestoreFile {
+        let lent = url.startAccessingSecurityScopedResource()
+        defer { if lent { url.stopAccessingSecurityScopedResource() } }
+        var coordination: NSError?
+        var contents: Result<Data, Backup.Failure> = .failure(.couldNotRead)
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordination) { readable in
+            contents = Result { try Backup.read(readable) }.mapError { $0 as? Backup.Failure ?? .couldNotRead }
+        }
+        return RestoreFile(name: url.lastPathComponent, contents: contents)
+    }
+
+    /// A file another app opened Tether with (#383), read as a picked one is. Nil for a link, which
+    /// isn't a backup to restore. Files lends the file where it is (Info.plist opens in place, which
+    /// Files needs to open Tether on a tap); Mail and AirDrop hand Tether a copy in `inbox`
+    /// (Documents/Inbox), which would keep the locked key there and in the iPhone's backups: it's
+    /// deleted once read. A file anywhere else isn't Tether's to delete.
+    nonisolated static func opened(_ url: URL, inbox: URL) -> RestoreFile? {
+        guard url.isFileURL else { return nil }
+        // Resolved both, since /var and /tmp are links into /private and iOS may name either.
+        let inInbox = url.resolvingSymlinksInPath().deletingLastPathComponent().pathComponents
+            .starts(with: inbox.resolvingSymlinksInPath().pathComponents)
+        let file = read(url)
+        if inInbox { try? FileManager.default.removeItem(at: url) }
+        return file
     }
 }
 

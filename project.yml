@@ -92,6 +92,21 @@ targets:
         TetherStatsKey: $(TETHER_STATS_KEY)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # A backup file (#372) tapped in Files or Mail opens Tether on Settings' Restore (#383). The
+        # type's identifier is fixed, not under APP_BUNDLE_ID, so every build names the same type
+        # (Backup.typeIdentifier). iOS hands Tether a copy, which RestoreFile.opened deletes once read.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.vsvirskyi.tether.backup
+            UTTypeDescription: Tether backup
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [tetherbackup]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Tether backup
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.vsvirskyi.tether.backup]
+        LSSupportsOpeningDocumentsInPlace: true
   TetherWidgets:
     type: app-extension
     platform: iOS

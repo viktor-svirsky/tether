@@ -7,6 +7,14 @@ import UniformTypeIdentifiers
 /// a sheet closes.
 enum BackupHelp {
     static let text = "The file has the key every device connects with. Anyone with the file and its passphrase can pose as this Tether to your devices, so keep it private. Tether can't recover a lost passphrase."
+    /// Why Back up is off, and why a backup tapped in Files can't be opened (#383).
+    static let keysUnreadable = "Not while Tether can't read its keys."
+    static let restoreKeysUnreadable = "Tether can't restore while it can't read its saved keys."
+}
+
+extension UTType {
+    /// A backup file, as Info.plist declares it (#383).
+    static let tetherBackup = UTType(exportedAs: Backup.typeIdentifier, conformingTo: .data)
 }
 
 /// The Back up sheet: the passphrase twice, then the file to save or share.
@@ -142,31 +150,12 @@ struct BackupSheet: View {
 }
 
 /// The backup as the share sheet takes it: a copy of the file, like `LogFile`, so the sheet's own
-/// copy stays when the Back up sheet closes and deletes ours.
+/// copy stays when the Back up sheet closes and deletes ours. Of its own type, so the copy opens Tether.
 struct BackupFile: Transferable {
     let url: URL
 
     static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .data) { SentTransferredFile($0.url, allowAccessingOriginalFile: false) }
-    }
-}
-
-/// A backup file picked in Files, read in full or refused, before the Restore sheet opens. No name
-/// when the picker itself failed.
-struct RestoreFile: Identifiable {
-    let id = UUID()
-    let name: String
-    let contents: Result<Data, Backup.Failure>
-
-    /// A file from the picker is lent to Tether only while it reads it.
-    static func read(_ url: URL) -> RestoreFile {
-        let lent = url.startAccessingSecurityScopedResource()
-        defer { if lent { url.stopAccessingSecurityScopedResource() } }
-        do {
-            return RestoreFile(name: url.lastPathComponent, contents: .success(try Backup.read(url)))
-        } catch {
-            return RestoreFile(name: url.lastPathComponent, contents: .failure(error as? Backup.Failure ?? .couldNotRead))
-        }
+        FileRepresentation(exportedContentType: .tetherBackup) { SentTransferredFile($0.url, allowAccessingOriginalFile: false) }
     }
 }
 
@@ -200,7 +189,14 @@ struct RestoreSheet: View {
                 switch file.contents {
                 case let .failure(failure): line(failure.text, id: "restore.problem").paperRow()
                 case let .success(data):
-                    if let opened { preview(opened) } else { form(data) }
+                    if let opened {
+                        preview(opened)
+                    } else if !model.keysReadable {
+                        // Settings' Restore is off then, but a file tapped in Files gets here (#383).
+                        line(BackupHelp.restoreKeysUnreadable, id: "restore.problem").paperRow()
+                    } else {
+                        form(data)
+                    }
                 }
             }
             .listStyle(.grouped)
