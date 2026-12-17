@@ -109,15 +109,15 @@ struct SettingsView: View {
         // for a file picked here. Back up and the picker close first. A Restore sheet that's up gives
         // way to it, as nothing is restored before its confirmation. After a moment, once Settings
         // or the sheet closing has finished moving.
-        .onChange(of: model.openedBackup?.id, initial: true) {
+        .task(id: model.openedBackup?.id) {
             guard model.openedBackup != nil else { return }
             backingUp = false
             picking = false
-            Task {
-                try? await Task.sleep(for: .milliseconds(600))
-                // Taken only now: Settings closed in the meantime leaves it for the next time it opens.
-                if let file = model.takeOpenedBackup() { restoring = file }
-            }
+            try? await Task.sleep(for: .milliseconds(600))
+            // Taken only now: Settings closed in the meantime cancels this, and leaves the file for the
+            // next time it opens.
+            guard !Task.isCancelled, let file = model.takeOpenedBackup() else { return }
+            restoring = file
         }
         // Settings may have changed it while Tether was away.
         .task { await model.refreshNoticePermission() }
