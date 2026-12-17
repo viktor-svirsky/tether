@@ -1,4 +1,5 @@
 import Foundation
+import TetherWG
 import XCTest
 @testable import TetherCore
 
@@ -256,6 +257,23 @@ final class WireGuardServerTests: XCTestCase {
         XCTAssertEqual(try carrier(#","carrier":{"series":0,"running":0,"target":"","measuring":false,"sent":0,"got":0,"pingMs":0,"jitterMs":0,"noRoute":false,"at":0}"#),
                        CarrierQuality(), "before any series")
         XCTAssertEqual(try carrier(""), CarrierQuality())
+        XCTAssertEqual(try carrier(#","carrier":{"target":"1.1.1.1","measuring":false,"sent":20,"got":20,"pingMs":38,"jitterMs":6,"noRoute":false,"at":1793718045}"#),
+                       CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: Date(timeIntervalSince1970: 1_793_718_045)),
+                       "a server from before series numbers")
+    }
+
+    /// The C export says no series on every error, a null target and a panic included, whatever the
+    /// caller's value was before.
+    func testACarrierProbeWithNoTargetSaysNoSeries() throws {
+        try start()
+        var series: Int32 = 73
+        let error = TetherWGProbeCarrier(nil, Int32(CarrierQuality.count), Int32(CarrierQuality.everyMs), &series)
+        XCTAssertNotNil(error)
+        TetherWGFree(error)
+        XCTAssertEqual(series, 0)
+        series = 73
+        TetherWGFree(TetherWGProbeCarrier(UnsafeMutablePointer(mutating: "2606:4700:4700::1111"), 20, 500, &series))
+        XCTAssertEqual(series, 0)
     }
 
     /// Junk handshakes reach the Diagnostics screen through the C API as UDP in and rejected

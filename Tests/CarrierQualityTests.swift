@@ -63,6 +63,10 @@ final class CarrierQualityTests: XCTestCase {
         carrier.throughVPN = true
         XCTAssertEqual(rows(carrier).first, "Network: LTE")
         XCTAssertEqual(footer(carrier), "Measuring with 20 pings to your DNS server (9.9.9.9). Until then, what's above is from 6:01 PM, through a VPN.")
+        let noRoute = CarrierQuality(measuring: true, target: "1.1.1.1", noRoute: true, at: at, throughVPN: true,
+                                     series: 1, running: 2, measuringTarget: "1.1.1.1")
+        XCTAssertEqual(footer(noRoute), "Measuring with 20 pings to your DNS server (1.1.1.1). Until then, what's above is from 6:01 PM.",
+                       "no ping went out, through a VPN or not")
     }
 
     /// No reply at all: No reply, and that some servers and carriers block pings.

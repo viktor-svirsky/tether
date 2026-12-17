@@ -262,22 +262,35 @@ func TestProbeRefusesABadTargetOrCount(t *testing.T) {
 	stopProbes() // with no server, nothing to stop
 }
 
-// probeCarrier refuses the same, an IPv6 target too: the pings are IPv4 only for now (#378).
+// probeCarrier refuses the same, an IPv6 target too: the pings are IPv4 only for now (#378). Each is
+// refused by a running server, which starts no series, with no series number. With no server, a
+// good request is refused too.
 func TestProbeCarrierRefusesABadTargetOrCount(t *testing.T) {
+	if n, err := probeCarrier("1.1.1.1", 20, 500); err == nil || n != 0 {
+		t.Errorf("no server to ask: series %d, %v, want refused", n, err)
+	}
+	s := carrierServer(t)
+	answer(s, every(0))
+	exported(t, s)
 	for what, args := range map[string]struct {
 		target       string
 		count, every int
 	}{
-		"not an address":   {"one.one.one.one", 20, 500},
-		"IPv6":             {"2606:4700:4700::1111", 20, 500},
-		"no pings":         {"1.1.1.1", 0, 500},
-		"too many pings":   {"1.1.1.1", 51, 500},
-		"too close":        {"1.1.1.1", 20, 99},
-		"no server to ask": {"1.1.1.1", 20, 500},
+		"not an address": {"one.one.one.one", 20, 500},
+		"IPv6":           {"2606:4700:4700::1111", 20, 500},
+		"no pings":       {"1.1.1.1", 0, 500},
+		"too many pings": {"1.1.1.1", 51, 500},
+		"too close":      {"1.1.1.1", 20, 99},
 	} {
-		if _, err := probeCarrier(args.target, args.count, args.every); err == nil {
-			t.Errorf("%s: not refused", what)
+		if n, err := probeCarrier(args.target, args.count, args.every); err == nil || n != 0 {
+			t.Errorf("%s: series %d, %v, want refused", what, n, err)
 		}
+	}
+	if r := s.statsMessage().Carrier; r != (carrierResult{}) {
+		t.Fatalf("%+v, want no series started", r)
+	}
+	if n, err := probeCarrier("1.1.1.1", 2, 100); err != nil || n != 1 {
+		t.Fatalf("series %d, %v, want the first: no refusal took a number", n, err)
 	}
 }
 

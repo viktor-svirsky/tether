@@ -73,7 +73,7 @@ struct CarrierQuality: Equatable {
             let measuring = "Measuring with \(Self.count) pings to \(measuringTarget.map { "your DNS server (\($0))" } ?? "your DNS server")."
             // The numbers shown are the last series', with its own VPN, not the running one's.
             guard let time else { return measuring + vpn }
-            return measuring + " Until then, what's above is from \(time)" + (throughVPN ? ", through a VPN." : ".")
+            return measuring + " Until then, what's above is from \(time)" + (throughVPN && !noRoute ? ", through a VPN." : ".")
         }
         guard let time else { return nil }
         if noRoute {

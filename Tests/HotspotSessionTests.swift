@@ -3858,18 +3858,51 @@ extension HotspotSessionTests {
         address = hotspot
         session.syncWithHotspot()
         session.sampleTraffic()
-        XCTAssertEqual(server.carrierCalls, ["9.9.9.9"])
+        XCTAssertEqual(server.carrierRunningTarget, "9.9.9.9")
+        XCTAssertEqual(session.carrierQuality.measuringTarget, "9.9.9.9")
         XCTAssertFalse(session.carrierQuality.noAddress)
         dns = .doh(URL(string: "https://dns.controld.com/abc123")!)
-        session.measureCarrier()
+        session.dnsChanged()
+        XCTAssertNil(server.carrierRunningTarget, "the series to Quad9 ends")
         session.sampleTraffic()
         XCTAssertEqual(server.carrierCalls, ["9.9.9.9"], "nothing to ping")
         XCTAssertTrue(session.carrierQuality.noAddress)
         dns = DNSChoice.defaultUpstream
-        session.measureCarrier()
+        session.dnsChanged()
         session.sampleTraffic()
         XCTAssertEqual(server.carrierCalls, ["9.9.9.9", "1.1.1.1"])
+        XCTAssertEqual(server.carrierRunningTarget, "1.1.1.1")
+        XCTAssertEqual(session.carrierQuality.measuringTarget, "1.1.1.1")
         XCTAssertFalse(session.carrierQuality.noAddress)
+        server.endCarrier(with: CarrierQuality(sent: 20, got: 20, ping: 38, jitter: 6, at: now))
+        session.sampleTraffic()
+        XCTAssertEqual(session.carrierQuality.target, "1.1.1.1", "the result is the running series'")
+        XCTAssertEqual(server.probeCarrier("2606:4700:4700::1111"), 0, "refused, as Go does")
+        XCTAssertNil(server.carrierRunningTarget)
+    }
+
+    /// Settings tells the session the DNS choice may have changed each time it closes. With the same
+    /// server, a finished series stays and one in flight goes on: nothing is measured again.
+    func testTheSameDNSServerMeasuresNothingAgain() {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        session.homeInFront = false // Settings opens while it measures, then closes
+        session.homeInFront = true
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["1.1.1.1", "1.1.1.1"])
+        session.dnsChanged()
+        XCTAssertEqual(server.carrierStops, 1, "the one in flight goes on")
+        server.endCarrier(with: CarrierQuality(sent: 20, got: 20, ping: 38, jitter: 6, at: now))
+        session.sampleTraffic()
+        session.homeInFront = false
+        dns = .servers(["1.1.1.1", "1.0.0.1"]) // picked again
+        session.dnsChanged()
+        session.homeInFront = true
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 2, "a finished series stays")
+        XCTAssertEqual(server.carrierStops, 1)
     }
 
     /// Picking another DNS server measures again, against the new one, and a series still pinging

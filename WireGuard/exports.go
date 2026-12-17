@@ -233,6 +233,9 @@ func TetherWGProbe(target *C.char, count, everyMs C.int) (result *C.char) {
 //
 //export TetherWGProbeCarrier
 func TetherWGProbeCarrier(target *C.char, count, everyMs C.int, series *C.int) (result *C.char) {
+	if series != nil {
+		*series = 0 // until a series has its number, so an error or a panic says none
+	}
 	defer survive(&result)
 	if target == nil {
 		return C.CString("no address")

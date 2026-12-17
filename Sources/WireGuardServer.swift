@@ -275,8 +275,8 @@ final class WireGuardServer {
 
             /// carrierResult in WireGuard/carrier.go.
             struct Carrier: Decodable {
-                let series: Int // the one behind the numbers, 0 before one ended
-                let running: Int // 0 with none
+                let series: Int? // the one behind the numbers, 0 before one ended. Missing from a server before series numbers
+                let running: Int? // 0 with none
                 let target: String // "" before a series
                 let measuring: Bool
                 let sent: Int
@@ -333,7 +333,7 @@ final class WireGuardServer {
                 CarrierQuality(measuring: $0.measuring, target: $0.target.isEmpty ? nil : $0.target, sent: $0.sent, got: $0.got,
                                ping: $0.pingMs, jitter: $0.jitterMs, noRoute: $0.noRoute,
                                at: $0.at > 0 ? Date(timeIntervalSince1970: TimeInterval($0.at)) : nil,
-                               series: $0.series, running: $0.running)
+                               series: $0.series ?? 0, running: $0.running ?? 0)
             } ?? CarrierQuality()
             return ServerSnapshot(totals: TrafficTotals(bytesUp: m.up, bytesDown: m.down), peers: peers, proxy: proxy,
                                   stale: m.stale.flatMap(stale), recentStale: (m.recent ?? []).compactMap(stale),

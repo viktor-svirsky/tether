@@ -126,6 +126,8 @@ final class HotspotSession {
     /// The DNS server picked has no address to ping, as `measureCarrier` last found it: what the card
     /// shows in place of a result.
     private var carrierNoAddress: CarrierQuality?
+    /// The address `measureCarrier` last asked to ping, nil for none, see `dnsChanged`.
+    private var carrierTarget: String?
     /// A series may run: asked for, and no read since said it isn't measuring, see `homeInFront`.
     private var carrierRunning = false
     /// Local Network access is off, so the status card says devices can't connect, see `HomeStatus`.
@@ -1524,7 +1526,9 @@ final class HotspotSession {
     /// choice from its next lookup (#121).
     func dnsChanged() {
         wireGuardPeersChanged()
-        carrierHidden() // the carrier is measured against the DNS server: again, against the new one
+        // The carrier is measured against the DNS server: again, against a new one. Settings says this
+        // each time it closes, so the same one keeps what it has.
+        if CarrierQuality.target(for: dns()) != carrierTarget { carrierHidden() }
     }
 
     /// Settings > local networks changed. Blocking them closes what the devices have open there (#230).
@@ -1747,6 +1751,7 @@ final class HotspotSession {
         guard carrierShown else { return }
         carrierAsked = true
         let target = CarrierQuality.target(for: dns())
+        carrierTarget = target
         let knew = CarrierQuality(target: target, network: CarrierQuality.network(radio: radio()), ipv6Only: ipv6Hotspot,
                                   throughVPN: target.flatMap(vpnToward) != nil, noAddress: target == nil)
         guard let target else {
