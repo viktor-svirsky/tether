@@ -511,15 +511,18 @@ struct RestoreFile: Identifiable {
     let name: String
     let contents: Result<Data, Backup.Failure>
 
-    /// A file from the picker is lent to Tether only while it reads it.
-    static func read(_ url: URL) -> RestoreFile {
+    /// A file from the picker is lent to Tether only while it reads it. The read is coordinated, so a
+    /// file provider (iCloud Drive) writes or downloads the file first: it can wait for the network,
+    /// so call it off the main actor.
+    nonisolated static func read(_ url: URL) -> RestoreFile {
         let lent = url.startAccessingSecurityScopedResource()
         defer { if lent { url.stopAccessingSecurityScopedResource() } }
-        do {
-            return RestoreFile(name: url.lastPathComponent, contents: .success(try Backup.read(url)))
-        } catch {
-            return RestoreFile(name: url.lastPathComponent, contents: .failure(error as? Backup.Failure ?? .couldNotRead))
+        var coordination: NSError?
+        var contents: Result<Data, Backup.Failure> = .failure(.couldNotRead)
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordination) { readable in
+            contents = Result { try Backup.read(readable) }.mapError { $0 as? Backup.Failure ?? .couldNotRead }
         }
+        return RestoreFile(name: url.lastPathComponent, contents: contents)
     }
 
     /// A file another app opened Tether with (#383), read as a picked one is. Nil for a link, which
@@ -527,7 +530,7 @@ struct RestoreFile: Identifiable {
     /// Files needs to open Tether on a tap); Mail and AirDrop hand Tether a copy in `inbox`
     /// (Documents/Inbox), which would keep the locked key there and in the iPhone's backups: it's
     /// deleted once read. A file anywhere else isn't Tether's to delete.
-    static func opened(_ url: URL, inbox: URL) -> RestoreFile? {
+    nonisolated static func opened(_ url: URL, inbox: URL) -> RestoreFile? {
         guard url.isFileURL else { return nil }
         // Resolved both, since /var and /tmp are links into /private and iOS may name either.
         let inInbox = url.resolvingSymlinksInPath().deletingLastPathComponent().pathComponents

@@ -773,9 +773,11 @@ final class Model: ObservableObject {
     /// A file another app opens Tether with: Settings opens on Restore with it, as if it had been
     /// picked there. Anything but a file is left alone.
     func openBackup(_ url: URL, inbox: URL = Backup.inbox) {
-        guard let file = RestoreFile.opened(url, inbox: inbox) else { return }
-        Self.append("restore: a file opened from another app")
-        openedBackup = file
+        Task {
+            guard let file = await Task.detached(operation: { RestoreFile.opened(url, inbox: inbox) }).value else { return }
+            Self.append("restore: a file opened from another app")
+            openedBackup = file
+        }
     }
 
     /// The opened file, once, for the Restore sheet.

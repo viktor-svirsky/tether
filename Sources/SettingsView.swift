@@ -99,7 +99,7 @@ struct SettingsView: View {
             // Any file: the first bytes say whether it's a backup.
             .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in
                 switch picked {
-                case let .success(url): restoring = RestoreFile.read(url)
+                case let .success(url): Task { restoring = await Task.detached { RestoreFile.read(url) }.value }
                 case .failure: restoring = RestoreFile(name: "", contents: .failure(.couldNotRead)) // a cancel doesn't come here
                 }
             }

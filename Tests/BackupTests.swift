@@ -692,6 +692,23 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(RestoreFile.read(url).contents, opened.contents, "the same as the picker's")
     }
 
+    /// A file in Files may belong to a file provider that still holds its latest bytes, as iCloud Drive
+    /// does for a file it hasn't written or downloaded yet: the read is coordinated, so the provider
+    /// writes them first and Restore gets the file as it is, picked or opened.
+    func testAFileIsReadOnlyOnceItsProviderHasWrittenIt() throws {
+        let file = try sealed(document(try setup()))
+        let (documents, inbox) = try folders()
+        let url = documents.appendingPathComponent("Tether backup.tetherbackup")
+        try Data("not yet".utf8).write(to: url)
+        let provider = PendingWriter(url: url, contents: file)
+        NSFileCoordinator.addFilePresenter(provider)
+        defer { NSFileCoordinator.removeFilePresenter(provider) }
+        XCTAssertEqual(RestoreFile.read(url).contents, .success(file))
+        try Data("not yet".utf8).write(to: url)
+        provider.pending = true
+        XCTAssertEqual(RestoreFile.opened(url, inbox: inbox)?.contents, .success(file))
+    }
+
     /// iOS hands Tether a copy in Documents/Inbox, which would keep the locked key there, in the
     /// iPhone's backups too: it's deleted once read, also when it isn't a backup Tether can read and
     /// when the path comes through /private. A file anywhere else is someone's own and stays, also one
@@ -778,4 +795,27 @@ private func setDevice(_ json: inout [String: Any], _ index: Int, _ key: String,
     var devices = json["devices"] as! [[String: Any]]
     devices[index][key] = value
     json["devices"] = devices
+}
+
+/// A file provider with bytes it hasn't written yet, which it writes when a coordinated read asks.
+private final class PendingWriter: NSObject, NSFilePresenter, @unchecked Sendable {
+    let presentedItemURL: URL?
+    let presentedItemOperationQueue = OperationQueue()
+    private let contents: Data
+    var pending = true
+
+    init(url: URL, contents: Data) {
+        presentedItemURL = url
+        self.contents = contents
+    }
+
+    func savePresentedItemChanges(completionHandler: @escaping (Error?) -> Void) {
+        guard pending, let url = presentedItemURL else { return completionHandler(nil) }
+        pending = false
+        completionHandler(Result { try contents.write(to: url) }.failure)
+    }
+}
+
+private extension Result {
+    var failure: Failure? { if case let .failure(error) = self { error } else { nil } }
 }
