@@ -18,7 +18,7 @@
 //   AddDeviceProgress.swift  how far adding a device has got, for the sheet, Foundation only
 //   DeviceStatus.swift  what a device's row and screen say: connected, not, or paused, Foundation only
 //   LinkQuality.swift   a device's link to this iPhone, as measured, and what its screen says of it, Foundation only
-//   ConfigPage.swift    the page on the hotspot that hands out the next device's config, Foundation only
+//   ConfigPage.swift    the page on the hotspot that hands out the next device's config, and the proxy's PAC, Foundation only
 //   ConfigPageHandler.swift  what the page answers to each request, Foundation only
 //   ConfigPageServer.swift  serves that page on the hotspot address
 //   AppExpiry.swift     when a sideloaded build stops opening, and the warning before it
@@ -857,6 +857,7 @@ final class Model: ObservableObject {
 
     var deviceHost: String? { session.deviceHost }
     var pageHosts: [String] { session.pageHosts }
+    var pageReadyHosts: [String] { session.pageReadyHosts }
 
     /// See `HotspotSession.usage(of:)`.
     func usage(of id: WireGuardSetup.Peer.ID) -> MonthlyUsage.Usage { session.usage(of: id) }

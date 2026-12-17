@@ -358,6 +358,7 @@ struct DemoState {
     @MainActor
     func makeSession(log: @escaping @MainActor (String) -> Void = { _ in }) -> HotspotSession {
         let server = FakeServer()
+        let page = FakePage()
         let clock = DemoClock()
         // As long as a carrier's address gets, in the documentation range, so the screen is tried at full length.
         let ipv6 = "2001:db8:9e74:4eaa:459:5cd0:7ec7:f792"
@@ -367,7 +368,7 @@ struct DemoState {
         // `manyWarnings`: 15%, not charging, under the 20% stop level.
         let lowBattery = scenario == .manyWarnings
         let session = HotspotSession(devices: WireGuardDevices(secrets: secrets()), server: server, keepAlive: FakeSound(),
-                                     page: FakePage(), sceneActive: true, hotspotAddress: { address },
+                                     page: page, sceneActive: true, hotspotAddress: { address },
                                      lowBatteryStop: { lowBattery ? .twenty : .never },
                                      battery: { _ in lowBattery ? LowBatteryStop.Battery(percent: 15, charging: false) : .unknown },
                                      dns: { DNSChoice.upstream(in: UserDefaults(suiteName: Self.settingsSuite)!) },
@@ -378,6 +379,7 @@ struct DemoState {
                                      onlyThroughVPN: { UserDefaults(suiteName: Self.settingsSuite)!.bool(forKey: HotspotSession.onlyThroughVPNKey) },
                                      log: log)
         session.syncWithHotspot()
+        page.becomeReady() // listening, as the real page does by the time the sheet shows its PAC address
         server.connected = connected
         // What the iPad used this month, for its screen. The Windows PC used nothing.
         if connected.contains("10.7.0.2") { server.peerTraffic = ["10.7.0.2": TrafficTotals(bytesUp: 120_000_000, bytesDown: 3_000_000_000)] }

@@ -1294,6 +1294,9 @@ final class HotspotSession {
         running ? boundHosts : addressHost.map { [$0] } ?? []
     }
 
+    /// The addresses of `pageHosts` whose listener is taking connections: where the PAC can be fetched.
+    var pageReadyHosts: [String] { page.readyHosts }
+
     /// Where a device reaches Tether, by where its handshake ("ip:port", "[ip]:port") or page
     /// request ("ip") came from: 172.20.10.1 from IPv4 while Tether listens there, else
     /// `deviceHost`. A device whose last handshake isn't known goes by `deviceHost` too.
@@ -1386,6 +1389,7 @@ final class HotspotSession {
     private func pageChanged() {
         if page.listening { pageHandler.listening() }
         server.setPage(page.readyHosts)
+        willChange() // Add a device shows the PAC's address only where the page is ready
     }
 
     private func pageFailed(_ error: Error) {
@@ -1407,7 +1411,8 @@ final class HotspotSession {
         let inputs = ConfigPageHandler.Inputs(letIn: readyLetIn, onScreen: sceneActive, ready: ready, host: host,
                                               config: ready.flatMap { wireGuardConfig(for: $0, host: host) },
                                               stale: snap.recentStale, hosts: boundHosts, now: now,
-                                              live: live.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) })
+                                              live: live.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) },
+                                              localNetworks: !blockLocal())
         switch pageHandler.answer(request, from: client, inputs) {
         case let .answer(response):
             return response
