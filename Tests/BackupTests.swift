@@ -403,6 +403,17 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(TetherBackup.Settings(from: defaults), settings)
     }
 
+    /// When unplugged (#362) is saved as 100, so a backup carries it like a level.
+    func testWhenUnpluggedIsBackedUpAndRestored() {
+        defaults.set(LowBatteryStop.Level.unplugged.rawValue, forKey: LowBatteryStop.Level.key)
+        let backedUp = TetherBackup.Settings(from: defaults)
+        XCTAssertEqual(backedUp.lowBatteryStop, 100)
+        defaults.removeObject(forKey: LowBatteryStop.Level.key)
+        XCTAssertEqual(backedUp.changes(from: defaults, vpn: true), [change("Stop sharing at low battery", "Never", "When unplugged")])
+        backedUp.apply(to: defaults)
+        XCTAssertEqual(LowBatteryStop.Level.saved(in: defaults), .unplugged)
+    }
+
     /// Unknown values fall back the way each setting already reads one.
     func testUnknownValuesFallBack() {
         defaults.set(DNSChoice.quad9.rawValue, forKey: DNSChoice.key)

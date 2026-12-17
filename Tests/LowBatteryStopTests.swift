@@ -1,15 +1,15 @@
 import XCTest
 @testable import TetherCore
 
-/// When the battery stops sharing (#311). Sharing stopping, the notice and Start Tether are in
+/// When the battery stops sharing (#311), or the charger going (#362). Sharing stopping, the notice and Start Tether are in
 /// HotspotSessionTests, NotifierTests and ShortcutReplyTests.
 final class LowBatteryStopTests: XCTestCase {
     private typealias Battery = LowBatteryStop.Battery
 
-    func testTheMenuHasNeverAndThreeLevels() {
+    func testTheMenuHasNeverThreeLevelsAndWhenUnplugged() {
         XCTAssertEqual(LowBatteryStop.Level.default, .never)
-        XCTAssertEqual(LowBatteryStop.Level.allCases.map(\.label), ["Never", "At 10%", "At 20%", "At 30%"])
-        XCTAssertEqual(LowBatteryStop.Level.allCases.map(\.percent), [nil, 10, 20, 30])
+        XCTAssertEqual(LowBatteryStop.Level.allCases.map(\.label), ["Never", "At 10%", "At 20%", "At 30%", "When unplugged"])
+        XCTAssertEqual(LowBatteryStop.Level.allCases.map(\.percent), [nil, 10, 20, 30, 100], "unplugged stops at any level")
     }
 
     func testTheLevelIsSaved() {
@@ -18,6 +18,8 @@ final class LowBatteryStopTests: XCTestCase {
         XCTAssertEqual(LowBatteryStop.Level.saved(in: defaults), .never, "nothing saved")
         defaults.set(20, forKey: LowBatteryStop.Level.key)
         XCTAssertEqual(LowBatteryStop.Level.saved(in: defaults), .twenty)
+        defaults.set(100, forKey: LowBatteryStop.Level.key)
+        XCTAssertEqual(LowBatteryStop.Level.saved(in: defaults), .unplugged)
         defaults.set(15, forKey: LowBatteryStop.Level.key)
         XCTAssertEqual(LowBatteryStop.Level.saved(in: defaults), .never, "a value no menu has")
     }
@@ -34,8 +36,21 @@ final class LowBatteryStopTests: XCTestCase {
         XCTAssertFalse(LowBatteryStop.low(Battery(percent: 1, charging: false), at: .never))
     }
 
+    /// When unplugged (#362): any level while not charging, never while charging or full.
+    func testUnpluggedStopsAtAnyLevelWhileNotCharging() {
+        XCTAssertTrue(LowBatteryStop.low(Battery(percent: 100, charging: false), at: .unplugged))
+        XCTAssertTrue(LowBatteryStop.low(Battery(percent: 64, charging: false), at: .unplugged))
+        XCTAssertFalse(LowBatteryStop.low(Battery(percent: 64, charging: true), at: .unplugged), "charging or full")
+        XCTAssertFalse(LowBatteryStop.low(.unknown, at: .unplugged), "iOS can't say")
+    }
+
     func testTheMainScreenLine() {
         XCTAssertEqual(BelowBatteryStop(percent: 15, level: .twenty).text,
                        "Battery is at 15%, at or below your 20% stop level. Sharing stops when you leave Tether.")
+    }
+
+    func testTheMainScreenLineWhenUnplugged() {
+        XCTAssertEqual(BelowBatteryStop(percent: 64, level: .unplugged).text,
+                       "The iPhone isn't charging. Sharing stops when you leave Tether.")
     }
 }
