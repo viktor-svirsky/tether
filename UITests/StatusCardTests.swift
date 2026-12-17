@@ -179,13 +179,13 @@ final class StatusCardTests: TetherUITestCase {
     }
 
     /// On an IPv6-only carrier with no IPv4 route, the carrier can't be measured yet, and the screen
-    /// says so rather than a failure (#378).
+    /// says so rather than a failure, and nothing about the devices, which no IPv4 ping can tell (#378).
     func testAnIPv6OnlyCarrierCantBeMeasuredYet() {
         launch(.nameNotAnswered)
         XCTAssertTrue(reveal(element("carrier.ping")).label.contains("Can't measure yet"))
         assertNowhere(element("carrier.jitter"), element("carrier.lost"), message: "nothing measured")
         let footer = reveal(element("carrier.footer")).label
-        XCTAssertTrue(footer.contains("IPv6 only") && footer.contains("Your devices still get through"), footer)
+        XCTAssertTrue(footer.contains("IPv6 only") && !footer.contains("get through"), footer)
     }
 
     /// Scrolled, Home never shows through the status bar: it looks the same with the title scrolled

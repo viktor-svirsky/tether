@@ -77,6 +77,7 @@ final class FakeServer: WireGuardServing {
         listening = hosts.map { Hotspot.withPort($0, port) }
         running = true
         page = []
+        (carrier, carrierSeries) = (CarrierQuality(), 0)
         do {
             try setPeers(setup, dns: dns, blockLocal: blockLocal)
         } catch {
@@ -174,15 +175,38 @@ final class FakeServer: WireGuardServing {
     func stopProbes() {
         guard running else { return }
         probeStops += 1
+        endCarrier(with: nil)
     }
 
-    /// The carrier's result, reported only while running, and the address each `probeCarrier` asked to ping.
-    var carrier = CarrierQuality()
+    /// The carrier's result, reported only while running, and the address each `probeCarrier` asked
+    /// to ping. Like Go's: each start numbers a series, which runs until `endCarrier` or a stop, a
+    /// request while one runs changes nothing and gets its number, and a new run starts from nothing.
+    private(set) var carrier = CarrierQuality()
     private(set) var carrierCalls: [String] = []
+    private var carrierSeries = 0
+    /// What a new series ends with at once, for the demos. Nil leaves it running.
+    var carrierAnswer: CarrierQuality?
 
-    func probeCarrier(_ target: String) {
-        guard running else { return }
+    @discardableResult func probeCarrier(_ target: String) -> Int {
+        guard running else { return 0 }
         carrierCalls.append(target)
+        if carrier.measuring { return carrier.running }
+        carrierSeries += 1
+        (carrier.measuring, carrier.running) = (true, carrierSeries)
+        if let carrierAnswer { endCarrier(with: carrierAnswer) }
+        return carrierSeries
+    }
+
+    /// Ends the running series with `result`, its numbers, or with nil, as one that sent nothing: the
+    /// last result stays.
+    func endCarrier(with result: CarrierQuality?) {
+        guard carrier.measuring else { return }
+        if var result {
+            (result.series, result.measuring, result.running) = (carrier.running, false, 0)
+            carrier = result
+        } else {
+            (carrier.measuring, carrier.running) = (false, 0)
+        }
     }
 
     /// How many times the carrier's running series alone was ended.
@@ -191,6 +215,7 @@ final class FakeServer: WireGuardServing {
     func stopCarrier() {
         guard running else { return }
         carrierStops += 1
+        endCarrier(with: nil)
     }
 }
 

@@ -372,8 +372,8 @@ struct DemoState {
                                                                   : LinkQuality(sent: 20, got: 20, ping: 4, jitter: 1, at: clock.now.addingTimeInterval(-60))]
         }
         // The carrier, measured a minute ago (#378): 38 ms to 1.1.1.1, or no IPv4 route on an IPv6-only carrier.
-        server.carrier = ipv6Only ? CarrierQuality(target: "1.1.1.1", noRoute: true, at: clock.now.addingTimeInterval(-60))
-                                  : CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: clock.now.addingTimeInterval(-60))
+        server.carrierAnswer = ipv6Only ? CarrierQuality(target: "1.1.1.1", noRoute: true, at: clock.now.addingTimeInterval(-60))
+                                        : CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: clock.now.addingTimeInterval(-60))
         if [.staleConfig, .manyWarnings].contains(scenario) { server.stale = StaleConfig(kind: .device, at: clock.now) }
         // `limits`: the iPad at 95% of its 10 GB, the Windows PC at its 5 GB, the Pixel over its 1 GB.
         if scenario == .limits {

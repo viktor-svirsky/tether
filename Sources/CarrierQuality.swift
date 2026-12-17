@@ -30,6 +30,12 @@ struct CarrierQuality: Equatable {
     var throughVPN = false
     /// The DNS server picked has no address to ping, see `target(for:)`: nothing was measured.
     var noAddress = false
+    /// The server's number for the series behind the numbers, 0 before one ended, and for the one
+    /// running, 0 with none. Counted from 1 in each run of the server, see carrier.go.
+    var series = 0
+    var running = 0
+    /// The address the running series pings, which can be another than `target`, the last one's.
+    var measuringTarget: String?
 
     /// Pings in a series, and the time between them: about 12 seconds with the last one's wait.
     /// Slower than a device's link, so a carrier that limits pings holds back fewer.
@@ -62,11 +68,16 @@ struct CarrierQuality: Equatable {
         if noAddress { return "Tether measures with pings to your DNS server, and Control D is asked over HTTPS, with no address to ping." }
         let server = target.map { "your DNS server (\($0))" } ?? "your DNS server"
         let vpn = throughVPN ? " With a VPN on, the pings go through it, so the numbers include the VPN." : ""
-        if measuring { return "Measuring with \(Self.count) pings to \(server)." + vpn }
-        guard let at else { return nil }
-        let time = at.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
+        let time = at?.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
+        if measuring {
+            let measuring = "Measuring with \(Self.count) pings to \(measuringTarget.map { "your DNS server (\($0))" } ?? "your DNS server")."
+            // The numbers shown are the last series', with its own VPN, not the running one's.
+            guard let time else { return measuring + vpn }
+            return measuring + " Until then, what's above is from \(time)" + (throughVPN ? ", through a VPN." : ".")
+        }
+        guard let time else { return nil }
         if noRoute {
-            return ipv6Only ? "Your carrier gives this iPhone IPv6 only, and Tether measures with IPv4 pings for now. Your devices still get through."
+            return ipv6Only ? "Your carrier gives this iPhone IPv6 only, and Tether measures with IPv4 pings for now."
                             : "This iPhone had no way to reach \(server) at \(time), so no ping went out: no internet connection, or none to that server."
         }
         if got == 0 {

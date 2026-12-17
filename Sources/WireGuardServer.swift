@@ -107,14 +107,20 @@ final class WireGuardServer {
         if let message = take(error) { log("WireGuard: a device's link can't be measured: \(message)") }
     }
 
-    /// Pings `target` from this iPhone to measure its link to the internet (#378). The result comes in the
+    /// Pings `target` from this iPhone to measure its link to the internet (#378), and returns the
+    /// series' number: the running one's while one runs, 0 when it can't start. The result comes in the
     /// snapshot. Go refuses an address that isn't IPv4, which is logged.
-    func probeCarrier(_ target: String) {
-        guard running else { return }
+    @discardableResult func probeCarrier(_ target: String) -> Int {
+        guard running else { return 0 }
+        var series: Int32 = 0
         let error = target.withCString {
-            TetherWGProbeCarrier(UnsafeMutablePointer(mutating: $0), Int32(CarrierQuality.count), Int32(CarrierQuality.everyMs))
+            TetherWGProbeCarrier(UnsafeMutablePointer(mutating: $0), Int32(CarrierQuality.count), Int32(CarrierQuality.everyMs), &series)
         }
-        if let message = take(error) { log("WireGuard: the carrier can't be measured: \(message)") }
+        if let message = take(error) {
+            log("WireGuard: the carrier can't be measured: \(message)")
+            return 0
+        }
+        return Int(series)
     }
 
     /// Ends the carrier's running series alone, when Home goes behind another screen. The last result stays.
@@ -269,6 +275,8 @@ final class WireGuardServer {
 
             /// carrierResult in WireGuard/carrier.go.
             struct Carrier: Decodable {
+                let series: Int // the one behind the numbers, 0 before one ended
+                let running: Int // 0 with none
                 let target: String // "" before a series
                 let measuring: Bool
                 let sent: Int
@@ -324,7 +332,8 @@ final class WireGuardServer {
             let carrier = m.carrier.map {
                 CarrierQuality(measuring: $0.measuring, target: $0.target.isEmpty ? nil : $0.target, sent: $0.sent, got: $0.got,
                                ping: $0.pingMs, jitter: $0.jitterMs, noRoute: $0.noRoute,
-                               at: $0.at > 0 ? Date(timeIntervalSince1970: TimeInterval($0.at)) : nil)
+                               at: $0.at > 0 ? Date(timeIntervalSince1970: TimeInterval($0.at)) : nil,
+                               series: $0.series, running: $0.running)
             } ?? CarrierQuality()
             return ServerSnapshot(totals: TrafficTotals(bytesUp: m.up, bytesDown: m.down), peers: peers, proxy: proxy,
                                   stale: m.stale.flatMap(stale), recentStale: (m.recent ?? []).compactMap(stale),

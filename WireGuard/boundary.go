@@ -203,18 +203,18 @@ func probe(target string, count, every int) error {
 
 // probeCarrier pings target from the iPhone, count times, every ms apart, see Server.ProbeCarrier.
 // What probe refuses is refused here too.
-func probeCarrier(target string, count, every int) error {
+func probeCarrier(target string, count, every int) (int, error) {
 	addr, err := netip.ParseAddr(target)
 	if err != nil || !addr.Is4() {
-		return fmt.Errorf("carrier: %q isn't an IPv4 address", target)
+		return 0, fmt.Errorf("carrier: %q isn't an IPv4 address", target)
 	}
 	if count < 1 || count > 50 || every < 100 {
-		return fmt.Errorf("carrier: %d pings %d ms apart, want 1 to 50 at least 100 ms apart", count, every)
+		return 0, fmt.Errorf("carrier: %d pings %d ms apart, want 1 to 50 at least 100 ms apart", count, every)
 	}
 	mu.Lock()
 	defer mu.Unlock()
 	if server == nil {
-		return fmt.Errorf("carrier: not running")
+		return 0, fmt.Errorf("carrier: not running")
 	}
 	return server.ProbeCarrier(addr, count, time.Duration(every)*time.Millisecond)
 }

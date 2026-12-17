@@ -31,11 +31,15 @@ import (
 // queues for longer than the hotspot does, see probeWait.
 const carrierWait = 2 * time.Second
 
-// carrierResult is the last series to the carrier's side, as statsMessage sends it. Measuring is set
-// while a new one runs, with the last one's numbers kept. NoRoute says the iPhone had no route for
+// carrierResult is the last series to the carrier's side, as statsMessage sends it. Series is its
+// number, counted from 1 in each server's run, so Swift knows what it knew as that series started.
+// Measuring is set while a new one runs, with its number in Running and the last one's numbers and
+// target kept. NoRoute says the iPhone had no route for
 // the first ping, so none went out: on an IPv6-only carrier without a CLAT, or with no connection. Times are in milliseconds,
 // as in probeResult. All zero, with At 0, before a series ended.
 type carrierResult struct {
+	Series    int     `json:"series"`
+	Running   int     `json:"running"` // 0 with none
 	Target    string  `json:"target"`
 	Measuring bool    `json:"measuring"`
 	Sent      int     `json:"sent"`
@@ -52,10 +56,12 @@ type carrierProbe struct {
 	mu      sync.Mutex
 	running *carrierRun
 	last    carrierResult
+	count   int // series started, the last one's number
 }
 
 // out is set once a ping went out, and noRoute when the first one couldn't for lack of a route.
 type carrierRun struct {
+	n       int
 	target  netip.Addr
 	series  *probeSeries
 	stop    chan struct{}
@@ -64,15 +70,17 @@ type carrierRun struct {
 	told    bool // a ping that couldn't be sent was logged: once a series is enough
 }
 
-// begin starts a series to target, nil when one runs already.
-func (c *carrierProbe) begin(target netip.Addr, count int, wait time.Duration) *carrierRun {
+// begin starts a series to target and returns its number, or nil and the running one's number when
+// one runs already.
+func (c *carrierProbe) begin(target netip.Addr, count int, wait time.Duration) (*carrierRun, int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.running != nil {
-		return nil
+		return nil, c.running.n
 	}
-	c.running = &carrierRun{target: target, series: newProbeSeries(0, count, wait), stop: make(chan struct{})}
-	return c.running
+	c.count++
+	c.running = &carrierRun{n: c.count, target: target, series: newProbeSeries(0, count, wait), stop: make(chan struct{})}
+	return c.running, c.count
 }
 
 // end ends the running series, if any. The last result stays.
@@ -100,22 +108,22 @@ func (c *carrierProbe) result() carrierResult {
 	defer c.mu.Unlock()
 	r := c.last
 	if c.running != nil {
-		r.Measuring, r.Target = true, c.running.target.String()
+		r.Measuring, r.Running = true, c.running.n
 	}
 	return r
 }
 
-// ProbeCarrier pings target from the iPhone count times, every apart, see carrier.go. While a series
-// runs, another does nothing.
-func (s *Server) ProbeCarrier(target netip.Addr, count int, every time.Duration) error {
+// ProbeCarrier pings target from the iPhone count times, every apart, see carrier.go, and returns the
+// series' number. While a series runs, another does nothing, and the running one's number comes back.
+func (s *Server) ProbeCarrier(target netip.Addr, count int, every time.Duration) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return errors.New("not running")
+		return 0, errors.New("not running")
 	}
-	run := s.carrier.begin(target, count, s.carrierWait)
+	run, n := s.carrier.begin(target, count, s.carrierWait)
 	if run == nil {
-		return nil
+		return n, nil
 	}
 	// Under s.mu, which Close takes to set closed before it waits for these, like a device's series.
 	s.probes.done.Add(1)
@@ -123,7 +131,7 @@ func (s *Server) ProbeCarrier(target netip.Addr, count int, every time.Duration)
 		defer s.probes.done.Done()
 		s.runCarrier(run, every)
 	}()
-	return nil
+	return n, nil
 }
 
 // StopCarrier ends the carrier's series alone, when Home goes behind another screen: a device's
@@ -149,7 +157,7 @@ func (s *Server) runCarrier(run *carrierRun, every time.Duration) {
 	if p.Sent == 0 && !run.noRoute {
 		return // nothing went out, for a reason the log has: the last result stays
 	}
-	c.last = carrierResult{Target: run.target.String(), Sent: p.Sent, Got: p.Got, PingMs: p.PingMs, JitterMs: p.JitterMs,
+	c.last = carrierResult{Series: run.n, Target: run.target.String(), Sent: p.Sent, Got: p.Got, PingMs: p.PingMs, JitterMs: p.JitterMs,
 		NoRoute: run.noRoute, At: s.now().Unix()}
 }
 

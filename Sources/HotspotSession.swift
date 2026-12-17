@@ -27,9 +27,10 @@ protocol WireGuardServing: AnyObject {
     /// Measures the link of the device at `address` to this iPhone (#378). The result comes in the
     /// snapshot. While one runs on that device, another does nothing.
     func probe(_ address: String)
-    /// Measures this iPhone's link to the internet with pings to `target` (#378). The result comes in
-    /// the snapshot. While one runs, another does nothing.
-    func probeCarrier(_ target: String)
+    /// Measures this iPhone's link to the internet with pings to `target` (#378), and returns the
+    /// series' number, 0 when it can't start. The result comes in the snapshot. While one runs,
+    /// another does nothing, and the running one's number comes back.
+    @discardableResult func probeCarrier(_ target: String) -> Int
     /// Ends the carrier's running series alone, so a device's goes on. The last result stays.
     func stopCarrier()
     /// Ends the running measurements, the carrier's too. The last results stay.
@@ -118,13 +119,13 @@ final class HotspotSession {
     /// The carrier was asked to be measured since Tether last came on screen, the server last started,
     /// or its card last came back, see `measureCarrier`.
     private var carrierAsked = false
-    /// What the session knew as the last series started, for `carrierQuality` while it runs: the
-    /// server's result knows none of it.
-    private var carrierStart = CarrierQuality()
-    /// The same for the series whose numbers the server has, which ended at `carrierEnded`. A series
-    /// stopped, or with no ping sent, leaves the last one's numbers, which keep what it started with.
-    private var carrierDone = CarrierQuality()
-    private var carrierEnded: Date?
+    /// What the session knew as each series started, by the server's number for it, for
+    /// `carrierQuality`: the server's result knows none of it. Only the running one's and the one's
+    /// behind the numbers are kept.
+    private var carrierKnew: [Int: CarrierQuality] = [:]
+    /// The DNS server picked has no address to ping, as `measureCarrier` last found it: what the card
+    /// shows in place of a result.
+    private var carrierNoAddress: CarrierQuality?
     /// A series may run: asked for, and no read since said it isn't measuring, see `homeInFront`.
     private var carrierRunning = false
     /// Local Network access is off, so the status card says devices can't connect, see `HomeStatus`.
@@ -575,7 +576,7 @@ final class HotspotSession {
             try server.start(hosts: hosts, setup: serverSetup, dns: dns(), blockLocal: blockLocal(), port: WireGuardSetup.port)
             serverRuns += 1
             carrierAsked = false // a new server has measured nothing
-            carrierEnded = nil
+            carrierKnew = [:] // and numbers its series from 1 again
             page.start(hosts: hosts, port: ConfigPage.port)
             startProblem = nil
             showProblem()
@@ -1648,15 +1649,16 @@ final class HotspotSession {
             if snap.peers != wireGuardPeerStats { wireGuardPeerStats = snap.peers }
             if snap.stale != staleConfig { staleConfig = snap.stale }
             if snap.probes != linkQuality { linkQuality = snap.probes }
-            var carrier = carrierStart.noAddress ? CarrierQuality() : snap.carrier
-            // A new result is the last series asked for: Go starts no other while one runs.
-            if let ended = carrier.at, ended != carrierEnded { (carrierDone, carrierEnded) = (carrierStart, ended) }
+            var carrier = snap.carrier
             carrierRunning = carrier.measuring
-            let known = carrierStart.noAddress || carrier.measuring || carrier.at == nil ? carrierStart : carrierDone
-            carrier.network = known.network
-            carrier.ipv6Only = known.ipv6Only
-            carrier.throughVPN = known.throughVPN
-            carrier.noAddress = known.noAddress
+            carrierKnew = carrierKnew.filter { [carrier.series, carrier.running].contains($0.key) }
+            let running = carrier.measuring ? carrierKnew[carrier.running] : nil
+            // The numbers with what their own series started with. With none yet, the running one's.
+            if let known = carrier.at == nil ? running : carrierKnew[carrier.series] {
+                (carrier.network, carrier.ipv6Only, carrier.throughVPN) = (known.network, known.ipv6Only, known.throughVPN)
+            }
+            carrier.measuringTarget = running?.target
+            if let carrierNoAddress { carrier = carrierNoAddress }
             if carrier != carrierQuality { carrierQuality = carrier }
         } else {
             watchedConnected = unpaused(snap.connected)
@@ -1745,11 +1747,17 @@ final class HotspotSession {
         guard carrierShown else { return }
         carrierAsked = true
         let target = CarrierQuality.target(for: dns())
-        carrierStart = CarrierQuality(network: CarrierQuality.network(radio: radio()), ipv6Only: ipv6Hotspot,
-                                      throughVPN: target.flatMap(vpnToward) != nil, noAddress: target == nil)
-        guard let target else { return }
-        server.probeCarrier(target)
-        carrierRunning = true
+        let knew = CarrierQuality(target: target, network: CarrierQuality.network(radio: radio()), ipv6Only: ipv6Hotspot,
+                                  throughVPN: target.flatMap(vpnToward) != nil, noAddress: target == nil)
+        guard let target else {
+            carrierNoAddress = knew
+            return
+        }
+        carrierNoAddress = nil
+        let series = server.probeCarrier(target)
+        // A request while one runs gets the running one's number: that one keeps what it started with.
+        if series > 0, carrierKnew[series] == nil { carrierKnew[series] = knew }
+        carrierRunning = series > 0
     }
 
     /// The carrier's card shows on Home: on screen and in front, where the status card says Sharing.

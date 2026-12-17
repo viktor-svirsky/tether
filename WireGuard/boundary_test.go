@@ -188,7 +188,7 @@ func TestStatsMatchTheFixtureSwiftReads(t *testing.T) {
 	probed(t, s, "10.7.0.2")
 	// And one to the carrier's side (#378).
 	answer(s, every(0))
-	if err := s.ProbeCarrier(cloudflare, 1, 10*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 1, 10*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	carried(t, s)
@@ -275,7 +275,7 @@ func TestProbeCarrierRefusesABadTargetOrCount(t *testing.T) {
 		"too close":        {"1.1.1.1", 20, 99},
 		"no server to ask": {"1.1.1.1", 20, 500},
 	} {
-		if err := probeCarrier(args.target, args.count, args.every); err == nil {
+		if _, err := probeCarrier(args.target, args.count, args.every); err == nil {
 			t.Errorf("%s: not refused", what)
 		}
 	}
@@ -286,7 +286,7 @@ func TestProbeCarrierReachesTheServer(t *testing.T) {
 	s := carrierServer(t)
 	answer(s, every(0))
 	exported(t, s)
-	if err := probeCarrier("1.1.1.1", 2, 100); err != nil {
+	if _, err := probeCarrier("1.1.1.1", 2, 100); err != nil {
 		t.Fatal(err)
 	}
 	if r := carried(t, s); r.Target != "1.1.1.1" || r.Got != 2 {

@@ -92,7 +92,7 @@ func TestTheCarrierIsPingedFromTheIPhone(t *testing.T) {
 		t.Fatalf("%+v before any series, want nothing", r)
 	}
 	before := s.Stats()
-	if err := s.ProbeCarrier(cloudflare, 5, 20*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 5, 20*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	r := carried(t, s)
@@ -125,14 +125,14 @@ func TestTheCarriersLostPingsAreCounted(t *testing.T) {
 		}
 		return 0
 	})
-	if err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	if r := carried(t, s); r.Sent != 5 || r.Got != 3 {
 		t.Fatalf("%+v, want 3 of 5 back", r)
 	}
 	answer(s, every(-1))
-	if err := s.ProbeCarrier(cloudflare, 3, 10*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 3, 10*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	if r := carried(t, s); r.Sent != 3 || r.Got != 0 || r.PingMs != 0 || r.JitterMs != 0 || r.NoRoute {
@@ -151,7 +151,7 @@ func TestNoRouteBeforeAnyPingIsSaidAsSuch(t *testing.T) {
 		tries++
 		return unreachable("sendto")
 	}
-	if err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	r := carried(t, s)
@@ -179,7 +179,7 @@ func TestNoRouteAfterPingsWentOutCountsAsLost(t *testing.T) {
 		}
 		return nil
 	}
-	if err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	if r := carried(t, s); r.NoRoute || r.Sent != 5 || r.Got != 3 {
@@ -204,7 +204,7 @@ func TestAPingThatCantBeSentIsSkipped(t *testing.T) {
 		}
 		return nil
 	}
-	if err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	first := carried(t, s)
@@ -215,7 +215,7 @@ func TestAPingThatCantBeSentIsSkipped(t *testing.T) {
 		t.Fatalf("sequences %v, want all but 2", got)
 	}
 	f.fail = func(int) error { return errors.New("no ping socket") }
-	if err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	if !waitFor(5*time.Second, func() bool { return !s.statsMessage().Carrier.Measuring }) {
@@ -242,7 +242,7 @@ func TestPingsThatCantBeSentAreToldOnceASeries(t *testing.T) {
 	s.heard.Store(&heard)
 	f := answer(s, every(0))
 	f.fail = func(int) error { return errors.New("no ping socket") }
-	if err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	if !waitFor(5*time.Second, func() bool { return !s.statsMessage().Carrier.Measuring }) {
@@ -255,28 +255,36 @@ func TestPingsThatCantBeSentAreToldOnceASeries(t *testing.T) {
 	}
 }
 
-// A second series while one runs does nothing, and a later one keeps the last result while it
-// measures.
+// Each series has a number of its own, counted from 1 in a server's run, so Swift can tell which
+// series a result is from. A second request while one runs does nothing and answers with the
+// running series' number. A later series keeps the last result, its target and its number, while it
+// measures, and says its own number as running. A stopped series' number isn't used again.
 func TestASecondCarrierProbeWhileOneRunsIsANoOp(t *testing.T) {
 	s := carrierServer(t)
 	answer(s, every(0))
-	if err := s.ProbeCarrier(cloudflare, 3, 30*time.Millisecond); err != nil {
-		t.Fatal(err)
+	n, err := s.ProbeCarrier(cloudflare, 3, 30*time.Millisecond)
+	if err != nil || n != 1 {
+		t.Fatalf("series %d, %v, want the first", n, err)
 	}
-	if err := s.ProbeCarrier(cloudflare, 40, 30*time.Millisecond); err != nil {
-		t.Fatal(err)
+	if again, err := s.ProbeCarrier(cloudflare, 40, 30*time.Millisecond); err != nil || again != 1 {
+		t.Fatalf("series %d, %v, want the running one's 1", again, err)
 	}
 	first := carried(t, s)
-	if first.Sent != 3 {
-		t.Fatalf("sent %d, want the first series' 3", first.Sent)
+	if first.Sent != 3 || first.Series != 1 || first.Running != 0 {
+		t.Fatalf("%+v, want the first series' 3 pings, from series 1, none running", first)
 	}
-	if err := s.ProbeCarrier(cloudflare, 20, time.Second); err != nil {
-		t.Fatal(err)
+	quad9 := netip.MustParseAddr("9.9.9.9")
+	if n, err := s.ProbeCarrier(quad9, 20, time.Second); err != nil || n != 2 {
+		t.Fatalf("series %d, %v, want 2", n, err)
 	}
 	want := first
-	want.Measuring = true
+	want.Measuring, want.Running = true, 2
 	if r := s.statsMessage().Carrier; r != want {
-		t.Fatalf("%+v, want measuring with the last result %+v kept", r, first)
+		t.Fatalf("%+v, want series 2 measuring with the last result %+v kept, 1.1.1.1 its target", r, first)
+	}
+	s.StopProbes()
+	if n, err := s.ProbeCarrier(quad9, 20, time.Second); err != nil || n != 3 {
+		t.Fatalf("series %d, %v, want 3 after the stopped 2", n, err)
 	}
 	s.StopProbes()
 }
@@ -287,11 +295,11 @@ func TestASecondCarrierProbeWhileOneRunsIsANoOp(t *testing.T) {
 func TestStopAndCloseEndTheCarriersSeries(t *testing.T) {
 	s := carrierServer(t)
 	f := answer(s, every(0))
-	if err := s.ProbeCarrier(cloudflare, 2, 10*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 2, 10*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	first := carried(t, s)
-	run := s.carrier.begin(cloudflare, 3, s.carrierWait)
+	run, _ := s.carrier.begin(cloudflare, 3, s.carrierWait)
 	s.StopProbes()
 	s.runCarrier(run, 10*time.Millisecond)
 	if n := len(f.pings()); n != first.Sent {
@@ -300,7 +308,7 @@ func TestStopAndCloseEndTheCarriersSeries(t *testing.T) {
 	if r := s.statsMessage().Carrier; r != first {
 		t.Fatalf("%+v, want the first series' %+v, not measuring", r, first)
 	}
-	if err := s.ProbeCarrier(cloudflare, 40, time.Second); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 40, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})
@@ -310,7 +318,7 @@ func TestStopAndCloseEndTheCarriersSeries(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Close waited for the series to run out")
 	}
-	if err := s.ProbeCarrier(cloudflare, 2, 10*time.Millisecond); err == nil {
+	if _, err := s.ProbeCarrier(cloudflare, 2, 10*time.Millisecond); err == nil {
 		t.Fatal("a closed server started a series")
 	}
 }
@@ -321,12 +329,12 @@ func TestStopAndCloseEndTheCarriersSeries(t *testing.T) {
 func TestStopCarrierEndsTheCarriersSeriesAlone(t *testing.T) {
 	s := carrierServer(t)
 	f := answer(s, every(0))
-	if err := s.ProbeCarrier(cloudflare, 2, 10*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(cloudflare, 2, 10*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	first := carried(t, s)
 	link := s.probes.begin(netip.MustParseAddr("10.7.0.2"), 3, time.Second)
-	run := s.carrier.begin(cloudflare, 3, s.carrierWait)
+	run, _ := s.carrier.begin(cloudflare, 3, s.carrierWait)
 	s.StopCarrier()
 	s.runCarrier(run, 10*time.Millisecond)
 	if n := len(f.pings()); n != first.Sent {
@@ -346,13 +354,13 @@ func TestStopCarrierEndsTheCarriersSeriesAlone(t *testing.T) {
 // A reply to a series that was stopped counts for none: not for the next one either.
 func TestAStoppedCarrierSeriesReplyCountsForNone(t *testing.T) {
 	s := carrierServer(t)
-	old := s.carrier.begin(cloudflare, 3, time.Second)
+	old, _ := s.carrier.begin(cloudflare, 3, time.Second)
 	at := time.Now()
 	s.carrier.mu.Lock()
 	old.series.send(0, at)
 	s.carrier.mu.Unlock()
 	s.StopProbes()
-	run := s.carrier.begin(cloudflare, 3, time.Second)
+	run, _ := s.carrier.begin(cloudflare, 3, time.Second)
 	s.carrier.mu.Lock()
 	run.series.send(0, at)
 	s.carrier.mu.Unlock()
@@ -370,7 +378,7 @@ func TestAStoppedCarrierSeriesReplyCountsForNone(t *testing.T) {
 func TestTheCarriersRepliesComeBackOnThePingSocket(t *testing.T) {
 	s := carrierServer(t)
 	s.pings.waiting, s.pings.of = map[uint16]waitingPing{}, map[netip.Addr]int{}
-	run := s.carrier.begin(cloudflare, 2, time.Second)
+	run, _ := s.carrier.begin(cloudflare, 2, time.Second)
 	at := time.Now()
 	s.carrier.mu.Lock()
 	run.series.send(0, at)
@@ -404,7 +412,7 @@ func TestTheCarriersRepliesComeBackOnThePingSocket(t *testing.T) {
 func TestTheCarrierIsPingedThroughThePingSocket(t *testing.T) {
 	s := carrierServer(t)
 	viaLoopback(s)
-	if err := s.ProbeCarrier(netip.MustParseAddr(remote), 3, 20*time.Millisecond); err != nil {
+	if _, err := s.ProbeCarrier(netip.MustParseAddr(remote), 3, 20*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	if r := carried(t, s); r.Sent != 3 || r.Got != 3 || r.Target != remote {

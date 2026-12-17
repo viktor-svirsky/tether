@@ -40,22 +40,29 @@ final class CarrierQualityTests: XCTestCase {
         XCTAssertEqual(footer(measured), "20 pings from this iPhone to your DNS server (1.1.1.1) at 6:01 PM." + vpn)
         let noReply = CarrierQuality(target: "1.1.1.1", sent: 20, got: 0, at: at, throughVPN: true)
         XCTAssertEqual(footer(noReply)?.hasSuffix(vpn), true)
-        XCTAssertEqual(footer(CarrierQuality(measuring: true, target: "1.1.1.1", throughVPN: true)),
-                       "Measuring with 20 pings to your DNS server (1.1.1.1)." + vpn)
+        XCTAssertEqual(footer(CarrierQuality(measuring: true, throughVPN: true, running: 1, measuringTarget: "1.1.1.1")),
+                       "Measuring with 20 pings to your DNS server (1.1.1.1)." + vpn, "the first series, with no numbers yet")
     }
 
     /// The first series: nothing to show yet but that it measures, and the network.
     func testTheFirstSeriesSaysMeasuring() {
-        let carrier = CarrierQuality(measuring: true, target: "1.1.1.1", network: "5G")
+        let carrier = CarrierQuality(measuring: true, network: "5G", running: 1, measuringTarget: "1.1.1.1")
         XCTAssertEqual(rows(carrier), ["Network: 5G", "Ping: Measuring"])
         XCTAssertEqual(footer(carrier), "Measuring with 20 pings to your DNS server (1.1.1.1).")
     }
 
-    /// A later series keeps the last numbers while it runs.
+    /// A later series keeps the last numbers while it runs, with what their own series had: its
+    /// network, and its VPN, said as the last numbers', never the running series'. The footer names
+    /// the server the running one pings, which can be another one.
     func testALaterSeriesKeepsTheLastNumbers() {
-        let carrier = CarrierQuality(measuring: true, target: "1.1.1.1", sent: 20, got: 20, ping: 40, jitter: 5, at: at)
+        var carrier = CarrierQuality(measuring: true, target: "1.1.1.1", sent: 20, got: 20, ping: 40, jitter: 5, at: at,
+                                     series: 1, running: 2, measuringTarget: "9.9.9.9")
         XCTAssertEqual(rows(carrier), ["Ping: 40 ms", "Jitter: 5 ms", "Lost: 0 of 20"], "no network row when iOS doesn't say")
-        XCTAssertEqual(footer(carrier), "Measuring with 20 pings to your DNS server (1.1.1.1).")
+        XCTAssertEqual(footer(carrier), "Measuring with 20 pings to your DNS server (9.9.9.9). Until then, what's above is from 6:01 PM.")
+        carrier.network = "LTE"
+        carrier.throughVPN = true
+        XCTAssertEqual(rows(carrier).first, "Network: LTE")
+        XCTAssertEqual(footer(carrier), "Measuring with 20 pings to your DNS server (9.9.9.9). Until then, what's above is from 6:01 PM, through a VPN.")
     }
 
     /// No reply at all: No reply, and that some servers and carriers block pings.
@@ -65,11 +72,12 @@ final class CarrierQualityTests: XCTestCase {
         XCTAssertEqual(footer(carrier), "Your DNS server (1.1.1.1) didn't answer 20 pings at 6:01 PM. Some servers and carriers block pings, so this alone doesn't mean the internet is down.")
     }
 
-    /// No route on an IPv6-only carrier: no IPv4 for apps, so it can't be measured yet, which isn't a failure.
+    /// No route on an IPv6-only carrier: no IPv4 for apps, so it can't be measured yet. It says why,
+    /// and nothing about whether the devices get through, which no IPv4 ping can tell.
     func testNoRouteOnAnIPv6OnlyCarrierSaysItCantBeMeasuredYet() {
         let carrier = CarrierQuality(target: "1.1.1.1", noRoute: true, at: at, network: "5G", ipv6Only: true, throughVPN: true)
         XCTAssertEqual(rows(carrier), ["Network: 5G", "Ping: Can't measure yet"])
-        XCTAssertEqual(footer(carrier), "Your carrier gives this iPhone IPv6 only, and Tether measures with IPv4 pings for now. Your devices still get through.")
+        XCTAssertEqual(footer(carrier), "Your carrier gives this iPhone IPv6 only, and Tether measures with IPv4 pings for now.")
     }
 
     /// No route anywhere else: no cellular data at all, in a dead zone or during a call on a carrier

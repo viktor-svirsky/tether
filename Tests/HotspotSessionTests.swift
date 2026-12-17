@@ -3827,21 +3827,20 @@ extension HotspotSessionTests {
         makeSession()
         address = hotspot
         session.syncWithHotspot()
-        server.carrier = CarrierQuality(measuring: true, target: "1.1.1.1")
         session.sampleTraffic()
-        XCTAssertEqual(session.carrierQuality, CarrierQuality(measuring: true, target: "1.1.1.1", network: "LTE"))
+        XCTAssertEqual(session.carrierQuality, CarrierQuality(measuring: true, network: "LTE", running: 1, measuringTarget: "1.1.1.1"))
         var changes = 0
         session.willChange = { changes += 1 }
         radio = "CTRadioAccessTechnologyNR" // during the series, which keeps the radio it started on
         now = now.addingTimeInterval(1)
         session.sampleTraffic()
         XCTAssertEqual(changes, 0, "the same result")
-        server.carrier = CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now)
+        server.endCarrier(with: CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now))
         session.sampleTraffic()
         XCTAssertEqual(changes, 1)
-        XCTAssertEqual(session.carrierQuality, CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now, network: "LTE"))
+        XCTAssertEqual(session.carrierQuality, CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now, network: "LTE", series: 1))
         session.measureCarrier()
-        server.carrier.measuring = true
+        server.endCarrier(with: CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 30, jitter: 4, at: now))
         session.sampleTraffic()
         XCTAssertEqual(session.carrierQuality.network, "5G", "Measure again reads the radio again")
         address = nil
@@ -3897,7 +3896,7 @@ extension HotspotSessionTests {
         makeSession()
         address = hotspot
         session.syncWithHotspot()
-        server.carrier = CarrierQuality(measuring: true, target: "1.1.1.1")
+        server.carrierAnswer = CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now)
         session.sampleTraffic()
         XCTAssertTrue(session.carrierQuality.throughVPN, "a DNS app's tunnel, no VPN for the internet")
         vpn = "utun5"
@@ -3912,43 +3911,72 @@ extension HotspotSessionTests {
         dns = .servers(["9.9.9.9", "149.112.112.112"])
         session.checkVPN()
         session.dnsChanged()
-        server.carrier = CarrierQuality(measuring: true, target: "9.9.9.9")
+        server.carrierAnswer?.target = "9.9.9.9"
         session.sampleTraffic()
         XCTAssertEqual(server.carrierCalls.last, "9.9.9.9")
         XCTAssertTrue(session.carrierQuality.throughVPN, "a VPN that carries only IPv4 carries the IPv4 pings")
     }
 
-    /// The card says what the session knew as the series behind its numbers started. A series that
-    /// leaves no new result, stopped or with no ping sent, leaves the last one's numbers, and they
-    /// keep that series' VPN and network, not the new one's. A new result takes the new ones.
+    /// The card shows the numbers with what the session knew as their own series started, by the
+    /// server's number for it: a later series that leaves no result, stopped or with no ping sent,
+    /// leaves them with their network and VPN, and so does one still running. A request while one
+    /// runs changes nothing, as Go starts no other. Two results ending in the same second are each
+    /// their own.
     func testTheLastNumbersKeepWhatTheirSeriesStartedWith() {
         radio = "CTRadioAccessTechnologyLTE"
         vpnToward = ["1.1.1.1": "utun5"]
         makeSession()
         address = hotspot
         session.syncWithHotspot()
-        let measured = CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now)
-        server.carrier = measured
+        session.sampleTraffic()
+        radio = "CTRadioAccessTechnologyNR"
+        vpnToward = [:]
+        session.measureCarrier() // Measure again tapped twice: the running series keeps what it started with
+        server.endCarrier(with: CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now))
         session.sampleTraffic()
         XCTAssertTrue(session.carrierQuality.throughVPN)
         XCTAssertEqual(session.carrierQuality.network, "LTE")
-        radio = "CTRadioAccessTechnologyNR"
-        vpnToward = [:]
         session.measureCarrier()
-        server.carrier.measuring = true
         session.sampleTraffic()
-        XCTAssertFalse(session.carrierQuality.throughVPN, "the running series goes without the VPN")
-        XCTAssertEqual(session.carrierQuality.network, "5G")
-        server.carrier = measured // it sent nothing, so the last result stays
+        XCTAssertTrue(session.carrierQuality.measuring)
+        XCTAssertEqual(session.carrierQuality.ping, 38, "the last numbers stay while it runs")
+        XCTAssertTrue(session.carrierQuality.throughVPN, "with their own VPN, not the running series'")
+        XCTAssertEqual(session.carrierQuality.network, "LTE")
+        server.endCarrier(with: nil) // it sent nothing, so the last result stays
         session.sampleTraffic()
         XCTAssertTrue(session.carrierQuality.throughVPN, "still the first series' numbers, through the VPN")
         XCTAssertEqual(session.carrierQuality.network, "LTE")
-        now = now.addingTimeInterval(60)
         session.measureCarrier()
-        server.carrier = CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 30, jitter: 4, at: now)
+        server.endCarrier(with: CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 30, jitter: 4, at: now))
         session.sampleTraffic()
-        XCTAssertFalse(session.carrierQuality.throughVPN, "a new result, without the VPN")
+        XCTAssertFalse(session.carrierQuality.throughVPN, "a new result in the same second, without the VPN")
         XCTAssertEqual(session.carrierQuality.network, "5G")
+    }
+
+    /// A series that ended just before Tether left the screen, its result not read yet, keeps what it
+    /// started with when the next visit starts another before the first read.
+    func testAResultReadLateKeepsWhatItsSeriesStartedWith() {
+        radio = "CTRadioAccessTechnologyLTE"
+        vpnToward = ["1.1.1.1": "utun5"]
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        server.endCarrier(with: CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now))
+        session.leftScreen()
+        radio = "CTRadioAccessTechnologyNR"
+        vpnToward = [:]
+        session.cameOnScreen()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 2, "measured again on the visit")
+        XCTAssertEqual(session.carrierQuality.ping, 38)
+        XCTAssertEqual(session.carrierQuality.network, "LTE", "the numbers' own series, not the one just started")
+        XCTAssertTrue(session.carrierQuality.throughVPN)
+        XCTAssertEqual(session.carrierQuality.measuringTarget, "1.1.1.1")
+        server.endCarrier(with: nil)
+        session.sampleTraffic()
+        XCTAssertEqual(session.carrierQuality.network, "LTE")
+        XCTAssertTrue(session.carrierQuality.throughVPN)
     }
 
     /// The carrier is measured only while Home is in front: not under a sheet like Settings, or with
@@ -3964,7 +3992,6 @@ extension HotspotSessionTests {
         session.measureCarrier()
         XCTAssertEqual(server.carrierCalls, [], "Settings or a device's screen over Home")
         session.homeInFront = true
-        server.carrier = CarrierQuality(measuring: true, target: "1.1.1.1")
         session.sampleTraffic()
         XCTAssertEqual(server.carrierCalls, ["1.1.1.1"])
         session.homeInFront = false
@@ -3975,7 +4002,7 @@ extension HotspotSessionTests {
         session.sampleTraffic()
         XCTAssertEqual(server.carrierCalls, ["1.1.1.1"], "another DNS server picked in Settings waits for Home")
         session.homeInFront = true
-        server.carrier = CarrierQuality(target: "9.9.9.9", sent: 20, got: 20, ping: 30, jitter: 4, at: now)
+        server.carrierAnswer = CarrierQuality(target: "9.9.9.9", sent: 20, got: 20, ping: 30, jitter: 4, at: now)
         session.sampleTraffic()
         XCTAssertEqual(server.carrierCalls, ["1.1.1.1", "9.9.9.9"], "measured again with Home back")
         session.homeInFront = false
@@ -4047,7 +4074,7 @@ extension HotspotSessionTests {
         makeSession()
         address = hotspot
         session.syncWithHotspot()
-        server.carrier = CarrierQuality(target: "1.1.1.1", noRoute: true, at: now)
+        server.carrierAnswer = CarrierQuality(target: "1.1.1.1", noRoute: true, at: now)
         session.sampleTraffic()
         XCTAssertTrue(session.carrierQuality.throughVPN)
         XCTAssertFalse(session.carrierQuality.ipv6Only, "the hotspot is on IPv4: no route is no connection")
@@ -4057,7 +4084,6 @@ extension HotspotSessionTests {
         vpnToward = [:]
         address = "2607:fb91:88a2:e822::a"
         session.syncWithHotspot()
-        server.carrier = CarrierQuality(target: "1.1.1.1", noRoute: true, at: now)
         session.sampleTraffic()
         XCTAssertFalse(session.carrierQuality.throughVPN)
         XCTAssertTrue(session.carrierQuality.ipv6Only, "the hotspot is on IPv6, the carrier gives no IPv4")

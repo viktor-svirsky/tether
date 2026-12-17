@@ -169,12 +169,21 @@ struct MainView: View {
                 if model.opensSettings { showSettings = true }
                 if model.opensAddDevice { addingDevice = true }
             }
-            .onChange(of: covered, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
+            .onChange(of: covered, initial: true) {
+                model.home(covered: covered, active: scenePhase == .active)
+                model.homeInFront(!covered && !pushedAway)
+            }
             // Pushing a screen takes Home away, and going back brings it again. The carrier is measured
-            // only while Home is in front, see `HotspotSession.homeInFront`.
-            .onAppear { pushedAway = false }
-            .onDisappear { pushedAway = true }
-            .onChange(of: covered || pushedAway, initial: true) { _, behind in model.homeInFront(!behind) }
+            // only while Home is in front, see `HotspotSession.homeInFront`. Told here directly, not
+            // through a change this view, as it goes, may never see.
+            .onAppear {
+                pushedAway = false
+                model.homeInFront(!covered)
+            }
+            .onDisappear {
+                pushedAway = true
+                model.homeInFront(false)
+            }
             .onChange(of: scenePhase, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
         }
     }
