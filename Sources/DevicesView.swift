@@ -189,6 +189,8 @@ struct DeviceView: View {
         .modifier(SelectsAllOnEdit(pending: $selectsName))
         // Closing it any way leaves this device as it was, unless its new config was claimed.
         .sheet(isPresented: $givingNewConfig) { AddDeviceSheet(model: model, replacing: peer.id) }
+        // A backup tapped in Files or Mail opens Settings from Home (#383), as Home's Add a device closes.
+        .onChange(of: model.openedBackup?.id) { if model.openedBackup != nil { givingNewConfig = false } }
         .watchesSpeed(model.deviceSpeed, of: peer.id)
     }
 }

@@ -66,6 +66,14 @@ final class ProxyTests: TetherUITestCase {
         XCTAssertEqual(port.label, "Port")
         XCTAssertEqual(port.value as? String, "8118")
         XCTAssertEqual(element("add.proxy.copyPort").label, "Copy the port")
+        // Or the PAC's URL, one field in place of both (#346).
+        XCTAssertEqual(reveal(element("add.proxy.pacLabel")).label,
+                       "Or set an automatic proxy with this URL: Automatic proxy configuration on a Mac, Use setup script on Windows, Automatic on an iPhone or iPad.")
+        let pac = reveal(element("add.proxy.pac"))
+        XCTAssertEqual(pac.label, "Proxy URL")
+        XCTAssertEqual(pac.value as? String, "http://172.20.10.1/proxy.pac")
+        XCTAssertEqual(element("add.proxy.copyPAC").label, "Copy the URL")
+        XCTAssertGreaterThan(pac.frame.minY, port.frame.minY, "under the port")
         let places = [
             "iPhone, iPad, Wi-Fi > (i) > Configure Proxy > Manual",
             "Mac, Wi-Fi > Details > Proxies > Web and Secure Web",
@@ -77,13 +85,13 @@ final class ProxyTests: TetherUITestCase {
             XCTAssertEqual(reveal(element("add.proxy.where\(i + 1)")).label, place)
         }
         XCTAssertEqual(reveal(element("add.proxy.turnOff")).label,
-                       "A Mac or a Windows PC keeps the proxy on other networks too. Turn it off on that device when you leave this hotspot.")
+                       "A Mac or a Windows PC keeps a server and port on other networks too, so turn the proxy off there when you leave this hotspot. Set to the URL, it may go direct here while the proxy is off or paused, so use the server and port where a pause or a limit must hold. On another network it follows whatever that network serves at the address, so remove it on networks you don't trust.")
         XCTAssertEqual(label(of: "add.proxy.step3"), "Step 3 of 3, Open a page on it")
         XCTAssertEqual(value(of: element("add.proxy.step3")), "Waiting")
         XCTAssertEqual(reveal(element("add.proxy.result")).label, "Waiting for the first page")
         // The sheet's steps are a scroll view, built whole, so these would exist off screen too. Not
         // assertNowhere: its drag to the top closes the sheet.
-        for id in ["add.proxy.serverIPv6", "add.proxy.ipv6Label", "add.qr"] {
+        for id in ["add.proxy.serverIPv6", "add.proxy.ipv6Label", "add.proxy.pacIPv6", "add.qr"] {
             XCTAssertFalse(element(id).exists, "\(id): one server on a usual hotspot, and no WireGuard code")
         }
         // It stays on once the sheet closes, with its row under Devices.
@@ -121,6 +129,11 @@ final class ProxyTests: TetherUITestCase {
         XCTAssertEqual(ipv6.value as? String, "2001:db8:9e74:4eaa:459:5cd0:7ec7:f792")
         XCTAssertEqual(element("add.proxy.copyServerIPv6").label, "Copy that server")
         XCTAssertGreaterThan(element("add.proxy.port").frame.minY, ipv6.frame.minY, "the port under both")
+        XCTAssertEqual(reveal(element("add.proxy.pac")).value as? String, "http://172.20.10.1/proxy.pac")
+        let pac = reveal(element("add.proxy.pacIPv6"))
+        XCTAssertEqual(pac.label, "Proxy URL for an iPhone, iPad or Mac")
+        XCTAssertEqual(pac.value as? String, "http://[2001:db8:9e74:4eaa:459:5cd0:7ec7:f792]/proxy.pac")
+        XCTAssertEqual(element("add.proxy.copyPACIPv6").label, "Copy that URL")
         try audit(only: "add.")
     }
 
@@ -144,6 +157,7 @@ final class ProxyTests: TetherUITestCase {
         let copy = reveal(element("add.proxy.copyServer"), maxSwipes: 30)
         XCTAssertGreaterThan(copy.frame.minY, server.frame.midY, "the copy button is under the address")
         XCTAssertTrue(reveal(element("add.proxy.port"), maxSwipes: 30).isHittable)
+        XCTAssertTrue(reveal(element("add.proxy.copyPAC"), maxSwipes: 30).isHittable)
         XCTAssertTrue(reveal(element("add.proxy.where5"), maxSwipes: 30).isHittable)
         XCTAssertTrue(reveal(element("add.proxy.result"), maxSwipes: 30).isHittable)
         try audit(types: [.textClipped], only: "add.proxy")
@@ -317,7 +331,8 @@ final class ProxyTests: TetherUITestCase {
         openProxy()
         reveal(element("proxy.off")).tap()
         XCTAssertTrue(app.staticTexts[Copy.turnOffProxyTitle].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts[Copy.turnOffProxyMessage].exists)
+        // Past 128 characters, so by a predicate: a plain query throws.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", Copy.turnOffProxyMessage)).firstMatch.exists)
         cancelDialog()
         waitUntilGone(app.buttons[Copy.turnOffProxyButton].firstMatch)
         XCTAssertTrue(app.navigationBars["Proxy"].exists, "still on its screen")

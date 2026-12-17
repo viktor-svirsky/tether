@@ -23,9 +23,10 @@ final class ConfigPageFuzzTests: XCTestCase {
             "GET / HTTP/1.1\r\nHost: 172.20.10.1\r\nUser-Agent: Mozilla/5.0\r\nAccept: */*\r\n\r\n",
             "GET \(ConfigPage.downloadPath) HTTP/1.1\r\nHost: [fe80::1%bridge100]:80\r\n\r\n",
             "HEAD /Tether.conf?t=0 HTTP/1.0\r\nhost: 172.20.10.1:80\r\n\r\n",
+            "GET /proxy.pac HTTP/1.1\r\nHost: 172.20.10.1\r\nAccept: */*\r\n\r\n",
         ].map { Array($0.utf8) }
         let pieces = ["GET", "HEAD", " ", "/", "?", "#", "&", "t=", ":", "[", "]", "%", "\r\n", "Host:", "HTTP/1.",
-                      "fe80::1", "172.20.10.1", "\u{0}", "é"].map { Array($0.utf8) } + [[0xFF], [0xC3]]
+                      "fe80::1", "172.20.10.1", "proxy.pac", "\u{0}", "é"].map { Array($0.utf8) } + [[0xFF], [0xC3]]
         var random = Seeded(state: 157)
         for i in 0..<100_000 {
             var bytes = seeds[i % seeds.count]

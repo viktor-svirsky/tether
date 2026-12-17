@@ -19,7 +19,7 @@
 //   DeviceStatus.swift  what a device's row and screen say: connected, not, or paused, Foundation only
 //   LinkQuality.swift   a device's link to this iPhone, as measured, and what its screen says of it, Foundation only
 //   CarrierQuality.swift  this iPhone's link to the internet, as measured, and what the main screen says of it, Foundation only
-//   ConfigPage.swift    the page on the hotspot that hands out the next device's config, Foundation only
+//   ConfigPage.swift    the page on the hotspot that hands out the next device's config, and the proxy's PAC, Foundation only
 //   ConfigPageHandler.swift  what the page answers to each request, Foundation only
 //   ConfigPageServer.swift  serves that page on the hotspot address
 //   AppExpiry.swift     when a sideloaded build stops opening, and the warning before it
@@ -306,12 +306,9 @@ final class Model: ObservableObject {
     #if DEBUG
     /// Set in a demo launch (`-TetherDemo`, see DemoMode.swift). Nothing real runs then.
     private var demo: DemoState?
-    /// The `settingsScreen` and restore demos open on the Settings sheet.
-    var opensSettings: Bool { [.settingsScreen, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice].contains(demo?.scenario) }
-    /// The restore demos open Settings' Restore sheet on their backup (#372).
-    var opensRestore: RestoreFile? {
-        demo?.backupFile().map { RestoreFile(name: Backup.fileName(made: DemoScenario.now, calendar: .current), contents: .success($0)) }
-    }
+    /// The `settingsScreen` demo opens on the Settings sheet. The restore demos open their backup as
+    /// a file tapped in Files, see `openBackup`.
+    var opensSettings: Bool { demo?.scenario == .settingsScreen }
     /// The `replaceDevice` demo opens Add a device to give the Windows PC a new config (M1).
     var addDeviceReplaces: WireGuardSetup.Peer.ID? {
         demo?.scenario == .replaceDevice ? wireGuardPeers.first { $0.name == "Windows PC" }?.id : nil
@@ -390,6 +387,7 @@ final class Model: ObservableObject {
             if demo.scenario == .notifying { postDemoNoticeInBackground() }
             offersNotifications = demo.offersNotifications
             demoShowsStatsNote = demo.showsStatsNote
+            if let url = demo.openedBackup() { openBackup(url, inbox: DemoState.inbox) }
             return // no watcher, sampler or scene observers
         }
         #endif
@@ -778,6 +776,30 @@ final class Model: ObservableObject {
         }
     }
 
+    /// A backup file tapped in Files or Mail (#383), read, until Settings' Restore sheet takes it.
+    @Published private(set) var openedBackup: RestoreFile?
+    private var openingBackup = 0
+
+    /// A file another app opens Tether with: Settings opens on Restore with it, as if it had been
+    /// picked there. Anything but a file is left alone.
+    func openBackup(_ url: URL, inbox: URL = Backup.inbox) {
+        openingBackup += 1
+        let opening = openingBackup
+        Task {
+            let file = await Task.detached(operation: { RestoreFile.opened(url, inbox: inbox) }).value
+            // A slow read gives way to a file opened after it.
+            guard opening == openingBackup, let file else { return }
+            Self.append("restore: a file opened from another app")
+            openedBackup = file
+        }
+    }
+
+    /// The opened file, once, for the Restore sheet.
+    func takeOpenedBackup() -> RestoreFile? {
+        defer { openedBackup = nil }
+        return openedBackup
+    }
+
     /// The count only: never names or keys (#162).
     func backupMade(devices: Int) {
         Self.append("backup made, \(devices) devices")
@@ -843,6 +865,7 @@ final class Model: ObservableObject {
 
     var deviceHost: String? { session.deviceHost }
     var pageHosts: [String] { session.pageHosts }
+    var pageReadyHosts: [String] { session.pageReadyHosts }
 
     /// See `HotspotSession.usage(of:)`.
     func usage(of id: WireGuardSetup.Peer.ID) -> MonthlyUsage.Usage { session.usage(of: id) }

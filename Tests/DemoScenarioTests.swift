@@ -13,7 +13,7 @@ final class DemoScenarioTests: XCTestCase {
                                                     .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig,
                                                     .notUsingTether, .vpnIPv4Only, .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
-                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .stats]
+                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats]
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
                                               .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceConnects]
 
@@ -263,8 +263,27 @@ final class DemoScenarioTests: XCTestCase {
         }
         let same = try Backup.open(try XCTUnwrap(DemoState(.restoreBackupNewDevice).backupFile()), passphrase: DemoState.backupPassphrase)
         XCTAssertEqual(try same.setup().peers.map(\.name), ["iPad", "MacBook"])
-        for scenario in DemoScenario.allCases where ![.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice].contains(scenario) {
+        for scenario in DemoScenario.allCases where ![.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile].contains(scenario) {
             XCTAssertNil(DemoState(scenario).backupFile(), "\(scenario)")
+        }
+    }
+
+    /// The restore demos hand Model their backup as iOS hands over a file opened in Files (#383): a
+    /// copy in the demo's inbox, which opening reads and deletes. `restoreOpenedFile` opens on the
+    /// first launch's screen about Local Network, with the same backup as `restoreBackup`.
+    func testTheRestoreDemosOpenTheirBackupAsAFileFromAnotherApp() throws {
+        let url = try XCTUnwrap(DemoState(.restoreOpenedFile).openedBackup())
+        XCTAssertEqual(url.lastPathComponent, Backup.fileName(made: DemoScenario.now, calendar: .current))
+        let opened = try XCTUnwrap(RestoreFile.opened(url, inbox: DemoState.inbox))
+        let data = try opened.contents.get()
+        XCTAssertEqual(try Backup.open(data, passphrase: DemoState.backupPassphrase).setup().peers.map(\.name), ["iPad", "MacBook"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "read and deleted, as iOS's copy is")
+        XCTAssertTrue(DemoState(.restoreOpenedFile).showsLocalNetworkIntro)
+        XCTAssertFalse(DemoState(.restoreBackup).showsLocalNetworkIntro)
+        for scenario in DemoScenario.allCases {
+            let url = DemoState(scenario).openedBackup()
+            XCTAssertEqual(url != nil, DemoState(scenario).backupFile() != nil, "\(scenario)")
+            if let url { try? FileManager.default.removeItem(at: url) }
         }
     }
 
