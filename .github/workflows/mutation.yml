@@ -24,11 +24,6 @@ on:
         type: choice
         options: ["1", "2"]
         default: "2"
-  # Only while the workflow is new: a pull request that changes it runs it with the defaults, again at
-  # each push to it. To come out once a hosted run has shown how long the jobs take.
-  pull_request:
-    paths:
-      - .github/workflows/mutation.yml
 
 concurrency:
   group: mutation-${{ github.ref }}
@@ -41,7 +36,7 @@ defaults:
 # Nothing by default: each job asks for what it needs.
 permissions: {}
 
-# The inputs' defaults again, for the pull request run, which has no inputs.
+# The inputs' defaults again, in one place for the steps.
 env:
   SWIFT_FILES: ${{ inputs.swift_files || 'Sources/LowBatteryStop.swift Sources/ConfigPageHandler.swift' }}
   GO_FILES: ${{ inputs.go_files || 'nat64.go stale.go' }}
@@ -54,7 +49,7 @@ jobs:
     runs-on: macos-26
     permissions:
       contents: read
-    timeout-minutes: 30 # the two default files took about 3 minutes on a Mac
+    timeout-minutes: 30 # the two default files took 7 minutes on GitHub's runner
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -156,7 +151,7 @@ jobs:
     runs-on: macos-26
     permissions:
       contents: read
-    timeout-minutes: 60 # about 3 minutes of coverage, 3 to map the tests, then the mutants at up to 5 minutes each; to set from the first hosted run
+    timeout-minutes: 45 # the two default files took 31 minutes on GitHub's runner, 3 mutants of them at the 5-minute cap
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
