@@ -796,7 +796,7 @@ struct AddDeviceSheet: View {
             }
             addressRow(ProxyAddress.port, caption: "Port", name: "Port", copyLabel: "Copy the port", id: "add.proxy.port",
                        copyID: "add.proxy.copyPort")
-            // One field in place of two, and a Mac or a Windows PC on it goes direct on other networks (#346).
+            // One field in place of two (#346).
             // Only where the page listens: another app may have port 80.
             let pac = servers.map { server in model.pageReadyHosts.contains { ConfigPage.sameAddress($0, server) } }
             if pac.contains(true) {
@@ -820,9 +820,9 @@ struct AddDeviceSheet: View {
                 .accessibilityIdentifier("add.proxy.isOn")
             ProxyPlaces()
             // A Mac sets it for its Wi-Fi, not for one network, and Windows for every network. Set to the
-            // URL, a device may go direct when nothing answers there, and any network may answer at
-            // 172.20.10.1 (every iPhone's hotspot does) and what it serves sets the proxy.
-            Text("A Mac or a Windows PC keeps a server and port on other networks too, so turn the proxy off there when you leave this hotspot. Set to the URL, it may go direct here while the proxy is off. On another network it follows whatever that network serves at the address, so remove it on networks you don't trust.")
+            // URL, a device goes direct elsewhere only once it fails to fetch the file again, and any
+            // network may answer at 172.20.10.1 (every iPhone's hotspot does) and what it serves sets the proxy.
+            Text("A Mac or a Windows PC keeps the proxy on other networks too, so turn it off there when you leave this hotspot: set to the URL, it may go direct there or lose its connection for a while. On another network it follows whatever that network serves at the address, so remove it on networks you don't trust.")
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("add.proxy.turnOff")

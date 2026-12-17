@@ -1731,9 +1731,8 @@ final class HotspotSessionTests: XCTestCase {
     /// The PAC (#346) is answered while sharing, with Add a device closed and Tether in the background:
     /// a Mac or a Windows PC set to it fetches it again by itself at each network change. It follows
     /// the local networks setting at each request, and names the proxy whether it's on, off or paused:
-    /// off, nothing listens there and the device goes direct, and a file the browser keeps is right
-    /// once it's on. A pause stops the proxy's own traffic, but a device that goes direct then keeps
-    /// using the hotspot, which the pause doesn't stop.
+    /// off or paused, a device set to it has no internet on the hotspot, and a file the browser keeps
+    /// is right once it's on again.
     func testThePageServesThePACInTheBackgroundWhateverTheProxysSwitch() throws {
         makeSession()
         address = hotspot
@@ -1742,7 +1741,7 @@ final class HotspotSessionTests: XCTestCase {
         session.syncWithHotspot()
         XCTAssertTrue(page.running, "the page listens in the background")
         let named = ConfigPage.pac(proxy: hotspot, own: [hotspot])
-        XCTAssertEqual(page.ask(.pac), named, "off: it still names the proxy, with DIRECT after it")
+        XCTAssertEqual(page.ask(.pac), named, "off: it still names the proxy")
         XCTAssertTrue(session.setProxy(on: true))
         XCTAssertEqual(page.ask(.pac), named)
         XCTAssertEqual(page.ask(.pacHead), named.forHead)
@@ -1756,8 +1755,7 @@ final class HotspotSessionTests: XCTestCase {
     }
 
     /// With Only share through a VPN on and no VPN, the devices are kept out, the proxy included, and
-    /// the PAC still names it: a device set to it goes direct when the proxy doesn't answer, which is
-    /// the hotspot's own traffic, not Tether's.
+    /// the PAC still names it, so a device set to it stays out too.
     func testThePACNamesTheProxyWhileTheVPNSwitchKeepsDevicesOut() {
         makeSession()
         address = hotspot

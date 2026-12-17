@@ -174,9 +174,10 @@ enum ConfigPage {
 
     /// The proxy auto-config file (#346), the one field a Mac, a Windows PC, an iPhone or Android takes
     /// in place of the server and port. It names the proxy at `proxy`, the address the request came in
-    /// on, with DIRECT after it, whether the proxy is on or not: while it's off nothing listens there,
-    /// the connection is refused and the device goes direct, and a file a browser keeps (Chrome keeps a
-    /// good one for hours) is right once the proxy is on again. Only without an address to name (nil)
+    /// on, whether the proxy is on or not, and nothing after it: with DIRECT after it a device goes
+    /// round a paused proxy (Safari takes a refused CONNECT, or any other failure, for a broken proxy),
+    /// so off or paused a device set to it has no internet on the hotspot. A file a browser keeps
+    /// (Chrome keeps a good one for hours) is right once the proxy is on again. Only without an address to name (nil)
     /// is it DIRECT alone. Names only the device's own network knows, and addresses on it, go direct,
     /// and so do the iPhone's own addresses, `own`, which the proxy refuses (own_test.go), and the
     /// private ranges while the local networks are blocked (localNets in WireGuard/local.go). An
@@ -201,7 +202,7 @@ enum ConfigPage {
         let nets = own.filter { $0.contains(":") }.map { "\"" + $0.split(separator: ":").prefix(4).joined(separator: ":") + ":\"" }
         let ownList = own.map { "\"\($0)\"" }.joined(separator: ", ")
         return pacResponse(#"""
-        // Tether's proxy on the iPhone's hotspot. Devices go direct on any other network.
+        // Tether's proxy on the iPhone's hotspot.
         var own = [\#(ownList)], nets = [\#(nets.joined(separator: ", "))];
         function part(s, end) {
           var out = [], t, k, m;
@@ -240,7 +241,7 @@ enum ConfigPage {
           if (h.charAt(h.length - 1) == ".") h = h.substring(0, h.length - 1);
           if (h.indexOf(":") >= 0) {
             // Not an address, so nothing below may match it by its start.
-            if (!(w = words(h))) return "PROXY \#(server):\#(ProxyAddress.port); DIRECT";
+            if (!(w = words(h))) return "PROXY \#(server):\#(ProxyAddress.port)";
             if (w[0] + w[1] + w[2] + w[3] + w[4] == 0 && w[5] == 65535) {
               h = (w[6] >> 8) + "." + (w[6] & 255) + "." + (w[7] >> 8) + "." + (w[7] & 255);
             } else {
@@ -264,7 +265,7 @@ enum ConfigPage {
           } else if (h.indexOf(".") < 0 || /\.local$/.test(h)) {
             return "DIRECT";
           }
-          return "PROXY \#(server):\#(ProxyAddress.port); DIRECT";
+          return "PROXY \#(server):\#(ProxyAddress.port)";
         }
 
         """#)
