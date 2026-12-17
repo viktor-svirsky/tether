@@ -1,4 +1,5 @@
 import Foundation
+import TetherWG
 import XCTest
 @testable import TetherCore
 
@@ -238,6 +239,41 @@ final class WireGuardServerTests: XCTestCase {
         // The iPad's link to this iPhone (#378).
         XCTAssertEqual(stats.probes, ["10.7.0.2": LinkQuality(sent: 20, got: 19, ping: 4.2, jitter: 1.1,
                                                               at: Date(timeIntervalSince1970: 1_793_718_040))])
+        // The carrier (#378). The network comes from the iPhone's radio, not from Go.
+        XCTAssertEqual(stats.carrier, CarrierQuality(target: "1.1.1.1", sent: 20, got: 19, ping: 38.4, jitter: 6.2, at: Date(timeIntervalSince1970: 1_793_718_045),
+                                                     series: 3))
+    }
+
+    /// No route is read as such, a series running with none ended yet as measuring, and a server
+    /// from before the carrier as nothing measured (#378).
+    func testTheCarrierIsRead() throws {
+        func carrier(_ json: String) throws -> CarrierQuality {
+            try WireGuardServer.Stats.read(Data(#"{"v":1,"up":0,"down":0,"peers":[]\#(json)}"#.utf8)).carrier
+        }
+        XCTAssertEqual(try carrier(#","carrier":{"series":1,"running":0,"target":"1.1.1.1","measuring":false,"sent":0,"got":0,"pingMs":0,"jitterMs":0,"noRoute":true,"at":1793718045}"#),
+                       CarrierQuality(target: "1.1.1.1", noRoute: true, at: Date(timeIntervalSince1970: 1_793_718_045), series: 1))
+        XCTAssertEqual(try carrier(#","carrier":{"series":0,"running":1,"target":"","measuring":true,"sent":0,"got":0,"pingMs":0,"jitterMs":0,"noRoute":false,"at":0}"#),
+                       CarrierQuality(measuring: true, running: 1))
+        XCTAssertEqual(try carrier(#","carrier":{"series":0,"running":0,"target":"","measuring":false,"sent":0,"got":0,"pingMs":0,"jitterMs":0,"noRoute":false,"at":0}"#),
+                       CarrierQuality(), "before any series")
+        XCTAssertEqual(try carrier(""), CarrierQuality())
+        XCTAssertEqual(try carrier(#","carrier":{"target":"1.1.1.1","measuring":false,"sent":20,"got":20,"pingMs":38,"jitterMs":6,"noRoute":false,"at":1793718045}"#),
+                       CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: Date(timeIntervalSince1970: 1_793_718_045)),
+                       "a server from before series numbers")
+    }
+
+    /// The C export says no series on every error, a null target and a panic included, whatever the
+    /// caller's value was before.
+    func testACarrierProbeWithNoTargetSaysNoSeries() throws {
+        try start()
+        var series: Int32 = 73
+        let error = TetherWGProbeCarrier(nil, Int32(CarrierQuality.count), Int32(CarrierQuality.everyMs), &series)
+        XCTAssertNotNil(error)
+        TetherWGFree(error)
+        XCTAssertEqual(series, 0)
+        series = 73
+        TetherWGFree(TetherWGProbeCarrier(UnsafeMutablePointer(mutating: "2606:4700:4700::1111"), 20, 500, &series))
+        XCTAssertEqual(series, 0)
     }
 
     /// Junk handshakes reach the Diagnostics screen through the C API as UDP in and rejected
@@ -531,6 +567,32 @@ final class WireGuardServerTests: XCTestCase {
         XCTAssertTrue(logged.last?.contains("isn't an IPv4 address") == true, "\(logged)")
         server.stopProbes()
         XCTAssertEqual(server.snapshot().probes, [:])
+    }
+
+    /// The carrier is measured through the C API (#378), and Go's tests cover the pings. Each series
+    /// comes back with its number, a request while one runs with the running one's, and one Go refuses,
+    /// an address that isn't IPv4, with none, logged. A series shows as measuring until stopCarrier or
+    /// stopProbes ends it, and a stopped server has nothing to measure or stop.
+    func testACarrierProbeReachesGoAndARefusalIsLogged() throws {
+        var logged: [String] = []
+        server = WireGuardServer(log: { logged.append($0) })
+        XCTAssertEqual(server.probeCarrier("1.1.1.1"), 0)
+        server.stopCarrier()
+        XCTAssertEqual(logged, [], "stopped: nothing to tell")
+        try start()
+        XCTAssertEqual(server.probeCarrier("2606:4700:4700::1111"), 0)
+        XCTAssertEqual(logged.count, 1)
+        XCTAssertTrue(logged.first?.contains("isn't an IPv4 address") == true, "\(logged)")
+        XCTAssertEqual(server.probeCarrier("127.0.0.1"), 1) // this Mac, not the internet
+        XCTAssertEqual(server.probeCarrier("127.0.0.1"), 1, "the running one")
+        XCTAssertEqual(server.snapshot().carrier, CarrierQuality(measuring: true, running: 1))
+        server.stopCarrier()
+        XCTAssertEqual(server.snapshot().carrier, CarrierQuality(), "stopped before it ended: nothing measured")
+        XCTAssertEqual(server.probeCarrier("127.0.0.1"), 2)
+        XCTAssertTrue(server.snapshot().carrier.measuring)
+        server.stopProbes()
+        XCTAssertEqual(server.snapshot().carrier, CarrierQuality(), "leaving the screen ends it too")
+        XCTAssertEqual(logged.count, 1)
     }
 
     func testFreeingMemoryIsSafeStoppedOrRunning() throws {

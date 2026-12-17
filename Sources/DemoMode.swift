@@ -374,6 +374,7 @@ struct DemoState {
                                      dns: { DNSChoice.upstream(in: UserDefaults(suiteName: Self.settingsSuite)!) },
                                      blockLocal: { !LocalNetworks.allowed(in: UserDefaults(suiteName: Self.settingsSuite)!) },
                                      noteDefaults: settings, settingsDefaults: settings, now: { clock.now }, resetDay: { ResetDay.saved(in: UserDefaults(suiteName: Self.settingsSuite)!) },
+                                     radio: { "CTRadioAccessTechnologyNR" },
                                      // A demo never has a VPN, so the switch in Settings keeps its devices out.
                                      internetVPN: { [scenario] in Interfaces.Reading(onlyFamily: scenario == .vpnIPv4Only ? .ipv4 : nil) },
                                      onlyThroughVPN: { UserDefaults(suiteName: Self.settingsSuite)!.bool(forKey: HotspotSession.onlyThroughVPNKey) },
@@ -393,6 +394,9 @@ struct DemoState {
             server.probes = ["10.7.0.2": scenario == .linkNoReply ? LinkQuality(sent: 20, got: 0, at: clock.now.addingTimeInterval(-60))
                                                                   : LinkQuality(sent: 20, got: 20, ping: 4, jitter: 1, at: clock.now.addingTimeInterval(-60))]
         }
+        // The carrier, measured a minute ago (#378): 38 ms to 1.1.1.1, or no IPv4 route on an IPv6-only carrier.
+        server.carrierAnswer = ipv6Only ? CarrierQuality(target: "1.1.1.1", noRoute: true, at: clock.now.addingTimeInterval(-60))
+                                        : CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: clock.now.addingTimeInterval(-60))
         if [.staleConfig, .manyWarnings].contains(scenario) { server.stale = StaleConfig(kind: .device, at: clock.now) }
         // `limits`: the iPad at 95% of its 10 GB, the Windows PC at its 5 GB, the Pixel over its 1 GB.
         if scenario == .limits {

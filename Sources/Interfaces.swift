@@ -208,6 +208,18 @@ enum Interfaces {
         }
     }
 
+    /// The VPN the route to one address goes through, like utun5, nil for cellular, Wi-Fi, no route
+    /// or a route nothing is known about. For the carrier's pings (#378), which a VPN for the internet
+    /// can leave out, or a DNS app's tunnel carry alone. No packet is sent.
+    static func vpn(toward host: String) -> String? {
+        vpn(toward: host, addresses: addresses(), route: route(toward:))
+    }
+
+    static func vpn(toward host: String, addresses: [String], route: (String) -> Route) -> String? {
+        guard case .local(let address) = route(host) else { return nil }
+        return vpn(in: addresses, local: [address])
+    }
+
     /// A route nothing is known about counts against a VPN: guessing would let devices through.
     static func vpn(in interfaces: [String], routes: [Route]) -> String? {
         guard !routes.contains(.unknown) else { return nil }

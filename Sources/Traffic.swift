@@ -191,6 +191,8 @@ struct ServerSnapshot: Equatable {
     var diagnostics = ServerDiagnostics()
     /// Each device's link to this iPhone, by tunnel address, see `LinkQuality` (#378).
     var probes: [String: LinkQuality] = [:]
+    /// This iPhone's link to the internet, see `CarrierQuality` (#378). Its network comes from the radio, not the server.
+    var carrier = CarrierQuality()
 
     var connected: Set<String> { Set(peers.filter(\.value.connected).keys) }
 }

@@ -7,6 +7,8 @@ struct MainView: View {
 
     @State private var showSettings = false
     @State private var addingDevice = false
+    /// A device's screen or the proxy's is pushed on Home.
+    @State private var pushedAway = false
     /// The Settings button grows with the text size, so the dots stay inside its tap area.
     @ScaledMetric(relativeTo: .title3) private var settingsSize: CGFloat = 44
 
@@ -126,6 +128,11 @@ struct MainView: View {
                 AddDeviceSection(model: model, first: model.wireGuardPeers.isEmpty && !model.proxyOn) { addingDevice = true }
                     .paperRow()
 
+                // Only where the status card says Sharing, the same as measuring, see `HotspotSession.measureCarrier`.
+                if model.homeStatus == .sharing {
+                    CarrierSection(model: model)
+                }
+
                 // At the foot of the screen, like the board: turning the hotspot off is the switch. Kept
                 // out is sharing too. A sentence, not the board's mono capitals: it's an instruction (M11).
                 if sharing {
@@ -176,7 +183,21 @@ struct MainView: View {
                 try? await Task.sleep(for: .milliseconds(600))
                 if !Task.isCancelled { showSettings = true }
             }
-            .onChange(of: covered, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
+            .onChange(of: covered, initial: true) {
+                model.home(covered: covered, active: scenePhase == .active)
+                model.homeInFront(!covered && !pushedAway)
+            }
+            // Pushing a screen takes Home away, and going back brings it again. The carrier is measured
+            // only while Home is in front, see `HotspotSession.homeInFront`. Told here directly, not
+            // through a change this view, as it goes, may never see.
+            .onAppear {
+                pushedAway = false
+                model.homeInFront(!covered)
+            }
+            .onDisappear {
+                pushedAway = true
+                model.homeInFront(false)
+            }
             .onChange(of: scenePhase, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
         }
     }

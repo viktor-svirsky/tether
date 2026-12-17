@@ -27,7 +27,13 @@ protocol WireGuardServing: AnyObject {
     /// Measures the link of the device at `address` to this iPhone (#378). The result comes in the
     /// snapshot. While one runs on that device, another does nothing.
     func probe(_ address: String)
-    /// Ends the running measurements. The last results stay.
+    /// Measures this iPhone's link to the internet with pings to `target` (#378), and returns the
+    /// series' number, 0 when it can't start. The result comes in the snapshot. While one runs,
+    /// another does nothing, and the running one's number comes back.
+    @discardableResult func probeCarrier(_ target: String) -> Int
+    /// Ends the carrier's running series alone, so a device's goes on. The last result stays.
+    func stopCarrier()
+    /// Ends the running measurements, the carrier's too. The last results stay.
     func stopProbes()
 }
 
@@ -107,6 +113,36 @@ final class HotspotSession {
     /// Each device's link to this iPhone as last measured, by tunnel address, read with every sample
     /// on screen, see `measureLink` (#378).
     private(set) var linkQuality: [String: LinkQuality] = [:] { willSet { willChange() } }
+    /// This iPhone's link to the internet as last measured, read with every sample on screen, see
+    /// `measureCarrier` (#378).
+    private(set) var carrierQuality = CarrierQuality() { willSet { willChange() } }
+    /// The carrier was asked to be measured since Tether last came on screen, the server last started,
+    /// or its card last came back, see `measureCarrier`.
+    private var carrierAsked = false
+    /// What the session knew as each series started, by the server's number for it, for
+    /// `carrierQuality`: the server's result knows none of it. Only the running one's and the one's
+    /// behind the numbers are kept.
+    private var carrierKnew: [Int: CarrierQuality] = [:]
+    /// The DNS server picked has no address to ping, as `measureCarrier` last found it: what the card
+    /// shows in place of a result.
+    private var carrierNoAddress: CarrierQuality?
+    /// The address `measureCarrier` last asked to ping, nil for none, see `dnsChanged`.
+    private var carrierTarget: String?
+    /// A series may run: asked for, and no read since said it isn't measuring, see `homeInFront`.
+    private var carrierRunning = false
+    /// Local Network access is off, so the status card says devices can't connect, see `HomeStatus`.
+    var localNetworkDenied: () -> Bool = { false }
+    /// Home is in front: no sheet over it, like Settings, and no screen pushed on it, like a device's,
+    /// see `MainView`. Only then the carrier's card shows. Going behind ends a series in flight, the
+    /// carrier's alone, and Home measures again once it's back. One that ended stays.
+    var homeInFront = true {
+        didSet {
+            guard !homeInFront, carrierRunning else { return }
+            server.stopCarrier()
+            carrierRunning = false
+            carrierAsked = false
+        }
+    }
     /// The last config that knocked but no longer works, read with every sample, see `showsStaleConfig`.
     private(set) var staleConfig: StaleConfig? { willSet { willChange() } }
     /// Sharing stopped after a time with no device connected, from a widget, or at low battery, until
@@ -212,6 +248,8 @@ final class HotspotSession {
     /// What the cellular interfaces have, like "pdp_ip0: IPv6, pdp_ip1: IPv4, data line: LTE", read for the log when the
     /// hotspot goes away (#191).
     private let cellular: @MainActor () -> String
+    /// The data line's radio, see `RadioReading.dataRadio`, for the carrier's network (#378).
+    private let radio: @MainActor () -> String?
     private let log: @MainActor (String) -> Void
     private let knocker: HotspotKnocker
     /// What the knocks found so far, see `HotspotNeighbors`.
@@ -265,6 +303,8 @@ final class HotspotSession {
     /// say why the VPN doesn't count (#334). See `Interfaces.onlyFamily`.
     private(set) var vpnOnlyFamily: Interfaces.Family? { willSet { willChange() } }
     private let internetVPN: () -> Interfaces.Reading
+    /// The VPN the route to an address goes through, see `Interfaces.vpn(toward:)`.
+    private let vpnToward: (String) -> String?
     /// `checkVPN` ran once, so `vpnInterface` is a reading and not the nil it starts as.
     private var vpnRead = false
     /// Settings > Only share through a VPN, read each time, like the idle stop.
@@ -284,8 +324,8 @@ final class HotspotSession {
          calendar: Calendar = .autoupdatingCurrent, now: @escaping () -> Date = Date.init,
          resetDay: @escaping () -> ResetDay = { .default }, hostName: HostNamePublishing? = nil,
          hadIPv6: @escaping () -> Bool = { false }, cellular: @escaping @MainActor () -> String = { "" },
-         knocker: HotspotKnocker = NetworkKnocker(),
-         internetVPN: @escaping () -> Interfaces.Reading = { Interfaces.Reading() }, onlyThroughVPN: @escaping () -> Bool = { false },
+         radio: @escaping @MainActor () -> String? = { nil }, knocker: HotspotKnocker = NetworkKnocker(),
+         internetVPN: @escaping () -> Interfaces.Reading = { Interfaces.Reading() }, vpnToward: @escaping (String) -> String? = { _ in nil }, onlyThroughVPN: @escaping () -> Bool = { false },
          log: @escaping @MainActor (String) -> Void = { _ in }) {
         self.devices = devices
         self.server = server
@@ -307,6 +347,7 @@ final class HotspotSession {
         self.calendar = calendar
         self.resetDay = resetDay
         self.internetVPN = internetVPN
+        self.vpnToward = vpnToward
         self.onlyThroughVPN = onlyThroughVPN
         monthlyUsage = usageDefaults.map { MonthlyUsage.load(from: $0, resetDay: resetDay()) } ?? MonthlyUsage(resetDay: resetDay())
         onIPv6OnlyCarrier = carrierIPv6Only()
@@ -314,6 +355,7 @@ final class HotspotSession {
         self.hostName = hostName
         self.hadIPv6 = hadIPv6
         self.cellular = cellular
+        self.radio = radio
         self.knocker = knocker
         self.log = log
         // A device on the name says something else once mDNS fails or answers again, see `newConfig`.
@@ -547,6 +589,8 @@ final class HotspotSession {
         do {
             try server.start(hosts: hosts, setup: serverSetup, dns: dns(), blockLocal: blockLocal(), port: WireGuardSetup.port)
             serverRuns += 1
+            carrierAsked = false // a new server has measured nothing
+            carrierKnew = [:] // and numbers its series from 1 again
             page.start(hosts: hosts, port: ConfigPage.port)
             startProblem = nil
             showProblem()
@@ -627,6 +671,7 @@ final class HotspotSession {
         deviceSpeed.reset()
         forgetNeighbors()
         server.stopProbes() // nobody sees them now
+        carrierAsked = false // measured again on the next visit
         watchedConnected = wireGuardConnected // not a list from an earlier time away, until the next round reads
     }
 
@@ -736,6 +781,7 @@ final class HotspotSession {
             return
         }
         blockedWithoutVPN = blocked
+        if blocked { carrierHidden() }
         log(blocked ? "no VPN, so no device gets through until one is on" : "a VPN is on, devices get through again")
         if server.running { wireGuardPeersChanged() }
     }
@@ -1497,6 +1543,9 @@ final class HotspotSession {
     /// choice from its next lookup (#121).
     func dnsChanged() {
         wireGuardPeersChanged()
+        // The carrier is measured against the DNS server: again, against a new one. Settings says this
+        // each time it closes, so the same one keeps what it has.
+        if CarrierQuality.target(for: dns()) != carrierTarget { carrierHidden() }
     }
 
     /// Settings > local networks changed. Blocking them closes what the devices have open there (#230).
@@ -1530,9 +1579,11 @@ final class HotspotSession {
             publishProxyStats(snap.proxy)
             if staleConfig != nil { staleConfig = nil }
             if !linkQuality.isEmpty { linkQuality = [:] }
+            if carrierQuality != CarrierQuality() { carrierQuality = CarrierQuality() }
             checkLimits()
             return
         }
+        if !carrierAsked { measureCarrier() }
         let snap = readServer(onScreen: true)
         deviceSpeed.read(watchedTraffic(snap), at: now)
         guard let speeds = sampler.sample(snap.totals, at: now) else { return } // nothing to compare with yet
@@ -1619,6 +1670,17 @@ final class HotspotSession {
             if snap.peers != wireGuardPeerStats { wireGuardPeerStats = snap.peers }
             if snap.stale != staleConfig { staleConfig = snap.stale }
             if snap.probes != linkQuality { linkQuality = snap.probes }
+            var carrier = snap.carrier
+            carrierRunning = carrier.measuring
+            carrierKnew = carrierKnew.filter { [carrier.series, carrier.running].contains($0.key) }
+            let running = carrier.measuring ? carrierKnew[carrier.running] : nil
+            // The numbers with what their own series started with. With none yet, the running one's.
+            if let known = carrier.at == nil ? running : carrierKnew[carrier.series] {
+                (carrier.network, carrier.ipv6Only, carrier.throughVPN) = (known.network, known.ipv6Only, known.throughVPN)
+            }
+            carrier.measuringTarget = running?.target
+            if let carrierNoAddress { carrier = carrierNoAddress }
+            if carrier != carrierQuality { carrierQuality = carrier }
         } else {
             watchedConnected = unpaused(snap.connected)
         }
@@ -1693,6 +1755,52 @@ final class HotspotSession {
         guard sharing, sceneActive, !blockedWithoutVPN, let peer = devices.setup.peers.first(where: { $0.id == id }),
               wireGuardConnected.contains(peer.address) else { return }
         server.probe(peer.address)
+    }
+
+    /// Measures this iPhone's link to the internet (#378) with pings to the devices' DNS server: once
+    /// each time Tether comes on screen while sharing, at the sampler's first read, again after the
+    /// server starts again, and on Measure again. Only while its card shows, see `carrierShown`, where
+    /// it waits until the card is back. `leftScreen` ends a running one, and so does the card going.
+    /// The hotspot on IPv6 says the carrier gives this iPhone no IPv4, which `onIPv6OnlyCarrier` alone
+    /// may not know yet. Whether the pings go through a VPN is the route to the server's address: a VPN
+    /// for the internet can leave it out, and a DNS app's tunnel can carry it alone.
+    func measureCarrier() {
+        guard carrierShown else { return }
+        carrierAsked = true
+        let target = CarrierQuality.target(for: dns())
+        carrierTarget = target
+        let knew = CarrierQuality(target: target, network: CarrierQuality.network(radio: radio()), ipv6Only: ipv6Hotspot,
+                                  throughVPN: target.flatMap(vpnToward) != nil, noAddress: target == nil)
+        guard let target else {
+            carrierNoAddress = knew
+            return
+        }
+        carrierNoAddress = nil
+        let series = server.probeCarrier(target)
+        // A request while one runs gets the running one's number: that one keeps what it started with.
+        if series > 0, carrierKnew[series] == nil { carrierKnew[series] = knew }
+        carrierRunning = series > 0
+    }
+
+    /// The carrier's card shows on Home: on screen and in front, where the status card says Sharing.
+    private var carrierShown: Bool {
+        sceneActive && homeInFront
+            && HomeStatus(localNetworkDenied: localNetworkDenied(), problem: wireGuardProblem, sharing: sharing,
+                          blockedWithoutVPN: blockedWithoutVPN, onlyFamily: vpnOnlyFamily) == .sharing
+    }
+
+    /// The card went while a series may run, or what it measures changed: the carrier's series ends,
+    /// and the next sample once the card shows measures again.
+    private func carrierHidden() {
+        guard carrierAsked else { return }
+        server.stopCarrier()
+        carrierRunning = false
+        carrierAsked = false
+    }
+
+    /// Local Network access was turned on or off, see `localNetworkDenied`.
+    func localNetworkAccessChanged() {
+        if localNetworkDenied() { carrierHidden() }
     }
 
     /// Adds what each device's counters grew by to this month, the proxy's too, and saves at most once

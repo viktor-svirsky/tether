@@ -26,6 +26,16 @@ protocol RadioReading {
     var radios: [String: String] { get }
 }
 
+extension RadioReading {
+    /// The radio of the line that carries cellular data, like "CTRadioAccessTechnologyNR", for the
+    /// carrier on the main screen (#378). With no data line said, the only line's. Nil otherwise.
+    var dataRadio: String? {
+        let radios = self.radios
+        guard let line = dataLine else { return radios.count == 1 ? radios.first?.value : nil }
+        return radios[line]
+    }
+}
+
 /// Writes a line to the shared log when a call rings or dials, connects and ends, numbered and with the data
 /// line's radio, so a log shows whether the hotspot went away during a call and whether the call
 /// moved the data to another radio or line (#191). Never a number, a contact or an identifier.

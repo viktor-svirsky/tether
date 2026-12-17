@@ -107,7 +107,28 @@ final class WireGuardServer {
         if let message = take(error) { log("WireGuard: a device's link can't be measured: \(message)") }
     }
 
-    /// Ends the running series, when Tether leaves the screen. The last results stay.
+    /// Pings `target` from this iPhone to measure its link to the internet (#378), and returns the
+    /// series' number: the running one's while one runs, 0 when it can't start. The result comes in the
+    /// snapshot. Go refuses an address that isn't IPv4, which is logged.
+    @discardableResult func probeCarrier(_ target: String) -> Int {
+        guard running else { return 0 }
+        var series: Int32 = 0
+        let error = target.withCString {
+            TetherWGProbeCarrier(UnsafeMutablePointer(mutating: $0), Int32(CarrierQuality.count), Int32(CarrierQuality.everyMs), &series)
+        }
+        if let message = take(error) {
+            log("WireGuard: the carrier can't be measured: \(message)")
+            return 0
+        }
+        return Int(series)
+    }
+
+    /// Ends the carrier's running series alone, when Home goes behind another screen. The last result stays.
+    func stopCarrier() {
+        if running { TetherWGStopCarrier() }
+    }
+
+    /// Ends the running series, the carrier's too, when Tether leaves the screen. The last results stay.
     func stopProbes() {
         if running { TetherWGStopProbes() }
     }
@@ -131,7 +152,8 @@ final class WireGuardServer {
         var proxy = run.proxy
         proxy.traffic = carriedProxy.apply(to: run.proxy.traffic)
         return ServerSnapshot(totals: carried.apply(to: run.totals), peers: carriedDevices.apply(to: run.peers), proxy: proxy,
-                              stale: run.stale, recentStale: run.recentStale, diagnostics: run.diagnostics, probes: run.probes)
+                              stale: run.stale, recentStale: run.recentStale, diagnostics: run.diagnostics, probes: run.probes,
+                              carrier: run.carrier)
     }
 
     /// This run's stats. Stats it can't read leave the last counters it read, so a stop still carries
@@ -214,6 +236,8 @@ final class WireGuardServer {
             let diag: ServerDiagnostics?
             /// Missing from a server before the link to this iPhone (#378).
             let probes: [Probe]?
+            /// Missing from a server before the carrier was measured (#378).
+            let carrier: Carrier?
 
             struct Peer: Decodable {
                 let address: String
@@ -246,6 +270,20 @@ final class WireGuardServer {
                 let jitterMs: Double
                 let tcpMs: Double
                 let tcpVarMs: Double
+                let at: Int64 // Unix seconds, 0 before a series ended
+            }
+
+            /// carrierResult in WireGuard/carrier.go.
+            struct Carrier: Decodable {
+                let series: Int? // the one behind the numbers, 0 before one ended. Missing from a server before series numbers
+                let running: Int? // 0 with none
+                let target: String // "" before a series
+                let measuring: Bool
+                let sent: Int
+                let got: Int
+                let pingMs: Double
+                let jitterMs: Double
+                let noRoute: Bool
                 let at: Int64 // Unix seconds, 0 before a series ended
             }
 
@@ -291,9 +329,15 @@ final class WireGuardServer {
                                                 tcpPing: p.tcpMs, tcpJitter: p.tcpVarMs,
                                                 at: p.at > 0 ? Date(timeIntervalSince1970: TimeInterval(p.at)) : nil)
             }
+            let carrier = m.carrier.map {
+                CarrierQuality(measuring: $0.measuring, target: $0.target.isEmpty ? nil : $0.target, sent: $0.sent, got: $0.got,
+                               ping: $0.pingMs, jitter: $0.jitterMs, noRoute: $0.noRoute,
+                               at: $0.at > 0 ? Date(timeIntervalSince1970: TimeInterval($0.at)) : nil,
+                               series: $0.series ?? 0, running: $0.running ?? 0)
+            } ?? CarrierQuality()
             return ServerSnapshot(totals: TrafficTotals(bytesUp: m.up, bytesDown: m.down), peers: peers, proxy: proxy,
                                   stale: m.stale.flatMap(stale), recentStale: (m.recent ?? []).compactMap(stale),
-                                  diagnostics: m.diag ?? ServerDiagnostics(), probes: probes)
+                                  diagnostics: m.diag ?? ServerDiagnostics(), probes: probes, carrier: carrier)
         }
     }
 }

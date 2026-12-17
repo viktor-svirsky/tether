@@ -131,6 +131,12 @@ type Server struct {
 	pings pinger
 	// probes are the server's own pings to the devices, see probe.go.
 	probes probes
+	// carrier is the server's own pings to the internet, see carrier.go. ownPing sends one of them,
+	// sendOwnPing but for tests, which answer without the network, and carrierWait is how long the
+	// last reply is waited for, shorter in those tests.
+	carrier     carrierProbe
+	ownPing     func(run *carrierRun, seq int) error
+	carrierWait time.Duration
 	// ctx ends with Close, and the dials still being made end with it.
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -310,6 +316,7 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 		listAddrs: listAddrs,
 	}
 	s.proxy = newProxy()
+	s.ownPing, s.carrierWait = s.sendOwnPing, carrierWait
 	s.page.Store(&[]netip.AddrPort{})
 	s.local.Store(&map[netip.Addr]struct{}{})
 	s.onLink.Store(&[]netip.Prefix{})

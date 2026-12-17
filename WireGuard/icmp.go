@@ -61,6 +61,9 @@ type waitingPing struct {
 	dst     netip.Addr
 	id      uint16 // the device's own identifier
 	at      time.Time
+	// own is the carrier's series this ping of the server's own is in, see carrier.go. Nil for a
+	// device's.
+	own *carrierRun
 }
 
 // maxEcho is the biggest echo request, header included, that goes out.
@@ -229,23 +232,33 @@ func (s *Server) receivePings() {
 			continue
 		}
 		addr, _ := netip.AddrFromSlice(u.IP)
-		src := s.fromNet(netip.AddrPortFrom(addr.Unmap(), 0)).Addr()
-		w, ok := s.pings.take(uint16(echo.ID), src, s.now())
-		if !ok || s.blocks(src) {
-			continue // another app's, one that waited too long, or a local host's sent before Block
-		}
-		s.count(w.traffic, false, len(echo.Data))
-		packets := echoReply(w.dst, w.device, w.id, uint16(echo.Seq), echo.Data, s.nextID())
-		s.mu.Lock()
-		// A reply whose owner went since, a removed device or a router that lost the role, is dropped.
-		// A device that got the same tunnel address meanwhile drops it itself: it sent no such ping.
-		if !s.closed && s.ownerLocked(w.device) == w.owner {
-			for _, p := range packets {
-				s.tun.inject(p)
-			}
-		}
-		s.mu.Unlock()
+		s.echoReplied(echo, s.fromNet(netip.AddrPortFrom(addr.Unmap(), 0)).Addr())
 	}
+}
+
+// echoReplied hands the echo reply that came from src to the device whose request it answers, or to
+// the carrier's series for the server's own ping.
+func (s *Server) echoReplied(echo *icmp.Echo, src netip.Addr) {
+	at := time.Now()
+	w, ok := s.pings.take(uint16(echo.ID), src, s.now())
+	if ok && w.own != nil {
+		s.carrier.reply(w.own, uint16(echo.Seq), at) // nobody's data, and nothing for a tunnel
+		return
+	}
+	if !ok || s.blocks(src) {
+		return // another app's, one that waited too long, or a local host's sent before Block
+	}
+	s.count(w.traffic, false, len(echo.Data))
+	packets := echoReply(w.dst, w.device, w.id, uint16(echo.Seq), echo.Data, s.nextID())
+	s.mu.Lock()
+	// A reply whose owner went since, a removed device or a router that lost the role, is dropped.
+	// A device that got the same tunnel address meanwhile drops it itself: it sent no such ping.
+	if !s.closed && s.ownerLocked(w.device) == w.owner {
+		for _, p := range packets {
+			s.tun.inject(p)
+		}
+	}
+	s.mu.Unlock()
 }
 
 // reopenPings opens a new ping socket after a read failed. False once the server is closing.
