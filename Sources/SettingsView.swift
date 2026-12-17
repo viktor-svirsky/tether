@@ -38,7 +38,7 @@ struct SettingsView: View {
     @State private var backingUp = false
     @State private var picking = false
     @State private var restoring: RestoreFile?
-    @State private var picked: URL?
+    @State private var pickedFile: URL?
     /// The Notifications row's value. The switches are saved where `Notifier` reads them, which
     /// SwiftUI doesn't watch, so it's read again when their page closes and when iOS's answer changes.
     @State private var noticeSummary: String
@@ -100,19 +100,19 @@ struct SettingsView: View {
             // Any file: the first bytes say whether it's a backup.
             .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in
                 switch picked {
-                case let .success(url): picked = url
+                case let .success(url): pickedFile = url
                 case .failure: restoring = RestoreFile(name: "", contents: .failure(.couldNotRead)) // a cancel doesn't come here
                 }
             }
             .sheet(item: $restoring, onDismiss: readNoticeSummary) { RestoreSheet(model: model, file: $0) }
             // Read off the main thread, as Files may download it first. Settings closing or another
             // pick cancels it.
-            .task(id: picked) {
-                guard let url = picked else { return }
+            .task(id: pickedFile) {
+                guard let url = pickedFile else { return }
                 let file = await Task.detached { RestoreFile.read(url) }.value
                 guard !Task.isCancelled else { return }
                 restoring = file
-                picked = nil // so the same file can be picked again
+                pickedFile = nil // so the same file can be picked again
             }
         }
         // A backup tapped in Files or Mail (#383), and the restore demos' backup: the Restore sheet, as
