@@ -36,7 +36,7 @@ final class CarrierQualityTests: XCTestCase {
     /// With a VPN carrying the internet, the pings go through it, and some VPN apps answer them on the
     /// iPhone itself (Shadowrocket showed 1 ms, #459): the footer says to turn it off to measure the carrier.
     func testThroughAVPNTheFooterSaysSo() {
-        let vpn = " With a VPN on, the pings go through it, and some VPN apps answer them on the iPhone itself: turn the VPN off to measure the carrier."
+        let vpn = " With a VPN on, the pings go through it, and some VPN apps answer them on the iPhone itself: turn the VPN off, and Only share through a VPN with it, to measure the carrier."
         let measured = CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: at, throughVPN: true)
         XCTAssertEqual(footer(measured), "20 pings from this iPhone to your DNS server (1.1.1.1) at 6:01 PM." + vpn)
         let noReply = CarrierQuality(target: "1.1.1.1", sent: 20, got: 0, at: at, throughVPN: true)
@@ -93,6 +93,8 @@ final class CarrierQualityTests: XCTestCase {
         let carrier = CarrierQuality(target: "1.1.1.1", noRoute: true, at: at, network: "LTE")
         XCTAssertEqual(rows(carrier), ["Network: LTE", "Ping: Can't reach"])
         XCTAssertEqual(footer(carrier), "This iPhone had no way to reach your DNS server (1.1.1.1) at 6:01 PM, so no ping went out: no internet connection, or none to that server.")
+        let throughVPN = CarrierQuality(target: "1.1.1.1", noRoute: true, at: at, network: "LTE", throughVPN: true)
+        XCTAssertEqual(footer(throughVPN), footer(carrier), "no ping went out, so nothing about a VPN answering them")
     }
 
     /// A DNS server with no IPv4 address, Control D's profile, has nothing to ping: the card says why,
