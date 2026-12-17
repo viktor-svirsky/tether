@@ -105,6 +105,7 @@ struct SettingsView: View {
                     model.dropOpenedBackup() // a file still being read from another app gives way to this one
                     pickedFile = PickedFile(url: url)
                 case .failure:
+                    model.dropOpenedBackup()
                     pickedFile = nil
                     restoring = RestoreFile(name: "", contents: .failure(.couldNotRead)) // a cancel doesn't come here
                 }
