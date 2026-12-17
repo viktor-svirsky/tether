@@ -423,6 +423,20 @@ final class NotifierTests: XCTestCase {
                        "the iPad that was connected isn't told as a problem: the notice said why")
     }
 
+    /// Stopped when unplugged (#362): says so, not a percent, behind the low battery switch.
+    func testSharingStoppedWhenUnpluggedIsToldOnce() {
+        round(at: 0, [])
+        round(at: 1, [ipad.address])
+        let stopped = IdleStopped(at: minutes(5), after: .never, lowBattery: .unplugged, batteryPercent: 80)
+        XCTAssertEqual(round(at: 5, [], sharing: false, idleStopped: stopped),
+                       ["Sharing stopped when unplugged: The iPhone isn't charging. Open Tether to share again."])
+        XCTAssertEqual(round(at: 5.25, [], sharing: false, idleStopped: stopped), [], "once")
+        XCTAssertEqual(round(at: 30, [], sharing: false, idleStopped: stopped), [], "the iPad isn't told as a problem")
+        defaults.set(false, forKey: NoticeKind.lowBattery.key)
+        XCTAssertEqual(round(at: 31, [], sharing: false, idleStopped: IdleStopped(at: minutes(31), after: .never, lowBattery: .unplugged)), [],
+                       "the low battery switch")
+    }
+
     func testSharingStoppedAtLowBatteryHasItsOwnSwitch() {
         XCTAssertEqual(NoticeKind.lowBattery.label, "Sharing stops at low battery")
         XCTAssertTrue(NoticeKind.lowBattery.isOn(in: defaults), "on until turned off")

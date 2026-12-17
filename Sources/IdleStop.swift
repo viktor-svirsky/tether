@@ -71,7 +71,7 @@ struct IdleStopped: Equatable {
     let after: IdleStop.After
     /// Stop on a widget or in Control Center, not the idle time. Nothing is told: the person asked for it.
     var byYou = false
-    /// Stopped at this battery level, not the idle time, see `LowBatteryStop` (#311).
+    /// Stopped at this battery level, not the idle time, see `LowBatteryStop` (#311), or unplugged (#362).
     var lowBattery: LowBatteryStop.Level? = nil
     /// What the battery read then, at or under `lowBattery`, for the note on Home (H3).
     var batteryPercent: Int? = nil
