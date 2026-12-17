@@ -263,3 +263,46 @@ func TestOnlyTheLatestAddressesAreKept(t *testing.T) {
 		t.Fatalf("%d addresses remembered, want at most %d", len(k.last), knockersKept)
 	}
 }
+
+// Two knocks count as a stale config only less than knockWithin apart, and one is kept exactly
+// staleFor after its last knock: the bounds themselves.
+func TestTheKnockAndKeepBoundsAreExclusive(t *testing.T) {
+	t0 := time.Unix(1_800_000_000, 0)
+	k := newKnocks()
+	k.heard(staleDevice, "172.20.10.9:51820", t0)
+	k.heard(staleDevice, "172.20.10.9:51820", t0.Add(knockWithin))
+	if k.latest.Kind != "" {
+		t.Fatalf("stale %+v from knocks exactly %v apart, want none", k.latest, knockWithin)
+	}
+	at := t0.Add(2*knockWithin - time.Nanosecond)
+	k.heard(staleDevice, "172.20.10.9:51820", at)
+	if k.latest.Kind != staleDevice {
+		t.Fatalf("stale %+v from knocks just under %v apart, want a stale device", k.latest, knockWithin)
+	}
+	k.forget(at.Add(staleFor - time.Nanosecond))
+	if len(k.stale) != 1 {
+		t.Fatalf("%d stale configs just under %v after the last knock, want 1", len(k.stale), staleFor)
+	}
+	k.forget(at.Add(staleFor))
+	if len(k.stale) != 0 || len(k.last) != 0 {
+		t.Fatalf("%d stale configs and %d knocks %v after the last knock, want none", len(k.stale), len(k.last), staleFor)
+	}
+}
+
+// A device counts as connected from where a knock came for less than onlineWithin after its last
+// handshake: exactly then, the knock names its address again.
+func TestAKnockNamesItsAddressOnceTheDeviceThereIsOnlineWithinAgo(t *testing.T) {
+	s, shook, old := connectedOne(t)
+	at := shook.Add(onlineWithin - time.Second)
+	clockOf(s).set(at)
+	knockTwice(s, old, at)
+	if st := s.statsMessage().Stale; st.From != "" {
+		t.Fatalf("stale from %q a second before %v, want nowhere", st.From, onlineWithin)
+	}
+	at = shook.Add(onlineWithin)
+	clockOf(s).set(at)
+	knockTwice(s, old, at)
+	if st := s.statsMessage().Stale; st.From != old {
+		t.Fatalf("stale from %q at %v, want %s", st.From, onlineWithin, old)
+	}
+}
