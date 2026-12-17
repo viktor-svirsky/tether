@@ -794,6 +794,12 @@ final class Model: ObservableObject {
         }
     }
 
+    /// A file picked in Settings takes Restore: one still being read from another app is dropped.
+    func dropOpenedBackup() {
+        openingBackup += 1
+        openedBackup = nil
+    }
+
     /// The opened file, once, for the Restore sheet.
     func takeOpenedBackup() -> RestoreFile? {
         defer { openedBackup = nil }
