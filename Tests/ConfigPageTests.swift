@@ -385,8 +385,13 @@ final class ConfigPageTests: XCTestCase {
                          "2001:0db8:0:0:0:0:0:1", "[2001:DB8:0000::0001]", "::ffff:172.20.10.1", "[::ffff:ac14:a01]"] {
                 XCTAssertEqual(try findProxy(pac, host), "DIRECT", "\(host), local networks \(localNetworks)")
             }
-            for host in ["2607:fb91:88a2:e822:2c2a:d4de:6d26:71e3", "[2001:db8::2]", "2001:db8::1:0", "2001:db9::1"] {
-                XCTAssertEqual(try findProxy(pac, host), proxy, "\(host), a neighbour, not the iPhone")
+            // On its /64 is the hotspot on an IPv6-only carrier: other devices there go direct too, as on
+            // 172.20.10.x. The proxy would refuse them while the local networks are blocked.
+            for host in ["2607:fb91:88a2:e822:2c2a:d4de:6d26:71e3", "2607:fb91:88a2:e822::5", "[2607:FB91:88A2:E822::5]", "[2001:db8::2]", "2001:db8::1:0"] {
+                XCTAssertEqual(try findProxy(pac, host), "DIRECT", "\(host), on the iPhone's /64, local networks \(localNetworks)")
+            }
+            for host in ["2607:fb91:88a2:e823::5", "2607:fb91:88a2::5", "2001:db8:0:1::1", "2001:db9::1"] {
+                XCTAssertEqual(try findProxy(pac, host), proxy, "\(host), another network")
             }
         }
     }

@@ -196,10 +196,13 @@ enum ConfigPage {
         let server = proxy.contains(":") ? "[\(proxy)]" : proxy
         let private6 = localNetworks ? "" : #"\#n    if (/^f[cd][0-9a-f]{2}:/.test(h)) return "DIRECT";"#
         let private4 = localNetworks ? "" : #"\#n    if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) return "DIRECT";"#
-        let own = ownAddresses(own).map { "\"\($0)\"" }.joined(separator: ", ")
+        let own = ownAddresses(own)
+        // An IPv6 one's /64: the hotspot's network on an IPv6-only carrier, see hotspotNet6 in local.go.
+        let nets = own.filter { $0.contains(":") }.map { "\"" + $0.split(separator: ":").prefix(4).joined(separator: ":") + ":\"" }
+        let ownList = own.map { "\"\($0)\"" }.joined(separator: ", ")
         return pacResponse(#"""
         // Tether's proxy on the iPhone's hotspot. Devices go direct on any other network.
-        var own = [\#(own)];
+        var own = [\#(ownList)], nets = [\#(nets.joined(separator: ", "))];
         function part(s, end) {
           var out = [], t, k, m;
           if (s == "") return out;
@@ -247,6 +250,9 @@ enum ConfigPage {
           }
           for (k = 0; k < own.length; k++) {
             if (own[k] == h) return "DIRECT";
+          }
+          for (k = 0; k < nets.length; k++) {
+            if (h.indexOf(nets[k]) == 0) return "DIRECT";
           }
           if (h.indexOf(":") >= 0) {
             if (h == "0:0:0:0:0:0:0:1" || /^fe[89ab][0-9a-f]:/.test(h)) return "DIRECT";\#(private6)
