@@ -38,7 +38,8 @@ struct SettingsView: View {
     @State private var backingUp = false
     @State private var picking = false
     @State private var restoring: RestoreFile?
-    @State private var pickedFile: URL?
+    /// Its own ID each time, so the same file picked again is read again.
+    @State private var pickedFile: PickedFile?
     /// The Notifications row's value. The switches are saved where `Notifier` reads them, which
     /// SwiftUI doesn't watch, so it's read again when their page closes and when iOS's answer changes.
     @State private var noticeSummary: String
@@ -100,15 +101,20 @@ struct SettingsView: View {
             // Any file: the first bytes say whether it's a backup.
             .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in
                 switch picked {
-                case let .success(url): pickedFile = url
-                case .failure: restoring = RestoreFile(name: "", contents: .failure(.couldNotRead)) // a cancel doesn't come here
+                case let .success(url):
+                    model.dropOpenedBackup() // a file still being read from another app gives way to this one
+                    pickedFile = PickedFile(url: url)
+                case .failure:
+                    model.dropOpenedBackup()
+                    pickedFile = nil
+                    restoring = RestoreFile(name: "", contents: .failure(.couldNotRead)) // a cancel doesn't come here
                 }
             }
             .sheet(item: $restoring, onDismiss: readNoticeSummary) { RestoreSheet(model: model, file: $0) }
             // Read off the main thread, as Files may download it first. Settings closing or another
             // pick cancels it.
-            .task(id: pickedFile) {
-                guard let url = pickedFile else { return }
+            .task(id: pickedFile?.id) {
+                guard let url = pickedFile?.url else { return }
                 let file = await Task.detached { RestoreFile.read(url) }.value
                 guard !Task.isCancelled else { return }
                 restoring = file
@@ -497,4 +503,10 @@ final class SystemNoticeCenter: NSObject, NoticeCenter, UNUserNotificationCenter
             log("notification \(notice.kind.rawValue) not posted: \(error)")
         }
     }
+}
+
+/// A file picked for Restore, see `SettingsView.pickedFile`.
+private struct PickedFile {
+    let id = UUID()
+    let url: URL
 }
