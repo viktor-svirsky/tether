@@ -53,9 +53,17 @@ final class ShortcutReplyTests: XCTestCase {
                        "Tether stopped sharing at low battery. Open Tether to share again.")
     }
 
+    /// Stopped when unplugged (#362): plugging in lets Start Tether share again.
+    func testStatusSaysSharingStoppedWhenUnplugged() {
+        XCTAssertEqual(ShortcutReply.status(State(running: false, connected: 0, idleStopped: true, lowBattery: true, unplugged: true)),
+                       "Tether stopped sharing when the iPhone was unplugged. Plug it in and run Start Tether, or open Tether, to share again.")
+    }
+
     func testStartAtLowBatteryRefuses() {
-        XCTAssertEqual(ShortcutReply.lowBatteryStart,
+        XCTAssertEqual(ShortcutReply.lowBatteryStart(.twenty),
                        "Tether stopped sharing at low battery. Charge the iPhone first, or open Tether to share again.")
+        XCTAssertEqual(ShortcutReply.lowBatteryStart(.unplugged),
+                       "Tether stopped sharing because the iPhone isn't charging. Plug it in first, or open Tether to share again.")
     }
 
     /// The sound didn't start on a cold launch: iOS suspends Tether after the action, so a shortcut

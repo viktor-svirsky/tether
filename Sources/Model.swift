@@ -617,15 +617,16 @@ final class Model: ObservableObject {
     }
 
     /// See `HotspotSession.refuseStartAtLowBattery`. A stop it makes is told and shown now, as a
-    /// round's is: iOS can suspend Tether before the next round.
-    func refuseStartAtLowBattery() -> Bool {
+    /// round's is: iOS can suspend Tether before the next round. What Start Tether says then, nil
+    /// when it isn't refused.
+    func refuseStartAtLowBattery() async -> String? {
         #if DEBUG
-        if demo != nil { return false }
+        if demo != nil { return nil }
         #endif
-        guard session.refuseStartAtLowBattery() else { return false }
+        guard let below = await session.refuseStartAtLowBattery() else { return nil }
         publishWidgets()
         _ = notify()
-        return true
+        return ShortcutReply.lowBatteryStart(below.level)
     }
 
     func shortcutState() -> ShortcutReply.State {

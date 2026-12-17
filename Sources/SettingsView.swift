@@ -197,7 +197,7 @@ struct SettingsView: View {
         .paperRow()
     }
 
-    static let whenToStopHelp = "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. Open Tether to share again."
+    static let whenToStopHelp = "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. When unplugged stops as soon as the iPhone is unplugged. Open Tether to share again, or run Start Tether from a Shortcuts automation for When Charger Is Connected."
 
     private var data: some View {
         Section {
@@ -385,6 +385,10 @@ struct SettingsView: View {
                 DashLabel("Chat on Discord").rowMark(.link)
             }
             .accessibilityIdentifier("settings.discord")
+            Link(destination: URL(string: "https://github.com/viktor-svirsky/tether")!) {
+                DashLabel("Star Tether on GitHub").rowMark(.link)
+            }
+            .accessibilityIdentifier("settings.star")
         } header: {
             header("Help", help: "settings.logFooter", info: "help")
         }
