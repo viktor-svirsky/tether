@@ -15,6 +15,8 @@ enum ShortcutReply {
         var stoppedByYou = false
         /// The battery stopped it, see `LowBatteryStop` (#311).
         var lowBattery = false
+        /// That stop was When unplugged (#362), so plugging in lets Start Tether share again.
+        var unplugged = false
         /// The silent sound plays while the hotspot is on. Without it iOS suspends Tether as soon as
         /// the action ends, so it isn't sharing for long (#164).
         var keptAlive = true
@@ -34,13 +36,18 @@ enum ShortcutReply {
     }
 
     /// After Start Tether below the battery level, not charging, see `HotspotSession.startRefusedAtLowBattery`.
-    static let lowBatteryStart = "Tether stopped sharing at low battery. Charge the iPhone first, or open Tether to share again."
+    static func lowBatteryStart(_ level: LowBatteryStop.Level) -> String {
+        level == .unplugged
+            ? "Tether stopped sharing because the iPhone isn't charging. Plug it in first, or open Tether to share again."
+            : "Tether stopped sharing at low battery. Charge the iPhone first, or open Tether to share again."
+    }
 
     static func status(_ state: State) -> String {
         // The status card's words (M9). The saved keys' problems show with the hotspot off too.
         if let problem = state.problem { return problem.text }
         if state.running, !state.keptAlive { return "Tether couldn't keep running in the background. Open it once." }
         if state.stoppedByYou { return "Tether is stopped. Open it, or run Start Tether, to share again." }
+        if state.unplugged { return "Tether stopped sharing when the iPhone was unplugged. Plug it in and run Start Tether, or open Tether, to share again." }
         if state.lowBattery { return "Tether stopped sharing at low battery. Open Tether to share again." }
         if state.idleStopped { return "Tether stopped sharing while idle. Open it, or run Start Tether, to share again." }
         // iOS makes the hotspot's network only while a device is on it, so no device and the hotspot off look the same.

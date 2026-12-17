@@ -2357,19 +2357,22 @@ final class HotspotSessionTests: XCTestCase {
 
     /// Already sharing in the background when the battery drops between rounds: the refusal stops it
     /// now, not at the next round, so Start Tether's reply that sharing stopped is true.
-    func testARefusedStartStopsASessionStillSharing() {
+    func testARefusedStartStopsASessionStillSharing() async {
+        var refused: BelowBatteryStop?
         batteryLevel = .twenty
         battery = LowBatteryStop.Battery(percent: 25, charging: false)
         shareInTheBackground()
         XCTAssertTrue(session.sharing)
         battery.percent = 15
-        XCTAssertTrue(session.refuseStartAtLowBattery())
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertEqual(refused, BelowBatteryStop(percent: 15, level: .twenty), "what it was refused for")
         XCTAssertFalse(session.sharing)
         XCTAssertFalse(server.running)
         XCTAssertFalse(sound.playing)
         XCTAssertEqual(session.idleStopped?.lowBattery, .twenty)
         battery.charging = true
-        XCTAssertFalse(session.refuseStartAtLowBattery(), "charging, it isn't refused")
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNil(refused, "charging, it isn't refused")
     }
 
     /// Start Tether would share and the next round stop again, so it doesn't start (#311).
@@ -2394,6 +2397,151 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(session.sharing)
         XCTAssertTrue(server.running)
         XCTAssertTrue(sound.playing)
+    }
+
+    // MARK: Stopping when unplugged (#362)
+
+    /// Unplugging stops sharing in the background, whatever the percent, says it was unplugged, and
+    /// keeps the note for Home.
+    func testSharingStopsWhenUnpluggedInTheBackground() {
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 100, charging: true)
+        shareInTheBackground()
+        XCTAssertTrue(session.sharing, "charging")
+        battery.charging = false
+        now = minutes(1)
+        session.watch()
+        XCTAssertFalse(session.sharing)
+        XCTAssertFalse(server.running)
+        XCTAssertFalse(sound.playing, "so iOS suspends Tether")
+        XCTAssertEqual(session.idleStopped, IdleStopped(at: minutes(1), after: .never, lowBattery: .unplugged, batteryPercent: 100))
+        XCTAssertEqual(session.lastStop, LastStop(at: minutes(1), reason: .unplugged))
+        XCTAssertEqual(LastStop.load(from: noteDefaults), LastStop(at: minutes(1), reason: .unplugged))
+        let state = session.shortcutState()
+        XCTAssertTrue(state.lowBattery && state.unplugged, "Is Tether Sharing? says why")
+    }
+
+    /// On screen nothing stops, but the main screen says it will.
+    func testUnpluggedOnScreenDoesNotStopButSaysItWill() {
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 90, charging: false)
+        makeSession()
+        address = hotspot
+        session.watch()
+        XCTAssertTrue(session.sharing)
+        XCTAssertEqual(session.belowBatteryStop, BelowBatteryStop(percent: 90, level: .unplugged))
+        battery.charging = true
+        session.watch()
+        XCTAssertNil(session.belowBatteryStop, "charging")
+    }
+
+    /// The restart: a Shortcuts automation on When Charger Is Connected runs Start Tether. Unplugged
+    /// it's refused, as it would stop again; on the charger it shares again.
+    func testStartTetherSharesAgainOnceThePhoneIsPluggedIn() async {
+        var refused: BelowBatteryStop?
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: false)
+        shareInTheBackground()
+        XCTAssertEqual(session.idleStopped?.lowBattery, .unplugged)
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertEqual(refused, BelowBatteryStop(percent: 70, level: .unplugged))
+        XCTAssertFalse(session.sharing)
+        battery.charging = true
+        now = minutes(3)
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNil(refused, "plugged in")
+        XCTAssertTrue(session.wake(byYou: true), "the sound plays, so iOS keeps Tether running")
+        XCTAssertTrue(session.sharing)
+        XCTAssertTrue(server.running)
+        XCTAssertNil(session.idleStopped)
+        session.watch()
+        XCTAssertTrue(session.sharing, "stays sharing on the charger")
+    }
+
+    /// iOS may have ended Tether since the stop: the automation launches it straight into the
+    /// background, on the charger, and Start Tether shares.
+    func testStartTetherOnTheChargerSharesAfterARelaunch() async {
+        var refused: BelowBatteryStop?
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: true)
+        makeSession(sceneActive: false)
+        address = hotspot
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNil(refused)
+        session.wake(byYou: true)
+        session.watch()
+        XCTAssertTrue(session.sharing)
+    }
+
+    /// Right after a relaunch iOS may not know the battery yet: Start Tether isn't refused and shares,
+    /// and the first round that reads unplugged stops it.
+    func testStartTetherWhileTheBatteryIsUnknownSharesUntilARoundReadsUnplugged() async {
+        var refused: BelowBatteryStop?
+        batteryLevel = .unplugged
+        battery = .unknown
+        makeSession(sceneActive: false)
+        address = hotspot
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNil(refused)
+        session.wake(byYou: true)
+        session.watch()
+        XCTAssertTrue(session.sharing, "unknown never stops")
+        battery = LowBatteryStop.Battery(percent: 80, charging: false)
+        now = minutes(1)
+        session.watch()
+        XCTAssertFalse(session.sharing)
+        XCTAssertEqual(session.idleStopped?.lowBattery, .unplugged)
+    }
+
+    /// The log tells an unplugged stop and a refused Start Tether with the reading, so a device test
+    /// can see a refusal on a stale reading.
+    func testTheLogSaysUnpluggedAndWhyStartTetherWasRefused() async {
+        var refused: BelowBatteryStop?
+        var logged: [String] = []
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: false)
+        makeSession(sceneActive: false, log: { logged.append($0) })
+        address = hotspot
+        session.wake(byYou: true)
+        session.watch()
+        XCTAssertTrue(logged.contains("iPhone unplugged at 70%, stopping until Tether is opened"), "\(logged)")
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNotNil(refused)
+        XCTAssertEqual(logged.last, "Start Tether refused: iPhone unplugged at 70%")
+        battery.percent = 15
+        batteryLevel = .twenty
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNotNil(refused)
+        XCTAssertEqual(logged.last, "Start Tether refused: battery at 15%, at or below 20%")
+    }
+
+    /// A charger automation can resume a suspended Tether before iOS tells it the charger is in, so
+    /// the first reading still says unplugged. Start Tether reads again after a moment, and shares.
+    func testStartTetherReadsAgainBeforeRefusingAndSharesOnceTheChargerShows() async {
+        var logged: [String] = []
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: false)
+        makeSession(sceneActive: false, log: { logged.append($0) })
+        address = hotspot
+        var waited = 0
+        let refused = await session.refuseStartAtLowBattery(settle: { waited += 1; self.battery.charging = true })
+        XCTAssertNil(refused)
+        XCTAssertEqual(waited, 1)
+        XCTAssertEqual(logged.last, "Start Tether: charging on a second reading")
+        XCTAssertTrue(session.wake(byYou: true))
+        session.watch()
+        XCTAssertTrue(session.sharing)
+    }
+
+    /// Charging from the first reading: no wait.
+    func testStartTetherOnTheChargerDoesNotWait() async {
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: true)
+        makeSession(sceneActive: false)
+        var waited = 0
+        let refused = await session.refuseStartAtLowBattery(settle: { waited += 1 })
+        XCTAssertNil(refused)
+        XCTAssertEqual(waited, 0)
     }
 
     // MARK: Only share through a VPN

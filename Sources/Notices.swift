@@ -280,6 +280,10 @@ struct Notifier {
         toldIdleStop = stopped
         if let level = stopped.lowBattery {
             guard !round.onScreen, NoticeKind.lowBattery.isOn(in: defaults) else { return [] }
+            if level == .unplugged {
+                return [Notice(kind: .lowBattery, id: "idleStop", title: "Sharing stopped when unplugged",
+                               body: "The iPhone isn't charging. Open Tether to share again.")]
+            }
             return [Notice(kind: .lowBattery, id: "idleStop", title: "Sharing stopped at low battery",
                            body: "The battery reached \(level.rawValue)%. Open Tether to share again.")]
         }

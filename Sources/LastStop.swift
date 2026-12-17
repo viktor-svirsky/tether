@@ -12,6 +12,8 @@ struct LastStop: Codable, Equatable {
         case lowBattery(percent: Int)
         /// Stop on a widget or in Control Center.
         case byYou
+        /// Not charging at When unplugged (#362), see `LowBatteryStop`.
+        case unplugged
     }
 
     let at: Date
@@ -22,6 +24,8 @@ struct LastStop: Codable, Equatable {
         at = stopped.at
         if stopped.byYou {
             reason = .byYou
+        } else if stopped.lowBattery == .unplugged {
+            reason = .unplugged
         } else if let level = stopped.lowBattery {
             reason = .lowBattery(percent: stopped.batteryPercent ?? level.rawValue)
         } else {
@@ -40,6 +44,7 @@ struct LastStop: Codable, Equatable {
         return switch reason {
         case let .idle(after): "Sharing stopped \(when). No device was connected for \(after.spelledOut)."
         case let .lowBattery(percent): "Sharing stopped \(when). The battery reached \(percent)%."
+        case .unplugged: "Sharing stopped \(when). The iPhone was unplugged."
         case .byYou: "You stopped sharing \(when), from a widget or Control Center."
         }
     }
