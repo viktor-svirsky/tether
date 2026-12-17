@@ -387,6 +387,10 @@ struct SettingsView: View {
                 DashLabel("Chat on Discord").rowMark(.link)
             }
             .accessibilityIdentifier("settings.discord")
+            Link(destination: URL(string: "https://github.com/viktor-svirsky/tether")!) {
+                DashLabel("Star Tether on GitHub").rowMark(.link)
+            }
+            .accessibilityIdentifier("settings.star")
         } header: {
             header("Help", help: "settings.logFooter", info: "help")
         }

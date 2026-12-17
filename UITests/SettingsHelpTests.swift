@@ -28,6 +28,16 @@ final class SettingsHelpTests: TetherUITestCase {
         XCTAssertLessThan(help.frame.maxY, discord.frame.minY + 1, "Chat on Discord is under Help and source code")
     }
 
+    /// People who use Tether rarely see its GitHub page, so Help asks for a star there (#462), under the Discord.
+    func testHelpAsksForAStarUnderTheDiscord() {
+        launch(.sharing)
+        openSettings()
+        let discord = reveal(element("settings.discord"))
+        let star = reveal(element("settings.star"))
+        XCTAssertTrue(star.label.contains("Star Tether on GitHub"), star.label)
+        XCTAssertLessThan(discord.frame.maxY, star.frame.minY + 1, "Star Tether on GitHub is under Chat on Discord")
+    }
+
     /// Start without opening Tether shows the three ways, and how long each keeps Tether awake.
     func testStartWithoutOpeningTetherShowsTheWays() {
         launch(.sharing)
@@ -71,6 +81,7 @@ final class SettingsHelpTests: TetherUITestCase {
             // Done button over it is no part of this.
             try audit(only: "settings.log")
             try audit(only: "settings.help")
+            try audit(only: "settings.star")
             try audit(types: structuralAudit)
             app.terminate()
         }
