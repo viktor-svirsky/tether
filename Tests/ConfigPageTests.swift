@@ -8,20 +8,20 @@ final class ConfigPageTests: XCTestCase {
         ConfigPage.Request(Data(text.utf8), hosts: hosts)
     }
 
-    private let download = "GET \(ConfigPage.downloadPath) HTTP/1.1\r\n"
+    private let download = "GET \(ConfigPage.downloadPath(nonce: "0123456789abcdef")) HTTP/1.1\r\n"
 
     func testTheRequestLineSaysWhatIsAsked() {
         let cases: [(head: String, request: ConfigPage.Request, line: UInt)] = [
             ("GET / HTTP/1.1\r\nHost: 172.20.10.1\r\n\r\n", .page, #line),
             ("GET / HTTP/1.0\r\n\r\n", .page, #line),
             ("GET /?from=qr HTTP/1.1\r\n\r\n", .page, #line), // the query is ignored
-            ("GET /Tether.conf?t=\(ConfigPage.token) HTTP/1.1\r\n\r\n", .config, #line),
-            ("GET /Tether.conf?x=1&t=\(ConfigPage.token) HTTP/1.1\r\n\r\n", .config, #line),
+            ("GET /Tether.conf?t=\(ConfigPage.token) HTTP/1.1\r\n\r\n", .config(), #line),
+            ("GET /Tether.conf?x=1&t=\(ConfigPage.token) HTTP/1.1\r\n\r\n", .config(), #line),
             ("GET /favicon.ico HTTP/1.1\r\n\r\n", .notFound, #line),
             ("GET /tether.conf HTTP/1.1\r\n\r\n", .notFound, #line), // paths are case-sensitive
             ("GET /Tether.conf/ HTTP/1.1\r\n\r\n", .notFound, #line),
             ("HEAD / HTTP/1.1\r\n\r\n", .pageHead, #line),
-            ("HEAD /Tether.conf?t=\(ConfigPage.token) HTTP/1.1\r\n\r\n", .configHead, #line),
+            ("HEAD /Tether.conf?t=\(ConfigPage.token) HTTP/1.1\r\n\r\n", .configHead(), #line),
             ("GET /Tether-Mac.conf?t=\(ConfigPage.token) HTTP/1.1\r\n\r\n", .notFound, #line), // the old link for a Mac (#65)
             ("HEAD /favicon.ico HTTP/1.1\r\n\r\n", .notFound, #line),
             ("GET /proxy.pac HTTP/1.1\r\nHost: 172.20.10.1\r\n\r\n", .pac, #line), // #346
@@ -52,11 +52,11 @@ final class ConfigPageTests: XCTestCase {
     func testOnlyTetherOwnAddressesAreAcceptedAsHost() {
         let hosts = ["172.20.10.1", "2607:fb91:88a2:e822::1"]
         let cases: [(host: String?, request: ConfigPage.Request, line: UInt)] = [
-            ("172.20.10.1", .config, #line),
-            ("172.20.10.1:80", .config, #line),
-            ("[2607:fb91:88a2:e822::1]", .config, #line),
-            ("[2607:FB91:88A2:E822:0:0:0:1]:80", .config, #line), // the same address, written another way
-            (nil, .config, #line), // HTTP/1.0 may send none, and a rebinding browser always does
+            ("172.20.10.1", .config(nonce: "0123456789abcdef"), #line),
+            ("172.20.10.1:80", .config(nonce: "0123456789abcdef"), #line),
+            ("[2607:fb91:88a2:e822::1]", .config(nonce: "0123456789abcdef"), #line),
+            ("[2607:FB91:88A2:E822:0:0:0:1]:80", .config(nonce: "0123456789abcdef"), #line), // the same address, written another way
+            (nil, .config(nonce: "0123456789abcdef"), #line), // HTTP/1.0 may send none, and a rebinding browser always does
             ("evil.example", .malformed, #line),
             ("172.20.10.1.", .malformed, #line), // a trailing dot is a name, not the address
             ("evil.example:80", .malformed, #line),
@@ -72,6 +72,39 @@ final class ConfigPageTests: XCTestCase {
         XCTAssertEqual(request("GET /proxy.pac HTTP/1.1\r\nHost: evil.example\r\n\r\n"), .malformed, "the PAC too")
     }
 
+    /// The page's link carries a code of its own with each page (`n=`), so a repeat download goes only
+    /// to the device that has that page. A link without one, or with an empty one, still downloads.
+    func testTheDownloadLinkCarriesThePagesCode() {
+        let t = ConfigPage.token
+        let cases: [(head: String, request: ConfigPage.Request, line: UInt)] = [
+            ("GET /Tether.conf?t=\(t)&n=a1b2 HTTP/1.1\r\n\r\n", .config(nonce: "a1b2"), #line),
+            ("GET /Tether.conf?n=a1b2&t=\(t) HTTP/1.1\r\n\r\n", .config(nonce: "a1b2"), #line),
+            ("HEAD /Tether.conf?t=\(t)&n=a1b2 HTTP/1.1\r\n\r\n", .configHead(nonce: "a1b2"), #line),
+            ("GET /Tether.conf?t=\(t)&n=a1b2#x HTTP/1.1\r\n\r\n", .config(nonce: "a1b2"), #line),
+            ("GET /Tether.conf?t=\(t)&n=a1b2&n=c3 HTTP/1.1\r\n\r\n", .config(nonce: "a1b2"), #line), // the first
+            ("GET /Tether.conf?t=\(t)&n= HTTP/1.1\r\n\r\n", .config(), #line),
+            ("GET /Tether.conf?t=\(t)&n HTTP/1.1\r\n\r\n", .config(), #line),
+            ("GET /Tether.conf?t=\(t)&N=a1b2 HTTP/1.1\r\n\r\n", .config(), #line),
+            ("GET /Tether.conf?t=\(t)&nn=a1b2 HTTP/1.1\r\n\r\n", .config(), #line),
+            ("GET /Tether.conf?n=a1b2 HTTP/1.1\r\n\r\n", .configWithoutToken, #line),
+            ("HEAD /Tether.conf?n=a1b2 HTTP/1.1\r\n\r\n", .pageHead, #line),
+            ("GET /?n=a1b2 HTTP/1.1\r\n\r\n", .page, #line),
+        ]
+        for c in cases {
+            XCTAssertEqual(request(c.head), c.request, line: c.line)
+        }
+        XCTAssertEqual(request("GET \(ConfigPage.downloadPath(nonce: "a1b2")) HTTP/1.1\r\n\r\n"), .config(nonce: "a1b2"))
+        XCTAssertEqual(ConfigPage.Request.config(nonce: "a1b2").nonce, "a1b2")
+        XCTAssertEqual(ConfigPage.Request.configHead(nonce: "a1b2").nonce, "a1b2")
+        XCTAssertNil(ConfigPage.Request.page.nonce)
+        let html = String(decoding: ConfigPage.page(.ready, nonce: "a1b2").body, as: UTF8.self)
+        XCTAssertTrue(html.contains("href=\"/Tether.conf?t=\(t)&amp;n=a1b2\""), html)
+        let nonce = ConfigPage.newNonce()
+        XCTAssertGreaterThanOrEqual(nonce.count, 16)
+        XCTAssertTrue(nonce.allSatisfy(\.isHexDigit))
+        XCTAssertNotEqual(ConfigPage.newNonce(), nonce)
+    }
+
     /// Another site can make a browser on the hotspot fetch the download (an <img>, say), and each
     /// download claims the ready device. Without the token from the page it gets the page (#158).
     func testADownloadWithoutThePagesTokenGetsThePage() {
@@ -84,10 +117,10 @@ final class ConfigPageTests: XCTestCase {
         setup.prepareReady()
         let handler = ConfigPageHandler()
         let inputs = ConfigPageHandler.Inputs(letIn: true, onScreen: true, ready: setup.ready, host: "172.20.10.1",
-                                              config: "[Interface]\n", stale: [], hosts: ["172.20.10.1"], now: Date())
+                                              config: "[Interface]\n", stale: [], hosts: ["172.20.10.1"], now: Date(), nonce: "a1b2")
         XCTAssertEqual(handler.answer(.configWithoutToken, from: "172.20.10.3", inputs),
-                       .answer(ConfigPage.page(.ready, tunnel: .notConnected, status: .notFound)), "the page with a 404, not a download")
-        XCTAssertTrue(String(decoding: ConfigPage.page(.ready).body, as: UTF8.self).contains("href=\"\(ConfigPage.downloadPath)\""))
+                       .answer(ConfigPage.page(.ready, tunnel: .notConnected, nonce: "a1b2", status: .notFound)), "the page with a 404, not a download")
+        XCTAssertTrue(String(decoding: ConfigPage.page(.ready).body, as: UTF8.self).contains("href=\"/Tether.conf?t=\(ConfigPage.token)\""))
         XCTAssertGreaterThanOrEqual(ConfigPage.token.count, 16)
     }
 
@@ -177,7 +210,7 @@ final class ConfigPageTests: XCTestCase {
             return try XCTUnwrap(String(data: p.body, encoding: .utf8))
         }
         let ready = try html(.ready)
-        XCTAssertTrue(ready.contains("href=\"\(ConfigPage.downloadPath)\""))
+        XCTAssertTrue(ready.contains("href=\"/Tether.conf?t=\(ConfigPage.token)\""))
         XCTAssertTrue(ready.contains("Then import it in the WireGuard app."))
         // The button comes first, then the steps, then the steps for each system.
         let button = try XCTUnwrap(ready.range(of: "Download the config"))

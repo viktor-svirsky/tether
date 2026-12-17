@@ -1456,7 +1456,7 @@ final class HotspotSession {
         let live = unpaused(Set(snap.peers.keys)).filter { activity.live($0, at: now) }
         let inputs = ConfigPageHandler.Inputs(letIn: readyLetIn, onScreen: sceneActive, ready: ready, host: host,
                                               config: ready.flatMap { wireGuardConfig(for: $0, host: host) },
-                                              stale: snap.recentStale, hosts: boundHosts, now: now,
+                                              stale: snap.recentStale, hosts: boundHosts, now: now, nonce: ConfigPage.newNonce(),
                                               live: live.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) },
                                               localNetworks: !blockLocal())
         switch pageHandler.answer(request, from: client, inputs) {
@@ -1474,7 +1474,7 @@ final class HotspotSession {
             // By its address: a device given a new config keeps its own id, not the code's.
             let name = devices.setup.peers.first { $0.address == ready.address }?.name ?? ""
             let response = ConfigPage.config(config, fileName: WireGuardSetup.fileName(for: name))
-            pageHandler.downloaded(response, by: client, host: host, at: now)
+            pageHandler.downloaded(response, by: client, nonce: request.nonce, host: host, at: now)
             return response
         }
     }

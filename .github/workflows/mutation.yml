@@ -1,0 +1,257 @@
+# Actions > Mutation > Run workflow. Mutation testing changes the code in small ways, one change at a
+# time, and runs the tests against each: a change no test fails on is a survivor, a line the tests
+# run without checking. Each change runs the tests again, so it runs on demand on a few files, never
+# on its own and never as a required check. Survivors are for reading, not a gate: the job fails
+# only when the run itself couldn't work (TESTING.md, "Mutation testing").
+name: Mutation
+
+on:
+  workflow_dispatch:
+    inputs:
+      tools:
+        description: Which code to mutate
+        type: choice
+        options: [both, swift, go]
+        default: both
+      swift_files:
+        description: Swift files to mutate, separated by spaces, paths or globs (like Sources/Stats*.swift). Each must be one of the TetherCore sources in Package.swift.
+        default: Sources/LowBatteryStop.swift Sources/ConfigPageHandler.swift
+      go_files:
+        description: Go files in WireGuard/ to mutate, separated by spaces, names or globs (like s*.go). exports.go is always left out.
+        default: nat64.go stale.go
+      go_workers:
+        description: Mutants of the Go server tested at once
+        type: choice
+        options: ["1", "2"]
+        default: "2"
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+# Nothing by default: each job asks for what it needs.
+permissions: {}
+
+# The inputs' defaults again, in one place for the steps.
+env:
+  SWIFT_FILES: ${{ inputs.swift_files || 'Sources/LowBatteryStop.swift Sources/ConfigPageHandler.swift' }}
+  GO_FILES: ${{ inputs.go_files || 'nat64.go stale.go' }}
+  GO_WORKERS: ${{ inputs.go_workers || '2' }}
+
+jobs:
+  swift:
+    name: Mutation, Swift
+    if: inputs.tools != 'go'
+    runs-on: macos-26
+    permissions:
+      contents: read
+    timeout-minutes: 30 # the two default files took 7 minutes on GitHub's runner
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here pushes with git, and the token shouldn't sit in .git/config
+      - uses: ./.github/actions/build-tools
+      - name: Build the WireGuard server
+        run: scripts/build-wireguard.sh # swift test links its macOS slice
+      # One swift-mutation-testing, checked against its SHA-256, like XcodeGen in build-tools. To bump
+      # it, pick a release on https://github.com/ericodx/swift-mutation-testing/releases and copy its
+      # version and the sha256 digest that GitHub lists for its macos.tar.gz.
+      - name: Install swift-mutation-testing
+        env:
+          VERSION: "1.7.1"
+          SHA256: 5799deec1cfc2f99a40e0cefde6285a5671f780b1de65439ed4eec2585f493e7
+        run: |
+          tgz=$RUNNER_TEMP/swift-mutation-testing.tar.gz
+          curl -fsSL --retry 3 --retry-all-errors -o "$tgz" "https://github.com/ericodx/swift-mutation-testing/releases/download/v$VERSION/swift-mutation-testing-v$VERSION-macos.tar.gz"
+          echo "$SHA256  $tgz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/smt"
+          tar -xzf "$tgz" -C "$RUNNER_TEMP/smt" swift-mutation-testing
+          "$RUNNER_TEMP/smt/swift-mutation-testing" --version
+          echo "$RUNNER_TEMP/smt" >> "$GITHUB_PATH"
+      # Every operator (the experimental tier adds < to <= and the like). One worker: the tests share
+      # fixed UserDefaults suites, so two copies of a test at once would fail each other. No cache: a
+      # fresh checkout has none, and it would only leave a directory behind in a local run. The tool
+      # mutates only Sources/, and every file there but the chosen ones is excluded. It exits 1 when
+      # the build or the unmutated tests fail, or when it finds no mutant, and 0 whatever survives.
+      - name: Mutation testing
+        run: |
+          shopt -s nullglob
+          read -ra patterns <<< "$SWIFT_FILES"
+          files=()
+          for p in "${patterns[@]}"; do
+            matched=($p)
+            [[ -e ${matched[0]-} ]] || { echo "::error::$p matches no file"; exit 1; }
+            for f in "${matched[@]}"; do
+              if [[ $f == Sources/*.swift ]] && grep -qF "\"${f#Sources/}\"" Package.swift; then
+                files+=("$f")
+              else
+                echo "::notice::Left out $f: only the TetherCore sources in Package.swift, which swift test builds, can be mutated"
+              fi
+            done
+          done
+          (( ${#files[@]} )) || { echo "::error::Nothing to mutate in $SWIFT_FILES"; exit 1; }
+          exclude=()
+          for f in Sources/*.swift; do
+            [[ " ${files[*]} " == *" $f "* ]] || exclude+=(--exclude "$f")
+          done
+          echo "Mutating ${files[*]}"
+          out=$RUNNER_TEMP/mutation
+          mkdir -p "$out"
+          swift-mutation-testing . --sources-path Sources "${exclude[@]}" \
+            --testing-framework xctest --concurrency 1 --operator-tier experimental \
+            --timeout 120 --build-timeout 600 --no-cache --timing \
+            --output "$out/swift-report.json" --markdown-output "$out/swift-summary.md"
+          [[ -s $out/swift-report.json ]] || { echo "::error::swift-mutation-testing wrote no report"; exit 1; }
+          # The exclusions name Sources/*.swift only: fail if the tool went further, into a folder. And
+          # if no mutant ran the tests: one that didn't compile or that no test reaches isn't tested.
+          python3 - "$out/swift-report.json" "${files[@]}" <<'EOF'
+          import json, sys
+          files = json.load(open(sys.argv[1]))["files"]
+          extra = [p for p in files if not any(p.endswith("/" + f) or p == f for f in sys.argv[2:])]
+          if extra:
+              print(f"::error::Mutated files that weren't picked: {', '.join(extra)}")
+              sys.exit(1)
+          tested = [m for f in files.values() for m in f["mutants"] if m["status"] in ("Killed", "Survived", "Timeout", "RuntimeError")]
+          if not tested:
+              print(f"::error::swift-mutation-testing tested no mutant in {' '.join(sys.argv[2:])}")
+              sys.exit(1)
+          EOF
+      - name: Summary
+        if: always()
+        run: |
+          report=$RUNNER_TEMP/mutation/swift-report.json
+          [[ -f $report ]] || exit 0
+          python3 - "$report" <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import collections, json, sys
+          files = json.load(open(sys.argv[1]))["files"]
+          mutants = [(path.lstrip("/"), m) for path, f in files.items() for m in f["mutants"]]
+          n = collections.Counter(m["status"] for _, m in mutants)
+          print("### Swift mutation testing\n")
+          print(f"{len(mutants)} mutants: {n['Killed']} killed, {n['Survived']} survived, {n['Timeout']} timed out, "
+                f"{n['CompileError']} didn't compile, {n['RuntimeError']} errored, {n['NoCoverage']} not run by any test.\n")
+          left = [(p, m) for p, m in mutants if m["status"] in ("Survived", "NoCoverage")]
+          left.sort(key=lambda pm: (pm[0], pm[1]["location"]["start"]["line"]))
+          for p, m in left[:20]:
+              note = " (no test runs it)" if m["status"] == "NoCoverage" else ""
+              print(f"- `{p}:{m['location']['start']['line']}` {m['mutatorName']}: `{m['description']}`{note}")
+          if len(left) > 20:
+              print(f"- and {len(left) - 20} more, in the report")
+          EOF
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-swift
+          path: ${{ runner.temp }}/mutation
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Gremlins only runs on macOS here: the server uses Darwin-only syscalls, so it doesn't build on Linux.
+  go:
+    name: Mutation, Go server
+    if: inputs.tools != 'swift'
+    runs-on: macos-26
+    permissions:
+      contents: read
+    timeout-minutes: 45 # the two default files took 31 minutes on GitHub's runner, 3 mutants of them at the 5-minute cap
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here pushes with git, and the token shouldn't sit in .git/config
+      - uses: ./.github/actions/build-tools
+      # One Gremlins, checked against its SHA-256, like XcodeGen in build-tools. To bump it, pick a
+      # release on https://github.com/go-gremlins/gremlins/releases and copy its version and the
+      # sha256 digest that GitHub lists for its darwin_arm64.tar.gz.
+      - name: Install Gremlins
+        env:
+          VERSION: "0.9.1"
+          SHA256: 835b106ef41334f33dd367deb1f4a002aab48c76597ce4222b7483b120a28623
+        run: |
+          tgz=$RUNNER_TEMP/gremlins.tar.gz
+          curl -fsSL --retry 3 --retry-all-errors -o "$tgz" "https://github.com/go-gremlins/gremlins/releases/download/v$VERSION/gremlins_${VERSION}_darwin_arm64.tar.gz"
+          echo "$SHA256  $tgz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/gremlins"
+          tar -xzf "$tgz" -C "$RUNNER_TEMP/gremlins" gremlins
+          "$RUNNER_TEMP/gremlins/gremlins" --version
+          echo "$RUNNER_TEMP/gremlins" >> "$GITHUB_PATH"
+      # Gremlins has no list of files to mutate, only files to leave out, so every other file is left
+      # out, exports.go (the handwritten C bridge) always. --test-selection runs only the tests that
+      # reach a mutant's line, and --confirm-kills=1 runs them once more, so a flaky test doesn't count
+      # as a kill. Gremlins exits 1 when the unmutated tests fail, and 0 whatever survives, also when
+      # there was no mutant, which is checked after it.
+      - name: Mutation testing
+        working-directory: WireGuard
+        run: |
+          shopt -s nullglob
+          read -ra patterns <<< "$GO_FILES"
+          files=()
+          for p in "${patterns[@]}"; do
+            matched=($p)
+            [[ -e ${matched[0]-} ]] || { echo "::error::$p matches no file in WireGuard/"; exit 1; }
+            for f in "${matched[@]}"; do
+              [[ $f == *_test.go ]] && continue
+              if [[ $f == *.go && $f != */* && $f != exports.go ]]; then
+                files+=("$f")
+              else
+                echo "::notice::Left out $f: only the server's Go files in WireGuard/ can be mutated, not exports.go"
+              fi
+            done
+          done
+          (( ${#files[@]} )) || { echo "::error::Nothing to mutate in $GO_FILES"; exit 1; }
+          exclude=()
+          for f in *.go; do
+            [[ $f == *_test.go || " ${files[*]} " == *" $f "* ]] || exclude+=(-E "^${f//./\\.}\$")
+          done
+          echo "Mutating ${files[*]}"
+          out=$RUNNER_TEMP/mutation
+          mkdir -p "$out"
+          # --timeout-max: a mutant that loops would otherwise get 5 times the whole suite's time.
+          gremlins unleash --workers "$GO_WORKERS" --test-selection --confirm-kills=1 --timeout-max 5m \
+            "${exclude[@]}" --output "$out/go-report.json" .
+          [[ -s $out/go-report.json ]] || { echo "::error::Gremlins wrote no report"; exit 1; }
+          # Tested, not the total: skipped and uncovered mutants count in the total without a test run.
+          # The exclusions name WireGuard/*.go only: fail if Gremlins went into a folder.
+          python3 - "$out/go-report.json" "${files[@]}" <<'EOF'
+          import json, os, sys
+          r = json.load(open(sys.argv[1]))
+          extra = [f["file_name"] for f in r["files"] if f["mutations"] and os.path.basename(f["file_name"]) not in sys.argv[2:]]
+          if extra:
+              print(f"::error::Mutated files that weren't picked: {', '.join(extra)}")
+              sys.exit(1)
+          if not r["verdict"]["tested"]:
+              print(f"::error::Gremlins tested no mutant in {' '.join(sys.argv[2:])}")
+              sys.exit(1)
+          EOF
+      - name: Summary
+        if: always()
+        run: |
+          report=$RUNNER_TEMP/mutation/go-report.json
+          [[ -f $report ]] || exit 0
+          python3 - "$report" <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print("### Go mutation testing\n")
+          print(f"{r['mutants_total']} mutants: {r['mutants_killed']} killed, {r['mutants_lived']} survived, "
+                f"{r['mutants_timed_out'] + r['mutants_run_timed_out']} timed out, {r['mutants_not_viable']} didn't compile, "
+                f"{r['mutants_errored']} errored, {r['mutants_flaky']} flaky, {r['mutants_not_covered']} not run by any test, "
+                f"{r['mutants_skipped']} skipped.\n")
+          left = [(f["file_name"], m) for f in r["files"] for m in f["mutations"] if m["status"] in ("LIVED", "NOT COVERED")]
+          left.sort(key=lambda fm: (fm[0], fm[1]["line"]))
+          for name, m in left[:20]:
+              note = " (no test runs it)" if m["status"] == "NOT COVERED" else ""
+              print(f"- `WireGuard/{name}:{m['line']}` {m['type']}{note}")
+          if len(left) > 20:
+              print(f"- and {len(left) - 20} more, in the report")
+          EOF
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-go
+          path: ${{ runner.temp }}/mutation
+          if-no-files-found: ignore
+          retention-days: 7

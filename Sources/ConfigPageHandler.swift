@@ -3,8 +3,9 @@ import Foundation
 /// What the config page answers. It hands out the config only while the add window is open and
 /// Tether is on screen, the same as the QR code. The proxy's PAC (#346), which holds no key, at any
 /// time, with the proxy on or off. A download comes back as `.download` for the session to save, see
-/// `HotspotSession.pageResponse`. A HEAD adds nothing. It keeps the last download, so the same device asking again soon gets the same config:
-/// a browser or download manager that fetches twice mustn't list a second device.
+/// `HotspotSession.pageResponse`. A HEAD adds nothing. It keeps the last download, so the same link
+/// fetched again soon gets the same config: a browser or download manager that fetches twice mustn't
+/// list a second device.
 struct ConfigPageHandler {
     /// What the session knows for this request.
     struct Inputs {
@@ -22,6 +23,9 @@ struct ConfigPageHandler {
         /// iPhone itself, so a stale config isn't its.
         let hosts: [String]
         let now: Date
+        /// The code for the download link of the page this request gets, new with each page, see
+        /// `ConfigPage.downloadPath`.
+        let nonce: String
         /// Where each device whose tunnel is live connects from, the address alone, see
         /// `PeerActivity`. WireGuard on Apple devices and wg-quick send the page's address around the
         /// tunnel, so a device asks from there. Devices behind one router share it, and go out
@@ -37,14 +41,13 @@ struct ConfigPageHandler {
         case download(WireGuardSetup.Ready, host: String, config: String)
     }
 
-    /// How long the same client gets the same download. A browser that fetches twice does it within a
-    /// second or two. Longer, and two computers behind one address (a travel router's) would get one
-    /// key (#160).
+    /// How long the same link gets the same download. A browser that fetches twice does it within a
+    /// second or two (#160). Short, as the link stays in the browser's history and download list.
     static let repeatWithin: TimeInterval = 5
 
-    /// The last download, and where its config points: a repeat goes out only while a new download
-    /// would point there too, not once the iPhone's name stops being answered, say.
-    private var lastDownload: (client: String, host: String, at: Date, response: ConfigPage.Response)?
+    /// The last download, its link's code, and where its config points: a repeat goes out only while a
+    /// new download would point there too, not once the iPhone's name stops being answered, say.
+    private var lastDownload: (client: String, nonce: String, host: String, at: Date, response: ConfigPage.Response)?
     /// Why the page last failed, so a page that fails every round is logged once.
     private var problem: String?
 
@@ -63,26 +66,27 @@ struct ConfigPageHandler {
             (inputs.hosts + inputs.live).contains { ConfigPage.sameAddress($0, address) } ? .connected : .notConnected
         }
         // Only while a download could happen anyway: a closed window or Tether off screen hands out
-        // no key, a repeated one neither (#160).
+        // no key, a repeated one neither (#160). And only for the same link: devices behind one router,
+        // and every request through the proxy or a tunnel, ask from one address.
         let repeated = state != .ready ? nil : lastDownload.flatMap {
-            $0.client == client && $0.host == inputs.host && inputs.now.timeIntervalSince($0.at) < Self.repeatWithin ? $0.response : nil
+            $0.client == client && $0.nonce == request.nonce && $0.host == inputs.host && inputs.now.timeIntervalSince($0.at) < Self.repeatWithin ? $0.response : nil
         }
         switch request {
         case .page:
-            return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel))
+            return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce))
         case .pageHead:
-            return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel).forHead)
+            return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce).forHead)
         case .configHead:
             if let repeated { return .answer(repeated.forHead) }
-            guard state == .ready, let config = inputs.config else { return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, status: .notFound).forHead) }
+            guard state == .ready, let config = inputs.config else { return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce, status: .notFound).forHead) }
             return .answer(ConfigPage.config(config, fileName: WireGuardSetup.fileName(for: "")).forHead)
         case .config:
             if let repeated { return .answer(repeated) }
             guard state == .ready, let ready = inputs.ready, let host = inputs.host, let config = inputs.config else {
-                return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, status: .notFound))
+                return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce, status: .notFound))
             }
             return .download(ready, host: host, config: config)
-        case .configWithoutToken: return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, status: .notFound))
+        case .configWithoutToken: return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce, status: .notFound))
         case .pac, .pacHead:
             // Where the request came in: one listener for each family (`HotspotSession.boundHosts`). Named
             // with the proxy off too, see `ConfigPage.pac`.
@@ -97,9 +101,10 @@ struct ConfigPageHandler {
     }
 
     /// The session saved the device and answers with `response`.
+    /// `nonce`: the code in the link it was fetched with. A download without one is never repeated.
     /// `host`: where its config points.
-    mutating func downloaded(_ response: ConfigPage.Response, by client: String, host: String, at now: Date) {
-        lastDownload = (client, host, now, response)
+    mutating func downloaded(_ response: ConfigPage.Response, by client: String, nonce: String?, host: String, at now: Date) {
+        lastDownload = nonce.map { (client, $0, host, now, response) }
     }
 
     /// That config mustn't be handed out again: the hotspot went, the keys started over, a device was removed, or Add a device opened.
