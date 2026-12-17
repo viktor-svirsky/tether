@@ -33,9 +33,10 @@ final class CarrierQualityTests: XCTestCase {
         XCTAssertEqual(footer(carrier), "20 pings from this iPhone to your DNS server (9.9.9.9) at 6:01 PM. Carriers may slow down or drop pings, so some lost here doesn't always mean lost data.")
     }
 
-    /// With a VPN carrying the internet, the pings go through it: the footer says the numbers include it.
+    /// With a VPN carrying the internet, the pings go through it, and some VPN apps answer them on the
+    /// iPhone itself (Shadowrocket showed 1 ms, #459): the footer says to turn it off to measure the carrier.
     func testThroughAVPNTheFooterSaysSo() {
-        let vpn = " With a VPN on, the pings go through it, so the numbers include the VPN."
+        let vpn = " With a VPN on, the pings go through it, and some VPN apps answer them on the iPhone itself: turn the VPN off to measure the carrier."
         let measured = CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: at, throughVPN: true)
         XCTAssertEqual(footer(measured), "20 pings from this iPhone to your DNS server (1.1.1.1) at 6:01 PM." + vpn)
         let noReply = CarrierQuality(target: "1.1.1.1", sent: 20, got: 0, at: at, throughVPN: true)
@@ -62,7 +63,7 @@ final class CarrierQualityTests: XCTestCase {
         carrier.network = "LTE"
         carrier.throughVPN = true
         XCTAssertEqual(rows(carrier).first, "Network: LTE")
-        XCTAssertEqual(footer(carrier), "Measuring with 20 pings to your DNS server (9.9.9.9). Until then, what's above is from 6:01 PM, through a VPN.")
+        XCTAssertEqual(footer(carrier), "Measuring with 20 pings to your DNS server (9.9.9.9). Until then, what's above is from 6:01 PM, through a VPN, which may have answered the pings itself.")
         let noRoute = CarrierQuality(measuring: true, target: "1.1.1.1", noRoute: true, at: at, throughVPN: true,
                                      series: 1, running: 2, measuringTarget: "1.1.1.1")
         XCTAssertEqual(footer(noRoute), "Measuring with 20 pings to your DNS server (1.1.1.1). Until then, what's above is from 6:01 PM.",

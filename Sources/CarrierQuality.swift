@@ -67,13 +67,13 @@ struct CarrierQuality: Equatable {
     func footer(calendar: Calendar = .current, locale: Locale = .current) -> String? {
         if noAddress { return "Tether measures with pings to your DNS server, and Control D is asked over HTTPS, with no address to ping." }
         let server = target.map { "your DNS server (\($0))" } ?? "your DNS server"
-        let vpn = throughVPN ? " With a VPN on, the pings go through it, so the numbers include the VPN." : ""
+        let vpn = throughVPN ? " With a VPN on, the pings go through it, and some VPN apps answer them on the iPhone itself: turn the VPN off to measure the carrier." : ""
         let time = at?.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
         if measuring {
             let measuring = "Measuring with \(Self.count) pings to \(measuringTarget.map { "your DNS server (\($0))" } ?? "your DNS server")."
             // The numbers shown are the last series', with its own VPN, not the running one's.
             guard let time else { return measuring + vpn }
-            return measuring + " Until then, what's above is from \(time)" + (throughVPN && !noRoute ? ", through a VPN." : ".")
+            return measuring + " Until then, what's above is from \(time)" + (throughVPN && !noRoute ? ", through a VPN, which may have answered the pings itself." : ".")
         }
         guard let time else { return nil }
         if noRoute {
