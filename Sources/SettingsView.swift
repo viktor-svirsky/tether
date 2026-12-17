@@ -123,6 +123,7 @@ struct SettingsView: View {
             guard model.openedBackup != nil else { return }
             backingUp = false
             picking = false
+            pickedFile = nil // a pick still being read gives way to it
             try? await Task.sleep(for: .milliseconds(600))
             // Taken only now: Settings closed in the meantime cancels this, and leaves the file for the
             // next time it opens.
