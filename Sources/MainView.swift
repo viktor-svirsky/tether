@@ -7,6 +7,8 @@ struct MainView: View {
 
     @State private var showSettings = false
     @State private var addingDevice = false
+    /// A device's screen or the proxy's is pushed on Home.
+    @State private var pushedAway = false
     /// The Settings button grows with the text size, so the dots stay inside its tap area.
     @ScaledMetric(relativeTo: .title3) private var settingsSize: CGFloat = 44
 
@@ -168,6 +170,11 @@ struct MainView: View {
                 if model.opensAddDevice { addingDevice = true }
             }
             .onChange(of: covered, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
+            // Pushing a screen takes Home away, and going back brings it again. The carrier is measured
+            // only while Home is in front, see `HotspotSession.homeInFront`.
+            .onAppear { pushedAway = false }
+            .onDisappear { pushedAway = true }
+            .onChange(of: covered || pushedAway, initial: true) { _, behind in model.homeInFront(!behind) }
             .onChange(of: scenePhase, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
         }
     }

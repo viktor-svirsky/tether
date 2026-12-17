@@ -26,6 +26,8 @@ final class HotspotSessionTests: XCTestCase {
     private var blockLocal = true
     private var vpn: String?
     private var onlyFamily: Interfaces.Family?
+    /// The VPN the route to each address goes through, see `Interfaces.vpn(toward:)`.
+    private var vpnToward: [String: String] = [:]
     private var onlyThroughVPN = false
     /// mDNS for the iPhone's name, nil for none, see `HostName`.
     private var names: FakeHostName?
@@ -70,7 +72,7 @@ final class HotspotSessionTests: XCTestCase {
                                  battery: { [unowned self] monitor in batteryMonitor.append(monitor); return monitor ? battery : .unknown },
                                  dns: { [unowned self] in dns }, blockLocal: { [unowned self] in blockLocal }, usageDefaults: usageDefaults,
                                  noteDefaults: noteDefaults, now: { [unowned self] in now }, hostName: names, hadIPv6: { [unowned self] in hadIPv6 }, cellular: cellular, radio: { [unowned self] in radio }, knocker: knocker,
-                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn, onlyFamily: onlyFamily) }, onlyThroughVPN: { [unowned self] in onlyThroughVPN }, log: log)
+                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn, onlyFamily: onlyFamily) }, vpnToward: { [unowned self] in vpnToward[$0] }, onlyThroughVPN: { [unowned self] in onlyThroughVPN }, log: log)
         session.localNetworkIntroduced = { [unowned self] in introduced }
     }
 
@@ -3731,16 +3733,16 @@ final class HotspotSessionTests: XCTestCase {
         session.sampleTraffic()
         onlyThroughVPN = true
         session.checkVPN()
-        XCTAssertEqual(server.probeStops, 1, "kept out: the carrier's series in flight ends too")
+        XCTAssertEqual(server.carrierStops, 1, "kept out: the carrier's series in flight ends")
         session.measureLink(of: scanned.id)
         XCTAssertEqual(server.probeCalls.count, 1, "kept out without a VPN")
         onlyThroughVPN = false
         session.checkVPN()
         session.measureLink(of: scanned.id)
         XCTAssertEqual(server.probeCalls.count, 2)
-        XCTAssertEqual(server.probeStops, 1)
+        XCTAssertEqual(server.probeStops, 0)
         session.leftScreen()
-        XCTAssertEqual(server.probeStops, 2, "a running series ends off screen")
+        XCTAssertEqual(server.probeStops, 1, "a running series ends off screen")
         session.measureLink(of: scanned.id)
         XCTAssertEqual(server.probeCalls.count, 2, "nothing is measured off screen")
     }
@@ -3839,6 +3841,7 @@ extension HotspotSessionTests {
         XCTAssertEqual(changes, 1)
         XCTAssertEqual(session.carrierQuality, CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now, network: "LTE"))
         session.measureCarrier()
+        server.carrier.measuring = true
         session.sampleTraffic()
         XCTAssertEqual(session.carrierQuality.network, "5G", "Measure again reads the radio again")
         address = nil
@@ -3878,22 +3881,108 @@ extension HotspotSessionTests {
         session.syncWithHotspot()
         session.sampleTraffic()
         XCTAssertEqual(server.carrierCalls, ["1.1.1.1"])
-        let stops = server.probeStops
         dns = .servers(["9.9.9.9", "149.112.112.112"])
         session.dnsChanged()
-        XCTAssertEqual(server.probeStops, stops + 1, "the old server's series ends")
+        XCTAssertEqual(server.carrierStops, 1, "the old server's series ends")
+        XCTAssertEqual(server.probeStops, 0, "the carrier's alone")
         session.sampleTraffic()
         XCTAssertEqual(server.carrierCalls, ["1.1.1.1", "9.9.9.9"])
     }
 
-    /// A VPN that carries only IPv4 on an iPhone with both still carries the IPv4 pings.
-    func testAnIPv4OnlyVPNCountsAsAVPNForTheCarrier() {
-        onlyFamily = .ipv4
+    /// The pings went through a VPN when the route to the DNS server's address does, whatever carries
+    /// the rest of the internet: a DNS app's tunnel that carries only its resolver carries them, a VPN
+    /// that leaves that server out (split tunnelling) doesn't, and one that carries only IPv4 does.
+    func testTheCarrierGoesThroughAVPNWhenTheRouteToItsServerDoes() {
+        vpnToward = ["1.1.1.1": "utun7"]
         makeSession()
         address = hotspot
         session.syncWithHotspot()
+        server.carrier = CarrierQuality(measuring: true, target: "1.1.1.1")
+        session.sampleTraffic()
+        XCTAssertTrue(session.carrierQuality.throughVPN, "a DNS app's tunnel, no VPN for the internet")
+        vpn = "utun5"
+        vpnToward = [:]
+        session.checkVPN()
+        session.measureCarrier()
+        session.sampleTraffic()
+        XCTAssertFalse(session.carrierQuality.throughVPN, "a VPN that leaves the DNS server out")
+        vpn = nil
+        onlyFamily = .ipv4
+        vpnToward = ["9.9.9.9": "utun5"]
+        dns = .servers(["9.9.9.9", "149.112.112.112"])
+        session.checkVPN()
+        session.dnsChanged()
+        server.carrier = CarrierQuality(measuring: true, target: "9.9.9.9")
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.last, "9.9.9.9")
+        XCTAssertTrue(session.carrierQuality.throughVPN, "a VPN that carries only IPv4 carries the IPv4 pings")
+    }
+
+    /// The card says what the session knew as the series behind its numbers started. A series that
+    /// leaves no new result, stopped or with no ping sent, leaves the last one's numbers, and they
+    /// keep that series' VPN and network, not the new one's. A new result takes the new ones.
+    func testTheLastNumbersKeepWhatTheirSeriesStartedWith() {
+        radio = "CTRadioAccessTechnologyLTE"
+        vpnToward = ["1.1.1.1": "utun5"]
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        let measured = CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now)
+        server.carrier = measured
         session.sampleTraffic()
         XCTAssertTrue(session.carrierQuality.throughVPN)
+        XCTAssertEqual(session.carrierQuality.network, "LTE")
+        radio = "CTRadioAccessTechnologyNR"
+        vpnToward = [:]
+        session.measureCarrier()
+        server.carrier.measuring = true
+        session.sampleTraffic()
+        XCTAssertFalse(session.carrierQuality.throughVPN, "the running series goes without the VPN")
+        XCTAssertEqual(session.carrierQuality.network, "5G")
+        server.carrier = measured // it sent nothing, so the last result stays
+        session.sampleTraffic()
+        XCTAssertTrue(session.carrierQuality.throughVPN, "still the first series' numbers, through the VPN")
+        XCTAssertEqual(session.carrierQuality.network, "LTE")
+        now = now.addingTimeInterval(60)
+        session.measureCarrier()
+        server.carrier = CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 30, jitter: 4, at: now)
+        session.sampleTraffic()
+        XCTAssertFalse(session.carrierQuality.throughVPN, "a new result, without the VPN")
+        XCTAssertEqual(session.carrierQuality.network, "5G")
+    }
+
+    /// The carrier is measured only while Home is in front: not under a sheet like Settings, or with
+    /// a device's screen pushed on it. A series in flight then ends, the carrier's alone, so a
+    /// device's link measured on its screen goes on, and Home measures again once it's back. One
+    /// that already finished isn't measured again for that.
+    func testTheCarrierIsMeasuredOnlyWhileHomeIsInFront() {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.homeInFront = false
+        session.sampleTraffic()
+        session.measureCarrier()
+        XCTAssertEqual(server.carrierCalls, [], "Settings or a device's screen over Home")
+        session.homeInFront = true
+        server.carrier = CarrierQuality(measuring: true, target: "1.1.1.1")
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["1.1.1.1"])
+        session.homeInFront = false
+        XCTAssertEqual(server.carrierStops, 1, "the series in flight ends")
+        XCTAssertEqual(server.probeStops, 0, "a device's link goes on")
+        dns = .servers(["9.9.9.9", "149.112.112.112"])
+        session.dnsChanged()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["1.1.1.1"], "another DNS server picked in Settings waits for Home")
+        session.homeInFront = true
+        server.carrier = CarrierQuality(target: "9.9.9.9", sent: 20, got: 20, ping: 30, jitter: 4, at: now)
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["1.1.1.1", "9.9.9.9"], "measured again with Home back")
+        session.homeInFront = false
+        XCTAssertEqual(server.carrierStops, 1, "nothing in flight to end")
+        session.homeInFront = true
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 2, "a finished series isn't measured again")
     }
 
     /// A server restart that never stops sharing, a new hotspot address or Start over with new keys,
@@ -3936,14 +4025,14 @@ extension HotspotSessionTests {
         XCTAssertEqual(server.carrierCalls.count, 1)
         denied = true
         session.localNetworkAccessChanged()
-        XCTAssertEqual(server.probeStops, 1, "a series in flight ends with the card")
+        XCTAssertEqual(server.carrierStops, 1, "a series in flight ends with the card")
         denied = false
         session.localNetworkAccessChanged()
         session.sampleTraffic()
         XCTAssertEqual(server.carrierCalls.count, 2, "measured again once the card is back")
         onlyThroughVPN = true
         session.checkVPN()
-        XCTAssertEqual(server.probeStops, 2, "kept out without a VPN: the series in flight ends")
+        XCTAssertEqual(server.carrierStops, 2, "kept out without a VPN: the series in flight ends")
         onlyThroughVPN = false
         session.checkVPN()
         session.sampleTraffic()
@@ -3954,7 +4043,7 @@ extension HotspotSessionTests {
     /// so the numbers include it, and whether the carrier gives this iPhone IPv6 only, which tells no
     /// IPv4 route there from no connection at all.
     func testTheCarrierKnowsAboutAVPNAndAnIPv6OnlyCarrier() {
-        vpn = "utun5"
+        vpnToward = ["1.1.1.1": "utun5"]
         makeSession()
         address = hotspot
         session.syncWithHotspot()
@@ -3965,7 +4054,7 @@ extension HotspotSessionTests {
         address = nil
         session.syncWithHotspot()
         session.sampleTraffic()
-        vpn = nil
+        vpnToward = [:]
         address = "2607:fb91:88a2:e822::a"
         session.syncWithHotspot()
         server.carrier = CarrierQuality(target: "1.1.1.1", noRoute: true, at: now)
@@ -3976,6 +4065,21 @@ extension HotspotSessionTests {
 }
 
 final class InternetVPNTests: XCTestCase {
+    /// The VPN the route to one address goes through, for the carrier's pings (#378): the tunnel that
+    /// holds the local address iOS picks toward it. None for cellular or Wi-Fi, with no route, or
+    /// when the question failed.
+    func testTheVPNTowardOneAddressIsTheTunnelItsRouteLeavesOn() {
+        let lines = ["pdp_ip0: 10.180.2.3", "en0: 192.168.1.158", "utun5: 10.2.0.2"]
+        let routes: [String: Interfaces.Route] = ["1.1.1.1": .local("10.2.0.2"), "9.9.9.9": .local("10.180.2.3"),
+                                                  "8.8.8.8": .local("192.168.1.158"), "4.4.4.4": .none, "1.0.0.1": .unknown]
+        let vpn = { (host: String) in Interfaces.vpn(toward: host, addresses: lines, route: { routes[$0]! }) }
+        XCTAssertEqual(vpn("1.1.1.1"), "utun5")
+        XCTAssertNil(vpn("9.9.9.9"), "cellular")
+        XCTAssertNil(vpn("8.8.8.8"), "Wi-Fi")
+        XCTAssertNil(vpn("4.4.4.4"), "no route")
+        XCTAssertNil(vpn("1.0.0.1"), "nothing known")
+    }
+
     /// The internet's local address is on a tunnel: a VPN carries it. On cellular or Wi-Fi, or a tunnel
     /// that only holds an address (Tailscale without an exit node), no.
     func testAVPNIsTheInterfaceTheInternetsAddressIsOn() {

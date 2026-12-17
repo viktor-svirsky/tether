@@ -73,11 +73,13 @@ final class CarrierQualityTests: XCTestCase {
     }
 
     /// No route anywhere else: no cellular data at all, in a dead zone or during a call on a carrier
-    /// with no data then. Not IPv6 only, and not a reason the devices still get through.
-    func testNoRouteElsewhereSaysThereWasNoConnection() {
+    /// with no data then, or none to that one server, which a VPN or a network can leave out. It
+    /// says what it knows, the way to that server, not that the internet is down. Not IPv6 only, and
+    /// not a reason the devices still get through.
+    func testNoRouteElsewhereSaysTheServerCouldntBeReached() {
         let carrier = CarrierQuality(target: "1.1.1.1", noRoute: true, at: at, network: "LTE")
-        XCTAssertEqual(rows(carrier), ["Network: LTE", "Ping: No connection"])
-        XCTAssertEqual(footer(carrier), "This iPhone had no internet connection at 6:01 PM, so there was nothing to measure.")
+        XCTAssertEqual(rows(carrier), ["Network: LTE", "Ping: Can't reach"])
+        XCTAssertEqual(footer(carrier), "This iPhone had no way to reach your DNS server (1.1.1.1) at 6:01 PM, so no ping went out: no internet connection, or none to that server.")
     }
 
     /// A DNS server with no IPv4 address, Control D's profile, has nothing to ping: the card says why,

@@ -248,6 +248,15 @@ func TetherWGStopProbes() {
 	stopProbes()
 }
 
+// TetherWGStopCarrier ends the carrier's running series alone, when Home goes behind another screen.
+//
+//export TetherWGStopCarrier
+func TetherWGStopCarrier() {
+	// A panic that leaves here would end the whole app, see survive. There's no error to return.
+	defer func() { _ = recover() }()
+	stopCarrier()
+}
+
 //export TetherWGFree
 func TetherWGFree(p *C.char) { C.free(unsafe.Pointer(p)) }
 

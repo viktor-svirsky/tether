@@ -315,6 +315,34 @@ func TestStopAndCloseEndTheCarriersSeries(t *testing.T) {
 	}
 }
 
+// StopCarrier, when Home goes behind another screen, ends the carrier's series alone: a device's
+// link, measured on its screen, goes on. The last result stays, and no ping of the stopped series
+// goes out.
+func TestStopCarrierEndsTheCarriersSeriesAlone(t *testing.T) {
+	s := carrierServer(t)
+	f := answer(s, every(0))
+	if err := s.ProbeCarrier(cloudflare, 2, 10*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	first := carried(t, s)
+	link := s.probes.begin(netip.MustParseAddr("10.7.0.2"), 3, time.Second)
+	run := s.carrier.begin(cloudflare, 3, s.carrierWait)
+	s.StopCarrier()
+	s.runCarrier(run, 10*time.Millisecond)
+	if n := len(f.pings()); n != first.Sent {
+		t.Fatalf("%d pings in all, want only the first series' %d: none after StopCarrier", n, first.Sent)
+	}
+	if r := s.statsMessage().Carrier; r != first {
+		t.Fatalf("%+v, want the first series' %+v, not measuring", r, first)
+	}
+	select {
+	case <-link.stop:
+		t.Fatal("StopCarrier ended a device's series")
+	default:
+	}
+	s.StopProbes()
+}
+
 // A reply to a series that was stopped counts for none: not for the next one either.
 func TestAStoppedCarrierSeriesReplyCountsForNone(t *testing.T) {
 	s := carrierServer(t)

@@ -219,6 +219,15 @@ func probeCarrier(target string, count, every int) error {
 	return server.ProbeCarrier(addr, count, time.Duration(every)*time.Millisecond)
 }
 
+// stopCarrier ends the carrier's running series, see Server.StopCarrier.
+func stopCarrier() {
+	mu.Lock()
+	defer mu.Unlock()
+	if server != nil {
+		server.StopCarrier()
+	}
+}
+
 // stopProbes ends the running series, see Server.StopProbes.
 func stopProbes() {
 	mu.Lock()

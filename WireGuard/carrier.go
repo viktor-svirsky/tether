@@ -15,7 +15,8 @@ import (
 // The carrier (#378): the server pings an address on the internet from the iPhone itself, the way
 // it pings a device (probe.go), and says how long the replies took, how much that jumps and how many
 // got lost. Swift picks the address, the DNS server the devices' lookups go to, and starts a series
-// when Tether comes on screen while sharing, and StopProbes ends it when Tether leaves the screen.
+// when Tether comes on screen while sharing. StopProbes ends it when Tether leaves the screen, and
+// StopCarrier, alone, when Home goes behind another screen.
 //
 // The pings go out on the devices' ping socket (icmp.go), each with an identifier no waiting ping
 // has, so a device pinging the same address never takes a reply of these or the other way round.
@@ -123,6 +124,12 @@ func (s *Server) ProbeCarrier(target netip.Addr, count int, every time.Duration)
 		s.runCarrier(run, every)
 	}()
 	return nil
+}
+
+// StopCarrier ends the carrier's series alone, when Home goes behind another screen: a device's
+// link, measured on its own screen, goes on. The last result stays.
+func (s *Server) StopCarrier() {
+	s.carrier.end()
 }
 
 func (s *Server) runCarrier(run *carrierRun, every time.Duration) {

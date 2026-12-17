@@ -16,7 +16,8 @@ struct CarrierQuality: Equatable {
     var ping = 0.0
     var jitter = 0.0
     /// The iPhone had no route for the first ping, so none went out: on an IPv6-only carrier without
-    /// a CLAT, where the pings are IPv4 only for now, or with no connection at all.
+    /// a CLAT, where the pings are IPv4 only for now, with no connection at all, or with none to that
+    /// one address, which a VPN or a network can leave out.
     var noRoute = false
     /// When the last series ended. Nil before one did.
     var at: Date?
@@ -25,7 +26,7 @@ struct CarrierQuality: Equatable {
     var network: String?
     /// The carrier gives this iPhone IPv6 only, which tells no IPv4 route from no connection.
     var ipv6Only = false
-    /// A VPN carried the internet, so the pings went through it.
+    /// The route to `target` went through a VPN, so the pings did.
     var throughVPN = false
     /// The DNS server picked has no address to ping, see `target(for:)`: nothing was measured.
     var noAddress = false
@@ -46,7 +47,7 @@ struct CarrierQuality: Equatable {
         let network = network.map { [LinkQuality.Row(id: "network", label: "Network", value: $0)] } ?? []
         if noAddress { return network + [.init(id: "ping", label: "Ping", value: "Can't measure")] }
         guard at != nil else { return network + [.init(id: "ping", label: "Ping", value: measuring ? "Measuring" : "Not measured yet")] }
-        if noRoute { return network + [.init(id: "ping", label: "Ping", value: ipv6Only ? "Can't measure yet" : "No connection")] }
+        if noRoute { return network + [.init(id: "ping", label: "Ping", value: ipv6Only ? "Can't measure yet" : "Can't reach")] }
         if got > 0 {
             return network + [.init(id: "ping", label: "Ping", value: Format.milliseconds(ping)),
                               .init(id: "jitter", label: "Jitter", value: Format.milliseconds(jitter)),
@@ -66,7 +67,7 @@ struct CarrierQuality: Equatable {
         let time = at.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
         if noRoute {
             return ipv6Only ? "Your carrier gives this iPhone IPv6 only, and Tether measures with IPv4 pings for now. Your devices still get through."
-                            : "This iPhone had no internet connection at \(time), so there was nothing to measure."
+                            : "This iPhone had no way to reach \(server) at \(time), so no ping went out: no internet connection, or none to that server."
         }
         if got == 0 {
             return "Your DNS server\(target.map { " (\($0))" } ?? "") didn't answer \(sent) pings at \(time). Some servers and carriers block pings, so this alone doesn't mean the internet is down." + vpn

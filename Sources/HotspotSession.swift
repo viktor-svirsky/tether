@@ -30,6 +30,8 @@ protocol WireGuardServing: AnyObject {
     /// Measures this iPhone's link to the internet with pings to `target` (#378). The result comes in
     /// the snapshot. While one runs, another does nothing.
     func probeCarrier(_ target: String)
+    /// Ends the carrier's running series alone, so a device's goes on. The last result stays.
+    func stopCarrier()
     /// Ends the running measurements, the carrier's too. The last results stay.
     func stopProbes()
 }
@@ -116,11 +118,28 @@ final class HotspotSession {
     /// The carrier was asked to be measured since Tether last came on screen, the server last started,
     /// or its card last came back, see `measureCarrier`.
     private var carrierAsked = false
-    /// What the session knew as the last series started, for `carrierQuality`: the server's result
-    /// knows none of it.
+    /// What the session knew as the last series started, for `carrierQuality` while it runs: the
+    /// server's result knows none of it.
     private var carrierStart = CarrierQuality()
+    /// The same for the series whose numbers the server has, which ended at `carrierEnded`. A series
+    /// stopped, or with no ping sent, leaves the last one's numbers, which keep what it started with.
+    private var carrierDone = CarrierQuality()
+    private var carrierEnded: Date?
+    /// A series may run: asked for, and no read since said it isn't measuring, see `homeInFront`.
+    private var carrierRunning = false
     /// Local Network access is off, so the status card says devices can't connect, see `HomeStatus`.
     var localNetworkDenied: () -> Bool = { false }
+    /// Home is in front: no sheet over it, like Settings, and no screen pushed on it, like a device's,
+    /// see `MainView`. Only then the carrier's card shows. Going behind ends a series in flight, the
+    /// carrier's alone, and Home measures again once it's back. One that ended stays.
+    var homeInFront = true {
+        didSet {
+            guard !homeInFront, carrierRunning else { return }
+            server.stopCarrier()
+            carrierRunning = false
+            carrierAsked = false
+        }
+    }
     /// The last config that knocked but no longer works, read with every sample, see `showsStaleConfig`.
     private(set) var staleConfig: StaleConfig? { willSet { willChange() } }
     /// Sharing stopped after a time with no device connected, from a widget, or at low battery, until
@@ -281,6 +300,8 @@ final class HotspotSession {
     /// say why the VPN doesn't count (#334). See `Interfaces.onlyFamily`.
     private(set) var vpnOnlyFamily: Interfaces.Family? { willSet { willChange() } }
     private let internetVPN: () -> Interfaces.Reading
+    /// The VPN the route to an address goes through, see `Interfaces.vpn(toward:)`.
+    private let vpnToward: (String) -> String?
     /// `checkVPN` ran once, so `vpnInterface` is a reading and not the nil it starts as.
     private var vpnRead = false
     /// Settings > Only share through a VPN, read each time, like the idle stop.
@@ -301,7 +322,7 @@ final class HotspotSession {
          resetDay: @escaping () -> ResetDay = { .default }, hostName: HostNamePublishing? = nil,
          hadIPv6: @escaping () -> Bool = { false }, cellular: @escaping @MainActor () -> String = { "" },
          radio: @escaping @MainActor () -> String? = { nil }, knocker: HotspotKnocker = NetworkKnocker(),
-         internetVPN: @escaping () -> Interfaces.Reading = { Interfaces.Reading() }, onlyThroughVPN: @escaping () -> Bool = { false },
+         internetVPN: @escaping () -> Interfaces.Reading = { Interfaces.Reading() }, vpnToward: @escaping (String) -> String? = { _ in nil }, onlyThroughVPN: @escaping () -> Bool = { false },
          log: @escaping @MainActor (String) -> Void = { _ in }) {
         self.devices = devices
         self.server = server
@@ -323,6 +344,7 @@ final class HotspotSession {
         self.calendar = calendar
         self.resetDay = resetDay
         self.internetVPN = internetVPN
+        self.vpnToward = vpnToward
         self.onlyThroughVPN = onlyThroughVPN
         monthlyUsage = usageDefaults.map { MonthlyUsage.load(from: $0, resetDay: resetDay()) } ?? MonthlyUsage(resetDay: resetDay())
         onIPv6OnlyCarrier = carrierIPv6Only()
@@ -553,6 +575,7 @@ final class HotspotSession {
             try server.start(hosts: hosts, setup: serverSetup, dns: dns(), blockLocal: blockLocal(), port: WireGuardSetup.port)
             serverRuns += 1
             carrierAsked = false // a new server has measured nothing
+            carrierEnded = nil
             page.start(hosts: hosts, port: ConfigPage.port)
             startProblem = nil
             showProblem()
@@ -1626,10 +1649,14 @@ final class HotspotSession {
             if snap.stale != staleConfig { staleConfig = snap.stale }
             if snap.probes != linkQuality { linkQuality = snap.probes }
             var carrier = carrierStart.noAddress ? CarrierQuality() : snap.carrier
-            carrier.network = carrierStart.network
-            carrier.ipv6Only = carrierStart.ipv6Only
-            carrier.throughVPN = carrierStart.throughVPN
-            carrier.noAddress = carrierStart.noAddress
+            // A new result is the last series asked for: Go starts no other while one runs.
+            if let ended = carrier.at, ended != carrierEnded { (carrierDone, carrierEnded) = (carrierStart, ended) }
+            carrierRunning = carrier.measuring
+            let known = carrierStart.noAddress || carrier.measuring || carrier.at == nil ? carrierStart : carrierDone
+            carrier.network = known.network
+            carrier.ipv6Only = known.ipv6Only
+            carrier.throughVPN = known.throughVPN
+            carrier.noAddress = known.noAddress
             if carrier != carrierQuality { carrierQuality = carrier }
         } else {
             watchedConnected = unpaused(snap.connected)
@@ -1712,27 +1739,32 @@ final class HotspotSession {
     /// server starts again, and on Measure again. Only while its card shows, see `carrierShown`, where
     /// it waits until the card is back. `leftScreen` ends a running one, and so does the card going.
     /// The hotspot on IPv6 says the carrier gives this iPhone no IPv4, which `onIPv6OnlyCarrier` alone
-    /// may not know yet.
+    /// may not know yet. Whether the pings go through a VPN is the route to the server's address: a VPN
+    /// for the internet can leave it out, and a DNS app's tunnel can carry it alone.
     func measureCarrier() {
         guard carrierShown else { return }
         carrierAsked = true
         let target = CarrierQuality.target(for: dns())
         carrierStart = CarrierQuality(network: CarrierQuality.network(radio: radio()), ipv6Only: ipv6Hotspot,
-                                      throughVPN: vpnInterface != nil || vpnOnlyFamily == .ipv4, noAddress: target == nil)
-        if let target { server.probeCarrier(target) }
+                                      throughVPN: target.flatMap(vpnToward) != nil, noAddress: target == nil)
+        guard let target else { return }
+        server.probeCarrier(target)
+        carrierRunning = true
     }
 
-    /// The carrier's card shows on Home: on screen, where the status card says Sharing.
+    /// The carrier's card shows on Home: on screen and in front, where the status card says Sharing.
     private var carrierShown: Bool {
-        sceneActive && HomeStatus(localNetworkDenied: localNetworkDenied(), problem: wireGuardProblem, sharing: sharing,
-                                  blockedWithoutVPN: blockedWithoutVPN, onlyFamily: vpnOnlyFamily) == .sharing
+        sceneActive && homeInFront
+            && HomeStatus(localNetworkDenied: localNetworkDenied(), problem: wireGuardProblem, sharing: sharing,
+                          blockedWithoutVPN: blockedWithoutVPN, onlyFamily: vpnOnlyFamily) == .sharing
     }
 
-    /// The card went while a series may run, or what it measures changed: the next sample once the
-    /// card shows measures again.
+    /// The card went while a series may run, or what it measures changed: the carrier's series ends,
+    /// and the next sample once the card shows measures again.
     private func carrierHidden() {
         guard carrierAsked else { return }
-        server.stopProbes()
+        server.stopCarrier()
+        carrierRunning = false
         carrierAsked = false
     }
 

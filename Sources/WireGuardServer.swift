@@ -117,6 +117,11 @@ final class WireGuardServer {
         if let message = take(error) { log("WireGuard: the carrier can't be measured: \(message)") }
     }
 
+    /// Ends the carrier's running series alone, when Home goes behind another screen. The last result stays.
+    func stopCarrier() {
+        if running { TetherWGStopCarrier() }
+    }
+
     /// Ends the running series, the carrier's too, when Tether leaves the screen. The last results stay.
     func stopProbes() {
         if running { TetherWGStopProbes() }

@@ -551,12 +551,13 @@ final class WireGuardServerTests: XCTestCase {
     }
 
     /// The carrier is measured through the C API (#378), and Go's tests cover the pings. What Go
-    /// refuses, an address that isn't IPv4, is logged. A series shows as measuring until stopProbes
-    /// ends it, and a stopped server has nothing to measure.
+    /// refuses, an address that isn't IPv4, is logged. A series shows as measuring until stopCarrier
+    /// or stopProbes ends it, and a stopped server has nothing to measure or stop.
     func testACarrierProbeReachesGoAndARefusalIsLogged() throws {
         var logged: [String] = []
         server = WireGuardServer(log: { logged.append($0) })
         server.probeCarrier("1.1.1.1")
+        server.stopCarrier()
         XCTAssertEqual(logged, [], "stopped: nothing to tell")
         try start()
         server.probeCarrier("2606:4700:4700::1111")
@@ -564,8 +565,12 @@ final class WireGuardServerTests: XCTestCase {
         XCTAssertTrue(logged.first?.contains("isn't an IPv4 address") == true, "\(logged)")
         server.probeCarrier("127.0.0.1") // this Mac, not the internet
         XCTAssertTrue(server.snapshot().carrier.measuring)
-        server.stopProbes()
+        server.stopCarrier()
         XCTAssertEqual(server.snapshot().carrier, CarrierQuality(), "stopped before it ended: nothing measured")
+        server.probeCarrier("127.0.0.1")
+        XCTAssertTrue(server.snapshot().carrier.measuring)
+        server.stopProbes()
+        XCTAssertEqual(server.snapshot().carrier, CarrierQuality(), "leaving the screen ends it too")
         XCTAssertEqual(logged.count, 1)
     }
 

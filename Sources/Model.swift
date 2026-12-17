@@ -480,7 +480,7 @@ final class Model: ObservableObject {
                        resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append), hadIPv6: addressKeeper.hadIPv6,
                        cellular: { "\(Interfaces.cellular(in: Interfaces.addresses())), \(cellular.dataLine())" },
                        radio: { radio.dataRadio },
-                       internetVPN: { Interfaces.reading(nat64: WireGuardServer.nat64Prefix) },
+                       internetVPN: { Interfaces.reading(nat64: WireGuardServer.nat64Prefix) }, vpnToward: { Interfaces.vpn(toward: $0) },
                        onlyThroughVPN: { settings.bool(forKey: HotspotSession.onlyThroughVPNKey) },
                        log: Self.append)
     }
@@ -868,6 +868,9 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.measureCarrier()`.
     func measureCarrier() { session.measureCarrier() }
+
+    /// See `HotspotSession.homeInFront`.
+    func homeInFront(_ inFront: Bool) { session.homeInFront = inFront }
 
     /// See `HotspotSession.setLimit`.
     func setLimit(_ id: WireGuardSetup.Peer.ID, _ limit: UInt64?) { session.setLimit(id, limit) }

@@ -184,6 +184,14 @@ final class FakeServer: WireGuardServing {
         guard running else { return }
         carrierCalls.append(target)
     }
+
+    /// How many times the carrier's running series alone was ended.
+    private(set) var carrierStops = 0
+
+    func stopCarrier() {
+        guard running else { return }
+        carrierStops += 1
+    }
 }
 
 @MainActor
