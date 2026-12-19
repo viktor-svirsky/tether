@@ -302,6 +302,8 @@ final class HotspotSession {
     /// With no VPN: the one family a tunnel carries while the other goes around it, so the screen can
     /// say why the VPN doesn't count (#334). See `Interfaces.onlyFamily`.
     private(set) var vpnOnlyFamily: Interfaces.Family? { willSet { willChange() } }
+    /// The last check's word on IPv6 having no route while a VPN carries IPv4 (#473), logged when it changes.
+    private var vpnNoIPv6Route: Interfaces.NoIPv6Route?
     private let internetVPN: () -> Interfaces.Reading
     /// The VPN the route to an address goes through, see `Interfaces.vpn(toward:)`.
     private let vpnToward: (String) -> String?
@@ -771,6 +773,14 @@ final class HotspotSession {
         if reading.onlyFamily != vpnOnlyFamily {
             if let family = reading.onlyFamily { log("a VPN carries only \(family.rawValue), so it isn't one here") }
             vpnOnlyFamily = reading.onlyFamily
+        }
+        if reading.noIPv6Route != vpnNoIPv6Route {
+            switch reading.noIPv6Route {
+            case .waiting: log("IPv6 has no route while a VPN carries IPv4: the VPN counts once that has held for 10 s")
+            case .counted: log("IPv6 still has no route, so the VPN for IPv4 counts")
+            case nil: break
+            }
+            vpnNoIPv6Route = reading.noIPv6Route
         }
         let on = onlyThroughVPN()
         let turnedOn = on && onlyThroughVPNWas == false

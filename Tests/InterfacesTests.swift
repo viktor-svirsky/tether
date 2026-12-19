@@ -92,6 +92,177 @@ final class InterfacesTests: XCTestCase {
                      "IPv4 on pdp_ip1 failed for a moment")
     }
 
+    /// A VPN that carries IPv4 while IPv6 has no route at all, on an iPhone with IPv6 of its own, like
+    /// Shadowrocket (#473): no route is an answer once it has held for 10 s over two checks or more, with
+    /// IPv4 in the same tunnel each time. Until then, and after anything else, it counts against a VPN
+    /// as before (#330).
+    func testAVPNForIPv4CountsOnceIPv6HasHadNoRouteFor10Seconds() {
+        var clock = ContinuousClock.now
+        let watch = Interfaces.IPv6NoRouteWatch(now: { clock })
+        let read = { (lines: [String], route: (String) -> Interfaces.Route) in
+            Interfaces.reading(nat64: { nil }, addresses: lines, route: route, noIPv6Route: watch)
+        }
+        let after = { (seconds: Double) in clock = clock.advanced(by: .milliseconds(Int(seconds * 1000))) }
+
+        XCTAssertEqual(read(Self.shadowrocket, Self.v4InTunnel), Interfaces.Reading(noIPv6Route: .waiting), "first sight")
+        after(5)
+        XCTAssertEqual(read(Self.shadowrocket, Self.v4InTunnel), Interfaces.Reading(noIPv6Route: .waiting), "two checks, 5 s")
+        after(6)
+        XCTAssertEqual(read(Self.shadowrocket, Self.v4InTunnel), Interfaces.Reading(vpn: "utun3", noIPv6Route: .counted))
+        after(15)
+        XCTAssertEqual(read(Self.shadowrocket, Self.v4InTunnel), Interfaces.Reading(vpn: "utun3", noIPv6Route: .counted), "it holds")
+
+        // The carrier's IPv6 address goes and comes back within 25 s of the last check that had it:
+        // still the same VPN, no new wait. Gone longer, the wait starts again.
+        after(10)
+        XCTAssertEqual(read(Self.shadowrocketNoIPv6, Self.v4InTunnel), Interfaces.Reading(vpn: "utun3"))
+        after(10)
+        XCTAssertEqual(read(Self.shadowrocketNoIPv6, Self.v4InTunnel), Interfaces.Reading(vpn: "utun3"))
+        after(5)
+        XCTAssertEqual(read(Self.shadowrocket, Self.v4InTunnel), Interfaces.Reading(vpn: "utun3", noIPv6Route: .counted), "back after 25 s")
+        for _ in 0..<4 {
+            after(10)
+            XCTAssertEqual(read(Self.shadowrocketNoIPv6, Self.v4InTunnel), Interfaces.Reading(vpn: "utun3"), "a VPN as before without IPv6")
+        }
+        after(10)
+        XCTAssertEqual(read(Self.shadowrocket, Self.v4InTunnel), Interfaces.Reading(noIPv6Route: .waiting), "back after 50 s")
+    }
+
+    /// The two IPv4 probes go through one tunnel, and only it, at every check.
+    func testBothIPv4ProbesGoThroughTheSameTunnel() {
+        let twoTunnels = Self.shadowrocket + ["utun5: 10.2.0.2"]
+        let split = { (host: String) -> Interfaces.Route in
+            host.contains(":") ? .none : .local(host == "1.1.1.1" ? "198.18.0.1" : "10.2.0.2")
+        }
+        let shared = Self.shadowrocket + ["utun5: 198.18.0.1"]
+        for (name, lines, route) in [("split across two tunnels", twoTunnels, split),
+                                     ("an address on two tunnels", shared, Self.v4InTunnel)] {
+            var clock = ContinuousClock.now
+            let watch = Interfaces.IPv6NoRouteWatch(now: { clock })
+            for _ in 0..<4 {
+                XCTAssertNil(Interfaces.reading(nat64: { nil }, addresses: lines, route: route, noIPv6Route: watch).vpn, name)
+                clock = clock.advanced(by: .seconds(10))
+            }
+            // Counted, then the second probe moves to another tunnel.
+            _ = Interfaces.reading(nat64: { nil }, addresses: twoTunnels, route: Self.v4InTunnel, noIPv6Route: watch)
+            clock = clock.advanced(by: .seconds(10))
+            XCTAssertEqual(Interfaces.reading(nat64: { nil }, addresses: twoTunnels, route: Self.v4InTunnel, noIPv6Route: watch).vpn, "utun3", name)
+            clock = clock.advanced(by: .seconds(5))
+            XCTAssertNil(Interfaces.reading(nat64: { nil }, addresses: twoTunnels, route: split, noIPv6Route: watch).vpn, "\(name): then split")
+        }
+    }
+
+    /// 25 s between checks is still one run, 26 s is not.
+    func testTheLongestGapIs25Seconds() {
+        for (gap, counts) in [(25, true), (26, false)] {
+            var clock = ContinuousClock.now
+            let watch = Interfaces.IPv6NoRouteWatch(now: { clock })
+            _ = Interfaces.reading(nat64: { nil }, addresses: Self.shadowrocket, route: Self.v4InTunnel, noIPv6Route: watch)
+            clock = clock.advanced(by: .seconds(gap))
+            XCTAssertEqual(Interfaces.reading(nat64: { nil }, addresses: Self.shadowrocket, route: Self.v4InTunnel, noIPv6Route: watch).vpn != nil,
+                           counts, "\(gap) s")
+        }
+    }
+
+    /// Checks close together, like the two after a network change, don't make 10 s.
+    func testNoRouteInABurstOfChecksIsNotEnough() {
+        var clock = ContinuousClock.now
+        let watch = Interfaces.IPv6NoRouteWatch(now: { clock })
+        for _ in 0..<5 {
+            XCTAssertNil(Interfaces.reading(nat64: { nil }, addresses: Self.shadowrocket, route: Self.v4InTunnel, noIPv6Route: watch).vpn)
+            clock = clock.advanced(by: .seconds(2))
+        }
+        XCTAssertEqual(Interfaces.reading(nat64: { nil }, addresses: Self.shadowrocket, route: Self.v4InTunnel, noIPv6Route: watch).vpn,
+                       "utun3", "10 s over six checks")
+    }
+
+    /// Only one check alone 10 s later doesn't count, and nor does a gap longer than a round in the
+    /// background (15 s, 5 s late at most): what happened in between is unknown.
+    func testAGapBetweenChecksStartsTheWaitAgain() {
+        var clock = ContinuousClock.now
+        let watch = Interfaces.IPv6NoRouteWatch(now: { clock })
+        let read = { Interfaces.reading(nat64: { nil }, addresses: Self.shadowrocket, route: Self.v4InTunnel, noIPv6Route: watch) }
+        XCTAssertNil(read().vpn)
+        clock = clock.advanced(by: .seconds(26))
+        XCTAssertEqual(read(), Interfaces.Reading(noIPv6Route: .waiting), "26 s without a check")
+        clock = clock.advanced(by: .seconds(11))
+        XCTAssertEqual(read().vpn, "utun3")
+        clock = clock.advanced(by: .seconds(60))
+        XCTAssertEqual(read(), Interfaces.Reading(noIPv6Route: .waiting), "even once counted")
+    }
+
+    /// Anything but every IPv4 probe in one tunnel and no route for every IPv6 probe ends it, and the
+    /// check where it ends finds no VPN: a route for one IPv6 probe, one that can't be read, IPv6 over
+    /// cellular, IPv4 over cellular or another tunnel.
+    func testAnythingElseEndsItAndStartsTheWaitAgain() {
+        let oneV6InTunnel = { (host: String) -> Interfaces.Route in
+            host == "2606:4700:4700::1111" ? .local("fd00::1") : host.contains(":") ? .none : .local("198.18.0.1")
+        }
+        let oneV6Unknown = { (host: String) -> Interfaces.Route in
+            host == "2606:4700:4700::1111" ? .unknown : host.contains(":") ? .none : .local("198.18.0.1")
+        }
+        let v6OverCellular = { (host: String) -> Interfaces.Route in .local(host.contains(":") ? "2607:fb90:1234::5" : "198.18.0.1") }
+        let v4OverCellular = { (host: String) -> Interfaces.Route in host.contains(":") ? .none : .local("10.180.2.3") }
+        let otherTunnel = { (host: String) -> Interfaces.Route in host.contains(":") ? .none : .local("10.2.0.2") }
+        let oneV4None = { (host: String) -> Interfaces.Route in host == "151.101.0.1" || host.contains(":") ? .none : .local("198.18.0.1") }
+        let oneV4Unknown = { (host: String) -> Interfaces.Route in
+            host == "151.101.0.1" ? .unknown : host.contains(":") ? .none : .local("198.18.0.1")
+        }
+        let twoTunnels = Self.shadowrocket + ["utun5: 10.2.0.2"]
+        for (name, lines, route) in [("one IPv6 probe in the tunnel", Self.shadowrocket, oneV6InTunnel),
+                                     ("one IPv4 probe with no route", Self.shadowrocket, oneV4None),
+                                     ("one IPv4 probe unknown", Self.shadowrocket, oneV4Unknown),
+                                     ("one IPv6 probe unknown", Self.shadowrocket, oneV6Unknown),
+                                     ("IPv6 over cellular", Self.shadowrocket, v6OverCellular),
+                                     ("IPv4 over cellular", Self.shadowrocket, v4OverCellular),
+                                     ("another tunnel", twoTunnels, otherTunnel)] {
+            var clock = ContinuousClock.now
+            let watch = Interfaces.IPv6NoRouteWatch(now: { clock })
+            let read = { (lines: [String], route: (String) -> Interfaces.Route) in
+                Interfaces.reading(nat64: { nil }, addresses: lines, route: route, noIPv6Route: watch)
+            }
+            _ = read(Self.shadowrocket, Self.v4InTunnel)
+            clock = clock.advanced(by: .seconds(11))
+            XCTAssertEqual(read(Self.shadowrocket, Self.v4InTunnel).vpn, "utun3", name)
+            clock = clock.advanced(by: .seconds(5))
+            XCTAssertNil(read(lines, route).vpn, name)
+            clock = clock.advanced(by: .seconds(5))
+            XCTAssertEqual(read(twoTunnels, Self.v4InTunnel), Interfaces.Reading(noIPv6Route: .waiting), "\(name): waits again")
+        }
+    }
+
+    /// No route for IPv6 seen while IPv4 went over cellular, before a VPN came up, or while the iPhone
+    /// had no IPv6 of its own, counts for nothing: the wait starts when the VPN shape is first seen
+    /// with IPv6 of the iPhone's own.
+    func testNoRouteFromBeforeCountsForNothing() {
+        var clock = ContinuousClock.now
+        let watch = Interfaces.IPv6NoRouteWatch(now: { clock })
+        let read = { (lines: [String], route: (String) -> Interfaces.Route) in
+            Interfaces.reading(nat64: { nil }, addresses: lines, route: route, noIPv6Route: watch)
+        }
+        let v4OverCellular = { (host: String) -> Interfaces.Route in host.contains(":") ? .none : .local("10.180.2.3") }
+        for _ in 0..<3 {
+            XCTAssertNil(read(Self.shadowrocket, v4OverCellular).vpn, "no VPN yet")
+            clock = clock.advanced(by: .seconds(10))
+        }
+        XCTAssertEqual(read(Self.shadowrocket, Self.v4InTunnel), Interfaces.Reading(noIPv6Route: .waiting), "the VPN just came up")
+
+        let fresh = Interfaces.IPv6NoRouteWatch(now: { clock })
+        for _ in 0..<3 {
+            XCTAssertEqual(Interfaces.reading(nat64: { nil }, addresses: Self.shadowrocketNoIPv6, route: Self.v4InTunnel, noIPv6Route: fresh),
+                           Interfaces.Reading(vpn: "utun3"), "no IPv6 of its own: a VPN as before")
+            clock = clock.advanced(by: .seconds(10))
+        }
+        XCTAssertEqual(Interfaces.reading(nat64: { nil }, addresses: Self.shadowrocket, route: Self.v4InTunnel, noIPv6Route: fresh),
+                       Interfaces.Reading(noIPv6Route: .waiting), "the carrier's IPv6 just came")
+    }
+
+    /// Shadowrocket on an iPhone with IPv4 and IPv6 on cellular: its tunnel has IPv4 and only a ULA.
+    private static let shadowrocket = ["pdp_ip0: 10.180.2.3", "pdp_ip0: 2607:fb90:1234::5", "pdp_ip0: fe80::1%pdp_ip0",
+                                       "utun3: 198.18.0.1", "utun3: fd00::1"]
+    private static let shadowrocketNoIPv6 = ["pdp_ip0: 10.180.2.3", "pdp_ip0: fe80::1%pdp_ip0", "utun3: 198.18.0.1", "utun3: fd00::1"]
+    private static func v4InTunnel(_ host: String) -> Interfaces.Route { host.contains(":") ? .none : .local("198.18.0.1") }
+
     func testWhatTheScreensSay() {
         XCTAssertEqual(VPNText.now(vpn: true, onlyFamily: nil, onlyThroughVPN: false), "Through a VPN")
         XCTAssertEqual(VPNText.now(vpn: false, onlyFamily: nil, onlyThroughVPN: false), "No VPN")
