@@ -26,6 +26,7 @@ final class HotspotSessionTests: XCTestCase {
     private var blockLocal = true
     private var vpn: String?
     private var onlyFamily: Interfaces.Family?
+    private var noIPv6Route: Interfaces.NoIPv6Route?
     /// The VPN the route to each address goes through, see `Interfaces.vpn(toward:)`.
     private var vpnToward: [String: String] = [:]
     private var onlyThroughVPN = false
@@ -72,7 +73,7 @@ final class HotspotSessionTests: XCTestCase {
                                  battery: { [unowned self] monitor in batteryMonitor.append(monitor); return monitor ? battery : .unknown },
                                  dns: { [unowned self] in dns }, blockLocal: { [unowned self] in blockLocal }, usageDefaults: usageDefaults,
                                  noteDefaults: noteDefaults, now: { [unowned self] in now }, hostName: names, hadIPv6: { [unowned self] in hadIPv6 }, cellular: cellular, radio: { [unowned self] in radio }, knocker: knocker,
-                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn, onlyFamily: onlyFamily) }, vpnToward: { [unowned self] in vpnToward[$0] }, onlyThroughVPN: { [unowned self] in onlyThroughVPN }, log: log)
+                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn, onlyFamily: onlyFamily, noIPv6Route: noIPv6Route) }, vpnToward: { [unowned self] in vpnToward[$0] }, onlyThroughVPN: { [unowned self] in onlyThroughVPN }, log: log)
         session.localNetworkIntroduced = { [unowned self] in introduced }
     }
 
@@ -2962,6 +2963,28 @@ final class HotspotSessionTests: XCTestCase {
         session.checkVPN()
         XCTAssertFalse(session.blockedWithoutVPN)
         XCTAssertNil(session.vpnOnlyFamily, "a VPN for both: nothing to say")
+    }
+
+    /// A VPN for IPv4 while IPv6 has no route (#473) says in the log why the devices wait, and once
+    /// more when it counts, without logging each check.
+    func testTheLogSaysWhyAVPNForIPv4WaitsAndWhenItCounts() {
+        var logged: [String] = []
+        onlyThroughVPN = true
+        noIPv6Route = .waiting
+        makeSession(log: { logged.append($0) })
+        address = hotspot
+        session.syncWithHotspot()
+        session.checkVPN()
+        XCTAssertTrue(session.blockedWithoutVPN)
+        vpn = "utun3"
+        noIPv6Route = .counted
+        session.checkVPN()
+        session.checkVPN()
+        XCTAssertFalse(session.blockedWithoutVPN)
+        XCTAssertEqual(logged.filter { $0.hasPrefix("IPv6 ") }, [
+            "IPv6 has no route while a VPN carries IPv4: the VPN counts once that has held for 10 s",
+            "IPv6 still has no route, so the VPN for IPv4 counts",
+        ])
     }
 
     /// Off screen with the switch off, a round doesn't read the routes again: `Model` hears of a
