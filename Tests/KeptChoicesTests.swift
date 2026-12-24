@@ -20,6 +20,7 @@ final class KeptChoicesTests: XCTestCase {
     private var transport: FakeStatsTransport!
     private var server: FakeServer!
     private var session: HotspotSession!
+    private var vpn: String?
 
     override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("KeptChoicesTests-\(UUID().uuidString)")
@@ -56,7 +57,7 @@ final class KeptChoicesTests: XCTestCase {
                                      return !LocalNetworks.allowed(in: defaults)
                                  },
                                  settingsDefaults: defaults, now: { [now] in now },
-                                 internetVPN: { Interfaces.Reading() }, onlyThroughVPN: { choices.onlyThroughVPN })
+                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn) }, onlyThroughVPN: { choices.onlyThroughVPN })
         choices.keep()
     }
 
@@ -271,6 +272,24 @@ final class KeptChoicesTests: XCTestCase {
         round()
         XCTAssertEqual(server.lastSetup?.peers.map(\.paused), [nil])
         XCTAssertEqual(server.lastBlockLocal, false, "introduced, with nothing kept")
+    }
+
+    /// With a VPN on, the devices were never kept out, so nothing else tells the server that the local
+    /// networks are open again.
+    func testTheLocalNetworksOpenAgainWithAVPNOnOnceTheCopyCanBeRead() throws {
+        try saveSetupWithADevice()
+        store.data = try JSONEncoder().encode(Choices(localNetworks: true, onlyThroughVPN: true, stats: true))
+        store.failing = true
+        vpn = "utun4"
+        launch(introduced: true)
+        round()
+        XCTAssertEqual(server.lastBlockLocal, true)
+        store.failing = false
+        round()
+        XCTAssertEqual(server.lastBlockLocal, false)
+        let applied = server.setups.count
+        round()
+        XCTAssertEqual(server.setups.count, applied, "told once")
     }
 
     /// Settings that are there count, locked or not, and one changed meanwhile stays.

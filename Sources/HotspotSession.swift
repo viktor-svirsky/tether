@@ -209,6 +209,8 @@ final class HotspotSession {
     private let dns: () -> DNSChoice.Upstream
     /// Settings: whether the devices are kept out of the iPhone's local networks, read with `dns`.
     private let blockLocal: () -> Bool
+    /// What the server was last given of it, nil before the first start.
+    private var blockedLocal: Bool?
     /// Where each device's data per month is saved, see `MonthlyUsage`. Nil keeps it in memory only.
     private let usageDefaults: UserDefaults?
     /// Where `lastStop` is saved. Nil keeps it in memory only.
@@ -410,6 +412,7 @@ final class HotspotSession {
         }
         // A WireGuard start that failed (keys locked after a restart, say) is tried again here.
         if running, !server.running, let boundHost { startWireGuard(on: boundHost) }
+        followLocalNetworks()
         // And a page that failed: the address may not have been ready for it yet.
         if running, server.running, !page.running { page.start(hosts: boundHosts, port: ConfigPage.port) }
         // Stopped while idle, it waits to be opened, hotspot or not.
@@ -590,7 +593,7 @@ final class HotspotSession {
         guard devices.loaded else { return } // the setup's problem shows already
         let hosts = Self.hosts(for: hotspot)
         do {
-            try server.start(hosts: hosts, setup: serverSetup, dns: dns(), blockLocal: blockLocal(), port: WireGuardSetup.port)
+            try server.start(hosts: hosts, setup: serverSetup, dns: dns(), blockLocal: applyBlockLocal(), port: WireGuardSetup.port)
             serverRuns += 1
             carrierAsked = false // a new server has measured nothing
             carrierKnew = [:] // and numbers its series from 1 again
@@ -803,7 +806,7 @@ final class HotspotSession {
     private func endConnectionsFromBeforeTheVPN() {
         log("only through a VPN: ending what was open before, so it opens again through the VPN")
         do {
-            try server.setPeers(Self.pausingAll(serverSetup), dns: dns(), blockLocal: blockLocal())
+            try server.setPeers(Self.pausingAll(serverSetup), dns: dns(), blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error)")
         }
@@ -1031,7 +1034,7 @@ final class HotspotSession {
         watchedConnected = []
         if !wireGuardConnected.isEmpty { wireGuardConnected = [] }
         // Stopped, the server keeps what it carried only for the addresses it's given: none.
-        try? server.setPeers(WireGuardSetup(serverPrivateKey: Data(), peers: []), dns: dns(), blockLocal: blockLocal())
+        try? server.setPeers(WireGuardSetup(serverPrivateKey: Data(), peers: []), dns: dns(), blockLocal: applyBlockLocal())
         for peer in devices.setup.peers { monthlyUsage.newCounters(peer.id) }
         finishRestore(pending)
         checkVPN() // before the start, so Only share through a VPN keeps everyone out without one
@@ -1541,7 +1544,7 @@ final class HotspotSession {
     private func applyPeers() {
         publishSetup()
         do {
-            try server.setPeers(serverSetup, dns: dns(), blockLocal: blockLocal())
+            try server.setPeers(serverSetup, dns: dns(), blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error), restarting")
             // Never left running with the list from before: it may let in what this one keeps out.
@@ -1557,6 +1560,18 @@ final class HotspotSession {
         // The carrier is measured against the DNS server: again, against a new one. Settings says this
         // each time it closes, so the same one keeps what it has.
         if CarrierQuality.target(for: dns()) != carrierTarget { carrierHidden() }
+    }
+
+    private func applyBlockLocal() -> Bool {
+        let blocked = blockLocal()
+        blockedLocal = blocked
+        return blocked
+    }
+
+    /// The choice can also change with no one in Settings: it counts as blocked until the Keychain can
+    /// be read, see `KeptChoices`.
+    private func followLocalNetworks() {
+        if server.running, let blockedLocal, blockLocal() != blockedLocal { localNetworksChanged() }
     }
 
     /// Settings > local networks changed. Blocking them closes what the devices have open there (#230).
