@@ -32,7 +32,7 @@ Lots of plans give the iPhone plenty of data, then cap, slow down or block Perso
 | :--- | :--- |
 | **A proxy for the rest**<br>A TV, a console or a work laptop that can't install WireGuard can use Tether's HTTP proxy for its browser and most apps. | **One key per device**<br>Remove a device and only that one is locked out. Pause it for 30 minutes, an hour, until tomorrow or until you resume it. |
 | **Data per device, with limits**<br>See what each device used this month and last month. Set a monthly limit: Tether tells you at 90% and pauses the device at the limit. The month can start on your plan's billing day. | **Widgets, Live Activity and Control Center**<br>See sharing and connected devices on the Home Screen, the Lock Screen and in the Dynamic Island, and start or stop Tether from a widget or Control Center. |
-| **Shortcuts and Siri**<br>Five actions: Start Tether, Is Tether Sharing?, List, Pause and Resume a device. One "Hotspot" shortcut can turn on the hotspot and Tether together. | **Your VPN covers your devices**<br>If the iPhone runs a VPN, shared traffic goes through it too. Only share through a VPN keeps your devices out while the VPN is down. |
+| **Shortcuts and Siri**<br>Six actions: Start and Stop Tether, Is Tether Sharing?, List, Pause and Resume a device. One "Hotspot" shortcut can turn on the hotspot and Tether together. | **Your VPN covers your devices**<br>If the iPhone runs a VPN, shared traffic goes through it too. Only share through a VPN keeps your devices out while the VPN is down. |
 
 ## How it works
 

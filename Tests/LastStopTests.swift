@@ -1,7 +1,7 @@
 import XCTest
 @testable import TetherCore
 
-/// The note on Home after sharing stopped by itself or from a widget (H3). In New York time and US
+/// The note on Home after sharing stopped by itself or by a Stop (H3). In New York time and US
 /// English, so the runner's time zone and region don't change it.
 final class LastStopTests: XCTestCase {
     private var calendar: Calendar = {
@@ -29,7 +29,7 @@ final class LastStopTests: XCTestCase {
         XCTAssertEqual(said(LastStop(at: at, reason: .unplugged), now: now),
                        "Sharing stopped today at 2:05 PM. The iPhone was unplugged.")
         XCTAssertEqual(said(LastStop(at: at, reason: .byYou), now: now),
-                       "You stopped sharing today at 2:05 PM, from a widget or Control Center.")
+                       "You stopped sharing today at 2:05 PM, from a widget, Control Center or Shortcuts.")
     }
 
     /// Today, yesterday, or the date, the way a device's last connection says it.

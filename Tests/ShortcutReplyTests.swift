@@ -29,6 +29,25 @@ final class ShortcutReplyTests: XCTestCase {
                        "Tether is stopped. Open it, or run Start Tether, to share again.")
     }
 
+    /// After Stop Tether: stopped is stopped, whatever it was doing, also with keys that can't be read.
+    /// A stop Tether made earlier keeps its own reason, since Stop didn't replace it.
+    func testStopSaysTetherIsStopped() {
+        let stopped = "Tether is stopped. Open it, or run Start Tether, to share again."
+        XCTAssertEqual(ShortcutReply.stop(State(running: false, connected: 0, idleStopped: true, stoppedByYou: true)), stopped)
+        XCTAssertEqual(ShortcutReply.stop(State(running: false, connected: 0, problem: .keysLocked, idleStopped: true, stoppedByYou: true)), stopped)
+        XCTAssertEqual(ShortcutReply.stop(State(running: false, connected: 0, idleStopped: true, lowBattery: true)),
+                       "Tether stopped sharing at low battery. Open Tether to share again.")
+        XCTAssertEqual(ShortcutReply.stop(State(running: false, connected: 0, idleStopped: true)),
+                       "Tether stopped sharing while idle. Open it, or run Start Tether, to share again.")
+    }
+
+    /// Open on screen, or behind Control Center, nothing stops, sharing or not.
+    func testStopWhileTetherIsOpenSaysItDidNothing() {
+        let refused = "Stop does nothing while Tether is open. To stop, turn off Personal Hotspot."
+        XCTAssertEqual(ShortcutReply.stop(State(running: true, connected: 1)), refused)
+        XCTAssertEqual(ShortcutReply.stop(State(running: false, connected: 0)), refused)
+    }
+
     /// In the status card's words (M9): the reason, then what to do.
     func testStatusPassesOnWhyWireGuardIsNotRunning() {
         XCTAssertEqual(ShortcutReply.status(State(running: true, connected: 0, problem: .portTaken)),

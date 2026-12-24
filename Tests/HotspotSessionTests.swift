@@ -3361,6 +3361,63 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertFalse(session.shortcutState().stoppedByYou)
     }
 
+    // MARK: Stop Tether in Shortcuts
+
+    private var stopReply: String { ShortcutReply.stop(session.shortcutState()) }
+    private let stoppedReply = "Tether is stopped. Open it, or run Start Tether, to share again."
+
+    /// A launch for the action hasn't looked at the hotspot yet. Stop mustn't start sharing to stop it.
+    func testStopTetherOnAColdLaunchNeverStartsSharing() {
+        makeSession(sceneActive: false)
+        address = hotspot
+        XCTAssertFalse(session.stopNow(), "it wasn't sharing")
+        session.watch()
+        XCTAssertTrue(server.setups.isEmpty, "never started")
+        XCTAssertFalse(sound.playing)
+        XCTAssertEqual(stopReply, stoppedReply)
+        XCTAssertNil(session.lastStop)
+    }
+
+    /// The note says who stopped it, after a relaunch too, and a second Stop changes nothing.
+    func testStopTetherTwiceKeepsTheFirstStop() {
+        shareInTheBackground()
+        now = minutes(5)
+        XCTAssertTrue(session.stopNow())
+        XCTAssertEqual(stopReply, stoppedReply)
+        now = minutes(6)
+        XCTAssertFalse(session.stopNow())
+        XCTAssertEqual(stopReply, stoppedReply)
+        XCTAssertEqual(session.idleStopped?.at, minutes(5))
+        XCTAssertEqual(LastStop.load(from: noteDefaults), LastStop(at: minutes(5), reason: .byYou))
+        makeSession(sceneActive: false)
+        XCTAssertEqual(session.lastStop, LastStop(at: minutes(5), reason: .byYou), "after a relaunch")
+    }
+
+    /// The hotspot on but WireGuard not started: `stopNow` says it was running, and the reply doesn't
+    /// claim any sharing stopped.
+    func testStopTetherWithAFailedServerSaysItIsStopped() {
+        makeSession(sceneActive: false)
+        server.startError = FakeServer.Failure()
+        address = hotspot
+        session.wake(byYou: true)
+        XCTAssertTrue(session.stopNow())
+        XCTAssertEqual(stopReply, stoppedReply)
+        XCTAssertNil(session.lastStop)
+    }
+
+    /// Open on screen, or behind Control Center (which `Model` hands to `ignoreStop`), it goes on sharing.
+    func testStopTetherWhileTetherIsOpenSaysItDidNothing() {
+        makeSession(sceneActive: true)
+        address = hotspot
+        session.syncWithHotspot()
+        XCTAssertFalse(session.stopNow())
+        XCTAssertEqual(stopReply, Copy.stopIgnored)
+        session.leftScreen()
+        session.ignoreStop()
+        XCTAssertEqual(stopReply, Copy.stopIgnored)
+        XCTAssertTrue(session.sharing)
+    }
+
     // MARK: The last stop, for Home (H3, M11)
 
     /// An idle stop is saved as it happens, since iOS can end Tether soon after. Opening Tether starts
