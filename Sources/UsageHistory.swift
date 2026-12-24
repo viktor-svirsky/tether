@@ -89,6 +89,8 @@ final class UsageHistoryStore {
     private var triedAt: Date?
     /// The last reason it couldn't be read or saved, so a try every minute logs it once.
     private var problem: String?
+    /// The last look at the file couldn't read it, so a screen drawn since then says so.
+    private(set) var unreadable = false
 
     init(url: URL?, log: @escaping @MainActor (String) -> Void = { _ in }) {
         self.url = url
@@ -146,6 +148,7 @@ final class UsageHistoryStore {
     /// in place of any set aside before, and nil too while it can't be.
     private func read() -> UsageHistory? {
         if let saved { return saved }
+        unreadable = false
         guard let url else { return UsageHistory() }
         let data: Data
         do {
@@ -153,6 +156,7 @@ final class UsageHistoryStore {
         } catch {
             if StatsQueue.isMissing(error) { return UsageHistory() }
             tell("Usage history: can't be read yet", error)
+            unreadable = true
             return nil
         }
         do {
@@ -165,6 +169,7 @@ final class UsageHistoryStore {
                 try FileManager.default.moveItem(at: url, to: aside)
             } catch {
                 tell("Usage history: damaged, and can't be set aside", error)
+                unreadable = true
                 return nil
             }
             tell("Usage history: damaged, starting a new one")
