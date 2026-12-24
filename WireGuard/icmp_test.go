@@ -189,7 +189,7 @@ func TestPingWorksAfterIOSClosedItsSocket(t *testing.T) {
 }
 
 // replaced waits until the ping socket is no longer old, and returns the new one.
-func replaced(t *testing.T, s *Server, old *icmp.PacketConn) *icmp.PacketConn {
+func replaced(t *testing.T, s *Server, old *pingSocket) *pingSocket {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 		if c := s.pings.conn.Load(); c != old {
