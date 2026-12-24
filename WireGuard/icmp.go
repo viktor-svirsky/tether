@@ -43,7 +43,7 @@ type pinger struct {
 	// conn is nil when it couldn't be opened. receivePings opens a new one when iOS or writePing
 	// closes it.
 	conn atomic.Pointer[pingSocket]
-	// closing is set by closePings, under mu, so receivePings opens no new socket after it.
+	// closing is set by closePingSocket, under mu, so no socket opened after it is used.
 	closing bool
 	// writing is held from setting the socket's write deadline to the end of the write: a socket
 	// has one deadline, and the devices' pings and the carrier's are written from two goroutines.
@@ -156,13 +156,30 @@ func (s *Server) startPinging() {
 		s.notice("ping: %v", err)
 		return
 	}
-	s.pings.conn.Store(&pingSocket{conn})
+	if !s.usePingSocket(conn) {
+		return
+	}
 	s.pings.queue = make(chan echoRequest, 256)
 	s.pings.waiting = map[uint16]waitingPing{}
 	s.pings.of = map[netip.Addr]int{}
 	s.pings.running.Add(2)
 	go func() { defer s.pings.running.Done(); s.sendPings() }()
 	go func() { defer s.pings.running.Done(); s.receivePings() }()
+}
+
+// usePingSocket has pings go out on conn. Once the server is closing it closes conn instead, and gives
+// false.
+func (s *Server) usePingSocket(conn net.PacketConn) bool {
+	s.pings.mu.Lock()
+	closing := s.pings.closing
+	if !closing {
+		s.pings.conn.Store(&pingSocket{conn})
+	}
+	s.pings.mu.Unlock()
+	if closing {
+		conn.Close()
+	}
+	return !closing
 }
 
 // closePings ends the goroutines. It's for Close, after the tunnel stopped writing.
@@ -318,14 +335,7 @@ func (s *Server) reopenPings() bool {
 			s.notice("ping: can't listen again: %v", err)
 			continue
 		}
-		s.pings.mu.Lock()
-		closing := s.pings.closing
-		if !closing {
-			s.pings.conn.Store(&pingSocket{conn})
-		}
-		s.pings.mu.Unlock()
-		if closing {
-			conn.Close()
+		if !s.usePingSocket(conn) {
 			return false
 		}
 		s.notice("ping: listening again after its socket was closed")
