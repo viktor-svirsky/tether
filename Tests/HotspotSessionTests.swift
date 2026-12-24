@@ -79,6 +79,325 @@ final class HotspotSessionTests: XCTestCase {
 
     private func minutes(_ m: Double) -> Date { start.addingTimeInterval(m * 60) }
 
+    // MARK: Session summaries (#430)
+
+    private var statsFolder: URL!
+    private var statsCenter: StatsCenter!
+    private let statsTransport = FakeStatsTransport(statuses: [200])
+
+    /// A real recorder on a temporary folder, so these see the rows the session's events make. Again,
+    /// it's a relaunch: the folder stays.
+    private func recordStats() {
+        if statsFolder == nil {
+            statsFolder = FileManager.default.temporaryDirectory.appendingPathComponent("HotspotSessionTests-\(UUID().uuidString)")
+            UserDefaults(suiteName: "HotspotSessionTests.stats")!.removePersistentDomain(forName: "HotspotSessionTests.stats")
+            addTeardownBlock { [statsFolder] in try? FileManager.default.removeItem(at: statsFolder!) }
+        }
+        statsCenter = StatsCenter(defaults: UserDefaults(suiteName: "HotspotSessionTests.stats")!,
+                                  queue: StatsQueue(url: statsFolder.appendingPathComponent("stats-queue.json")),
+                                  config: StatsConfig(url: "https://example.supabase.co/functions/v1/ingest", key: "sb_publishable_test"),
+                                  appVersion: "1.17.0", transport: statsTransport, now: start)
+        statsCenter.markNoteShown()
+        let recorder = StatsRecorder(center: statsCenter, url: statsFolder.appendingPathComponent("stats-session.json"),
+                                     source: StatsSource(appVersion: "1.17.0", osVersion: "26.1", deviceType: "iPhone17,1"), now: now)
+        session.onStats = { recorder.record($0, $1) }
+    }
+
+    private var rows: [StatsSession] {
+        statsCenter.rows.compactMap { if case let .session(row) = $0 { row } else { nil } }
+    }
+
+    func testEachStopSaysItsReason() {
+        idleAfter = .tenMinutes
+        makeSession(sceneActive: false)
+        recordStats()
+        address = hotspot
+        session.wake(byYou: true)
+        session.watch()
+        now = minutes(10)
+        session.watch()
+        XCTAssertEqual(rows.map(\.endReason), [.idle])
+
+        idleAfter = .never
+        batteryLevel = .twenty
+        session.wake(byYou: true)
+        battery = LowBatteryStop.Battery(percent: 20, charging: false)
+        session.watch()
+        XCTAssertEqual(rows.map(\.endReason), [.idle, .lowBattery])
+
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 90, charging: true)
+        session.wake(byYou: true)
+        session.watch()
+        battery.charging = false
+        session.watch()
+        XCTAssertEqual(rows.map(\.endReason), [.idle, .lowBattery, .unplugged])
+
+        batteryLevel = .never
+        session.wake(byYou: true)
+        session.stopNow()
+        XCTAssertEqual(rows.map(\.endReason), [.idle, .lowBattery, .unplugged, .byYou], "stopped, then started: each its own")
+    }
+
+    func testAHotspotThatGoesIsToldAfterThreeMinutesAndAnAddressChangeIsOneSession() {
+        makeSession()
+        recordStats()
+        address = hotspot
+        session.watch()
+        now = minutes(1)
+        address = "172.20.10.3"
+        session.watch()
+        now = minutes(6)
+        address = nil
+        session.watch()
+        now = minutes(8)
+        session.watch()
+        XCTAssertEqual(rows, [])
+        now = minutes(9)
+        session.watch()
+        XCTAssertEqual(rows.map(\.endReason), [.hotspotOff])
+        XCTAssertEqual(rows.map(\.serverRestarts), [1])
+        XCTAssertEqual(rows.map(\.length), [.from5To30Minutes])
+    }
+
+    func testAFailedStartIsNoSessionUntilItWorks() {
+        makeSession()
+        recordStats()
+        server.startError = FakePage.Failure()
+        address = hotspot
+        session.watch()
+        now = minutes(20)
+        session.watch()
+        server.startError = nil
+        session.watch()
+        now = minutes(21)
+        session.stopNow() // nothing while on screen
+        session.leftScreen()
+        session.stopNow()
+        XCTAssertEqual(rows.map(\.serverRestarts), [0])
+        XCTAssertEqual(rows.map(\.length), [.under5Minutes])
+    }
+
+    /// Each run's counters start from zero, and are taken as it ends, read by a round or not: by a
+    /// restore, a reset, devices the server refuses, and the stop at the end.
+    func testEveryRunsCountersAreKept() throws {
+        var saved = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(saved.addPeer(name: "iPad"))
+        makeSession(saved: saved)
+        recordStats()
+        address = hotspot
+        session.watch()
+        server.diagnostics = ServerDiagnostics(rejected: 1)
+        XCTAssertTrue(session.restoreWireGuard(saved))
+        server.diagnostics = ServerDiagnostics(tcpTried: 100, tcpFailed: 15)
+        server.refusedAddress = ipad.address
+        session.dnsChanged() // the server refuses the list, and can't start again with it
+        XCTAssertFalse(server.running)
+        server.refusedAddress = nil
+        server.diagnostics = ServerDiagnostics()
+        session.watch()
+        server.diagnostics = ServerDiagnostics(udpFailed: 2)
+        session.resetWireGuard()
+        server.diagnostics = ServerDiagnostics(tcpTried: 100)
+        session.leftScreen()
+        session.stopNow()
+        XCTAssertEqual(rows.map(\.handshakesRejected), [true])
+        XCTAssertEqual(rows.map(\.tcpFailedShare), [.from1To10], "15 of 200: over 10% of the refused run alone")
+        XCTAssertEqual(rows.map(\.udpSendFailed), [true])
+        XCTAssertEqual(rows.map(\.serverRestarts), [3])
+    }
+
+    func testDevicesConnectedAndGoneAreCountedButNotPausedOnes() throws {
+        var saved = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(saved.addPeer(name: "iPad"))
+        let pc = try XCTUnwrap(saved.addPeer(name: "PC"))
+        makeSession(sceneActive: false, saved: saved)
+        recordStats()
+        address = hotspot
+        session.wake(byYou: true)
+        server.connected = [ipad.address, pc.address]
+        session.watch()
+        session.pauseWireGuardDevice(pc.id)
+        session.watch()
+        session.callOn = { true }
+        server.connected = []
+        now = minutes(1)
+        session.watch()
+        now = minutes(4)
+        session.watch()
+        session.stopNow()
+        XCTAssertEqual(rows.map(\.devicesPeak), [.two])
+        XCTAssertEqual(rows.map(\.drops), [1], "the iPad, not the paused PC")
+        XCTAssertEqual(rows.map(\.dropsInCall), [1])
+        XCTAssertEqual(rows.map(\.dropsInBackground), [1])
+    }
+
+    /// Paused or removed, a device seen gone is off the file at once: iOS may end Tether before the
+    /// next round.
+    func testAPauseOrRemovalTakesAPendingDropOffTheFileAtOnce() throws {
+        var saved = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(saved.addPeer(name: "iPad"))
+        let pc = try XCTUnwrap(saved.addPeer(name: "PC"))
+        let tv = try XCTUnwrap(saved.addPeer(name: "TV"))
+        let mac = try XCTUnwrap(saved.addPeer(name: "Mac"))
+        makeSession(sceneActive: false, saved: saved)
+        recordStats()
+        address = hotspot
+        session.wake(byYou: true)
+        server.connected = [ipad.address, pc.address, tv.address, mac.address]
+        server.peerTraffic = [tv.address: TrafficTotals(bytesUp: 0, bytesDown: 2_000)]
+        session.watch()
+        server.connected = []
+        now = minutes(1)
+        session.watch()
+        session.pauseWireGuardDevice(ipad.id)
+        XCTAssertTrue(session.removeWireGuardDevice(pc.id))
+        XCTAssertTrue(session.setLimit(tv.id, 1_000)) // over it, so paused at once
+        now = minutes(10)
+        recordStats() // ended before another round
+        XCTAssertEqual(rows.map(\.drops), [1], "the Mac, which is only gone")
+    }
+
+    func testTheSoundGivingUpIsToldAtOnceAndKeptThroughARelaunch() {
+        makeSession(sceneActive: false)
+        recordStats()
+        address = hotspot
+        session.wake(byYou: true)
+        session.watch()
+        sound.counts = SoundCounts(interruptions: 1, gaveUp: 1)
+        sound.onGaveUp?() // iOS may suspend Tether before the next round
+        recordStats()
+        XCTAssertEqual(rows.map(\.keepaliveFailed), [true])
+        XCTAssertEqual(rows.map(\.audioInterruptions), [1])
+    }
+
+    /// Nothing reads who is connected between leaving the screen and the next round, which mustn't
+    /// read as every device gone, should Tether be ended then.
+    func testMovingToTheBackgroundLosesNoDevice() throws {
+        var saved = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(saved.addPeer(name: "iPad"))
+        makeSession(saved: saved)
+        recordStats()
+        address = hotspot
+        server.connected = [ipad.address]
+        session.watch()
+        session.sampleTraffic()
+        session.watch()
+        session.leftScreen()
+        session.enteredBackground()
+        recordStats()
+        XCTAssertEqual(rows.map(\.devicesPeak), [.one])
+        XCTAssertEqual(rows.map(\.drops), [0])
+    }
+
+    /// The server stops with the hotspot on, and only a later round can start it again (#333).
+    func testAServerStoppedForUnreadableDevicesEndsItsSessionAfterThreeMinutes() throws {
+        makeSession()
+        recordStats()
+        address = hotspot
+        session.syncWithHotspot()
+        let peer = try XCTUnwrap(devices.connectReady())
+        secrets.savesFail = true
+        devices.reset()
+        server.refusedAddress = peer.address
+        session.dnsChanged()
+        XCTAssertFalse(server.running)
+        now = minutes(10)
+        session.watch()
+        XCTAssertEqual(rows.map(\.endReason), [.unknown])
+        XCTAssertEqual(rows.map(\.length), [.under5Minutes])
+    }
+
+    /// What went through after the last read, before a restart, is in a session iOS then ends.
+    func testARestartKeepsTheRunsLastTraffic() throws {
+        makeSession()
+        recordStats()
+        address = hotspot
+        session.watch()
+        session.sampleTraffic()
+        server.totals = TrafficTotals(bytesUp: 1_000_000_000, bytesDown: 1_000_000_000)
+        server.proxyTraffic = TrafficTotals(bytesUp: 1, bytesDown: 1)
+        XCTAssertTrue(session.restoreWireGuard(try XCTUnwrap(session.backupSetup)))
+        recordStats() // ended before another read
+        XCTAssertEqual(rows.map(\.data), [.from1To10GB])
+        XCTAssertEqual(rows.map(\.proxyUsed), [true])
+    }
+
+    func testAStopAtUnpluggedCountsTheDeviceReadThatRound() throws {
+        var saved = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(saved.addPeer(name: "iPad"))
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 90, charging: true)
+        makeSession(sceneActive: false, saved: saved)
+        recordStats()
+        address = hotspot
+        session.wake(byYou: true)
+        session.watch()
+        server.connected = [ipad.address]
+        battery.charging = false
+        session.watch()
+        XCTAssertEqual(rows.map(\.endReason), [.unplugged])
+        XCTAssertEqual(rows.map(\.devicesPeak), [.one])
+    }
+
+    /// A new address restarts the server, and the list on screen is still the old run's until it's
+    /// read again: that mustn't bring back a device that's gone.
+    func testAnAddressChangeKeepsWhenADeviceWasFirstGone() throws {
+        var saved = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(saved.addPeer(name: "iPad"))
+        makeSession(saved: saved)
+        recordStats()
+        address = hotspot
+        server.connected = [ipad.address]
+        session.watch()
+        session.sampleTraffic()
+        session.watch()
+        session.callOn = { true }
+        server.connected = []
+        address = "172.20.10.3"
+        session.watch()
+        session.callOn = { false }
+        session.sampleTraffic()
+        session.watch()
+        now = minutes(4)
+        session.watch()
+        session.leftScreen()
+        session.stopNow()
+        XCTAssertEqual(rows.map(\.drops), [1])
+        XCTAssertEqual(rows.map(\.dropsInCall), [1])
+    }
+
+    /// Nothing that names a device, a network or a site gets into a row, the request or the file, not
+    /// from the server's texts, the devices' names or a typed DNS server.
+    func testNoNameAddressOrKeyGetsIntoTheRows() async throws {
+        var saved = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(saved.addPeer(name: "Vik's iPad"))
+        dns = .servers(["192.0.2.53"])
+        makeSession(sceneActive: false, saved: saved)
+        session.dnsChoice = { .controlD }
+        recordStats()
+        address = hotspot
+        session.wake(byYou: true)
+        server.connected = [ipad.address]
+        server.endpoints = [ipad.address: "172.20.10.2:51820"]
+        server.diagnostics = ServerDiagnostics(listening: ["172.20.10.1:51820"], rejected: 1, replyError: "write udp 10.0.0.9: secret.example.com",
+                                               tcpTried: 1, tcpFailed: 1, lastError: "dial tcp 203.0.113.7:443 (abc123.dns.controld.com)")
+        session.watch()
+        now = minutes(2)
+        session.watch()
+        let file = try String(contentsOf: statsFolder.appendingPathComponent("stats-session.json"), encoding: .utf8)
+        session.stopNow()
+        _ = await statsCenter.send(now: now)
+        let body = String(decoding: try XCTUnwrap(statsTransport.bodies.first), as: UTF8.self)
+        XCTAssertTrue(body.contains(#""dns":"controld""#), body)
+        for text in [file, body] {
+            for secret in ["Vik", "iPad", "172.20.10", "10.0.0.9", "203.0.113", "192.0.2", "example", "controld.com", "abc123",
+                           ipad.id.uuidString, ipad.address, ipad.publicKey.base64EncodedString()] {
+                XCTAssertFalse(text.contains(secret), "\(secret) in \(text)")
+            }
+        }
+    }
+
     // MARK: The hotspot
 
     func testTheServerFollowsTheHotspot() {

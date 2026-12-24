@@ -1,0 +1,37 @@
+{
+  "rows": [
+    {
+      "type": "session",
+      "day": "2026-12-20",
+      "app_version": "1.17.0",
+      "ios_major": 26,
+      "iphone_family": "iPhone17",
+      "length": "30m-2h",
+      "end_reason": "hotspot_off",
+      "devices_peak": "2",
+      "drops": 2,
+      "drops_in_call": 1,
+      "drops_in_background": 1,
+      "audio_interruptions": 1,
+      "keepalive_failed": false,
+      "server_restarts": 0,
+      "handshakes_rejected": false,
+      "tcp_failed_share": "lt1",
+      "udp_send_failed": false,
+      "proxy_used": false,
+      "ipv6_only": false,
+      "vpn_rule": true,
+      "dns": "cloudflare",
+      "data": "1-10g"
+    },
+    {
+      "type": "day",
+      "day": "2026-12-20",
+      "app_version": "1.17.0",
+      "ios_major": 26,
+      "iphone_family": "iPhone17",
+      "devices_set_up": "3-5",
+      "days_until_expiry": "4-7"
+    }
+  ]
+}
