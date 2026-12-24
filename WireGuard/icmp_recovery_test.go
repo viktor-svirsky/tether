@@ -487,3 +487,43 @@ func TestClosingWhileACarrierPingWaitsForAStuckWrite(t *testing.T) {
 		t.Fatalf("Close took %v with a carrier ping waiting", took)
 	}
 }
+
+// The carrier's series opens the first socket, and Close waits for the series.
+func TestClosingWhileTheFirstPingSocketOpens(t *testing.T) {
+	s, _ := setup(t)
+	f := fakeSockets(s, func(int, netip.Addr) error { return errStuck })
+	opening, open := make(chan struct{}), make(chan struct{})
+	s.mu.Lock()
+	listen := s.listenPing
+	s.listenPing = func() (net.PacketConn, error) {
+		close(opening)
+		<-open
+		return listen()
+	}
+	s.mu.Unlock()
+	if _, err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	<-opening
+	done := make(chan struct{})
+	go func() { s.Close(); close(done) }()
+	if !waitFor(5*time.Second, func() bool {
+		s.pings.mu.Lock()
+		defer s.pings.mu.Unlock()
+		return s.pings.closing
+	}) {
+		t.Fatal("Close didn't get to the ping socket")
+	}
+	at := time.Now()
+	close(open)
+	<-done
+	if took := time.Since(at); took > 500*time.Millisecond {
+		t.Errorf("Close took %v after the socket opened", took)
+	}
+	if n := f.written(); n != 0 {
+		t.Errorf("%d pings written while closing, want none", n)
+	}
+	if !f.closed(0) {
+		t.Error("the socket is still open")
+	}
+}
