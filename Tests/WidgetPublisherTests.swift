@@ -64,6 +64,17 @@ final class WidgetPublisherTests: XCTestCase {
         XCTAssertFalse(plan.reloadControls)
     }
 
+    /// Stop Tether in Shortcuts ran no button, so iOS redraws none: the widgets and the Control
+    /// Center button are both asked.
+    func testAStopFromShortcutsRedrawsTheWidgetsAndTheButton() {
+        var publisher = WidgetPublisher()
+        _ = publisher.widgets(sharing, now: now)
+        let plan = publisher.widgets(WidgetState(), now: now.addingTimeInterval(1), redrawnByIOS: nil)
+        XCTAssertTrue(plan.save)
+        XCTAssertTrue(plan.reloadWidgets)
+        XCTAssertTrue(plan.reloadControls)
+    }
+
     // MARK: Live Activity
 
     private func shown(_ state: WidgetPublisher.ActivityState, facts: LiveActivityFacts? = nil, staleIn: TimeInterval = WidgetPublisher.activityFreshFor) -> WidgetPublisher.Shown {

@@ -95,9 +95,10 @@ The proxy has one row under Devices, Proxy, for all the devices on it together, 
 
 ## Start it from Shortcuts
 
-Once no device has been on the hotspot for 10 minutes, iOS suspends Tether, and it has to be opened again before the hotspot comes back. Shortcuts can do that for you. Tether adds five actions to the Shortcuts app, with nothing to set up:
+Once no device has been on the hotspot for 10 minutes, iOS suspends Tether, and it has to be opened again before the hotspot comes back. Shortcuts can do that for you. Tether adds six actions to the Shortcuts app, with nothing to set up:
 
 - **Start Tether** wakes Tether in the background, the same as opening it, but it stays off the screen. It shares as soon as a device joins Personal Hotspot in the next 10 minutes. (iOS only makes the hotspot's network while a device is on it, so that's when Tether can see it.)
+- **Stop Tether** stops sharing until you open Tether or start it again, as Stop on a widget does, with no notification. It needs the iPhone unlocked. While Tether is open it does nothing: there, turn off Personal Hotspot. It gives true once Tether is stopped.
 - **Is Tether Sharing?** says whether Tether is sharing, how many devices are connected, and whether the proxy is in use. It gives true or false, for an If.
 - **List Tether Devices** gives every device in Tether's list, and whether it's connected or paused.
 - **Pause Tether Device** pauses a device, for 30 minutes, for 1 hour, until tomorrow or until it's resumed, like Pause on its screen.
