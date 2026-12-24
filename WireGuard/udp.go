@@ -186,7 +186,7 @@ func (s *Server) cone(device netip.AddrPort) *cone {
 	return c
 }
 
-// send passes a device's packets on and counts them.
+// send passes a device's packets on and counts the ones that went out.
 func (s *Server) send(c *cone) {
 	for {
 		var o outgoing
@@ -201,7 +201,6 @@ func (s *Server) send(c *cone) {
 		if s.blocks(o.dst.Addr()) {
 			continue // queued before Block turned on
 		}
-		s.count(c.traffic, true, len(o.payload))
 		err := s.sendTo(c.conn, o.payload, s.toNet(o.dst))
 		if noRoute(err) {
 			if via, ok := s.viaNAT64(s.ctx, o.dst); ok {
@@ -211,7 +210,8 @@ func (s *Server) send(c *cone) {
 			}
 		}
 		s.diag.sent(o.dst, err)
-		if err == nil {
+		if err == nil { // what didn't go out used no data
+			s.count(c.traffic, true, len(o.payload))
 			c.last.Store(s.now().UnixNano())
 		}
 	}
