@@ -204,7 +204,8 @@ func (s *Server) sendOwnPing(run *carrierRun, seq int) error {
 	}
 	b, err := (&icmp.Message{Type: ipv4.ICMPTypeEcho, Body: &icmp.Echo{ID: int(id), Seq: seq, Data: make([]byte, probeData)}}).Marshal(nil)
 	if err == nil {
-		err = s.writePing(b, s.toNet(netip.AddrPortFrom(run.target, 0)).Addr())
+		// Timed again here: a device's ping being written holds this one up.
+		err = s.writePing(b, s.toNet(netip.AddrPortFrom(run.target, 0)).Addr(), func() { run.series.send(seq, time.Now()) })
 	}
 	if err != nil {
 		s.pings.take(id, run.target, s.now())
