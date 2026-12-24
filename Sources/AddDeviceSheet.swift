@@ -553,6 +553,7 @@ struct AddDeviceSheet: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .accessibilityIdentifier("add.scan")
+            .padding(.top, 6) // clear of the card's shadow
     }
 
     /// Android's code and file, both with 172.20.10.1.
