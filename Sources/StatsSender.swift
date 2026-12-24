@@ -592,10 +592,18 @@ final class StatsCenter {
     /// send: they're never sent, and the other rows don't wait behind them.
     private func dropUndisclosed() {
         guard isOn, config != nil, noteShown, !sharingNoteShown, sending == nil, !unsettled,
-              rows.contains(where: \.needsSharingNote), let kept = try? queue.drop(where: \.needsSharingNote) else { return }
+              let file = queue.read(), file.contains(where: \.needsSharingNote) else { return }
+        // A request to be tried again keeps its token for the rows it still has, since the server may
+        // have taken it (#446). Marked before the file, as `trimPending` does.
+        let previous = defaults.string(forKey: Stats.pendingKey)
+        if let batch = pendingBatch(in: file) { setPending(batch.rows.filter { !$0.needsSharingNote }, token: batch.token) }
+        guard let kept = try? queue.drop(where: \.needsSharingNote) else {
+            defaults.set(previous, forKey: Stats.pendingKey)
+            return
+        }
         willChange?()
         rows = kept
-        setOwed(0) // a count of rows that have moved
+        if let owed = owedRows { setOwed(file.prefix(owed).filter { !$0.needsSharingNote }.count) }
         log("stats: rows about sharing from before their note are off the queue")
     }
 

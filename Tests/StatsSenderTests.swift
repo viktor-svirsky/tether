@@ -321,6 +321,9 @@ final class StatsSenderTests: XCTestCase {
         let result = await stats.send(now: now.addingTimeInterval(3_600))
         XCTAssertEqual(result, .sent(rows: 1))
         XCTAssertEqual(transport.bodies.last, try Stats.body([StatsTests.crash()]))
+        // The same token: the server may have taken the batch and lost only its answer.
+        XCTAssertEqual(transport.tokens.count, 2)
+        XCTAssertEqual(transport.tokens.first, transport.tokens.last)
     }
 
     func testRowsAboutSharingArentKeptBeforeTheirNote() {
