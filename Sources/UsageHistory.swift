@@ -123,10 +123,9 @@ final class UsageHistoryStore {
         save(at: now, in: timeZone)
     }
 
-    /// Saves what came in, without the days past `UsageHistory.keptDays`. When it can't be, it waits
-    /// for the next try.
+    /// Saves what came in, without the days past `UsageHistory.keptDays`, which go with nothing new too.
+    /// When it can't be, it waits for the next try.
     func save(at now: Date, in timeZone: TimeZone) {
-        guard unsaved != UsageHistory() else { return }
         triedAt = now
         guard var all = history else { return }
         all.drop(before: Stats.day(now, in: timeZone, adding: 1 - UsageHistory.keptDays))

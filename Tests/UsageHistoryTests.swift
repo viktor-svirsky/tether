@@ -115,6 +115,24 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertEqual(Set(self.store().history?.devices.keys.map { $0 } ?? []), [ipad])
     }
 
+    /// Days pass 400 with nothing used too, after a relaunch or not, and the file is only written for that.
+    func testDaysPast400AreDroppedWithNothingNew() throws {
+        let store = store()
+        let used = date("2025-10-06T12:00:00-04:00")
+        store.add(t(1, 1), to: ipad, name: "iPad", at: used, in: newYork)
+        store.save(at: used, in: newYork)
+        let relaunched = self.store()
+        let later = date("2026-11-10T12:00:00-05:00")
+        for store in [store, relaunched] {
+            store.saveIfDue(at: later, in: newYork)
+            XCTAssertEqual(store.history, UsageHistory())
+        }
+        XCTAssertEqual(self.store().history, UsageHistory())
+        try FileManager.default.removeItem(at: url)
+        relaunched.save(at: later, in: newYork)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "nothing more to drop")
+    }
+
     // MARK: The file
 
     func testItsReadBackAfterARelaunchAndAddedTo() throws {
