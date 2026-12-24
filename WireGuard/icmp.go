@@ -168,6 +168,12 @@ func (s *Server) startPinging() {
 // closePings ends the goroutines. It's for Close, after the tunnel stopped writing.
 func (s *Server) closePings() {
 	s.pings.once.Do(func() {}) // none starts after this
+	s.closePingSocket()
+	s.pings.running.Wait()
+}
+
+// closePingSocket ends a write that's stuck, and none is opened again after it.
+func (s *Server) closePingSocket() {
 	s.pings.mu.Lock()
 	s.pings.closing = true
 	conn := s.pings.conn.Load()
@@ -175,7 +181,6 @@ func (s *Server) closePings() {
 	if conn != nil {
 		conn.Close()
 	}
-	s.pings.running.Wait()
 }
 
 func (s *Server) sendPings() {

@@ -408,6 +408,7 @@ func (s *Server) close() {
 	s.closed = true
 	s.mu.Unlock()
 	s.cancel()
+	s.closePingSocket() // first, or a carrier ping could wait out a stuck write
 	// The server's own pings, see probe.go, end with the context.
 	s.probes.done.Wait()
 	s.stopProxy() // after cancel, which ends its dials and NAT64 lookups, so it doesn't wait them out
