@@ -64,10 +64,13 @@ struct UsageDays: Equatable {
             func part(from bottom: CGFloat, to top: CGFloat) -> CGRect {
                 CGRect(x: x, y: size.height - top, width: width, height: top - bottom)
             }
-            if day.used.bytesDown == 0 { return Bar(up: part(from: 0, to: height)) }
-            // An upload too thin to see over the gap leaves the bar whole: its height is what counts.
+            // An upload too thin to see over the gap leaves the bar whole, in the colour of what there was
+            // more of: its height is what counts.
             let down = height * CGFloat(Double(day.used.bytesDown) / Double(total))
-            guard day.used.bytesUp > 0, height - down >= Self.gap + 1 else { return Bar(down: part(from: 0, to: height)) }
+            guard day.used.bytesDown > 0, height - down >= Self.gap + 1 else {
+                let whole = part(from: 0, to: height)
+                return day.used.bytesUp > day.used.bytesDown ? Bar(up: whole) : Bar(down: whole)
+            }
             return Bar(down: part(from: 0, to: down), up: part(from: down + Self.gap, to: height))
         }
     }
