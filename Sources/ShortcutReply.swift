@@ -11,7 +11,7 @@ enum ShortcutReply {
         var proxyInUse = false
         /// Sharing stopped after a time with no device connected, see `IdleStop`.
         var idleStopped = false
-        /// Stop on a widget or in Control Center stopped it, see `HotspotSession.stopNow`.
+        /// Stop on a widget, in Control Center or in Shortcuts stopped it, see `HotspotSession.stopNow`.
         var stoppedByYou = false
         /// The battery stopped it, see `LowBatteryStop` (#311).
         var lowBattery = false
@@ -40,6 +40,17 @@ enum ShortcutReply {
         level == .unplugged
             ? "Tether stopped sharing because the iPhone isn't charging. Plug it in first, or open Tether to share again."
             : "Tether stopped sharing at low battery. Charge the iPhone first, or open Tether to share again."
+    }
+
+    /// After Stop Tether. From the background a Stop leaves Tether stopped whatever it was doing, so
+    /// the reply goes by that and not by what `stopNow` gives, which is true after a failed WireGuard
+    /// start too. A stop Tether made earlier keeps its reason. Not stopped, Tether is open, see
+    /// `Model.stopNow`.
+    static func stop(_ state: State) -> String {
+        guard state.idleStopped else { return Copy.stopIgnored }
+        var stopped = state
+        stopped.problem = nil // why WireGuard didn't start no longer matters
+        return status(stopped)
     }
 
     static func status(_ state: State) -> String {

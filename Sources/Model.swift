@@ -689,10 +689,11 @@ final class Model: ObservableObject {
         reloadWidgets(state, redrawnByIOS: nil)
     }
 
-    /// The same after the widgets' own Start and Stop, see `WidgetButton`. Everything is done before
-    /// this returns: after Stop iOS suspends Tether, and what's left to a task would wait. That's the
-    /// Live Activity's end, and the alarm for iOS closing Tether, which a Stop mustn't leave to ring.
-    func publishWidgets(after button: WidgetButton) async {
+    /// The same after Start and Stop on a widget or in Control Center, see `WidgetButton`, and after
+    /// Stop Tether in Shortcuts, which ran no button (nil). Everything is done before this returns:
+    /// after Stop iOS suspends Tether, and what's left to a task would wait. That's the Live
+    /// Activity's end, and the alarm for iOS closing Tether, which a Stop mustn't leave to ring.
+    func publishWidgets(after button: WidgetButton?) async {
         guard let state = widgetStateNow() else { return }
         widgets.activityAsked()
         await followLiveActivity(state, mayStart: true)?.value
