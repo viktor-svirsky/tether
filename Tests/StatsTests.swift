@@ -25,6 +25,30 @@ final class StatsTests: XCTestCase {
         return .dailyExits(row)
     }
 
+    /// The fixture's session row, whose values Deno checks too.
+    static func session(day: String = "2026-10-17") -> StatsSession {
+        StatsSession(day: day, appVersion: "1.17.0", iosMajor: 26, iphoneFamily: "iPhone17", length: .thirtyMinutesTo2Hours,
+                     endReason: .hotspotOff, devicesPeak: .two, drops: 2, dropsInCall: 1, dropsInBackground: 1, audioInterruptions: 1,
+                     keepaliveFailed: false, serverRestarts: 0, handshakesRejected: false, tcpFailedShare: .under1, udpSendFailed: false,
+                     proxyUsed: false, ipv6Only: false, vpnRule: true, dns: .cloudflare, data: .from1To10GB)
+    }
+
+    static func dayRow(day: String = "2026-10-17") -> StatsDay {
+        StatsDay(day: day, appVersion: "1.17.0", iosMajor: 26, iphoneFamily: "iPhone17", devicesSetUp: .threeToFive, daysUntilExpiry: .from4To7)
+    }
+
+    /// server/supabase/functions/ingest/testdata/rows.json, which the function's tests read too.
+    static func fixture() throws -> Data {
+        try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("server/supabase/functions/ingest/testdata/rows.json"))
+    }
+
+    /// The JSON with its keys sorted, so two that say the same compare equal, `true` apart from `1`.
+    static func canonical(_ data: Data) throws -> String {
+        String(decoding: try JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with: data),
+                                                    options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
+    }
+
     /// A tree as MetricKit writes it, with an address, a key MetricKit might add, and a path for a name.
     static let appleTree = Data("""
     {"callStackTree": {"callStackPerThread": true, "callStacks": [
@@ -210,7 +234,7 @@ final class StatsTests: XCTestCase {
     }
 
     func testAnUnknownTypeIsntRead() {
-        XCTAssertThrowsError(try JSONDecoder().decode(StatsRow.self, from: Data(#"{"type":"session"}"#.utf8)))
+        XCTAssertThrowsError(try JSONDecoder().decode(StatsRow.self, from: Data(#"{"type":"other"}"#.utf8)))
     }
 
     func testExitCountsAreClamped() throws {
@@ -228,6 +252,127 @@ final class StatsTests: XCTestCase {
                                         background: .init(normal: 3), foreground: .init()))
     }
 
+    // MARK: Session summaries and daily rows
+
+    func testTheRowsSentMatchTheFixtureTheServerChecks() throws {
+        let rows: [StatsRow] = [.session(Self.session(day: "2026-12-20")), .day(Self.dayRow(day: "2026-12-20"))]
+        XCTAssertEqual(try Self.canonical(Stats.body(rows)), try Self.canonical(Self.fixture()))
+        XCTAssertEqual(try JSONDecoder().decode(Stats.Batch.self, from: Self.fixture()).rows, rows, "and they're read back from the queue")
+        XCTAssertTrue(rows.allSatisfy(\.isValid))
+    }
+
+    func testALengthIsARange() {
+        let lengths: [(TimeInterval, StatsSession.Length)] = [(0, .under5Minutes), (299, .under5Minutes), (300, .from5To30Minutes),
+                                                             (1_799, .from5To30Minutes), (1_800, .thirtyMinutesTo2Hours),
+                                                             (7_199, .thirtyMinutesTo2Hours), (7_200, .from2To6Hours),
+                                                             (21_599, .from2To6Hours), (21_600, .over6Hours), (-100, .under5Minutes)]
+        for (seconds, length) in lengths { XCTAssertEqual(StatsSession.Length(seconds: seconds), length, "\(seconds) s") }
+    }
+
+    func testDeviceCountsDataAndFailedConnectionsAreRanges() {
+        let devices: [(Int, StatsSession.Devices)] = [(0, .none), (1, .one), (2, .two), (3, .threeToFive), (5, .threeToFive), (6, .sixOrMore), (200, .sixOrMore)]
+        for (count, range) in devices { XCTAssertEqual(StatsSession.Devices(count: count), range, "\(count)") }
+        let data: [(UInt64, StatsSession.DataUsed)] = [(0, .under1GB), (999_999_999, .under1GB), (1_000_000_000, .from1To10GB),
+                                                       (9_999_999_999, .from1To10GB), (10_000_000_000, .from10To50GB),
+                                                       (49_999_999_999, .from10To50GB), (50_000_000_000, .over50GB), (.max, .over50GB)]
+        for (bytes, range) in data { XCTAssertEqual(StatsSession.DataUsed(bytes: bytes), range, "\(bytes)") }
+        let shares: [(UInt64, UInt64, StatsSession.FailedShare)] = [(0, 0, .none), (0, 100, .none), (5, 0, .none), (1, 1_000, .under1),
+                                                                   (1, 100, .from1To10), (10, 100, .from1To10), (11, 100, .over10),
+                                                                   (.max, .max, .over10)]
+        for (failed, tried, share) in shares { XCTAssertEqual(StatsSession.FailedShare(failed: failed, tried: tried), share, "\(failed) of \(tried)") }
+    }
+
+    func testDaysUntilExpiryAreARangeOrUnknown() {
+        func days(_ n: Double?) -> StatsDay.Expiry { StatsDay.Expiry(expires: n.map { Self.now.addingTimeInterval($0 * 86_400) }, now: Self.now) }
+        XCTAssertEqual(days(nil), .unknown, "no profile, or one past its date at launch")
+        XCTAssertEqual(days(-1), .unknown)
+        XCTAssertEqual(days(0), .unknown)
+        XCTAssertEqual(days(0.1), .from0To1)
+        XCTAssertEqual(days(1.99), .from0To1)
+        XCTAssertEqual(days(2), .from2To3)
+        XCTAssertEqual(days(3.99), .from2To3)
+        XCTAssertEqual(days(4), .from4To7)
+        XCTAssertEqual(days(7.99), .from4To7)
+        XCTAssertEqual(days(8), .over7)
+        XCTAssertEqual(days(365), .over7)
+    }
+
+    func testEveryDNSChoiceHasItsOwnWordOnTheServer() {
+        XCTAssertEqual(DNSChoice.allCases.map { StatsSession.DNS($0).rawValue },
+                       ["cloudflare", "cloudflare_malware", "quad9", "adguard", "controld", "other"])
+    }
+
+    func testARowTheServerWouldRefuseIsntValid() {
+        func broken(_ change: (inout StatsSession) -> Void) -> Bool {
+            var row = Self.session()
+            change(&row)
+            return StatsRow.session(row).isValid
+        }
+        XCTAssertTrue(broken { _ in })
+        XCTAssertFalse(broken { $0.day = "today" })
+        XCTAssertFalse(broken { $0.appVersion = "10.0.0.7" })
+        XCTAssertFalse(broken { $0.iosMajor = 18 })
+        XCTAssertFalse(broken { $0.iphoneFamily = "Vik's iPhone" })
+        for count in [-1, 51] {
+            XCTAssertFalse(broken { $0.drops = count; $0.dropsInCall = 0; $0.dropsInBackground = 0 })
+            XCTAssertFalse(broken { $0.audioInterruptions = count })
+            XCTAssertFalse(broken { $0.serverRestarts = count })
+        }
+        XCTAssertFalse(broken { $0.dropsInCall = 3 }, "more than all drops")
+        XCTAssertFalse(broken { $0.dropsInBackground = 3 })
+        var day = Self.dayRow()
+        day.appVersion = "x"
+        XCTAssertFalse(StatsRow.day(day).isValid)
+    }
+
+    /// Every string in a session or day row is one of its enum's words, the day, the version or the
+    /// family, and no number is over 50 but the iOS major: nothing else, no exact time, fits.
+    func testASessionOrDayRowHoldsOnlyKnownWordsAndSmallNumbers() throws {
+        var row = Self.session()
+        (row.drops, row.dropsInCall, row.dropsInBackground, row.audioInterruptions, row.serverRestarts) = (50, 50, 50, 50, 50)
+        let body = try Stats.body([.session(row), .day(Self.dayRow())])
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        for item in try XCTUnwrap(object["rows"] as? [[String: Any]]) {
+            for (key, value) in item {
+                XCTAssertTrue(Self.allowedKeys.contains(key), key)
+                if let text = value as? String {
+                    XCTAssertTrue(Self.knownWords[key]?.contains(text) == true, "\(key): \(text)")
+                } else {
+                    let number = try XCTUnwrap(value as? NSNumber, key)
+                    XCTAssertTrue(number.doubleValue <= (key == "ios_major" ? 40 : 50) && number.doubleValue >= 0, "\(key): \(number)")
+                }
+            }
+        }
+    }
+
+    static let knownWords: [String: Set<String>] = [
+        "type": ["session", "day"], "day": ["2026-10-17"], "app_version": ["1.17.0"], "iphone_family": ["iPhone17"],
+        "length": Set(StatsSession.Length.allCases.map(\.rawValue)),
+        "end_reason": ["hotspot_off", "idle", "low_battery", "by_you", "unplugged", "ios_ended", "unknown"],
+        "devices_peak": ["0", "1", "2", "3-5", "6+"], "devices_set_up": ["0", "1", "2", "3-5", "6+"],
+        "tcp_failed_share": ["none", "lt1", "1-10", "gt10"],
+        "dns": ["cloudflare", "cloudflare_malware", "quad9", "adguard", "controld", "other"],
+        "data": ["lt1g", "1-10g", "10-50g", "gt50g"],
+        "days_until_expiry": ["0-1", "2-3", "4-7", "gt7", "unknown"],
+    ]
+
+    func testAnEndReasonSaysWhatTheServerTakes() {
+        XCTAssertEqual(Set(StatsSession.EndReason.allCases.map(\.rawValue)), Self.knownWords["end_reason"])
+    }
+
+    func testSessionAndDayRowsSayWhatTheyHold() {
+        XCTAssertEqual(StatsRow.session(Self.session()).title(now: Self.now), "Sharing session, today")
+        XCTAssertEqual(StatsRow.session(Self.session()).summary, "30 min to 2 h · 2 devices · stopped: hotspot off · 2 drops · DNS: Cloudflare")
+        var one = Self.session()
+        (one.devicesPeak, one.drops, one.endReason, one.dns) = (.one, 1, .iosEnded, .controlD)
+        XCTAssertEqual(StatsRow.session(one).summary, "30 min to 2 h · 1 device · stopped: iOS ended it · 1 drop · DNS: Control D")
+        XCTAssertEqual(StatsRow.day(Self.dayRow(day: "2026-10-16")).title(now: Self.now), "Day row, yesterday")
+        XCTAssertEqual(StatsRow.day(Self.dayRow()).summary, "Tether 1.17.0 · iOS 26 · iPhone17 · 3 to 5 devices set up")
+        var alone = Self.dayRow()
+        alone.devicesSetUp = .one
+        XCTAssertEqual(StatsRow.day(alone).summary, "Tether 1.17.0 · iOS 26 · iPhone17 · 1 device set up")
+    }
+
     // MARK: Nothing else gets in (#430's done-when)
 
     static let allowedKeys: Set<String> = [
@@ -237,6 +382,9 @@ final class StatsTests: XCTestCase {
         "illegal_instruction", "task_assertion_timeout",
         "callStackPerThread", "callStacks", "threadAttributed", "callStackRootFrames", "binaryName", "binaryUUID",
         "offsetIntoBinaryTextSegment", "sampleCount", "subFrames",
+        "length", "end_reason", "devices_peak", "drops", "drops_in_call", "drops_in_background", "audio_interruptions",
+        "keepalive_failed", "server_restarts", "handshakes_rejected", "tcp_failed_share", "udp_send_failed", "proxy_used",
+        "ipv6_only", "vpn_rule", "dns", "data", "devices_set_up", "days_until_expiry",
     ]
 
     static let hostile = ["10.0.0.7", "172.20.10.2", "192.168.1.1:51820", "fe80::1", "2001:db8::7", "::ffff:10.0.0.1",

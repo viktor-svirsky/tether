@@ -54,6 +54,7 @@ final class FakeServer: WireGuardServing {
     /// The Diagnostics screen's counters, reported only while running, as the real server's start
     /// from zero with each run. With no `listening` set, it listens where the last start said.
     var diagnostics = ServerDiagnostics()
+    var onRunEnd: (@MainActor (StatsServerCounts) -> Void)?
     private var listening: [String] = []
     /// The addresses of each start, comma-separated.
     private(set) var starts: [String] = []
@@ -87,9 +88,11 @@ final class FakeServer: WireGuardServing {
     }
 
     func stop() {
+        let ended = running
         if running { stops += 1 }
         running = false
         page = []
+        if ended { onRunEnd?(.init(diagnostics)) }
     }
 
     func setPage(_ hosts: [String]) {
@@ -309,6 +312,8 @@ final class FakeSound: KeepAliveSound {
         defer { interruptedSinceTaken = false }
         return interrupted || interruptedSinceTaken
     }
+    var counts = SoundCounts()
+    var onGaveUp: (@MainActor () -> Void)?
     func start() { playing = true }
     func stop() { playing = false }
 }

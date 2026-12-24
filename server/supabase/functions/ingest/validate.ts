@@ -53,6 +53,28 @@ const diagnosticKeys = new Set([
 ]);
 const exitsKeys = new Set(["type", "day", "app_version", "ios_major", "iphone_family", "background", "foreground"]);
 
+// A session's and a day row's words, counts and yes-or-noes. The app sends every one of them, so a
+// row is these keys and its source's, no more and no fewer.
+const deviceCounts = new Set(["0", "1", "2", "3-5", "6+"]);
+const sessionWords = {
+  length: new Set(["lt5m", "5-30m", "30m-2h", "2-6h", "gt6h"]),
+  end_reason: new Set(["hotspot_off", "idle", "low_battery", "unplugged", "by_you", "ios_ended", "crash", "unknown"]),
+  devices_peak: deviceCounts,
+  tcp_failed_share: new Set(["none", "lt1", "1-10", "gt10"]),
+  dns: new Set(["cloudflare", "cloudflare_malware", "quad9", "adguard", "controld", "other"]),
+  data: new Set(["lt1g", "1-10g", "10-50g", "gt50g"]),
+};
+const sessionCounts = ["drops", "drops_in_call", "drops_in_background", "audio_interruptions", "server_restarts"] as const;
+const sessionFlags = ["keepalive_failed", "handshakes_rejected", "udp_send_failed", "proxy_used", "ipv6_only", "vpn_rule"] as const;
+const dayWords = {
+  devices_set_up: deviceCounts,
+  days_until_expiry: new Set(["0-1", "2-3", "4-7", "gt7", "unknown"]),
+};
+export const maxSessionCount = 50;
+const sourceKeys = ["type", "day", "app_version", "ios_major", "iphone_family"];
+const sessionKeys = new Set([...sourceKeys, ...Object.keys(sessionWords), ...sessionCounts, ...sessionFlags]);
+const dayKeys = new Set([...sourceKeys, ...Object.keys(dayWords)]);
+
 export type Frame = {
   binaryName?: string;
   binaryUUID?: string;
@@ -86,7 +108,15 @@ export type DailyExits = {
   background: Record<string, number>;
   foreground: Record<string, number>;
 };
-export type Row = Diagnostic | DailyExits;
+type Source = { day: string; app_version: string; ios_major: number; iphone_family: string };
+export type Session =
+  & Source
+  & { type: "session" }
+  & Record<keyof typeof sessionWords, string>
+  & Record<(typeof sessionCounts)[number], number>
+  & Record<(typeof sessionFlags)[number], boolean>;
+export type Day = Source & { type: "day" } & Record<keyof typeof dayWords, string>;
+export type Row = Diagnostic | DailyExits | Session | Day;
 
 type Json = Record<string, unknown>;
 
@@ -172,7 +202,36 @@ export function validateRow(value: unknown, today: Date): Row | null {
     if (background === null || foreground === null) return null;
     return { type: "daily_exits", ...base, background, foreground };
   }
+  if (value.type === "session") {
+    const said = exactKeys(value, sessionKeys) ? words(value, sessionWords) : null;
+    if (said === null) return null;
+    if (!sessionCounts.every((key) => isInt(value[key], 0, maxSessionCount))) return null;
+    if (!sessionFlags.every((key) => typeof value[key] === "boolean")) return null;
+    const drops = value.drops as number;
+    if ((value.drops_in_call as number) > drops || (value.drops_in_background as number) > drops) return null;
+    const rest = Object.fromEntries([...sessionCounts, ...sessionFlags].map((key) => [key, value[key]]));
+    return { type: "session", ...base, ...said, ...rest } as Session;
+  }
+  if (value.type === "day") {
+    const said = exactKeys(value, dayKeys) ? words(value, dayWords) : null;
+    return said === null ? null : { type: "day", ...base, ...said };
+  }
   return null;
+}
+
+function exactKeys(row: Json, keys: Set<string>): boolean {
+  return Object.keys(row).length === keys.size && sameKeys(row, keys);
+}
+
+/// The row's words, when each is one of its key's.
+function words<Key extends string>(row: Json, allowed: Record<Key, Set<string>>): Record<Key, string> | null {
+  const result: Record<string, string> = {};
+  for (const [key, set] of Object.entries<Set<string>>(allowed)) {
+    const word = row[key];
+    if (typeof word !== "string" || !set.has(word)) return null;
+    result[key] = word;
+  }
+  return result as Record<Key, string>;
 }
 
 function counts(value: unknown, keys: readonly string[]): Record<string, number> | null {

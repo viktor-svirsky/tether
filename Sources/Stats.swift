@@ -13,6 +13,15 @@ enum Stats {
     static let onKey = "stats.on"
     /// Home's note was on screen once. Nothing is sent before (#431).
     static let noteShownKey = "stats.noteShown"
+    /// The same for the note that tells of session summaries and daily rows: nothing about sharing is
+    /// recorded before. A key of its own, so an update shows the note again to who saw the old one.
+    static let sharingNoteShownKey = "stats.sharingNoteShown"
+    /// That note was answered: Got it, or Turn off.
+    static let sharingNoteDismissedKey = "stats.sharingNoteDismissed"
+    /// The UTC days a daily row was recorded for, the last 31, kept while stats are off too.
+    static let dayRowsKey = "stats.dayRows"
+    /// `staleQueueKey`'s like for `StatsRecorder`'s file.
+    static let staleSessionKey = "stats.staleSession"
     /// When the last batch went, and how many rows it had.
     static let lastSentKey = "stats.lastSent"
     static let lastSentRowsKey = "stats.lastSentRows"
@@ -115,7 +124,7 @@ struct StatsDelivery: Sendable {
 }
 
 /// What every row says about where it's from: the version, the iOS major and the iPhone family.
-struct StatsSource: Equatable, Sendable {
+struct StatsSource: Codable, Equatable, Sendable {
     var appVersion: String
     var iosMajor: Int
     var iphoneFamily: String
@@ -131,10 +140,13 @@ struct StatsSource: Equatable, Sendable {
     var isValid: Bool { Stats.isVersion(appVersion) && (26...40).contains(iosMajor) && Stats.isFamily(iphoneFamily) }
 }
 
-/// A row waiting to be sent: a MetricKit diagnostic, or a day's exits. Encoded flat, with `type`.
+/// A row waiting to be sent: a MetricKit diagnostic, a day's exits, a sharing session, or the row
+/// for a day Tether ran. Encoded flat, with `type`.
 enum StatsRow: Codable, Equatable, Sendable {
     case diagnostic(StatsDiagnostic)
     case dailyExits(StatsDailyExits)
+    case session(StatsSession)
+    case day(StatsDay)
 
     private enum TypeKey: String, CodingKey { case type }
 
@@ -147,6 +159,12 @@ enum StatsRow: Codable, Equatable, Sendable {
         case let .dailyExits(row):
             try container.encode("daily_exits", forKey: .type)
             try row.encode(to: encoder)
+        case let .session(row):
+            try container.encode("session", forKey: .type)
+            try row.encode(to: encoder)
+        case let .day(row):
+            try container.encode("day", forKey: .type)
+            try row.encode(to: encoder)
         }
     }
 
@@ -155,8 +173,18 @@ enum StatsRow: Codable, Equatable, Sendable {
         switch try container.decode(String.self, forKey: .type) {
         case "diagnostic": self = try .diagnostic(StatsDiagnostic(from: decoder))
         case "daily_exits": self = try .dailyExits(StatsDailyExits(from: decoder))
+        case "session": self = try .session(StatsSession(from: decoder))
+        case "day": self = try .day(StatsDay(from: decoder))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "unknown row type \(other)")
+        }
+    }
+
+    /// About sharing or a day Tether ran, which only Home's later note tells of.
+    var needsSharingNote: Bool {
+        switch self {
+        case .session, .day: true
+        case .diagnostic, .dailyExits: false
         }
     }
 
@@ -164,6 +192,8 @@ enum StatsRow: Codable, Equatable, Sendable {
         switch self {
         case let .diagnostic(row): row.day
         case let .dailyExits(row): row.day
+        case let .session(row): row.day
+        case let .day(row): row.day
         }
     }
 
@@ -172,6 +202,8 @@ enum StatsRow: Codable, Equatable, Sendable {
         switch self {
         case let .diagnostic(row): row.isValid
         case let .dailyExits(row): row.isValid
+        case let .session(row): row.isValid
+        case let .day(row): row.isValid
         }
     }
 }
@@ -512,6 +544,8 @@ extension StatsRow {
         switch self {
         case let .diagnostic(row): "\(row.kind.word), \(Self.when(row.day, now: now))"
         case let .dailyExits(row): "Day's exits, \(Self.when(row.day, now: now))"
+        case let .session(row): "Sharing session, \(Self.when(row.day, now: now))"
+        case let .day(row): "Day row, \(Self.when(row.day, now: now))"
         }
     }
 
@@ -526,6 +560,12 @@ extension StatsRow {
             let unexpected = row.background.unexpected + row.foreground.unexpected
             return ["Tether \(row.appVersion)", "iOS \(row.iosMajor)", row.iphoneFamily,
                     "\(exits) \(exits == 1 ? "exit" : "exits"), \(unexpected) unexpected"].joined(separator: " · ")
+        case let .session(row):
+            return [row.length.words, row.devicesPeak.words, "stopped: \(row.endReason.words)",
+                    "\(row.drops) \(row.drops == 1 ? "drop" : "drops")", "DNS: \(row.dns.words)"].joined(separator: " · ")
+        case let .day(row):
+            return ["Tether \(row.appVersion)", "iOS \(row.iosMajor)", row.iphoneFamily,
+                    "\(row.devicesSetUp.words) set up"].joined(separator: " · ")
         }
     }
 

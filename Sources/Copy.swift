@@ -79,9 +79,9 @@ enum Copy {
     static let restoreDevicesChanged = "The devices here changed. Check the list, then tap Restore again."
 
     /// Anonymous stats (#430, #431): Home's note, the switch in Settings, and the Stats screen.
-    static let statsNote = "Tether sends anonymous stats, like crashes and how sharing went, to get more stable. Never addresses, sites or device names."
+    static let statsNote = "Tether sends anonymous stats, like crashes, how sharing went and a daily “Tether ran” row, to get more stable. Never addresses, sites or device names."
     static let statsSetting = "Share anonymous stats"
-    static let statsSettingNote = "Crashes and how sharing went. Never addresses, sites or device names."
+    static let statsSettingNote = "Crashes, how sharing went and a daily “Tether ran” row. Never addresses, sites or device names."
     static let statsWhatsSent = "What's sent"
     static let statsTurnOff = "Turn off"
     static let statsTitle = "Stats"
@@ -95,9 +95,9 @@ enum Copy {
     static let statsNeverSent = "Never sent"
     static let statsNever = "Addresses, ports or hostnames, sites, what your devices send, device names, keys, configs, any ID of your iPhone or of you, exact times, location, your carrier."
     static let statsWhereTitle = "Where it goes"
-    static let statsWhere = "To Tether's own database on Supabase. The server keeps no address, but Supabase keeps it in its request logs for a while. Diagnostic reports (crashes, hangs, slow launches and the like) are deleted after 90 days, and the daily counts of how Tether stopped after 180. Each batch goes with a random code of its own, so a batch sent again after its answer was lost is kept once; the server keeps only a scrambled form of the code, apart from the reports, for 17 days."
+    static let statsWhere = "To Tether's own database on Supabase. The server keeps no address, but Supabase keeps it in its request logs for a while. Diagnostic reports (crashes, hangs, slow launches and the like) are deleted after 90 days; sharing summaries, the daily “Tether ran” rows and the daily counts of how Tether stopped after 180. Each batch goes with a random code of its own, so a batch sent again after its answer was lost is kept once; the server keeps only a scrambled form of the code, apart from the reports, for 17 days."
     /// Under Where it goes in a build that has nowhere to send, like one built from source.
     static let statsNowhere = "This build has nowhere to send them, so nothing leaves the iPhone."
     /// The sentence the Help section's (i) gains.
-    static let statsHelp = "Anonymous stats help make Tether more stable. What's sent shows each one."
+    static let statsHelp = "Anonymous stats help make Tether more stable. What's sent shows what's waiting to go."
 }

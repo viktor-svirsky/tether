@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { type Deps, makeHandler } from "./handler.ts";
+import { backgroundKeys, foregroundKeys } from "./validate.ts";
+import fixture from "./testdata/rows.json" with { type: "json" };
 
 const env = {
   url: "https://example.supabase.co",
@@ -9,7 +11,7 @@ const env = {
 
 const row = { type: "diagnostic", day: "2026-10-17", app_version: "1.15", ios_major: 26, iphone_family: "iPhone17", kind: "launch" };
 
-function setup(answer: () => Response = () => Response.json({ inserted: 1, refused: 0, capped: 0 })) {
+function setup(answer: () => Response = () => Response.json({ inserted: 1, refused: 0, capped: 0 }), now = "2026-10-17T12:00:00Z") {
   const calls: { url: string; init: RequestInit }[] = [];
   const lines: string[] = [];
   const deps: Deps = {
@@ -18,7 +20,7 @@ function setup(answer: () => Response = () => Response.json({ inserted: 1, refus
       calls.push({ url, init });
       return Promise.resolve(answer());
     }) as typeof fetch,
-    now: () => new Date("2026-10-17T12:00:00Z"),
+    now: () => new Date(now),
     log: (line) => lines.push(line),
   };
   return { handle: makeHandler(deps), calls, lines };
@@ -205,4 +207,22 @@ Deno.test("a batch the database already has is answered as taken, so the app del
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { inserted: 0, refused: 1, capped: 0, repeated: 2 });
   assert.deepEqual(lines, ["ingest: 0 in, 1 refused, 0 over the day's cap, 2 already in"]);
+});
+
+Deno.test("a batch of all four kinds goes to the database as it came", async () => {
+  const { handle, calls } = setup(() => Response.json({ inserted: 4, refused: 0, capped: 0, repeated: 0 }), "2026-12-24T12:00:00Z");
+  const source = { day: "2026-12-20", app_version: "1.17.0", ios_major: 26, iphone_family: "iPhone17" };
+  const exits = {
+    type: "daily_exits",
+    ...source,
+    background: Object.fromEntries(backgroundKeys.map((key) => [key, 0])),
+    foreground: Object.fromEntries(foregroundKeys.map((key) => [key, 0])),
+  };
+  const crash = { type: "diagnostic", ...source, kind: "launch" };
+  const response = await handle(post({ rows: [...fixture.rows, exits, crash, { ...fixture.rows[0], device: "x" }] }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { inserted: 4, refused: 1, capped: 0, repeated: 0 });
+  const sent = JSON.parse(String(calls[0].init.body)).batch;
+  assert.deepEqual(sent.slice(0, 3), [...fixture.rows, exits]);
+  assert.equal(sent.length, 4);
 });

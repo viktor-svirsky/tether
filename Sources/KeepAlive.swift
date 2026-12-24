@@ -39,6 +39,14 @@ final class KeepAlive {
         return interrupted || interruptedSinceTaken
     }
 
+    private(set) var counts = SoundCounts()
+    var onGaveUp: (@MainActor () -> Void)?
+
+    private func gaveUp() {
+        counts.gaveUp += 1
+        onGaveUp?()
+    }
+
     func start() {
         if player?.isPlaying == true {
             interrupted = false // it plays again, by itself after the interruption, say
@@ -112,6 +120,7 @@ final class KeepAlive {
             log("a call, Siri or an alarm interrupted the keep-alive sound (reason \(reason))")
             interrupted = true
             interruptedSinceTaken = true
+            counts.interruptions += 1
             restart(after: .interruptionBegan)
         case .ended:
             let options = AVAudioSession.InterruptionOptions(rawValue: options ?? 0)
@@ -128,6 +137,7 @@ final class KeepAlive {
             player = nil
             start()
             log("media services back, keep-alive sound \(sounding ? "playing" : "silent")")
+            if !sounding { gaveUp() }
             stopHoldingOn()
         case nil: break
         }
@@ -145,11 +155,15 @@ final class KeepAlive {
         holdingOn = UIApplication.shared.beginBackgroundTask(withName: lost ? "Media services reset" : "Interruption") { [weak self] in
             if lost {
                 self?.log("media services still gone when the background time ran out")
-                // The dead player isn't nil and may still say it plays, which would stop the next
-                // watcher round from starting a new one.
-                self?.player = nil
+                // A watcher round may have started a new one since the last try. A silent one is
+                // dropped, or the next round would take it for a playing one.
+                if self?.sounding != true {
+                    self?.gaveUp()
+                    self?.player = nil
+                }
             } else {
                 self?.log("sound still silent when the background time ran out, waiting to be opened")
+                if self?.sounding == false { self?.gaveUp() }
             }
             self?.stopHoldingOn()
         }
@@ -158,7 +172,12 @@ final class KeepAlive {
         log(holdingOn == .invalid
             ? "\(cause)iOS gave no background time to wait for the sound"
             : "\(cause)holding on until the sound plays")
-        if holdingOn == .invalid { start() } else { startAgainWhileHoldingOn(holdingOn, after: event, tries: 1) }
+        if holdingOn == .invalid {
+            start()
+            if !sounding { gaveUp() }
+        } else {
+            startAgainWhileHoldingOn(holdingOn, after: event, tries: 1)
+        }
     }
 
     /// Tries once a second until the sound plays, or the background time `task` runs out, see

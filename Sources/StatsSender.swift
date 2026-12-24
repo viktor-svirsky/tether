@@ -38,6 +38,17 @@ enum StatsSendResult: Equatable {
     case notDue
 }
 
+/// What became of rows given to `StatsCenter.add`.
+enum StatsAddResult: Equatable {
+    /// On the file.
+    case stored
+    /// The file can't be written now: they're to be given again.
+    case retryLater
+    /// Never kept: stats off, not a row the server takes, from before stats were on, or too old or
+    /// too big for the queue.
+    case discarded
+}
+
 /// One POST to the ingest function.
 protocol StatsTransport: Sendable {
     /// The status code. `token` is the batch's, the same on every retry of it (#446).
@@ -45,7 +56,7 @@ protocol StatsTransport: Sendable {
 }
 
 /// URLSession, ephemeral: no cookies, no cache, no credentials kept. Only the key, the content type,
-/// the User-Agent and the batch's token go with the body.
+/// the User-Agent, the batch's token and a fixed language go with the body.
 struct URLSessionStatsTransport: StatsTransport, @unchecked Sendable {
     var configuration: URLSessionConfiguration = .ephemeral
 
@@ -81,6 +92,8 @@ struct URLSessionStatsTransport: StatsTransport, @unchecked Sendable {
         request.setValue(config.key, forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        // Or URLSession puts the iPhone's languages there.
+        request.setValue("en", forHTTPHeaderField: "Accept-Language")
         request.setValue(token, forHTTPHeaderField: "Idempotency-Key")
         return request
     }
@@ -122,6 +135,8 @@ final class StatsCenter {
     private let log: @MainActor (String) -> Void
     /// Called before anything the screens show changes.
     var willChange: (() -> Void)?
+    /// Called when the switch turns off, for what's kept beside the queue, see `StatsRecorder`.
+    var onOff: (() -> Void)?
 
     private(set) var rows: [StatsRow]
     private var sending: Task<StatsSendResult, Never>?
@@ -274,7 +289,7 @@ final class StatsCenter {
 
     /// Stats are off, but what was waiting couldn't be deleted yet: it's never read or sent, and each
     /// round tries again to delete it.
-    var deletePending: Bool { defaults.bool(forKey: Stats.staleQueueKey) }
+    var deletePending: Bool { defaults.bool(forKey: Stats.staleQueueKey) || defaults.bool(forKey: Stats.staleSessionKey) }
 
     /// Deletes the file, or marks it stale so it isn't read until it can be.
     private func clearQueue() {
@@ -308,9 +323,9 @@ final class StatsCenter {
     /// Rows past 14 days leave the screen and the file, before anything is sent.
     func expire(now: Date) {
         // Every row, since MetricKit can hand over an older report after a newer one.
-        let oldest = Stats.day(now.addingTimeInterval(-Double(StatsQueue.maxAgeDays) * 86_400))
+        let oldest = StatsQueue.oldestDay(now: now)
         // Off, a file that couldn't be deleted is tried again each round rather than left until a relaunch.
-        if !isOn, deletePending {
+        if !isOn, defaults.bool(forKey: Stats.staleQueueKey) {
             deleteStale()
             return
         }
@@ -435,6 +450,8 @@ final class StatsCenter {
         return owed > 0 ? owed : nil
     }
     var noteShown: Bool { defaults.bool(forKey: Stats.noteShownKey) }
+    var sharingNoteShown: Bool { defaults.bool(forKey: Stats.sharingNoteShownKey) }
+    var noteDismissed: Bool { defaults.bool(forKey: Stats.sharingNoteDismissedKey) }
     var lastSent: Date? { defaults.object(forKey: Stats.lastSentKey) as? Date }
     var lastSentRows: Int { defaults.integer(forKey: Stats.lastSentRowsKey) }
     var onSince: Date? { defaults.object(forKey: Stats.onSinceKey) as? Date }
@@ -461,14 +478,22 @@ final class StatsCenter {
             for key in [Stats.lastSentKey, Stats.lastSentRowsKey, Stats.nextSendKey, Stats.failuresKey, Stats.owedKey, Stats.onSinceKey] {
                 defaults.removeObject(forKey: key)
             }
+            onOff?()
         }
         log("stats \(on ? "on" : "off")")
     }
 
-    /// Home's note was on screen: from now on, rows can be sent.
+    /// Home's note was on screen: from now on, rows can be sent, and sharing recorded.
     func markNoteShown() {
-        guard !noteShown else { return }
+        guard !noteShown || !sharingNoteShown else { return }
         defaults.set(true, forKey: Stats.noteShownKey)
+        defaults.set(true, forKey: Stats.sharingNoteShownKey)
+    }
+
+    /// Got it or Turn off on the note. Answered is seen, however quickly.
+    func dismissNote() {
+        markNoteShown()
+        defaults.set(true, forKey: Stats.sharingNoteDismissedKey)
     }
 
     /// How long Home's note has to stay in sight to count as seen.
@@ -495,26 +520,32 @@ final class StatsCenter {
         markNoteShown()
     }
 
-    /// New rows, kept only while stats are on. `begin` is when the time the report covers began:
+    /// New rows, kept only while stats are on, in a build that has somewhere to send them: one from
+    /// source may be installed over a release, which would send what it left. `begin` is when the time the report covers began:
     /// rows about time before stats were last turned on are dropped, since some of it was off.
-    func add(_ new: [StatsRow], from begin: Date? = nil, now: Date = Date()) {
-        guard isOn, !new.isEmpty else { return }
+    @discardableResult
+    func add(_ new: [StatsRow], from begin: Date? = nil, now: Date = Date()) -> StatsAddResult {
+        guard isOn, config != nil, !new.isEmpty else { return .discarded }
         if let begin, let onSince, begin < onSince {
             log("stats: \(new.count) rows from before stats were on, dropped")
-            return
+            return .discarded
         }
+        // Before the file is touched: rows that would never be kept aren't ones to try again.
+        let oldest = StatsQueue.oldestDay(now: now)
+        let new = new.filter { $0.isValid && (sharingNoteShown || !$0.needsSharingNote) }
+        guard new.contains(where: { $0.day >= oldest }) else { return .discarded }
         willChange?()
         guard settle(now: now) else {
             log("stats: couldn't keep \(new.count) rows: the queue still owes a cleanup")
-            return
+            return .retryLater
         }
         let trim = sending == nil
         // Not onto a file that can't be read yet, since writing would leave only the new rows on it.
         guard let file = queue.read() else {
             log("stats: couldn't keep \(new.count) rows: the queue can't be read yet")
-            return
+            return .retryLater
         }
-        let untrimmed = file + new.filter(\.isValid)
+        let untrimmed = file + new
         let previous = trim ? trimPending(untrimmed, now: now) : defaults.string(forKey: Stats.pendingKey)
         do {
             rows = try queue.append(new, now: now, trim: trim)
@@ -522,7 +553,10 @@ final class StatsCenter {
         } catch {
             defaults.set(previous, forKey: Stats.pendingKey)
             log("stats: couldn't keep \(new.count) rows: \(error)")
+            return .retryLater
         }
+        // By what a trim keeps, also when it waits for a send to return.
+        return StatsQueue.kept(untrimmed, now: now).contains { $0 >= file.count } ? .stored : .discarded
     }
 
     /// The rows as the Stats screen lists them: by day, newest first, and on the same day the one that
@@ -548,14 +582,35 @@ final class StatsCenter {
 
     /// Whether a send may go now: on, somewhere to send, the note seen, rows waiting, and its time.
     func isDue(now: Date) -> Bool {
-        guard isOn, config != nil, noteShown, !rows.isEmpty, sending == nil, !unsettled, !expiryOwed, !unread else { return false }
+        guard isOn, config != nil, noteShown, !rows.isEmpty, sending == nil, !unsettled, !expiryOwed, !unread,
+              sharingNoteShown || !rows.contains(where: \.needsSharingNote) else { return false }
         guard let next = defaults.object(forKey: Stats.nextSendKey) as? Date else { return true }
         return now >= next
+    }
+
+    /// Rows about sharing or a day, on the file before their note was seen, are taken off before a
+    /// send: they're never sent, and the other rows don't wait behind them.
+    private func dropUndisclosed() {
+        guard isOn, config != nil, noteShown, !sharingNoteShown, sending == nil, !unsettled,
+              let file = queue.read(), file.contains(where: \.needsSharingNote) else { return }
+        // A request to be tried again keeps its token for the rows it still has, since the server may
+        // have taken it (#446). Marked before the file, as `trimPending` does.
+        let previous = defaults.string(forKey: Stats.pendingKey)
+        if let batch = pendingBatch(in: file) { setPending(batch.rows.filter { !$0.needsSharingNote }, token: batch.token) }
+        guard let kept = try? queue.drop(where: \.needsSharingNote) else {
+            defaults.set(previous, forKey: Stats.pendingKey)
+            return
+        }
+        willChange?()
+        rows = kept
+        if let owed = owedRows { setOwed(file.prefix(owed).filter { !$0.needsSharingNote }.count) }
+        log("stats: rows about sharing from before their note are off the queue")
     }
 
     /// From each watcher round: starts a send when one is due.
     func sendIfDue(now: Date = Date()) {
         expire(now: now)
+        dropUndisclosed()
         guard !starting, isDue(now: now) else { return }
         starting = true
         Task {
@@ -569,6 +624,7 @@ final class StatsCenter {
     @discardableResult
     func send(now: Date = Date()) async -> StatsSendResult {
         expire(now: now)
+        dropUndisclosed()
         guard isDue(now: now), let config else { return .notDue }
         let owed = owedOnScreen ?? rows.count
         // A batch tried again goes with its token, so the server, which keeps the token of a batch it
