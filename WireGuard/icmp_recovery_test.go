@@ -271,6 +271,8 @@ func TestAFailedRouteOrASilentHostKeepsThePingSocket(t *testing.T) {
 func TestALateSendErrorLeavesTheNewPingSocketOpen(t *testing.T) {
 	s, c := setup(t)
 	writing, release := make(chan struct{}), make(chan struct{})
+	letGo := sync.OnceFunc(func() { close(release) })
+	defer letGo() // or a failure below leaves Close waiting for the write
 	f := fakeSockets(s, func(n int, _ netip.Addr) error {
 		if n == 0 {
 			close(writing)
@@ -286,7 +288,7 @@ func TestALateSendErrorLeavesTheNewPingSocketOpen(t *testing.T) {
 	f.mu.Unlock()
 	first.Close() // the read fails, and the socket is opened again while the write is still on it
 	opensSockets(t, f, 2)
-	close(release)
+	letGo()
 	if _, err := pingFrom(c, remote, 1, []byte("after"), 5*time.Second); err != nil {
 		t.Fatal(err)
 	}
@@ -349,6 +351,31 @@ func TestEveryPingWriteHasADeadlineOfItsOwn(t *testing.T) {
 	defer f.mu.Unlock()
 	if f.unbounded != 0 || f.overlapped || f.writes != 60 {
 		t.Fatalf("%d of %d writes without a deadline within 1 s, one moved under a write: %v", f.unbounded, f.writes, f.overlapped)
+	}
+}
+
+// A carrier ping waits while a device's is written, and that wait isn't the carrier's round trip.
+func TestACarrierPingIsTimedFromItsOwnWrite(t *testing.T) {
+	s, c := setup(t)
+	s.carrierWait = 200 * time.Millisecond
+	writing := make(chan struct{})
+	first := sync.OnceFunc(func() {
+		close(writing)
+		time.Sleep(400 * time.Millisecond)
+	})
+	fakeSockets(s, func(_ int, to netip.Addr) error {
+		if to != cloudflare {
+			first()
+		}
+		return nil
+	})
+	pingAndForget(c, "slow")
+	<-writing
+	if _, err := s.ProbeCarrier(cloudflare, 1, 10*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if r := carried(t, s); r.Sent != 1 || r.Got != 1 || r.PingMs > 100 {
+		t.Fatalf("%+v, want one answered at once", r)
 	}
 }
 
