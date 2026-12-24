@@ -240,6 +240,46 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(queue.load(), [])
     }
 
+    /// Whether stats are on can't be read yet, as when the Keychain's copy is locked: nothing is kept
+    /// or sent, and what was waiting stays on the file until it's known.
+    func testNothingIsKeptOrSentUntilTheChoiceIsKnown() async throws {
+        try queue.append([StatsTests.crash()], now: now)
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", choiceKnown: false, transport: transport, now: now)
+        XCTAssertFalse(stats.isOn)
+        stats.markNoteShown()
+        stats.add([StatsTests.exits()], now: now)
+        let result = await stats.send(now: now)
+        XCTAssertEqual(result, .notDue)
+        XCTAssertEqual(transport.bodies.count, 0)
+        XCTAssertNil(stats.onSince)
+        XCTAssertEqual(queue.load(), [StatsTests.crash()])
+
+        stats.choiceIsKnown(now: now)
+        XCTAssertTrue(stats.isOn)
+        XCTAssertEqual(stats.onSince, now)
+        XCTAssertEqual(stats.rows, [StatsTests.crash()])
+    }
+
+    func testOffOnceTheChoiceIsKnownDeletesTheQueue() throws {
+        try queue.append([StatsTests.crash()], now: now)
+        let stats = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", choiceKnown: false, transport: FakeStatsTransport(), now: now)
+        defaults.set(false, forKey: Stats.onKey)
+        stats.choiceIsKnown(now: now)
+        XCTAssertFalse(stats.isOn)
+        XCTAssertEqual(queue.load(), [])
+    }
+
+    func testTheSwitchAnswersAChoiceThatIsntKnown() {
+        for on in [true, false] {
+            defaults.removeObject(forKey: Stats.onKey)
+            let stats = StatsCenter(defaults: defaults, queue: queue, config: config, appVersion: "1.15", choiceKnown: false, transport: FakeStatsTransport(), now: now)
+            stats.setOn(on, now: now)
+            XCTAssertEqual(stats.isOn, on)
+            XCTAssertEqual(defaults.object(forKey: Stats.onKey) as? Bool, on)
+        }
+    }
+
     // MARK: Sending
 
     func testNothingIsSentBeforeTheNoteWasSeen() async {
