@@ -98,6 +98,19 @@ final class UsageDaysTests: XCTestCase {
         }
     }
 
+    /// Too short for both and the gap, a bar is all in the colour of what there was more of.
+    func testAShortBarShowsWhatThereWasMoreOf() {
+        let bars = chart([("2026-11-07", t(100_000_000, 1)), ("2026-11-08", t(2, 1)), ("2026-11-09", t(1, 2)), ("2026-11-10", t(0, 10_000_000_000))])
+            .bars(in: CGSize(width: 310, height: 104))
+        for index in [27, 28] {
+            XCTAssertEqual(bars[index].up.height, UsageDays.leastHeight, accuracy: 0.001, "mostly up")
+            XCTAssertEqual(bars[index].up.maxY, 104, accuracy: 0.001)
+            XCTAssertEqual(bars[index].down, .zero)
+        }
+        XCTAssertEqual(bars[29].down.height, UsageDays.leastHeight, accuracy: 0.001, "mostly down")
+        XCTAssertEqual(bars[29].up, .zero)
+    }
+
     // MARK: The day picked
 
     func testATapPicksTheDayUnderIt() {
