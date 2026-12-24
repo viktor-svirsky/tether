@@ -55,8 +55,9 @@ jobs:
     # A throwaway Postgres for the migration and ingest_stats' tests. Its password never leaves the job.
     services:
       postgres:
-        # Docker's official image through Amazon's public mirror: Docker Hub rate-limits GitHub's runners (429s on 2026-12-16).
-        image: public.ecr.aws/docker/library/postgres:16
+        # Docker's official image through Google's mirror: Docker Hub rate-limits GitHub's runners (429s on
+        # 2026-12-16), and so does Amazon's mirror ("Data limit exceeded" on 2026-12-24).
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
         ports:
