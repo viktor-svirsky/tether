@@ -468,3 +468,22 @@ func TestClosingDuringAStuckPingWrite(t *testing.T) {
 		t.Fatalf("Close took %v during a stuck write", took)
 	}
 }
+
+// The carrier's ping waits for the device's, and Close for the carrier's series.
+func TestClosingWhileACarrierPingWaitsForAStuckWrite(t *testing.T) {
+	s, c := setup(t)
+	f := fakeSockets(s, func(int, netip.Addr) error { return errStuck })
+	pingAndForget(c, "x")
+	if !waitFor(5*time.Second, func() bool { return f.written() == 1 }) {
+		t.Fatal("no write")
+	}
+	if _, err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond) // for it to get to the lock
+	at := time.Now()
+	s.Close()
+	if took := time.Since(at); took > 500*time.Millisecond {
+		t.Fatalf("Close took %v with a carrier ping waiting", took)
+	}
+}
