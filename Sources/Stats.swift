@@ -47,11 +47,12 @@ enum Stats {
         text.range(of: #"^\d{1,3}\.\d{1,3}(\.\d{1,3})?$"#, options: .regularExpression) != nil
     }
 
-    /// The day a row is from, in UTC: nothing finer than the day is kept.
-    static func day(_ date: Date) -> String {
+    /// The day a row is from, in UTC: nothing finer than the day is kept. `UsageHistory` has its days in
+    /// the iPhone's time zone, and asks for one `days` later, or earlier.
+    static func day(_ date: Date, in timeZone: TimeZone = TimeZone(identifier: "UTC")!, adding days: Int = 0) -> String {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .month, .day], from: calendar.date(byAdding: .day, value: days, to: date) ?? date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 

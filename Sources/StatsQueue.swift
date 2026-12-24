@@ -127,19 +127,25 @@ struct StatsQueue {
             try delete()
             return
         }
-        // Not in the iPhone's backups: what's waiting stays on this iPhone, and goes once it's sent or
-        // turned off. The folder is left out first, which leaves out what's in it, so nothing is
-        // written when that fails. The file is left out too, after every write, since an atomic write
-        // is a new file; the folder already covers it, so a failure there doesn't fail the write.
+        try Self.write(Stats.body(rows), to: url)
+    }
+
+    /// Writes the file whole, readable after the first unlock. `UsageHistoryStore` writes its own with it.
+    static func write(_ data: Data, to url: URL) throws {
+        // Not in the iPhone's backups: it stays on this iPhone, and is gone once it's deleted here, as
+        // the queue is when it's sent or turned off. The folder is left out first, which leaves out
+        // what's in it, so nothing is written when that fails. The file is left out too, after every
+        // write, since an atomic write is a new file; the folder already covers it, so a failure there
+        // doesn't fail the write.
         var folder = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try folder.setResourceValues(values)
         #if os(iOS)
-        try Stats.body(rows).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         #else
-        try Stats.body(rows).write(to: url, options: .atomic)
+        try data.write(to: url, options: .atomic)
         #endif
         var file = url
         try? file.setResourceValues(values)

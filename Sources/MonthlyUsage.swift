@@ -127,8 +127,11 @@ struct MonthlyUsage: Codable, Equatable {
     /// A paused device keeps handshaking with nothing getting through, which isn't connecting. Its
     /// handshakes don't count, nor the last of them, which the server goes on reporting after Resume
     /// until the device handshakes again. Its data counts either way.
+    ///
+    /// Returns what it added for each device that used anything, for `UsageHistory` (#348).
+    @discardableResult
     mutating func record(_ counts: [UUID: TrafficTotals], handshakes: [UUID: Date] = [:], paused: Set<UUID> = [],
-                         at date: Date, calendar: Calendar) {
+                         at date: Date, calendar: Calendar) -> [UUID: TrafficTotals] {
         for (id, handshake) in handshakes {
             if paused.contains(id) {
                 pausedHandshakes[id] = handshake
@@ -138,12 +141,14 @@ struct MonthlyUsage: Codable, Equatable {
             }
         }
         let current = period(of: date, calendar: calendar).start
+        var all: [UUID: TrafficTotals] = [:]
         for (id, now) in counts {
             let before = seen[id] ?? TrafficTotals()
             seen[id] = now
             let startedOver = now.bytesUp < before.bytesUp || now.bytesDown < before.bytesDown
             let added = startedOver ? now : TrafficTotals(bytesUp: now.bytesUp - before.bytesUp, bytesDown: now.bytesDown - before.bytesDown)
             guard added != TrafficTotals() else { continue }
+            all[id] = added
             var device = devices[id] ?? Device(period: current, thisMonth: TrafficTotals(), lastMonth: TrafficTotals())
             if current == device.period {
                 device.thisMonth += added
@@ -156,6 +161,7 @@ struct MonthlyUsage: Codable, Equatable {
             }
             devices[id] = device
         }
+        return all
     }
 
     /// The device's counters start again from zero elsewhere: a new config gave it a new key and

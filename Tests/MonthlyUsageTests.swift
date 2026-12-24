@@ -31,6 +31,20 @@ final class MonthlyUsageTests: XCTestCase {
         XCTAssertEqual(usage.of(UUID(), at: date(2026, 11, 7), calendar: calendar), MonthlyUsage.Usage(), "never seen")
     }
 
+    /// What each read added goes to the history by day (#348): only devices that used something, in
+    /// full when the counters started over, and also where no period takes it.
+    func testEachReadSaysWhatItAdded() {
+        var usage = MonthlyUsage()
+        func added(_ counts: [UUID: TrafficTotals], _ at: Date) -> [UUID: TrafficTotals] { usage.record(counts, at: at, calendar: calendar) }
+        XCTAssertEqual(added([ipad: t(10, 100), mac: t(0, 0)], date(2026, 11, 5)), [ipad: t(10, 100)])
+        XCTAssertEqual(added([ipad: t(15, 100), mac: t(1, 1)], date(2026, 11, 5)), [ipad: t(5, 0), mac: t(1, 1)])
+        XCTAssertEqual(added([ipad: t(15, 100), mac: t(1, 1)], date(2026, 11, 5)), [:])
+        XCTAssertEqual(added([ipad: t(20, 3)], date(2026, 11, 5)), [ipad: t(20, 3)], "started over")
+        usage.newCounters(ipad)
+        XCTAssertEqual(added([ipad: t(30, 30)], date(2026, 11, 5)), [ipad: t(30, 30)], "a new config")
+        XCTAssertEqual(added([ipad: t(31, 31)], date(2026, 8, 5)), [ipad: t(1, 1)], "a clock set back months")
+    }
+
     /// Tether relaunched: the server's counters start from zero, so a read lower than the last one
     /// counts as all new.
     func testCountersThatStartOverCountInFull() {
