@@ -190,6 +190,7 @@ Sources/Model.swift          runs the session on timers and feeds the screens
 Sources/MainView.swift       the main screen; AddDeviceSheet.swift has the steps and the QR code, DevicesView.swift the device screen, ProxyView.swift the proxy's
 Sources/DeviceStatus.swift   what a device's row and screen say: Connected, Not connected or Paused (tested on the Mac)
 Sources/MonthlyUsage.swift   each device's data this month and last, and when it last connected, kept across relaunches (tested on the Mac)
+Sources/UsageHistory.swift   what each device used each day, kept for 400 days (tested on the Mac)
 Sources/ConfigPage.swift     the page on the hotspot that hands out the next device's config, and the proxy's PAC; ConfigPageServer.swift serves it
 Sources/Notices.swift        what to tell in a notification and when (tested on the Mac), and SettingsView.swift the Settings sheet
 Sources/Backup.swift         the encrypted backup file of the devices' keys and the settings (tested on the Mac), and BackupView.swift its two sheets

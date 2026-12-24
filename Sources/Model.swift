@@ -41,6 +41,8 @@
 //     StatsQueue.swift keeps the rows waiting, StatsSender.swift sends them once a day (both Foundation only),
 //     StatsMetricKit.swift turns MetricKit's reports into rows, and StatsView.swift is the Stats screen.
 //     StatsSession.swift has the session summary and daily rows, StatsRecorder.swift makes them (both Foundation only)
+//   MonthlyUsage.swift  each device's data this month and last; UsageHistory.swift has it by day, in a file
+//     (both Foundation only)
 //   DemoMode.swift      fake app state for the UI tests, Debug builds only
 //   Fakes.swift         the stand-in server, page and sound the tests and demos share, Debug builds only
 //   Shortcuts.swift     the Shortcuts actions; ShortcutReply.swift has what they say, Foundation only
@@ -502,7 +504,8 @@ final class Model: ObservableObject {
                        blockLocal: {
                            settleLocalNetworks(choices, secrets: secrets) // once the Keychain can be read
                            return !LocalNetworks.allowed(in: settings)
-                       }, usageDefaults: settings, noteDefaults: settings, settingsDefaults: settings,
+                       }, usageDefaults: settings, usageHistory: UsageHistoryStore(url: UsageHistoryStore.defaultURL, log: Self.append),
+                       noteDefaults: settings, settingsDefaults: settings,
                        resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append), hadIPv6: addressKeeper.hadIPv6,
                        cellular: { "\(Interfaces.cellular(in: Interfaces.addresses())), \(cellular.dataLine())" },
                        radio: { radio.dataRadio },

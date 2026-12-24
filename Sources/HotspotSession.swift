@@ -227,6 +227,8 @@ final class HotspotSession {
     private var blockedLocal: Bool?
     /// Where each device's data per month is saved, see `MonthlyUsage`. Nil keeps it in memory only.
     private let usageDefaults: UserDefaults?
+    /// What each device used each day (#348), fed from `monthlyUsage`'s reads, see `recordHistory`.
+    let usageHistory: UsageHistoryStore
     /// Where `lastStop` is saved. Nil keeps it in memory only.
     private let noteDefaults: UserDefaults?
     /// Where Settings saves its choices, which a restore writes (#372). In the app the same store as
@@ -242,6 +244,8 @@ final class HotspotSession {
     /// When it was last saved, and whether a read has changed it since.
     private var usageSavedAt: Date?
     private var usageUnsaved = false
+    /// What the ready device used, by its id, until it's listed, see `recordHistory`.
+    private var readyUsage: [WireGuardSetup.Peer.ID: TrafficTotals] = [:]
     /// When this run noted a restore applied, read one noted before, or last couldn't clear one, for
     /// `clearFinishedRestore`.
     private var restoreNotedAt: Date?
@@ -338,7 +342,8 @@ final class HotspotSession {
          battery: @escaping (_ monitor: Bool) -> LowBatteryStop.Battery = { _ in .unknown },
          dns: @escaping () -> DNSChoice.Upstream = { DNSChoice.defaultUpstream },
          blockLocal: @escaping () -> Bool = { false },
-         usageDefaults: UserDefaults? = nil, noteDefaults: UserDefaults? = nil, settingsDefaults: UserDefaults? = nil,
+         usageDefaults: UserDefaults? = nil, usageHistory: UsageHistoryStore = UsageHistoryStore(url: nil),
+         noteDefaults: UserDefaults? = nil, settingsDefaults: UserDefaults? = nil,
          calendar: Calendar = .autoupdatingCurrent, now: @escaping () -> Date = Date.init,
          resetDay: @escaping () -> ResetDay = { .default }, hostName: HostNamePublishing? = nil,
          hadIPv6: @escaping () -> Bool = { false }, cellular: @escaping @MainActor () -> String = { "" },
@@ -359,6 +364,7 @@ final class HotspotSession {
         self.battery = battery
         self.dns = dns
         self.usageDefaults = usageDefaults
+        self.usageHistory = usageHistory
         self.noteDefaults = noteDefaults
         self.settingsDefaults = settingsDefaults
         lastStop = noteDefaults.flatMap(LastStop.load)
@@ -427,6 +433,7 @@ final class HotspotSession {
         stopWhenIdle()
         stopAtLowBattery()
         clearFinishedRestore()
+        usageHistory.saveIfDue(at: now(), in: calendar.timeZone) // also with nothing new, for a save that failed
     }
 
     /// The hotspot interface exists only while Personal Hotspot is on. This starts WireGuard when
@@ -1563,13 +1570,15 @@ final class HotspotSession {
     }
 
     /// Drops the usage of devices the setup no longer has, and of `dropped`. Only from a setup that was
-    /// read: a locked Keychain lists no devices, and that isn't a removal.
+    /// read: a locked Keychain lists no devices, and that isn't a removal. The history by day keeps
+    /// them all, and hears of the names here.
     private func keepUsageOfSetup(dropping dropped: [UUID] = []) {
         guard devices.loaded else { return }
         let before = monthlyUsage
         let kept = Set(devices.setup.peers.map(\.id) + [devices.setup.ready?.id, devices.setup.proxy?.id].compactMap { $0 })
         monthlyUsage.keep(only: kept.subtracting(dropped))
         if monthlyUsage != before { usageUnsaved = true }
+        usageHistory.rename(Dictionary(devices.setup.peers.map { ($0.id, $0.name) }) { $1 })
     }
 
     /// Why the next code can't be saved: on screen in plain words, and each new reason, a Keychain
@@ -1896,7 +1905,7 @@ final class HotspotSession {
     private func countUsage(_ snap: ServerSnapshot) {
         recordUsage(snap, setup: devices.setup)
         checkLimits()
-        if usageSavedAt.map({ now().timeIntervalSince($0) >= 60 }) ?? true { saveUsage() }
+        if usageSavedAt.map({ now().timeIntervalSince($0) >= 60 }) ?? true { saveMonthlyUsage() }
     }
 
     /// Adds what the counters grew by, with `setup` mapping the snapshot's addresses to devices: the
@@ -1917,8 +1926,25 @@ final class HotspotSession {
         followResetDay()
         let before = monthlyUsage
         let now = self.now()
-        monthlyUsage.record(counts, handshakes: handshakes, paused: paused, at: now, calendar: calendar)
+        let added = monthlyUsage.record(counts, handshakes: handshakes, paused: paused, at: now, calendar: calendar)
         if monthlyUsage != before { usageUnsaved = true }
+        recordHistory(added, setup: setup, at: now)
+    }
+
+    /// Files what a read added under its day (#348), by the names in `setup`. The ready device's waits
+    /// until it's listed: before that it has no name, and one that takes a listed device's place is
+    /// counted again in full under that device's id, see `MonthlyUsage.newCounters`. A code nobody was
+    /// listed with takes its count with it, as in the month.
+    private func recordHistory(_ added: [WireGuardSetup.Peer.ID: TrafficTotals], setup: WireGuardSetup, at now: Date) {
+        var names: [WireGuardSetup.Peer.ID: String] = [:]
+        for peer in setup.peers { names[peer.id] = peer.name }
+        if let proxy = setup.proxy { names[proxy.id] = ProxyStatus.name }
+        var used = readyUsage
+        for (id, grown) in added { used[id, default: TrafficTotals()] += grown }
+        readyUsage = used.filter { $0.key == setup.ready?.id }
+        for (id, used) in used {
+            if let name = names[id] { usageHistory.add(used, to: id, name: name, at: now, in: calendar.timeZone) }
+        }
     }
 
     /// Each device's limit against what it used this month, after every read: at 90% it's told once,
@@ -1988,6 +2014,11 @@ final class HotspotSession {
 
     /// Also when sharing stops and when Tether leaves the screen, see `Model`.
     func saveUsage() {
+        usageHistory.save(at: now(), in: calendar.timeZone)
+        saveMonthlyUsage()
+    }
+
+    private func saveMonthlyUsage() {
         guard usageUnsaved, let usageDefaults else { return }
         monthlyUsage.save(to: usageDefaults)
         usageSavedAt = now()
