@@ -145,7 +145,7 @@ final class HotspotSession {
     }
     /// The last config that knocked but no longer works, read with every sample, see `showsStaleConfig`.
     private(set) var staleConfig: StaleConfig? { willSet { willChange() } }
-    /// Sharing stopped after a time with no device connected, from a widget, or at low battery, until
+    /// Sharing stopped after a time with no device connected, by a Stop, or at low battery, until
     /// Tether is opened or Start Tether runs.
     private(set) var idleStopped: IdleStopped? { willSet { willChange() } }
     /// The last stop, for a note on Home until "Got it" (H3). It outlives `idleStopped`, which opening
@@ -882,7 +882,7 @@ final class HotspotSession {
         return wireGuardPeers.filter { connected.contains($0.address) }
     }
 
-    /// Stop on a widget or in Control Center: stops sharing now, as the idle stop does, and stays
+    /// Stop on a widget, in Control Center or in Shortcuts: stops sharing now, as the idle stop does, and stays
     /// stopped with the hotspot on until Tether is opened or started again (`wake`). The sound stops,
     /// so iOS suspends Tether. Says whether it was sharing. Not while Tether is on screen, where
     /// nothing stops it but the hotspot, like the idle stop: opening it is what starts it again.
@@ -891,7 +891,7 @@ final class HotspotSession {
         if sceneActive { ignoreStop() }
         guard !sceneActive, idleStopped == nil else { return false }
         let was = running
-        log("stopped from a widget, until Tether is opened or started")
+        log("stopped by you (widget, Control Center or Shortcuts), until Tether is opened or started")
         stop(IdleStopped(at: now(), after: idleStopAfter(), byYou: true))
         return was
     }
