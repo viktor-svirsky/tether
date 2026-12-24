@@ -1477,8 +1477,9 @@ final class HotspotSession {
         return boundHosts.contains(host) ? nil : .oldAddress
     }
 
-    /// The config of Add a device's QR code and shared file, pointing at `deviceHost`. None while
-    /// there's no `deviceHost`, so no config is made that can't connect.
+    /// The config of Add a device's QR code for an iPhone or iPad and its file for a computer or
+    /// router, pointing at `deviceHost`. None while there's no `deviceHost`, so no config is made that
+    /// can't connect.
     ///
     /// Only for what the sheet shows: it records where the shown code points, for `claimReady`, from
     /// the sheet's body, each time it's drawn. Nothing on screen observes that record, so the body
@@ -1492,6 +1493,15 @@ final class HotspotSession {
             codeGiven = (ready.publicKey, host, false)
         }
         return wireGuardConfig(for: ready, host: host)
+    }
+
+    /// The config of Add a device's Android QR code and shared file: always 172.20.10.1. WireGuard for
+    /// Android was reported not to look the iPhone's name up (#65), and Android takes IPv4 on the
+    /// hotspot, also on a carrier that gives the iPhone IPv6 only. Not recorded for `claimReady`: the
+    /// device connects over IPv4, which saves 172.20.10.1 anyway, and showing this code must not mark
+    /// the other one mixed.
+    func androidConfig(for ready: WireGuardSetup.Ready) -> String {
+        devices.setup.clientConfig(for: ready, host: Hotspot.host)
     }
 
     /// A config that names the iPhone carries the IPv6 address Tether listens on too, as a comment, for

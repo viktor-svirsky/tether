@@ -324,7 +324,7 @@ final class Model: ObservableObject {
     var opensAddDevice: Bool { addDeviceOpensOn != nil }
     var addDeviceOpensOn: AddDeviceWay? {
         switch demo?.scenario {
-        case .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .replaceDevice: .wireGuard
+        case .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceNoAddress, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .replaceDevice: .wireGuard
         case .addDeviceProxy, .addDeviceProxyWorking, .addDeviceProxyOff: .proxy
         default: nil
         }
@@ -979,6 +979,10 @@ final class Model: ObservableObject {
 
     func wireGuardConfig(for ready: WireGuardSetup.Ready) -> String? {
         session.wireGuardConfig(for: ready)
+    }
+
+    func androidConfig(for ready: WireGuardSetup.Ready) -> String {
+        session.androidConfig(for: ready)
     }
 
     /// Continue on the screen before iOS asks: the check that makes it ask runs now.

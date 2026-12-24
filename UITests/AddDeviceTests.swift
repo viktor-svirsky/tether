@@ -87,11 +87,11 @@ final class AddDeviceTests: TetherUITestCase {
         XCTAssertEqual(value(of: element("add.step4")), "")
         XCTAssertTrue(text(containing: "In WireGuard, turn on the tunnel you just added. This ticks off by itself when it connects.").exists)
         XCTAssertEqual(label(of: "add.hotspotPath"), Copy.hotspotPath)
-        XCTAssertTrue(app.segmentedControls.buttons["Phone or tablet"].isSelected, "a phone or tablet first")
-        XCTAssertTrue(app.segmentedControls.buttons["Computer or router"].exists)
+        XCTAssertTrue(app.segmentedControls.buttons["iPhone, iPad"].isSelected, "an iPhone or iPad first")
+        XCTAssertTrue(app.segmentedControls.buttons["Android"].exists)
+        XCTAssertTrue(app.segmentedControls.buttons["Computer"].exists)
         XCTAssertEqual(element("add.qr").label, "QR code for the next device")
-        // The iOS app's wording and the Android app's (#171).
-        XCTAssertEqual(reveal(element("add.scan")).label, "In WireGuard, tap + and Create from QR code. On Android, tap + and Scan from QR code.")
+        XCTAssertEqual(reveal(element("add.scan")).label, "In WireGuard, tap + and Create from QR code.")
         // It stops working later (#29), and nothing else would say so (#91).
         XCTAssertEqual(reveal(element("add.codeWindow")).label, Self.windowNote)
         assertNowhere(element("add.address"), element("add.share"), element("add.result"), element("add.done"), element("add.joinFirst"))
@@ -102,7 +102,7 @@ final class AddDeviceTests: TetherUITestCase {
     func testAComputerOrRouterGetsTheAddressAndTheFile() {
         launch(.waiting)
         openAddDevice()
-        app.segmentedControls.buttons["Computer or router"].tap()
+        app.segmentedControls.buttons["Computer"].tap()
         XCTAssertEqual(label(of: "add.step3"), "Step 3 of 4, Get the file into WireGuard")
         XCTAssertEqual(reveal(element("add.laptop")).label, "Open this in the computer's browser while Tether is on screen:")
         let address = reveal(element("add.address"))
@@ -118,6 +118,66 @@ final class AddDeviceTests: TetherUITestCase {
         XCTAssertEqual(reveal(element("add.fileWindow")).label, Self.windowNote)
         assertNowhere(element("add.qr"), element("add.codeWindow"), element("add.macLabel"), element("add.addressMac"), element("add.ipv6"),
                       message: "172.20.10.1 is all there is on a usual carrier")
+    }
+
+    /// An Android phone or tablet has its own code and file, with its own app's words (#171).
+    func testAndroidGetsItsOwnCodeAndTheFile() throws {
+        launch(.waiting)
+        openAddDevice()
+        app.segmentedControls.buttons["Android"].tap()
+        waitForScanLine("In WireGuard, tap + and Scan from QR code.")
+        XCTAssertEqual(label(of: "add.step3"), "Step 3 of 4, Scan the code with WireGuard")
+        XCTAssertEqual(element("add.qr").label, "QR code for the next device")
+        XCTAssertTrue(reveal(element("add.share")).label.contains("Share the file"))
+        XCTAssertEqual(reveal(element("add.androidFile")).label, "Or send it the file, then in WireGuard tap + and Import from file or archive.")
+        XCTAssertEqual(reveal(element("add.codeWindow")).label, Self.windowNote)
+        assertNowhere(element("add.address"), element("add.airdrop"), element("add.router"), element("add.fileWindow"))
+        try audit(only: "add.")
+    }
+
+    /// Android's code has 172.20.10.1 where the others have the iPhone's IPv6 address. Read from the
+    /// screen, the way a camera reads it.
+    func testAndroidsCodeHasTheIPv4AddressOnAnIPv6Hotspot() throws {
+        launch(.addDeviceComputerIPv6)
+        let phone = app.segmentedControls.buttons["iPhone, iPad"]
+        XCTAssertTrue(phone.waitForExistence(timeout: 5))
+        reveal(phone).tap()
+        waitForScanLine("In WireGuard, tap + and Create from QR code.")
+        let others = try scannedCode()
+        XCTAssertTrue(others.contains("Endpoint = [2001:db8:9e74:4eaa:459:5cd0:7ec7:f792]:51820"), others)
+        reveal(app.segmentedControls.buttons["Android"]).tap()
+        waitForScanLine("In WireGuard, tap + and Scan from QR code.")
+        let android = try scannedCode()
+        XCTAssertTrue(android.contains("Endpoint = 172.20.10.1:51820"), android)
+    }
+
+    /// With nowhere to point an iPhone's code or a computer's file yet, the choice still shows, and
+    /// Android's code is there.
+    func testAndroidsCodeShowsBeforeTheOthersHaveAnAddress() throws {
+        launch(.addDeviceNoAddress)
+        XCTAssertEqual(reveal(element("add.joinFirst")).label, "It shows up here once the device is on the hotspot.")
+        assertNowhere(element("add.qr"), element("add.share"))
+        reveal(app.segmentedControls.buttons["Android"]).tap()
+        waitForScanLine("In WireGuard, tap + and Scan from QR code.")
+        let android = try scannedCode()
+        XCTAssertTrue(android.contains("Endpoint = 172.20.10.1:51820"), android)
+        assertNowhere(element("add.joinFirst"))
+    }
+
+    /// The scan line says which code shows: the one before it is gone once it has faded out.
+    private func waitForScanLine(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let lines = app.descendants(matching: .any).matching(identifier: "add.scan")
+        let shown = expectation(for: NSPredicate { _, _ in lines.count == 1 && lines.firstMatch.label == text }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 10), .completed, "no scan line \(text)", file: file, line: line)
+    }
+
+    private func scannedCode() throws -> String {
+        let code = reveal(element("add.qr"))
+        waitUntilStill(code)
+        let image = try XCTUnwrap(CIImage(image: code.screenshot().image))
+        let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
+        let read = (detector.features(in: image).first as? CIQRCodeFeature)?.messageString
+        return try XCTUnwrap(read, "no code read")
     }
 
     /// On a carrier that gives the iPhone IPv6 only, a Windows PC still takes IPv4 on the hotspot and
@@ -177,21 +237,28 @@ final class AddDeviceTests: TetherUITestCase {
         XCTAssertLessThan(abs(step1.frame.minX - install.frame.minX), 20, "the title starts at the card's edge, not after the mark")
         XCTAssertEqual(app.segmentedControls.count, 0)
         let phone = reveal(element("add.kind.phone"), maxSwipes: 30)
-        XCTAssertTrue(phone.isSelected, "a phone or tablet first")
-        XCTAssertEqual(phone.label, "Phone or tablet")
+        XCTAssertTrue(phone.isSelected, "an iPhone or iPad first")
+        XCTAssertEqual(phone.label, "iPhone or iPad")
         let window = app.windows.firstMatch.frame
         XCTAssertGreaterThan(phone.frame.width, window.width * 0.6, "full width")
         XCTAssertGreaterThan(phone.frame.height, 60, "it grows with the text")
+        let android = element("add.kind.android")
+        XCTAssertEqual(android.label, "Android")
+        XCTAssertFalse(android.isSelected)
+        XCTAssertGreaterThanOrEqual(android.frame.minY, phone.frame.maxY, "under it, not beside it")
         let computer = element("add.kind.computer")
         XCTAssertEqual(computer.label, "Computer or router")
         XCTAssertFalse(computer.isSelected)
-        XCTAssertGreaterThanOrEqual(computer.frame.minY, phone.frame.maxY, "under it, not beside it")
+        XCTAssertGreaterThanOrEqual(computer.frame.minY, android.frame.maxY, "under it, not beside it")
         // Scrolled here, so the audit leaves contrast out (see audit), and the selected button's white
         // text is read from the pixels once it's still, like the other filled buttons.
         try audit(types: structuralAudit, only: "add.kind")
         waitUntilStill(phone)
         let ratio = textContrast(of: phone)
-        XCTAssertGreaterThanOrEqual(ratio, 4.5, "Phone or tablet, selected: \(ratio):1")
+        XCTAssertGreaterThanOrEqual(ratio, 4.5, "iPhone or iPad, selected: \(ratio):1")
+        waitUntilStill(reveal(android, maxSwipes: 30))
+        android.tap()
+        XCTAssertTrue(reveal(element("add.share"), maxSwipes: 30).label.contains("Share the file"))
         waitUntilStill(reveal(computer, maxSwipes: 30)) // a tap while it still scrolls can miss
         computer.tap()
         let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: computer)

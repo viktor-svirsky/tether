@@ -51,6 +51,9 @@ enum DemoScenario: String, CaseIterable {
     /// Like `addDeviceComputer`, on a carrier that gives the iPhone IPv6 only: Tether listens on a
     /// documentation IPv6 address, so the page's address is IPv6 and the sheet says a computer needs it.
     case addDeviceComputerIPv6
+    /// Like `addDeviceScreen`, on a carrier that gives the iPhone IPv6 only with the hotspot off and no
+    /// name, so there's nowhere to point an iPhone's code or a computer's file: only Android's shows.
+    case addDeviceNoAddress
     /// Like `sharing`, opened on the Add a device sheet as if the Windows PC had just downloaded
     /// the code: its tunnel isn't on yet.
     case addDeviceWaiting
@@ -180,7 +183,7 @@ struct DemoState {
 
     init(_ scenario: DemoScenario) {
         self.scenario = scenario
-        guard ![.waiting, .wireGuardLockedWaiting, .localNetworkIntro].contains(scenario) else {
+        guard ![.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .addDeviceNoAddress].contains(scenario) else {
             running = false
             return
         }
@@ -269,7 +272,7 @@ struct DemoState {
     private static let proxyOn: [DemoScenario] = [.proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking]
 
     /// A carrier that gives the iPhone IPv6 only: Tether listens on a documentation IPv6 address too.
-    private var ipv6Only: Bool { [.addDeviceComputerIPv6, .proxyIPv6, .nameNotAnswered].contains(scenario) }
+    private var ipv6Only: Bool { [.addDeviceComputerIPv6, .addDeviceNoAddress, .proxyIPv6, .nameNotAnswered].contains(scenario) }
 
     /// When this build stops opening: two days on for `expiring` and `manyWarnings`, installed five
     /// days ago, never for the others.
@@ -381,6 +384,7 @@ struct DemoState {
         let lowBattery = scenario == .manyWarnings
         let session = HotspotSession(devices: WireGuardDevices(secrets: secrets()), server: server, keepAlive: FakeSound(),
                                      page: page, sceneActive: true, hotspotAddress: { address },
+                                     carrierIPv6Only: { [scenario] in scenario == .addDeviceNoAddress },
                                      lowBatteryStop: { lowBattery ? .twenty : .never },
                                      battery: { _ in lowBattery ? LowBatteryStop.Battery(percent: 15, charging: false) : .unknown },
                                      dns: { DNSChoice.upstream(in: UserDefaults(suiteName: Self.settingsSuite)!) },
