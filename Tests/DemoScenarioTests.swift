@@ -7,7 +7,7 @@ import XCTest
 /// from the demo in Model.init, and the UI tests check those screens.
 @MainActor
 final class DemoScenarioTests: XCTestCase {
-    private let waiting: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro]
+    private let waiting: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .addDeviceNoAddress]
     /// The list shows both states: the iPad connected, the Windows PC not.
     private let iPadConnected: Set<DemoScenario> = [.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying,
                                                     .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig,
@@ -15,7 +15,7 @@ final class DemoScenarioTests: XCTestCase {
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
                                                     .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats]
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
-                                              .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceConnects]
+                                              .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceNoAddress, .addDeviceConnects]
 
     /// Only its own demo has a device on the hotspot that isn't using Tether. The iPad answers the
     /// knock too, from where its handshake comes, so it isn't listed (#109).
@@ -109,6 +109,13 @@ final class DemoScenarioTests: XCTestCase {
     func testOnlyTheStaleConfigDemosShowOne() {
         for scenario in DemoScenario.allCases {
             XCTAssertEqual(DemoState(scenario).makeSession().showsStaleConfig, [.staleConfig, .manyWarnings].contains(scenario), "\(scenario)")
+        }
+    }
+
+    /// Its demo has nowhere to point the iPhone's code, which is what the sheet shows it for.
+    func testOnlyTheNoAddressDemoHasNoDeviceHost() {
+        for scenario in DemoScenario.allCases {
+            XCTAssertEqual(DemoState(scenario).makeSession().deviceHost == nil, scenario == .addDeviceNoAddress, "\(scenario)")
         }
     }
 
