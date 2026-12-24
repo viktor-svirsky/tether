@@ -65,7 +65,7 @@ Other ways to install (Feather, a paid certificate, building it on a Mac) are in
 
 1. Turn on Personal Hotspot, open Tether and tap **Add a device**.
 2. On the other device, install the free WireGuard app and join the hotspot.
-3. Give it the config. An iPad or phone scans the QR code. A laptop opens the address Add a device shows, usually `http://172.20.10.1`, and downloads the file.
+3. Give it the config. An iPad or iPhone scans the QR code. An Android phone or tablet has its own code, under Android. A laptop opens the address Add a device shows, usually `http://172.20.10.1`, and downloads the file.
 4. Turn the tunnel on. The device shows up in Tether as Connected.
 
 The code works while Add a device is open and for 10 minutes after. No WireGuard app on the device, but a proxy setting? Pick No, use the proxy in Add a device, and set the server and port it shows as the device's proxy. Travel routers, IPv6-only carriers and per-device settings are in the [guide](docs/GUIDE.md#connect-a-device).
