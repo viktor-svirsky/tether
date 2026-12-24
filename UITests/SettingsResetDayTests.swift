@@ -62,15 +62,15 @@ final class SettingsResetDayTests: TetherUITestCase {
     }
 
     /// On the 15th, a device's row and screen count since October 15, and the limit's words name
-    /// November 15. The screen passes the audit.
+    /// November 15. The iPad used 875 MB of its 3.12 GB on those days. The screen passes the audit.
     func testAnotherDaySaysSinceItOnTheDevice() throws {
         launch(.sharing, arguments: onThe15th)
         let ipad = reveal(element("device.iPad"))
-        XCTAssertTrue(ipad.label.contains("3.12 GB of 10 GB since Oct 15"), ipad.label)
+        XCTAssertTrue(ipad.label.contains("875 MB of 10 GB since Oct 15"), ipad.label)
         XCTAssertTrue(reveal(element("device.Windows PC")).label.contains("Nothing used since Oct 15"))
         openDevice("iPad")
         let meter = reveal(element("device.thisMonth")).label
-        XCTAssertTrue(meter.contains("3.12 GB of 10 GB since Oct 15") && meter.contains("Resets on November 15"), meter)
+        XCTAssertTrue(meter.contains("875 MB of 10 GB since Oct 15") && meter.contains("Resets on November 15"), meter)
         XCTAssertFalse(meter.contains("this month"), meter)
         let lastPeriod = reveal(element("device.lastMonth")).label
         XCTAssertTrue(lastPeriod.contains("Sep 15 to Oct 14") && !lastPeriod.contains("Last month"), lastPeriod)

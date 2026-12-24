@@ -1844,6 +1844,12 @@ final class HotspotSession {
         return monthlyUsage.of(id, at: now(), calendar: calendar)
     }
 
+    /// What the device used each day, for its chart (#348), saved or not. Nil while the history can't
+    /// be read, which isn't an empty one.
+    func usageDays(of id: WireGuardSetup.Peer.ID) -> UsageDays? {
+        usageHistory.history.map { UsageDays($0, of: id, at: now(), in: calendar.timeZone) }
+    }
+
     /// The device's last handshake, kept through restarts and relaunches (#73). Nil for never, and for
     /// a device that hasn't connected since the version that started keeping it.
     func lastConnected(of id: WireGuardSetup.Peer.ID) -> Date? { monthlyUsage.lastConnected(id) }

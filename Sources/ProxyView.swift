@@ -86,6 +86,7 @@ struct ProxyView: View {
                          resume: { model.resumeWireGuardDevice(proxy.id) })
             DeviceSpeedSection(history: model.deviceSpeed.history, shown: model.proxyOn && status.letsThrough, identifier: "proxy.speedHistory")
             usageSection
+            UsageDaysSection(days: model.usageDays(of: proxy.id), identifier: "proxy.days")
             Section {
                 serverRow(servers[0], label: "Server", copyLabel: "Copy the server", id: "proxy.server")
                 if servers.count > 1 {

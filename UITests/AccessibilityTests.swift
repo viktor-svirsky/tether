@@ -225,6 +225,25 @@ final class AccessibilityTests: TetherUITestCase {
         }
     }
 
+    /// The chart of a device's days (#348) in both appearances, and at the largest text size, where its
+    /// words go under one another and stay inside the card.
+    func testTheDaysChartPassesTheAuditAndFitsAtTheLargestTextSize() throws {
+        for (name, appearance, arguments) in [("light", XCUIDevice.Appearance.light, []), ("dark", .dark, []), ("largest text", .light, largestText)] {
+            XCUIDevice.shared.appearance = appearance
+            launch(.sharing, arguments: arguments)
+            reveal(element("device.iPad"), maxSwipes: 30).tap()
+            XCTAssertTrue(app.navigationBars["iPad"].waitForExistence(timeout: 5), name)
+            let chart = reveal(element("device.days"), maxSwipes: 30)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "Data per day, \(name)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            XCTAssertLessThanOrEqual(chart.frame.maxX, app.windows.firstMatch.frame.maxX - trailingInset, name)
+            try audit(only: "device.days")
+            app.terminate()
+        }
+    }
+
     func testLargeTextGrowsTheDeviceRows() {
         launch(.sharing)
         let normal = reveal(element("device.iPad")).frame.height
