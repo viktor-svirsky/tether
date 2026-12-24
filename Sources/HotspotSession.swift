@@ -396,8 +396,9 @@ final class HotspotSession {
         defer { followHostName() }
         checkSetup()
         // Before a start, which lets in what `serverSetup` says. Off screen with the switch off nothing
-        // hangs on it, and `Model` still hears of a change from NWPathMonitor, so the round skips it.
-        if !vpnRead || sceneActive || onlyThroughVPN() { checkVPN() }
+        // hangs on it, and `Model` still hears of a change from NWPathMonitor, so the round skips it,
+        // unless they're still kept out: the switch counts as on until the Keychain says, see `KeptChoices`.
+        if !vpnRead || sceneActive || blockedWithoutVPN || onlyThroughVPN() { checkVPN() }
         followAddWindow()
         let ipv6Only = carrierIPv6Only()
         if ipv6Only != onIPv6OnlyCarrier { onIPv6OnlyCarrier = ipv6Only }

@@ -30,6 +30,7 @@
 //   Notices.swift       what to tell in a notification and when, and asking for permission, Foundation only
 //   SettingsView.swift  the Settings sheet behind the ⋯ button, and the system's notification center;
 //     NotificationsView.swift is its Notifications screen
+//   KeptChoices.swift   three choices kept in the Keychain for an install that drops the settings, Foundation only
 //   LogFile.swift       the log Settings shares, as a file
 //   Backup.swift        the encrypted backup file of the devices' keys and the settings, Foundation only;
 //     BackupView.swift has Settings' Back up and Restore sheets
@@ -172,6 +173,7 @@ final class Model: ObservableObject {
     /// Off deletes what was waiting and stops MetricKit's reports, see `StatsCenter.setOn`.
     func setStatsOn(_ on: Bool) {
         stats.setOn(on)
+        choices.keep()
         if on { metricKit?.start() } else { metricKit?.stop() }
     }
 
@@ -261,6 +263,8 @@ final class Model: ObservableObject {
     @Published private(set) var offersNotifications = false
     /// Where Settings saves the notification switches and the idle stop. A demo launch has its own, emptied at launch.
     let settingsDefaults: UserDefaults
+    /// Puts back and keeps local networks, Only share through a VPN and stats, see `KeptChoices`.
+    private let choices: KeptChoices
     private var notifier: Notifier
     private var closedAlarm = ClosedAlarm()
     private let noticeCenter: NoticeCenter
@@ -350,30 +354,34 @@ final class Model: ObservableObject {
         #if DEBUG
         let demo = DemoState.fromLaunchArguments()
         let secrets: SecretStore = demo?.secrets() ?? KeychainSecrets()
+        let choiceSecrets: SecretStore = demo?.choiceSecrets() ?? KeychainSecrets(service: KeptChoices.service)
         settingsDefaults = demo?.settingsDefaults() ?? .standard
         noticeCenter = demo?.noticeCenter() ?? SystemNoticeCenter(log: Self.append)
         #else
         let secrets: SecretStore = KeychainSecrets()
+        let choiceSecrets: SecretStore = KeychainSecrets(service: KeptChoices.service)
         settingsDefaults = .standard
         noticeCenter = SystemNoticeCenter(log: Self.append)
         #endif
+        choices = KeptChoices(defaults: settingsDefaults, store: choiceSecrets, log: Self.append)
         notifier = Notifier(defaults: settingsDefaults)
         // Only a release build has somewhere to send, from release.yml (#431).
         try? FileManager.default.removeItem(at: StatsQueue.oldURL)
         #if DEBUG
         stats = StatsCenter(defaults: settingsDefaults, queue: demo?.statsQueue() ?? StatsQueue(url: StatsQueue.defaultURL),
-                            config: nil, appVersion: Self.shortVersion, now: demo != nil ? DemoScenario.now : Date(), log: Self.append)
+                            config: nil, appVersion: Self.shortVersion, choiceKnown: choices.statsKnown, now: demo != nil ? DemoScenario.now : Date(), log: Self.append)
         #else
         stats = StatsCenter(defaults: settingsDefaults, queue: StatsQueue(url: StatsQueue.defaultURL),
-                            config: StatsConfig(info: Bundle.main.infoDictionary), appVersion: Self.shortVersion, log: Self.append)
+                            config: StatsConfig(info: Bundle.main.infoDictionary), appVersion: Self.shortVersion, choiceKnown: choices.statsKnown, log: Self.append)
         #endif
-        Self.settleLocalNetworks(settingsDefaults, secrets: secrets) // before the session reads it (#230)
+        Self.settleLocalNetworks(choices, secrets: secrets) // before the session reads it (#230)
         poster = NoticePoster(center: noticeCenter)
         #if DEBUG
-        session = demo?.makeSession(log: Self.append) ?? Self.session(secrets: secrets, settings: settingsDefaults)
+        session = demo?.makeSession(log: Self.append) ?? Self.session(secrets: secrets, settings: settingsDefaults, choices: choices)
         #else
-        session = Self.session(secrets: secrets, settings: settingsDefaults)
+        session = Self.session(secrets: secrets, settings: settingsDefaults, choices: choices)
         #endif
+        choices.keep()
         session.willChange = { [weak self] in self?.objectWillChange.send() }
         stats.willChange = { [weak self] in self?.objectWillChange.send() }
         #if DEBUG
@@ -422,6 +430,7 @@ final class Model: ObservableObject {
         watcher = Task { [weak self] in
             while !Task.isCancelled {
                 self?.session.watch()
+                self?.followChoices()
                 Self.debugLog.takeSource() // the Go server's lines, also when Tether has nothing to say
                 self?.checkLocalNetworkWhenTheHotspotComesUp()
                 self?.publishWidgets()
@@ -439,9 +448,19 @@ final class Model: ObservableObject {
     }
 
     /// See `LocalNetworks.settle`. It does nothing once the setting is saved.
-    private static func settleLocalNetworks(_ settings: UserDefaults, secrets: SecretStore) {
-        LocalNetworks.settle(in: settings, introduced: UserDefaults.standard.bool(forKey: LocalNetworkIntro.key),
-                             savedSetup: { try secrets.load() })
+    private static func settleLocalNetworks(_ choices: KeptChoices, secrets: SecretStore) {
+        choices.settleLocalNetworks(introduced: UserDefaults.standard.bool(forKey: LocalNetworkIntro.key),
+                                    savedSetup: { try secrets.load() })
+    }
+
+    /// Each watcher round: stats begin once the Keychain says whether they're on, and a choice that
+    /// changed is copied there.
+    private func followChoices() {
+        if stats.waiting, choices.statsKnown {
+            stats.choiceIsKnown()
+            if stats.isOn { metricKit?.start() }
+        }
+        choices.keep()
     }
 
     /// What iOS says about the battery, for the low battery stop (#311). iOS reads nothing until
@@ -460,7 +479,7 @@ final class Model: ObservableObject {
     }
 
     /// The session with the real server, sound, page and hotspot.
-    private static func session(secrets: SecretStore, settings: UserDefaults) -> HotspotSession {
+    private static func session(secrets: SecretStore, settings: UserDefaults, choices: KeptChoices) -> HotspotSession {
         let addressKeeper = HotspotAddressKeeper(defaults: .standard)
         return HotspotSession(devices: WireGuardDevices(secrets: secrets), server: WireGuardServer(log: Self.append),
                        keepAlive: KeepAlive(log: Self.append), page: ConfigPageServer(),
@@ -472,14 +491,14 @@ final class Model: ObservableObject {
                        battery: { readBattery(monitor: $0) },
                        dns: { DNSChoice.upstream(in: settings) },
                        blockLocal: {
-                           settleLocalNetworks(settings, secrets: secrets) // once the Keychain can be read
+                           settleLocalNetworks(choices, secrets: secrets) // once the Keychain can be read
                            return !LocalNetworks.allowed(in: settings)
                        }, usageDefaults: settings, noteDefaults: settings, settingsDefaults: settings,
                        resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append), hadIPv6: addressKeeper.hadIPv6,
                        cellular: { "\(Interfaces.cellular(in: Interfaces.addresses())), \(cellular.dataLine())" },
                        radio: { radio.dataRadio },
                        internetVPN: { [noIPv6Route = Interfaces.IPv6NoRouteWatch()] in Interfaces.reading(nat64: WireGuardServer.nat64Prefix, noIPv6Route: noIPv6Route) }, vpnToward: { Interfaces.vpn(toward: $0) },
-                       onlyThroughVPN: { settings.bool(forKey: HotspotSession.onlyThroughVPNKey) },
+                       onlyThroughVPN: { choices.onlyThroughVPN },
                        log: Self.append)
     }
 
@@ -831,7 +850,8 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.restore`. The settings are written where Settings reads them.
     func restore(_ backup: TetherBackup, cutOff shown: [TetherBackup.CutOff]) -> HotspotSession.RestoreResult {
-        session.restore(backup, cutOff: shown)
+        defer { choices.keep() }
+        return session.restore(backup, cutOff: shown)
     }
 
     func renameWireGuardDevice(_ id: WireGuardSetup.Peer.ID, to name: String) {
@@ -908,10 +928,16 @@ final class Model: ObservableObject {
     /// Settings > Devices changed, see `HotspotSession.dnsChanged`.
     func dnsChanged() { session.dnsChanged() }
     /// Settings > local networks changed, see `HotspotSession.localNetworksChanged`.
-    func localNetworksChanged() { session.localNetworksChanged() }
+    func localNetworksChanged() {
+        session.localNetworksChanged()
+        choices.keep()
+    }
 
     /// Settings > Only share through a VPN changed: it counts at once.
-    func checkVPN() { session.checkVPN() }
+    func checkVPN() {
+        session.checkVPN()
+        choices.keep()
+    }
 
     /// See `HotspotSession.overLimit`.
     func overLimit(_ id: WireGuardSetup.Peer.ID) -> Bool { session.overLimit(id) }

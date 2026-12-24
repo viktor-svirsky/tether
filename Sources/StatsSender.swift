@@ -145,8 +145,11 @@ final class StatsCenter {
     /// The file is there but can't be read yet, as before the first unlock after a restart. Nothing is
     /// sent, and nothing is counted off what a day's send owes, until it can be; each round tries again.
     private var unread = false
+    /// Whether stats are on can't be read yet, see `KeptChoices.statsKnown`. Nothing is kept or sent, and
+    /// the queue's file is left alone, until `choiceIsKnown`.
+    private(set) var waiting: Bool
 
-    init(defaults: UserDefaults, queue: StatsQueue, config: StatsConfig?, appVersion: String,
+    init(defaults: UserDefaults, queue: StatsQueue, config: StatsConfig?, appVersion: String, choiceKnown: Bool = true,
          transport: StatsTransport = URLSessionStatsTransport(), now: Date = Date(),
          log: @escaping @MainActor (String) -> Void = { _ in }) {
         self.defaults = defaults
@@ -156,6 +159,19 @@ final class StatsCenter {
         self.transport = transport
         self.log = log
         rows = []
+        waiting = !choiceKnown
+        if choiceKnown { begin(now: now) }
+    }
+
+    /// The settings say whether stats are on after all: what a launch does with that.
+    func choiceIsKnown(now: Date = Date()) {
+        guard waiting else { return }
+        willChange?()
+        waiting = false
+        begin(now: now)
+    }
+
+    private func begin(now: Date) {
         if Stats.isOn(in: defaults) {
             if defaults.object(forKey: Stats.onSinceKey) == nil { defaults.set(now, forKey: Stats.onSinceKey) }
             if settle(now: now) {
@@ -428,7 +444,7 @@ final class StatsCenter {
         }
     }
 
-    var isOn: Bool { Stats.isOn(in: defaults) }
+    var isOn: Bool { !waiting && Stats.isOn(in: defaults) }
     /// The rows still owed by a day's send under way over several requests, or nil between days.
     private var owedRows: Int? {
         let owed = defaults.integer(forKey: Stats.owedKey)
@@ -442,9 +458,10 @@ final class StatsCenter {
     /// Off: nothing more is kept, what was waiting is deleted, a send under way is cancelled, and the
     /// last send is forgotten. On again starts empty, and takes no report about time before it.
     func setOn(_ on: Bool, now: Date = Date()) {
-        guard on != isOn else { return }
+        guard waiting || on != isOn else { return }
         willChange?()
         defaults.set(on, forKey: Stats.onKey)
+        choiceIsKnown(now: now)
         if on {
             defaults.set(now, forKey: Stats.onSinceKey)
         } else {
