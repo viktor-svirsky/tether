@@ -493,6 +493,8 @@ func TestClosingWhileTheFirstPingSocketOpens(t *testing.T) {
 	s, _ := setup(t)
 	f := fakeSockets(s, func(int, netip.Addr) error { return errStuck })
 	opening, open := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(open) })
+	defer release() // or setup's Close waits for the socket after a failure
 	s.mu.Lock()
 	listen := s.listenPing
 	s.listenPing = func() (net.PacketConn, error) {
@@ -515,7 +517,7 @@ func TestClosingWhileTheFirstPingSocketOpens(t *testing.T) {
 		t.Fatal("Close didn't get to the ping socket")
 	}
 	at := time.Now()
-	close(open)
+	release()
 	<-done
 	if took := time.Since(at); took > 500*time.Millisecond {
 		t.Errorf("Close took %v after the socket opened", took)
