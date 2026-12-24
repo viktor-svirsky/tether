@@ -65,6 +65,38 @@ final class DeviceViewTests: TetherUITestCase {
                        "Counts data both ways. With a limit, Tether pauses Windows PC when it reaches it, until the count resets on November 1.")
     }
 
+    /// What it used each day (#348): today at first, then the day a tap or VoiceOver's swipe picks. The
+    /// demo's iPad used 3.12 GB from October 1 to its October 17, 620 MB of it today.
+    func testADeviceShowsItsDataPerDay() throws {
+        launch(.sharing)
+        openDevice("iPad")
+        let chart = reveal(element("device.days"))
+        XCTAssertTrue(sectionHeader("Data per day").exists)
+        XCTAssertEqual(chart.label, "Data per day, last 31 days")
+        XCTAssertEqual(value(of: chart), "Today, 620 MB, 600 MB down, 20 MB up")
+        try audit(only: "device.")
+        // Halfway down the bars, in the middle of the 31 days, then among those before the demo's first. From the
+        // middle, as the element's frame runs past the card's edges.
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        XCTAssertEqual(value(of: chart), "October 2, 186 MB, 180 MB down, 6 MB up")
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.6)).tap()
+        XCTAssertTrue(value(of: chart).hasPrefix("September ") && value(of: chart).hasSuffix(", nothing used"), value(of: chart))
+    }
+
+    /// A device that used nothing yet says so in place of the chart, and a history that can't be read
+    /// isn't shown as none (#348).
+    func testADeviceWithNoDaysSaysWhy() throws {
+        launch(.sharing)
+        openDevice("Windows PC")
+        XCTAssertEqual(reveal(element("device.days.empty")).label, "No days yet. Each day it uses Tether from now on shows here.")
+        app.terminate()
+        launch(.historyUnreadable)
+        openDevice("iPad")
+        XCTAssertEqual(reveal(staticText("device.days.problem")).label, "Tether can't read the days it saved right now. It tries again by itself.")
+        try audit(only: "device.")
+        assertNowhere(element("device.days"), element("device.days.empty"), message: "not known, which isn't none")
+    }
+
     /// The Data limit is a menu: None, 5, 10, 20, 50 GB and Other amount, which asks for GB.
     func testTheLimitIsAMenuWithOtherAmount() {
         launch(.sharing)

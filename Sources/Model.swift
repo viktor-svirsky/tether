@@ -39,8 +39,8 @@
 //   Stats.swift         the anonymous stats' rows, as sent, and their words on screen, Foundation only;
 //     StatsQueue.swift keeps the rows waiting, StatsSender.swift sends them once a day (both Foundation only),
 //     StatsMetricKit.swift turns MetricKit's reports into rows, and StatsView.swift is the Stats screen
-//   MonthlyUsage.swift  each device's data this month and last; UsageHistory.swift has it by day, in a file
-//     (both Foundation only)
+//   MonthlyUsage.swift  each device's data this month and last; UsageHistory.swift has it by day, in a file,
+//     and UsageDays.swift the chart of those days (all Foundation only); UsageDaysView.swift draws it
 //   DemoMode.swift      fake app state for the UI tests, Debug builds only
 //   Fakes.swift         the stand-in server, page and sound the tests and demos share, Debug builds only
 //   Shortcuts.swift     the Shortcuts actions; ShortcutReply.swift has what they say, Foundation only
@@ -878,6 +878,9 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.usage(of:)`.
     func usage(of id: WireGuardSetup.Peer.ID) -> MonthlyUsage.Usage { session.usage(of: id) }
+
+    /// See `HotspotSession.usageDays(of:)`.
+    func usageDays(of id: WireGuardSetup.Peer.ID) -> UsageDays? { session.usageDays(of: id) }
 
     /// "Today at 4:00 PM", or "Never": see `HotspotSession.lastConnected(of:)`. A demo goes by its own
     /// clock, like the expiry warning.

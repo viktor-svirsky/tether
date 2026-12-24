@@ -130,6 +130,7 @@ struct DeviceView: View {
                 // Under Pause, so Pause and Resume stay in the same spot when it goes.
                 DeviceSpeedSection(history: model.deviceSpeed.history, shown: status == .connected, covered: givingNewConfig, identifier: "device.speedHistory")
                 usageSection
+                UsageDaysSection(days: model.usageDays(of: peer.id), identifier: "device.days")
                 if status == .connected { linkSection }
                 Section {
                     // A row anyone finds, since the title's menu is easy to miss (#173).
