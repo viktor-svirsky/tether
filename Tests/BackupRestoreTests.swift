@@ -37,8 +37,8 @@ final class BackupRestoreTests: XCTestCase {
         return defaults
     }()
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         usageDefaults.removePersistentDomain(forName: "BackupRestoreTests.usage")
         settingsDefaults.removePersistentDomain(forName: "BackupRestoreTests.settings")
     }

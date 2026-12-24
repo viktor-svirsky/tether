@@ -186,6 +186,12 @@ func TestStatsMatchTheFixtureSwiftReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	probed(t, s, "10.7.0.2")
+	// And one to the carrier's side (#378).
+	answer(s, every(0))
+	if _, err := s.ProbeCarrier(cloudflare, 1, 10*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	carried(t, s)
 	exported(t, s)
 	js, ok := statsJSON(false)
 	if !ok {
@@ -254,6 +260,51 @@ func TestProbeRefusesABadTargetOrCount(t *testing.T) {
 		}
 	}
 	stopProbes() // with no server, nothing to stop
+}
+
+// probeCarrier refuses the same, an IPv6 target too: the pings are IPv4 only for now (#378). Each is
+// refused by a running server, which starts no series, with no series number. With no server, a
+// good request is refused too.
+func TestProbeCarrierRefusesABadTargetOrCount(t *testing.T) {
+	if n, err := probeCarrier("1.1.1.1", 20, 500); err == nil || n != 0 {
+		t.Errorf("no server to ask: series %d, %v, want refused", n, err)
+	}
+	s := carrierServer(t)
+	answer(s, every(0))
+	exported(t, s)
+	for what, args := range map[string]struct {
+		target       string
+		count, every int
+	}{
+		"not an address": {"one.one.one.one", 20, 500},
+		"IPv6":           {"2606:4700:4700::1111", 20, 500},
+		"no pings":       {"1.1.1.1", 0, 500},
+		"too many pings": {"1.1.1.1", 51, 500},
+		"too close":      {"1.1.1.1", 20, 99},
+	} {
+		if n, err := probeCarrier(args.target, args.count, args.every); err == nil || n != 0 {
+			t.Errorf("%s: series %d, %v, want refused", what, n, err)
+		}
+	}
+	if r := s.statsMessage().Carrier; r != (carrierResult{}) {
+		t.Fatalf("%+v, want no series started", r)
+	}
+	if n, err := probeCarrier("1.1.1.1", 2, 100); err != nil || n != 1 {
+		t.Fatalf("series %d, %v, want the first: no refusal took a number", n, err)
+	}
+}
+
+// Through the exports' functions, a series reaches the running server and its result the stats.
+func TestProbeCarrierReachesTheServer(t *testing.T) {
+	s := carrierServer(t)
+	answer(s, every(0))
+	exported(t, s)
+	if _, err := probeCarrier("1.1.1.1", 2, 100); err != nil {
+		t.Fatal(err)
+	}
+	if r := carried(t, s); r.Target != "1.1.1.1" || r.Got != 2 {
+		t.Fatalf("%+v, want 2 of 2 to 1.1.1.1", r)
+	}
 }
 
 func TestRecoveredSaysWhatPanicked(t *testing.T) {

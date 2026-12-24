@@ -12,13 +12,14 @@
 //     HomeNotes.swift shows those warnings and notes
 //   LastStop.swift      the last stop, kept for a note on the main screen, Foundation only
 //   DevicesView.swift   a device's own screen; DeviceScreenParts.swift has what it shares with the proxy's
-//   HomeSections.swift  Add a device on the main screen, and the status card's way out of a WireGuard problem
+//   HomeSections.swift  Add a device and the carrier on the main screen, and the status card's way out of a WireGuard problem
 //   ProxyView.swift     the HTTP proxy's own screen (#78)
 //   AddDeviceSheet.swift the steps to add a device, with the QR code for it
 //   AddDeviceProgress.swift  how far adding a device has got, for the sheet, Foundation only
 //   DeviceStatus.swift  what a device's row and screen say: connected, not, or paused, Foundation only
 //   LinkQuality.swift   a device's link to this iPhone, as measured, and what its screen says of it, Foundation only
-//   ConfigPage.swift    the page on the hotspot that hands out the next device's config, Foundation only
+//   CarrierQuality.swift  this iPhone's link to the internet, as measured, and what the main screen says of it, Foundation only
+//   ConfigPage.swift    the page on the hotspot that hands out the next device's config, and the proxy's PAC, Foundation only
 //   ConfigPageHandler.swift  what the page answers to each request, Foundation only
 //   ConfigPageServer.swift  serves that page on the hotspot address
 //   AppExpiry.swift     when a sideloaded build stops opening, and the warning before it
@@ -50,7 +51,9 @@
 //     extension (Widgets/)
 //   WidgetPublisher.swift  when the widgets and the Live Activity hear from Tether, Foundation only
 
-import ActivityKit
+// ActivityKit doesn't mark Activity Sendable, so without this Swift 6 rejects calling its own async
+// update and end from the main actor, the only place Tether holds one (followLiveActivity).
+@preconcurrency import ActivityKit
 import Network
 import OSLog
 import SwiftUI
@@ -78,6 +81,8 @@ final class Model: ObservableObject {
     var wireGuardPeerStats: [String: PeerStats] { session.wireGuardPeerStats }
     /// Each device's link to this iPhone (#378), see `HotspotSession.linkQuality`.
     var linkQuality: [String: LinkQuality] { session.linkQuality }
+    /// This iPhone's link to the internet (#378), see `HotspotSession.carrierQuality`.
+    var carrierQuality: CarrierQuality { session.carrierQuality }
     var wireGuardReady: WireGuardSetup.Ready? { session.wireGuardReady }
     var wireGuardReadyProblem: String? { session.wireGuardReadyProblem }
     var wireGuardDeviceProblem: HotspotSession.DeviceProblem? { session.wireGuardDeviceProblem }
@@ -301,12 +306,9 @@ final class Model: ObservableObject {
     #if DEBUG
     /// Set in a demo launch (`-TetherDemo`, see DemoMode.swift). Nothing real runs then.
     private var demo: DemoState?
-    /// The `settingsScreen` and restore demos open on the Settings sheet.
-    var opensSettings: Bool { [.settingsScreen, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice].contains(demo?.scenario) }
-    /// The restore demos open Settings' Restore sheet on their backup (#372).
-    var opensRestore: RestoreFile? {
-        demo?.backupFile().map { RestoreFile(name: Backup.fileName(made: DemoScenario.now, calendar: .current), contents: .success($0)) }
-    }
+    /// The `settingsScreen` demo opens on the Settings sheet. The restore demos open their backup as
+    /// a file tapped in Files, see `openBackup`.
+    var opensSettings: Bool { demo?.scenario == .settingsScreen }
     /// The `replaceDevice` demo opens Add a device to give the Windows PC a new config (M1).
     var addDeviceReplaces: WireGuardSetup.Peer.ID? {
         demo?.scenario == .replaceDevice ? wireGuardPeers.first { $0.name == "Windows PC" }?.id : nil
@@ -385,6 +387,7 @@ final class Model: ObservableObject {
             if demo.scenario == .notifying { postDemoNoticeInBackground() }
             offersNotifications = demo.offersNotifications
             demoShowsStatsNote = demo.showsStatsNote
+            if let url = demo.openedBackup() { openBackup(url, inbox: DemoState.inbox) }
             return // no watcher, sampler or scene observers
         }
         #endif
@@ -398,8 +401,10 @@ final class Model: ObservableObject {
         session.callOn = { calls.calls.contains { !$0.ended } }
         session.localNetworkIntroduced = { [weak self] in !(self?.localNetworkIntro.shown ?? true) }
         observeScene()
+        session.localNetworkDenied = { [weak self] in self?.localNetworkDenied ?? false }
         localNetwork.onChange = { [weak self] denied in
             self?.localNetworkDenied = denied
+            self?.session.localNetworkAccessChanged()
             Self.append("Local Network access: \(denied ? "denied" : "allowed")")
         }
         showsLocalNetworkIntro = localNetworkIntro.shown
@@ -472,7 +477,8 @@ final class Model: ObservableObject {
                        }, usageDefaults: settings, noteDefaults: settings, settingsDefaults: settings,
                        resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append), hadIPv6: addressKeeper.hadIPv6,
                        cellular: { "\(Interfaces.cellular(in: Interfaces.addresses())), \(cellular.dataLine())" },
-                       internetVPN: { Interfaces.reading(nat64: WireGuardServer.nat64Prefix) },
+                       radio: { radio.dataRadio },
+                       internetVPN: { [noIPv6Route = Interfaces.IPv6NoRouteWatch()] in Interfaces.reading(nat64: WireGuardServer.nat64Prefix, noIPv6Route: noIPv6Route) }, vpnToward: { Interfaces.vpn(toward: $0) },
                        onlyThroughVPN: { settings.bool(forKey: HotspotSession.onlyThroughVPNKey) },
                        log: Self.append)
     }
@@ -524,7 +530,9 @@ final class Model: ObservableObject {
     /// Logs the calls, see `CallWatch`.
     private var callWatch: CallWatch?
     /// Shared, so the call lines and the hotspot line number the lines the same way.
-    private static let cellular = Cellular(radio: SystemRadio())
+    private static let cellular = Cellular(radio: radio)
+    /// The carrier's network on the main screen reads it too (#378).
+    private static let radio = SystemRadio()
     /// Tells the session at once when the network changes, so Only share through a VPN pauses the
     /// devices as the VPN goes, not at the next round.
     private let pathMonitor = NWPathMonitor()
@@ -615,15 +623,16 @@ final class Model: ObservableObject {
     }
 
     /// See `HotspotSession.refuseStartAtLowBattery`. A stop it makes is told and shown now, as a
-    /// round's is: iOS can suspend Tether before the next round.
-    func refuseStartAtLowBattery() -> Bool {
+    /// round's is: iOS can suspend Tether before the next round. What Start Tether says then, nil
+    /// when it isn't refused.
+    func refuseStartAtLowBattery() async -> String? {
         #if DEBUG
-        if demo != nil { return false }
+        if demo != nil { return nil }
         #endif
-        guard session.refuseStartAtLowBattery() else { return false }
+        guard let below = await session.refuseStartAtLowBattery() else { return nil }
         publishWidgets()
         _ = notify()
-        return true
+        return ShortcutReply.lowBatteryStart(below.level)
     }
 
     func shortcutState() -> ShortcutReply.State {
@@ -767,6 +776,36 @@ final class Model: ObservableObject {
         }
     }
 
+    /// A backup file tapped in Files or Mail (#383), read, until Settings' Restore sheet takes it.
+    @Published private(set) var openedBackup: RestoreFile?
+    private var openingBackup = 0
+
+    /// A file another app opens Tether with: Settings opens on Restore with it, as if it had been
+    /// picked there. Anything but a file is left alone.
+    func openBackup(_ url: URL, inbox: URL = Backup.inbox) {
+        openingBackup += 1
+        let opening = openingBackup
+        Task {
+            let file = await Task.detached(operation: { RestoreFile.opened(url, inbox: inbox) }).value
+            // A slow read gives way to a file opened after it.
+            guard opening == openingBackup, let file else { return }
+            Self.append("restore: a file opened from another app")
+            openedBackup = file
+        }
+    }
+
+    /// A file picked in Settings takes Restore: one still being read from another app is dropped.
+    func dropOpenedBackup() {
+        openingBackup += 1
+        openedBackup = nil
+    }
+
+    /// The opened file, once, for the Restore sheet.
+    func takeOpenedBackup() -> RestoreFile? {
+        defer { openedBackup = nil }
+        return openedBackup
+    }
+
     /// The count only: never names or keys (#162).
     func backupMade(devices: Int) {
         Self.append("backup made, \(devices) devices")
@@ -832,6 +871,7 @@ final class Model: ObservableObject {
 
     var deviceHost: String? { session.deviceHost }
     var pageHosts: [String] { session.pageHosts }
+    var pageReadyHosts: [String] { session.pageReadyHosts }
 
     /// See `HotspotSession.usage(of:)`.
     func usage(of id: WireGuardSetup.Peer.ID) -> MonthlyUsage.Usage { session.usage(of: id) }
@@ -855,6 +895,12 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.measureLink(of:)`.
     func measureLink(of id: WireGuardSetup.Peer.ID) { session.measureLink(of: id) }
+
+    /// See `HotspotSession.measureCarrier()`.
+    func measureCarrier() { session.measureCarrier() }
+
+    /// See `HotspotSession.homeInFront`.
+    func homeInFront(_ inFront: Bool) { session.homeInFront = inFront }
 
     /// See `HotspotSession.setLimit`.
     func setLimit(_ id: WireGuardSetup.Peer.ID, _ limit: UInt64?) { session.setLimit(id, limit) }

@@ -29,6 +29,8 @@ final class ConfigPageServerTests: XCTestCase {
             case .notGet: ConfigPage.notGet
             case .malformed: ConfigPage.malformed
             case .configWithoutToken: ConfigPage.page(.ready, status: .notFound)
+            case .pac: ConfigPage.pac(proxy: "127.0.0.1")
+            case .pacHead: ConfigPage.pac(proxy: "127.0.0.1").forHead
             }
         }
         let ready = expectation(description: "listening")
@@ -62,26 +64,43 @@ final class ConfigPageServerTests: XCTestCase {
         let page = text(await exchange(Data("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8), port: port))
         XCTAssertTrue(page.hasPrefix("HTTP/1.1 200 OK\r\n"), page)
         XCTAssertTrue(page.hasSuffix("</html>\n"), "the whole body arrives before the close")
-        let config = text(await exchange(Data("GET \(ConfigPage.downloadPath) HTTP/1.1\r\n\r\n".utf8), port: port))
+        let config = text(await exchange(Data("GET \(ConfigPage.downloadPath(nonce: "a1b2")) HTTP/1.1\r\n\r\n".utf8), port: port))
         XCTAssertTrue(config.hasSuffix("\r\n\r\n[Interface]\n"), config)
-        XCTAssertEqual(asked.map(\.0), [.page, .config])
+        XCTAssertEqual(asked.map(\.0), [.page, .config(nonce: "a1b2")])
         XCTAssertEqual(asked.map(\.1), ["127.0.0.1", "127.0.0.1"], "who asked, for the log")
+    }
+
+    /// The proxy's PAC over the wire (#346): a 200 with its own content type, the same bytes for a HEAD
+    /// without the body, and the Host check as for any path.
+    func testItServesThePACOverTheWire() async throws {
+        let port = try await listen()
+        let reply = text(await exchange(Data("GET /proxy.pac HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8), port: port))
+        XCTAssertTrue(reply.hasPrefix("HTTP/1.1 200 OK\r\n"), reply)
+        XCTAssertTrue(reply.contains("\r\nContent-Type: application/x-ns-proxy-autoconfig\r\n"), reply)
+        XCTAssertTrue(reply.hasSuffix("PROXY 127.0.0.1:\(ProxyAddress.port); DIRECT\";\n}\n"), "the whole script arrives before the close: \(reply)")
+        let head = text(await exchange(Data("HEAD /proxy.pac HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8), port: port))
+        XCTAssertTrue(head.hasPrefix("HTTP/1.1 200 OK\r\n"), head)
+        XCTAssertTrue(head.contains("\r\nContent-Type: application/x-ns-proxy-autoconfig\r\n"), head)
+        XCTAssertTrue(head.hasSuffix("\r\n\r\n"), "no body: \(head)")
+        let foreign = text(await exchange(Data("GET /proxy.pac HTTP/1.1\r\nHost: evil.example\r\n\r\n".utf8), port: port))
+        XCTAssertTrue(foreign.hasPrefix("HTTP/1.1 400 Bad Request"), foreign)
+        XCTAssertEqual(asked.map(\.0), [.pac, .pacHead, .malformed])
     }
 
     /// A page that pointed its own name at this address sends that name as Host, and gets a 400 (#158).
     func testAForeignHostGetsA400OverTheWire() async throws {
         let port = try await listen()
-        let reply = text(await exchange(Data("GET \(ConfigPage.downloadPath) HTTP/1.1\r\nHost: evil.example\r\n\r\n".utf8), port: port))
+        let reply = text(await exchange(Data("GET \(ConfigPage.downloadPath(nonce: "a1b2")) HTTP/1.1\r\nHost: evil.example\r\n\r\n".utf8), port: port))
         XCTAssertTrue(reply.hasPrefix("HTTP/1.1 400 Bad Request"), reply)
     }
 
     func testARequestInPiecesIsAnsweredOnceWhole() async throws {
         let port = try await listen()
         // One send, but the head is only complete at the end: the server must wait for all of it.
-        let head = "GET \(ConfigPage.downloadPath) HTTP/1.1\r\n" + String(repeating: "X-Pad: 1234567890\r\n", count: 200) + "\r\n"
+        let head = "GET \(ConfigPage.downloadPath(nonce: "a1b2")) HTTP/1.1\r\n" + String(repeating: "X-Pad: 1234567890\r\n", count: 200) + "\r\n"
         let reply = text(await exchange(Data(head.utf8), port: port))
         XCTAssertTrue(reply.hasPrefix("HTTP/1.1 200 OK"), reply)
-        XCTAssertEqual(asked.map(\.0), [.config])
+        XCTAssertEqual(asked.map(\.0), [.config(nonce: "a1b2")])
     }
 
     func testAHeadOver8KBIsRefused() async throws {

@@ -14,8 +14,8 @@ final class BackupTests: XCTestCase {
         return defaults
     }()
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         defaults.removePersistentDomain(forName: "BackupTests")
     }
 
@@ -403,6 +403,17 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(TetherBackup.Settings(from: defaults), settings)
     }
 
+    /// When unplugged (#362) is saved as 100, so a backup carries it like a level.
+    func testWhenUnpluggedIsBackedUpAndRestored() {
+        defaults.set(LowBatteryStop.Level.unplugged.rawValue, forKey: LowBatteryStop.Level.key)
+        let backedUp = TetherBackup.Settings(from: defaults)
+        XCTAssertEqual(backedUp.lowBatteryStop, 100)
+        defaults.removeObject(forKey: LowBatteryStop.Level.key)
+        XCTAssertEqual(backedUp.changes(from: defaults, vpn: true), [change("Stop sharing at low battery", "Never", "When unplugged")])
+        backedUp.apply(to: defaults)
+        XCTAssertEqual(LowBatteryStop.Level.saved(in: defaults), .unplugged)
+    }
+
     /// Unknown values fall back the way each setting already reads one.
     func testUnknownValuesFallBack() {
         defaults.set(DNSChoice.quad9.rawValue, forKey: DNSChoice.key)
@@ -662,6 +673,121 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(backup.cutOff(from: here), [])
     }
 
+    // MARK: A file opened in another app (#383)
+
+    /// A folder in the temporary directory for one test, standing in for Documents/Inbox, and the
+    /// folder it's in, standing in for Documents. Deleted after the test.
+    private func folders() throws -> (documents: URL, inbox: URL) {
+        let documents = FileManager.default.temporaryDirectory.appendingPathComponent("BackupTests-\(UUID().uuidString)", isDirectory: true)
+        let inbox = documents.appendingPathComponent("Inbox", isDirectory: true)
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: documents) }
+        return (documents, inbox)
+    }
+
+    /// The same path through /private, as iOS may hand it over: /var and /tmp are links into it.
+    private func throughPrivate(_ url: URL) -> URL {
+        url.path.hasPrefix("/private/") ? url : URL(fileURLWithPath: "/private" + url.path)
+    }
+
+    /// Tapped in Files or Mail, a backup reaches Restore just as one picked there would: its name
+    /// and its bytes, read in full.
+    func testAFileOpenedInAnotherAppIsReadAsIfPicked() throws {
+        let file = try sealed(document(try setup()))
+        let (documents, inbox) = try folders()
+        let url = documents.appendingPathComponent("Tether backup 2026-12-02.tetherbackup")
+        try file.write(to: url)
+        let opened = try XCTUnwrap(RestoreFile.opened(url, inbox: inbox))
+        XCTAssertEqual(opened.name, "Tether backup 2026-12-02.tetherbackup")
+        XCTAssertEqual(opened.contents, .success(file))
+        XCTAssertEqual(RestoreFile.read(url).contents, opened.contents, "the same as the picker's")
+    }
+
+    /// A file in Files may belong to a file provider that still holds its latest bytes, as iCloud Drive
+    /// does for a file it hasn't written or downloaded yet: the read is coordinated, so the provider
+    /// writes them first and Restore gets the file as it is, picked or opened.
+    func testAFileIsReadOnlyOnceItsProviderHasWrittenIt() throws {
+        let file = try sealed(document(try setup()))
+        let (documents, inbox) = try folders()
+        let url = documents.appendingPathComponent("Tether backup.tetherbackup")
+        try Data("not yet".utf8).write(to: url)
+        let provider = PendingWriter(url: url, contents: file)
+        NSFileCoordinator.addFilePresenter(provider)
+        defer { NSFileCoordinator.removeFilePresenter(provider) }
+        XCTAssertEqual(RestoreFile.read(url).contents, .success(file))
+        try Data("not yet".utf8).write(to: url)
+        provider.pending = true
+        XCTAssertEqual(RestoreFile.opened(url, inbox: inbox)?.contents, .success(file))
+    }
+
+    /// iOS hands Tether a copy in Documents/Inbox, which would keep the locked key there, in the
+    /// iPhone's backups too: it's deleted once read, also when it isn't a backup Tether can read and
+    /// when the path comes through /private. A file anywhere else is someone's own and stays, also one
+    /// in a folder whose name only starts like the inbox's.
+    func testTheCopyIOSPutsInTheInboxIsDeletedOnceRead() throws {
+        let file = try sealed(document(try setup()))
+        let (documents, inbox) = try folders()
+        let copy = inbox.appendingPathComponent("Tether backup.tetherbackup")
+        try file.write(to: copy)
+        XCTAssertEqual(RestoreFile.opened(copy, inbox: inbox)?.contents, .success(file))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "the copy is gone")
+
+        try file.write(to: copy)
+        XCTAssertEqual(RestoreFile.opened(throughPrivate(copy), inbox: inbox)?.contents, .success(file))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "the same copy, named through /private")
+
+        try Data(count: Backup.maxSize + 1).write(to: copy)
+        XCTAssertEqual(RestoreFile.opened(copy, inbox: inbox)?.contents, .failure(.tooBig))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "deleted though it's no backup")
+
+        let lookalike = documents.appendingPathComponent("Inbox 2", isDirectory: true)
+        try FileManager.default.createDirectory(at: lookalike, withIntermediateDirectories: true)
+        let own = lookalike.appendingPathComponent("Tether backup.tetherbackup")
+        try file.write(to: own)
+        XCTAssertEqual(RestoreFile.opened(own, inbox: inbox)?.contents, .success(file))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: own.path), "not in the inbox")
+        let mine = documents.appendingPathComponent("Tether backup.tetherbackup")
+        try file.write(to: mine)
+        _ = RestoreFile.opened(mine, inbox: inbox)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: mine.path), "beside the inbox, not in it")
+    }
+
+    /// One that can't be read says what the picker's would, under its name.
+    func testAnOpenedFileThatCantBeReadSaysSoAsThePickerDoes() throws {
+        let (_, inbox) = try folders()
+        let gone = inbox.appendingPathComponent("gone.tetherbackup")
+        let opened = try XCTUnwrap(RestoreFile.opened(gone, inbox: inbox))
+        XCTAssertEqual(opened.name, "gone.tetherbackup")
+        XCTAssertEqual(opened.contents, .failure(.couldNotRead))
+        XCTAssertEqual(RestoreFile.read(gone).contents, .failure(.couldNotRead))
+    }
+
+    /// Only a file is a backup to restore. A link isn't Tether's to open, and it's left alone.
+    func testALinkIsntAFileToRestore() throws {
+        let (_, inbox) = try folders()
+        XCTAssertNil(RestoreFile.opened(try XCTUnwrap(URL(string: "https://example.com/Tether%20backup.tetherbackup")), inbox: inbox))
+        XCTAssertNil(RestoreFile.opened(try XCTUnwrap(URL(string: "tether://restore")), inbox: inbox))
+    }
+
+    /// The type the share sheet gives the file is the one Info.plist declares (project.yml), by the
+    /// file's extension, with Tether as its owner, opened in place, which Files needs to open Tether
+    /// on a tap.
+    func testProjectYmlDeclaresTheBackupsType() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let yml = try String(contentsOf: root.appendingPathComponent("project.yml"), encoding: .utf8)
+        for line in ["UTTypeIdentifier: \(Backup.typeIdentifier)", "UTTypeConformsTo: [public.data]",
+                     "public.filename-extension: [\(Backup.fileExtension)]", "LSItemContentTypes: [\(Backup.typeIdentifier)]",
+                     "LSHandlerRank: Owner", "LSSupportsOpeningDocumentsInPlace: true"] {
+            XCTAssertTrue(yml.contains(line), line)
+        }
+    }
+
+    /// Where iOS puts the copy: Documents/Inbox in Tether's own container.
+    func testTheInboxIsInDocuments() throws {
+        let documents = try XCTUnwrap(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
+        XCTAssertEqual(Backup.inbox, documents.appendingPathComponent("Inbox", isDirectory: true))
+    }
+
     // MARK: Time
 
     /// How long the real key derivation takes on this Mac, for the log. Not the iPhone's time.
@@ -680,4 +806,27 @@ private func setDevice(_ json: inout [String: Any], _ index: Int, _ key: String,
     var devices = json["devices"] as! [[String: Any]]
     devices[index][key] = value
     json["devices"] = devices
+}
+
+/// A file provider with bytes it hasn't written yet, which it writes when a coordinated read asks.
+private final class PendingWriter: NSObject, NSFilePresenter, @unchecked Sendable {
+    let presentedItemURL: URL?
+    let presentedItemOperationQueue = OperationQueue()
+    private let contents: Data
+    var pending = true
+
+    init(url: URL, contents: Data) {
+        presentedItemURL = url
+        self.contents = contents
+    }
+
+    func savePresentedItemChanges(completionHandler: @escaping (Error?) -> Void) {
+        guard pending, let url = presentedItemURL else { return completionHandler(nil) }
+        pending = false
+        completionHandler(Result { try contents.write(to: url) }.failure)
+    }
+}
+
+private extension Result {
+    var failure: Failure? { if case let .failure(error) = self { error } else { nil } }
 }

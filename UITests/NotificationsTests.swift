@@ -76,7 +76,7 @@ final class NotificationsTests: TetherUITestCase {
         XCTAssertTrue(menu.label.contains("After 30 min") || value(of: menu) == "After 30 min", "kept after closing: \(menu.label)")
     }
 
-    /// Settings > When to stop (#311): Never at first, the four choices, the choice kept, and the line under it says when.
+    /// Settings > When to stop (#311): Never at first, the five choices (When unplugged, #362), the choice kept, and the line under it says when.
     func testSharingStopsAtLowBatteryIsAMenu() throws {
         launch(.sharing)
         openSettings()
@@ -88,7 +88,7 @@ final class NotificationsTests: TetherUITestCase {
         XCTAssertEqual(showHelp("sharing", "sharing.footer").label, Self.whenToStopHelp)
         try audit()
         menu.tap()
-        for choice in ["Never", "At 10%", "At 20%", "At 30%"] {
+        for choice in ["Never", "At 10%", "At 20%", "At 30%", "When unplugged"] {
             XCTAssertTrue(app.buttons[choice].waitForExistence(timeout: 3), choice)
         }
         app.buttons["At 20%"].tap()
@@ -108,7 +108,7 @@ final class NotificationsTests: TetherUITestCase {
         XCTAssertFalse(app.navigationBars["Settings"].waitForExistence(timeout: 2), "a tap on the title opened Settings")
     }
 
-    static let whenToStopHelp = "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. Open Tether to share again."
+    static let whenToStopHelp = "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. When unplugged stops as soon as the iPhone is unplugged. Open Tether to share again, or run Start Tether from a Shortcuts automation for When Charger Is Connected."
 
     /// Off stays off after the sheet closes, and the row counts one fewer.
     func testASwitchTurnedOffStaysOff() {

@@ -26,6 +26,9 @@ final class HotspotSessionTests: XCTestCase {
     private var blockLocal = true
     private var vpn: String?
     private var onlyFamily: Interfaces.Family?
+    private var noIPv6Route: Interfaces.NoIPv6Route?
+    /// The VPN the route to each address goes through, see `Interfaces.vpn(toward:)`.
+    private var vpnToward: [String: String] = [:]
     private var onlyThroughVPN = false
     /// mDNS for the iPhone's name, nil for none, see `HostName`.
     private var names: FakeHostName?
@@ -33,6 +36,8 @@ final class HotspotSessionTests: XCTestCase {
     private var introduced = true
     /// Whether the hotspot had an IPv6 address before, see `HotspotAddressKeeper.hadIPv6`.
     private var hadIPv6 = true
+    /// The data line's radio, see `RadioReading.dataRadio`.
+    private var radio: String? = "CTRadioAccessTechnologyNR"
     private let usageDefaults: UserDefaults = {
         let defaults = UserDefaults(suiteName: "HotspotSessionTests.usage")!
         defaults.removePersistentDomain(forName: "HotspotSessionTests.usage")
@@ -42,8 +47,8 @@ final class HotspotSessionTests: XCTestCase {
     /// test's instance before running the first, so an initializer would empty it only once.
     private let noteDefaults = UserDefaults(suiteName: "HotspotSessionTests.notes")!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         noteDefaults.removePersistentDomain(forName: "HotspotSessionTests.notes")
     }
     private var now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -52,7 +57,7 @@ final class HotspotSessionTests: XCTestCase {
 
     /// `saved` is a setup already in the Keychain at launch.
     private func makeSession(sceneActive: Bool = true, locked: Bool = false, saved: WireGuardSetup? = nil,
-                             cellular: @escaping () -> String = { "" }, log: @escaping @MainActor (String) -> Void = { _ in }) {
+                             cellular: @escaping @MainActor () -> String = { "" }, log: @escaping @MainActor (String) -> Void = { _ in }) {
         server = FakeServer()
         sound = FakeSound()
         page = FakePage()
@@ -67,8 +72,8 @@ final class HotspotSessionTests: XCTestCase {
                                  lowBatteryStop: { [unowned self] in batteryLevel },
                                  battery: { [unowned self] monitor in batteryMonitor.append(monitor); return monitor ? battery : .unknown },
                                  dns: { [unowned self] in dns }, blockLocal: { [unowned self] in blockLocal }, usageDefaults: usageDefaults,
-                                 noteDefaults: noteDefaults, now: { [unowned self] in now }, hostName: names, hadIPv6: { [unowned self] in hadIPv6 }, cellular: cellular, knocker: knocker,
-                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn, onlyFamily: onlyFamily) }, onlyThroughVPN: { [unowned self] in onlyThroughVPN }, log: log)
+                                 noteDefaults: noteDefaults, now: { [unowned self] in now }, hostName: names, hadIPv6: { [unowned self] in hadIPv6 }, cellular: cellular, radio: { [unowned self] in radio }, knocker: knocker,
+                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn, onlyFamily: onlyFamily, noIPv6Route: noIPv6Route) }, vpnToward: { [unowned self] in vpnToward[$0] }, onlyThroughVPN: { [unowned self] in onlyThroughVPN }, log: log)
         session.localNetworkIntroduced = { [unowned self] in introduced }
     }
 
@@ -200,7 +205,7 @@ final class HotspotSessionTests: XCTestCase {
         session.openAddWindow()
         let ready = try XCTUnwrap(session.wireGuardReady)
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("Endpoint = [\(v6)]:51820\n"))
-        XCTAssertTrue(body(page.ask(.config, from: "2607:fb91:88a2:e822:1868:49e0:74e1:bee3")).contains("Endpoint = [\(v6)]:51820\n"))
+        XCTAssertTrue(body(page.ask(.config(), from: "2607:fb91:88a2:e822:1868:49e0:74e1:bee3")).contains("Endpoint = [\(v6)]:51820\n"))
         address = nil
         session.syncWithHotspot()
         XCTAssertEqual(session.deviceHost, hotspot, "the usual address while there's no hotspot")
@@ -218,8 +223,8 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(session.pageHosts, [hotspot, v6])
         XCTAssertEqual(session.deviceHost, v6, "the QR code: iPhones and iPads take no IPv4 there either")
         session.openAddWindow()
-        XCTAssertTrue(body(page.ask(.config, from: "172.20.10.2")).contains("Endpoint = 172.20.10.1:51820\n"))
-        XCTAssertTrue(body(page.ask(.config, from: "2607:fb91:88a2:e822::99")).contains("Endpoint = [\(v6)]:51820\n"))
+        XCTAssertTrue(body(page.ask(.config(), from: "172.20.10.2")).contains("Endpoint = 172.20.10.1:51820\n"))
+        XCTAssertTrue(body(page.ask(.config(), from: "2607:fb91:88a2:e822::99")).contains("Endpoint = [\(v6)]:51820\n"))
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot, v6])
 
         address = hotspot // IPv4 from the carrier again: only 172.20.10.1
@@ -279,8 +284,8 @@ final class HotspotSessionTests: XCTestCase {
         address = a
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "172.20.10.2")
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "172.20.10.2")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let (overV4, overV6) = (session.wireGuardPeers[0], session.wireGuardPeers[1])
         let rounds: [(address: String?, v4: Bool, v6: Bool, line: UInt)] = [
             (a, false, false, #line),
@@ -438,7 +443,7 @@ final class HotspotSessionTests: XCTestCase {
         let scanned = try XCTUnwrap(session.wireGuardReady)
         server.connected = [scanned.address]
         session.sampleTraffic()
-        XCTAssertEqual(page.ask(.config, from: "2607:fb91:88a2:e822::99").status, .ok)
+        XCTAssertEqual(page.ask(.config(), from: "2607:fb91:88a2:e822::99").status, .ok)
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [v6, v6])
         XCTAssertEqual(WireGuardDevices(secrets: secrets).setup.peers.map(\.host), [v6, v6], "saved")
         XCTAssertFalse(session.wireGuardPeers.contains { session.needsNewConfig($0) })
@@ -452,7 +457,7 @@ final class HotspotSessionTests: XCTestCase {
         address = a
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let peer = try XCTUnwrap(session.wireGuardPeers.first)
         let rounds: [(address: String?, needsNewConfig: Bool, line: UInt)] = [
             (a, false, #line),
@@ -481,7 +486,7 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("\nDNS = 10.7.0.1\n"))
         dns = .servers(["94.140.14.14", "94.140.15.15"])
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("\nDNS = 10.7.0.1\n"))
-        XCTAssertTrue(body(page.ask(.config)).contains("\nDNS = 10.7.0.1\n"))
+        XCTAssertTrue(body(page.ask(.config())).contains("\nDNS = 10.7.0.1\n"))
     }
 
     /// Where Tether sends lookups to 10.7.0.1 goes with each start and each change of the setting.
@@ -611,7 +616,7 @@ final class HotspotSessionTests: XCTestCase {
         let scanned = try XCTUnwrap(session.wireGuardReady)
         server.connected = [scanned.address]
         session.sampleTraffic()
-        _ = page.ask(.config)
+        _ = page.ask(.config())
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot, hotspot])
         for address in [nil, hotspot] {
             self.address = address
@@ -654,7 +659,7 @@ final class HotspotSessionTests: XCTestCase {
         address = a
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let peer = try XCTUnwrap(session.wireGuardPeers.first)
         address = b
         session.syncWithHotspot()
@@ -675,7 +680,7 @@ final class HotspotSessionTests: XCTestCase {
         address = a
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let peer = try XCTUnwrap(session.wireGuardPeers.first)
         address = b
         session.syncWithHotspot()
@@ -706,7 +711,7 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("Endpoint = \(name):51820\n"), "the QR code and the file")
         let v6Client = "2607:fb91:88a2:e822::99"
         XCTAssertFalse(body(page.ask(.page, from: v6Client)).contains("Tether-Mac.conf"))
-        XCTAssertTrue(body(page.ask(.config, from: v6Client)).contains("Endpoint = \(name):51820\n"), "an iPad in Safari, or a Mac")
+        XCTAssertTrue(body(page.ask(.config(), from: v6Client)).contains("Endpoint = \(name):51820\n"), "an iPad in Safari, or a Mac")
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [name])
         XCTAssertEqual(WireGuardDevices(secrets: secrets).setup.peers.map(\.host), [name], "saved")
 
@@ -935,14 +940,14 @@ final class HotspotSessionTests: XCTestCase {
         session.openAddWindow()
         let ready = try XCTUnwrap(session.wireGuardReady)
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("Endpoint = 172.20.10.1:51820\n"))
-        let config = body(page.ask(.config, from: "172.20.10.2"))
+        let config = body(page.ask(.config(), from: "172.20.10.2"))
         XCTAssertTrue(config.contains("Endpoint = 172.20.10.1:51820\n"))
         XCTAssertFalse(config.contains("# Where .local"), config)
         XCTAssertEqual(names?.changes, [])
 
         address = "2607:fb91:88a2:e822::a"
         session.syncWithHotspot()
-        let v4 = body(page.ask(.config, from: "172.20.10.3"))
+        let v4 = body(page.ask(.config(), from: "172.20.10.3"))
         XCTAssertTrue(v4.contains("Endpoint = 172.20.10.1:51820\n"), v4)
         XCTAssertFalse(v4.contains("# Where .local"), v4)
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot, hotspot])
@@ -978,7 +983,7 @@ final class HotspotSessionTests: XCTestCase {
         session.syncWithHotspot()
         session.openAddWindow()
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: try XCTUnwrap(session.wireGuardReady))).contains("Endpoint = [\(a)]:51820\n"))
-        let config = body(page.ask(.config, from: "2607:fb91:88a2:e822::99"))
+        let config = body(page.ask(.config(), from: "2607:fb91:88a2:e822::99"))
         XCTAssertTrue(config.contains("Endpoint = [\(a)]:51820\n"), config)
         XCTAssertFalse(config.contains("# Where .local"), config)
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [a])
@@ -1032,7 +1037,7 @@ final class HotspotSessionTests: XCTestCase {
         address = "2607:fb91:88a2:e822::a"
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let peer = try XCTUnwrap(session.wireGuardPeers.first)
         XCTAssertEqual(peer.host, name())
         XCTAssertNil(session.newConfig(peer))
@@ -1041,7 +1046,7 @@ final class HotspotSessionTests: XCTestCase {
         names?.refuses = "taken by another device on the hotspot"
         XCTAssertEqual(session.newConfig(peer), .nameNotAnswered, "its own words, not an old address")
         XCTAssertTrue(session.needsNewConfig(peer))
-        XCTAssertTrue(body(page.ask(.config, from: "2607:fb91:88a2:e822::98")).contains("Endpoint = [2607:fb91:88a2:e822::a]:51820\n"))
+        XCTAssertTrue(body(page.ask(.config(), from: "2607:fb91:88a2:e822::98")).contains("Endpoint = [2607:fb91:88a2:e822::a]:51820\n"))
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: try XCTUnwrap(session.wireGuardReady))).contains("Endpoint = [2607:fb91:88a2:e822::a]:51820\n"))
         names?.refuses = nil
         names?.confirms = true
@@ -1166,7 +1171,7 @@ final class HotspotSessionTests: XCTestCase {
         address = a
         session.syncWithHotspot()
         session.openAddWindow()
-        _ = page.ask(.config, from: "2607:fb91:88a2:e822::99")
+        _ = page.ask(.config(), from: "2607:fb91:88a2:e822::99")
         let peer = try XCTUnwrap(session.wireGuardPeers.first)
         server.connected = [peer.address]
         server.endpoints = [peer.address: "[2607:fb91:88a2:e822::99]:51820"]
@@ -1606,6 +1611,26 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(server.page, [hotspot, v6])
     }
 
+    /// Add a device shows the PAC's address only where the page listens (#346), and redraws when that
+    /// changes: each address as its listener gets ready, none once the page fails.
+    func testTheSessionSaysWhereThePageIsReadyAndRedraws() {
+        makeSession()
+        let v6 = "2607:fb91:88a2:e822::a"
+        address = v6
+        session.syncWithHotspot()
+        var changes = 0
+        session.willChange = { changes += 1 }
+        XCTAssertEqual(session.pageReadyHosts, [], "started, not ready")
+        page.becomeReady([hotspot])
+        XCTAssertEqual(session.pageReadyHosts, [hotspot])
+        XCTAssertEqual(changes, 1, "a redraw, so the sheet shows it")
+        page.becomeReady([hotspot, v6])
+        XCTAssertEqual(session.pageReadyHosts, [hotspot, v6])
+        XCTAssertEqual(changes, 2)
+        page.fail()
+        XCTAssertEqual(session.pageReadyHosts, [])
+    }
+
     /// Another app has port 80: Tether's page fails, WireGuard goes on, and the devices must not
     /// reach that app through the tunnel. Not on the next round's try either.
     func testAPageThatFailsStaysClosedThroughTheTunnel() {
@@ -1652,15 +1677,32 @@ final class HotspotSessionTests: XCTestCase {
 
     private func body(_ response: ConfigPage.Response) -> String { String(decoding: response.body, as: UTF8.self) }
 
+    /// The code in a page's download link, new with each page. Nil for a page without one.
+    private func linkCode(_ response: ConfigPage.Response) -> String? {
+        let html = body(response)
+        guard let start = html.range(of: "href=\"\(ConfigPage.configPath)?")?.upperBound else { return nil }
+        let query = html[start...].prefix { $0 != "\"" }.replacingOccurrences(of: "&amp;", with: "&")
+        return ConfigPage.Request(Data("GET \(ConfigPage.configPath)?\(query) HTTP/1.1\r\n\r\n".utf8), hosts: []).nonce
+    }
+
+    /// The download link of the page a browser on `client` gets now.
+    private func link(from client: String = "172.20.10.2") -> ConfigPage.Request {
+        .config(nonce: linkCode(page.ask(.page, from: client)))
+    }
+
+    private func privateKey(_ response: ConfigPage.Response) -> Substring? {
+        body(response).split(separator: "\n").first { $0.hasPrefix("PrivateKey = ") }
+    }
+
     /// A download is a device added: it's listed, and the next one gets a new key, so two devices never share one.
     func testOnScreenADownloadAddsTheDevice() throws {
         makeSession()
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow()
-        XCTAssertTrue(body(page.ask(.page)).contains("href=\"\(ConfigPage.downloadPath)\""))
+        XCTAssertTrue(body(page.ask(.page)).contains("href=\"/Tether.conf?t=\(ConfigPage.token)&amp;n="))
         let ready = try XCTUnwrap(session.wireGuardReady)
-        let first = page.ask(.config)
+        let first = page.ask(.config())
         XCTAssertEqual(first.status, .ok)
         XCTAssertEqual(body(first), session.wireGuardConfig(for: ready))
         XCTAssertTrue(first.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-Device.conf\""))
@@ -1669,7 +1711,7 @@ final class HotspotSessionTests: XCTestCase {
         let next = try XCTUnwrap(session.wireGuardReady)
         XCTAssertNotEqual(next.address, ready.address, "a new key for the next device")
         XCTAssertEqual(server.lastSetup?.serverPeers.map(\.address), [ready.address, next.address], "both let in")
-        let second = page.ask(.config, from: "172.20.10.3")
+        let second = page.ask(.config(), from: "172.20.10.3")
         XCTAssertEqual(body(second), session.wireGuardConfig(for: next))
         XCTAssertNotEqual(body(second), body(first))
         XCTAssertTrue(second.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-Device-2.conf\""))
@@ -1681,7 +1723,7 @@ final class HotspotSessionTests: XCTestCase {
         session.syncWithHotspot()
         session.openAddWindow()
         let ready = try XCTUnwrap(session.wireGuardReady)
-        _ = page.ask(.config)
+        _ = page.ask(.config())
         let next = session.wireGuardReady
         server.connected = [ready.address]
         session.sampleTraffic()
@@ -1699,13 +1741,69 @@ final class HotspotSessionTests: XCTestCase {
         session.leftScreen()
         let ready = session.wireGuardReady
         XCTAssertTrue(body(page.ask(.page)).contains("Open Tether on the iPhone"))
-        let config = page.ask(.config)
+        let config = page.ask(.config())
         XCTAssertEqual(config.status, .notFound)
         XCTAssertFalse(body(config).contains("PrivateKey"))
         XCTAssertTrue(session.wireGuardPeers.isEmpty)
         XCTAssertEqual(session.wireGuardReady, ready)
         session.cameOnScreen()
-        XCTAssertEqual(page.ask(.config).status, .ok)
+        XCTAssertEqual(page.ask(.config()).status, .ok)
+    }
+
+    /// The PAC (#346) is answered while sharing, with Add a device closed and Tether in the background:
+    /// a Mac or a Windows PC set to it fetches it again by itself at each network change. It follows
+    /// the local networks setting at each request, and names the proxy whether it's on, off or paused:
+    /// off, nothing listens there and the device goes direct, and a file the browser keeps is right
+    /// once it's on. A pause stops the proxy's own traffic, but a device that goes direct then keeps
+    /// using the hotspot, which the pause doesn't stop.
+    func testThePageServesThePACInTheBackgroundWhateverTheProxysSwitch() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.leftScreen()
+        session.syncWithHotspot()
+        XCTAssertTrue(page.running, "the page listens in the background")
+        let named = ConfigPage.pac(proxy: hotspot, own: [hotspot])
+        XCTAssertEqual(page.ask(.pac), named, "off: it still names the proxy, with DIRECT after it")
+        XCTAssertTrue(session.setProxy(on: true))
+        XCTAssertEqual(page.ask(.pac), named)
+        XCTAssertEqual(page.ask(.pacHead), named.forHead)
+        blockLocal = false
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, localNetworks: true, own: [hotspot]))
+        session.pauseWireGuardDevice(try XCTUnwrap(session.proxy?.id))
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, localNetworks: true, own: [hotspot]), "paused")
+        XCTAssertTrue(session.wireGuardPeers.isEmpty, "nothing added")
+        XCTAssertTrue(session.setProxy(on: false))
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, localNetworks: true, own: [hotspot]))
+    }
+
+    /// With Only share through a VPN on and no VPN, the devices are kept out, the proxy included, and
+    /// the PAC still names it: a device set to it goes direct when the proxy doesn't answer, which is
+    /// the hotspot's own traffic, not Tether's.
+    func testThePACNamesTheProxyWhileTheVPNSwitchKeepsDevicesOut() {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        XCTAssertTrue(session.setProxy(on: true))
+        onlyThroughVPN = true
+        session.checkVPN()
+        XCTAssertTrue(session.blockedWithoutVPN)
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, own: [hotspot]))
+        XCTAssertTrue(session.setProxy(on: false))
+        XCTAssertEqual(page.ask(.pac), ConfigPage.pac(proxy: hotspot, own: [hotspot]), "off as well")
+    }
+
+    /// On an IPv6-only carrier a Mac fetches the PAC at the IPv6 address, and gets the proxy there. The
+    /// iPhone's own addresses, both, go direct on either.
+    func testOnAnIPv6HotspotThePACNamesTheProxyOfTheRequestsFamily() {
+        ipv6Only = true
+        makeSession()
+        let v6 = "2607:fb91:88a2:e822:2c2a:d4de:6d26:71e2"
+        address = v6
+        session.syncWithHotspot()
+        XCTAssertTrue(session.setProxy(on: true))
+        XCTAssertEqual(page.ask(.pac, from: "2607:fb91:88a2:e822::5"), ConfigPage.pac(proxy: v6, own: [hotspot, v6]))
+        XCTAssertEqual(page.ask(.pac, from: "172.20.10.3"), ConfigPage.pac(proxy: hotspot, own: [hotspot, v6]), "a Windows PC there takes IPv4")
     }
 
     func testADownloadThatCantBeSavedGivesNothing() {
@@ -1716,7 +1814,7 @@ final class HotspotSessionTests: XCTestCase {
         session.openAddWindow()
         let ready = session.wireGuardReady
         secrets.savesFail = true
-        let config = page.ask(.config)
+        let config = page.ask(.config())
         XCTAssertEqual(config.status, .unavailable)
         XCTAssertFalse(body(config).contains("PrivateKey"), "a key that isn't saved could never connect")
         XCTAssertTrue(session.wireGuardPeers.isEmpty)
@@ -1724,21 +1822,49 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(logged.contains("WireGuard: 172.20.10.2 asked for the config, but the new device couldn't be saved"), "\(logged)")
     }
 
-    /// A browser or download manager that fetches twice gets the same config, and only one device is listed.
-    func testTheSameDeviceAskingAgainSoonGetsTheSameConfig() {
+    /// A browser or download manager that fetches the same link twice gets the same config, and only
+    /// one device is listed.
+    func testTheSameLinkFetchedAgainSoonGetsTheSameConfig() {
         makeSession()
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow()
-        let first = page.ask(.config, from: "172.20.10.2")
+        let fetched = link(from: "172.20.10.2")
+        XCTAssertNotNil(fetched.nonce)
+        let first = page.ask(fetched, from: "172.20.10.2")
         now = now.addingTimeInterval(ConfigPageHandler.repeatWithin - 1)
-        XCTAssertEqual(page.ask(.configHead, from: "172.20.10.2"), first.forHead)
-        XCTAssertEqual(page.ask(.config, from: "172.20.10.2"), first)
+        XCTAssertEqual(page.ask(.configHead(nonce: fetched.nonce), from: "172.20.10.2"), first.forHead)
+        XCTAssertEqual(page.ask(fetched, from: "172.20.10.2"), first)
         XCTAssertEqual(session.wireGuardPeers.count, 1)
-        let other = page.ask(.config, from: "172.20.10.3")
+        let other = page.ask(link(from: "172.20.10.3"), from: "172.20.10.3")
         XCTAssertNotEqual(other.body, first.body, "another device gets its own")
         now = now.addingTimeInterval(ConfigPageHandler.repeatWithin + 1)
-        XCTAssertNotEqual(page.ask(.config, from: "172.20.10.3").body, other.body, "a few seconds later it's a new device")
+        XCTAssertNotEqual(page.ask(fetched, from: "172.20.10.2").body, first.body, "a few seconds later it's a new device")
+        XCTAssertEqual(session.wireGuardPeers.count, 3)
+    }
+
+    /// Through the proxy or a tunnel every device asks from the iPhone's own address, like devices
+    /// behind one router. Each page's link is its own, so two devices a second apart get a key each,
+    /// and a HEAD with another link doesn't name the first one's file.
+    func testTwoDevicesAskingFromOneAddressGetAKeyEach() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        let mac = link(from: hotspot), laptop = link(from: hotspot)
+        XCTAssertNotNil(mac.nonce)
+        XCTAssertNotEqual(mac.nonce, laptop.nonce, "a new code with each page")
+        let first = page.ask(mac, from: hotspot)
+        XCTAssertEqual(first.status, .ok)
+        XCTAssertNotEqual(link(from: hotspot).nonce, mac.nonce, "a page never shows the last download's code")
+        now = now.addingTimeInterval(1)
+        let head = page.ask(.configHead(nonce: laptop.nonce), from: hotspot)
+        XCTAssertTrue(head.extraHeaders.contains("Content-Disposition: attachment; filename=\"\(WireGuardSetup.fileName(for: ""))\""), "\(head.extraHeaders)")
+        let second = page.ask(laptop, from: hotspot)
+        XCTAssertEqual(second.status, .ok)
+        XCTAssertNotEqual(try XCTUnwrap(privateKey(second)), try XCTUnwrap(privateKey(first)))
+        XCTAssertEqual(session.wireGuardPeers.count, 2)
+        XCTAssertNotEqual(page.ask(.config(), from: hotspot).body, second.body, "a download without a code is never a repeat")
         XCTAssertEqual(session.wireGuardPeers.count, 3)
     }
 
@@ -1747,9 +1873,10 @@ final class HotspotSessionTests: XCTestCase {
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow()
-        let first = page.ask(.config)
+        // The same link, so only the removal keeps it from being a repeat.
+        let first = page.ask(.config(nonce: "a"))
         session.removeWireGuardDevice(try XCTUnwrap(session.wireGuardPeers.first).id)
-        XCTAssertNotEqual(page.ask(.config).body, first.body)
+        XCTAssertNotEqual(page.ask(.config(nonce: "a")).body, first.body)
     }
 
     func testAHeadAddsNoDevice() {
@@ -1758,14 +1885,15 @@ final class HotspotSessionTests: XCTestCase {
         session.syncWithHotspot()
         session.openAddWindow()
         let ready = session.wireGuardReady
-        let head = page.ask(.configHead)
+        let head = page.ask(.configHead())
         XCTAssertEqual(head.status, .ok)
         XCTAssertTrue(head.headOnly)
-        XCTAssertEqual(page.ask(.pageHead), ConfigPage.page(.ready, tunnel: .notConnected).forHead)
+        let pageHead = page.ask(.pageHead)
+        XCTAssertEqual(pageHead, ConfigPage.page(.ready, tunnel: .notConnected, nonce: linkCode(pageHead)).forHead)
         XCTAssertTrue(session.wireGuardPeers.isEmpty)
         XCTAssertEqual(session.wireGuardReady, ready)
         session.leftScreen()
-        XCTAssertEqual(page.ask(.configHead).status, .notFound)
+        XCTAssertEqual(page.ask(.configHead()).status, .notFound)
     }
 
     func testAPageThatFailsEveryRoundIsLoggedOnce() {
@@ -1895,17 +2023,18 @@ final class HotspotSessionTests: XCTestCase {
         address = hotspot
         session.syncWithHotspot()
         XCTAssertEqual(page.ask(.page), ConfigPage.page(.openAddDevice, tunnel: .notConnected))
-        let closed = page.ask(.config)
+        let closed = page.ask(.config())
         XCTAssertEqual(closed.status, .notFound)
         XCTAssertFalse(body(closed).contains("PrivateKey"))
         XCTAssertTrue(session.wireGuardPeers.isEmpty)
         session.openAddWindow()
-        XCTAssertEqual(page.ask(.page), ConfigPage.page(.ready, tunnel: .notConnected))
+        let ready = page.ask(.page)
+        XCTAssertEqual(ready, ConfigPage.page(.ready, tunnel: .notConnected, nonce: linkCode(ready)))
         session.closeAddWindow()
         now = minutes(9.9)
-        XCTAssertEqual(page.ask(.config, from: "172.20.10.3").status, .ok)
+        XCTAssertEqual(page.ask(.config(), from: "172.20.10.3").status, .ok)
         now = minutes(10)
-        let late = page.ask(.config, from: "172.20.10.4")
+        let late = page.ask(.config(), from: "172.20.10.4")
         XCTAssertEqual(late.status, .notFound, "by the clock, before the watcher's next round")
         XCTAssertFalse(body(late).contains("PrivateKey"))
         XCTAssertEqual(session.wireGuardPeers.count, 1)
@@ -1995,7 +2124,7 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(letIn, [])
         session.syncWithHotspot() // tries again
         XCTAssertEqual(letIn, [])
-        XCTAssertEqual(page.ask(.config).status, .notFound)
+        XCTAssertEqual(page.ask(.config()).status, .notFound)
 
         let relaunched = FakeServer()
         let again = HotspotSession(devices: WireGuardDevices(secrets: secrets), server: relaunched, keepAlive: FakeSound(),
@@ -2353,19 +2482,22 @@ final class HotspotSessionTests: XCTestCase {
 
     /// Already sharing in the background when the battery drops between rounds: the refusal stops it
     /// now, not at the next round, so Start Tether's reply that sharing stopped is true.
-    func testARefusedStartStopsASessionStillSharing() {
+    func testARefusedStartStopsASessionStillSharing() async {
+        var refused: BelowBatteryStop?
         batteryLevel = .twenty
         battery = LowBatteryStop.Battery(percent: 25, charging: false)
         shareInTheBackground()
         XCTAssertTrue(session.sharing)
         battery.percent = 15
-        XCTAssertTrue(session.refuseStartAtLowBattery())
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertEqual(refused, BelowBatteryStop(percent: 15, level: .twenty), "what it was refused for")
         XCTAssertFalse(session.sharing)
         XCTAssertFalse(server.running)
         XCTAssertFalse(sound.playing)
         XCTAssertEqual(session.idleStopped?.lowBattery, .twenty)
         battery.charging = true
-        XCTAssertFalse(session.refuseStartAtLowBattery(), "charging, it isn't refused")
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNil(refused, "charging, it isn't refused")
     }
 
     /// Start Tether would share and the next round stop again, so it doesn't start (#311).
@@ -2390,6 +2522,151 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(session.sharing)
         XCTAssertTrue(server.running)
         XCTAssertTrue(sound.playing)
+    }
+
+    // MARK: Stopping when unplugged (#362)
+
+    /// Unplugging stops sharing in the background, whatever the percent, says it was unplugged, and
+    /// keeps the note for Home.
+    func testSharingStopsWhenUnpluggedInTheBackground() {
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 100, charging: true)
+        shareInTheBackground()
+        XCTAssertTrue(session.sharing, "charging")
+        battery.charging = false
+        now = minutes(1)
+        session.watch()
+        XCTAssertFalse(session.sharing)
+        XCTAssertFalse(server.running)
+        XCTAssertFalse(sound.playing, "so iOS suspends Tether")
+        XCTAssertEqual(session.idleStopped, IdleStopped(at: minutes(1), after: .never, lowBattery: .unplugged, batteryPercent: 100))
+        XCTAssertEqual(session.lastStop, LastStop(at: minutes(1), reason: .unplugged))
+        XCTAssertEqual(LastStop.load(from: noteDefaults), LastStop(at: minutes(1), reason: .unplugged))
+        let state = session.shortcutState()
+        XCTAssertTrue(state.lowBattery && state.unplugged, "Is Tether Sharing? says why")
+    }
+
+    /// On screen nothing stops, but the main screen says it will.
+    func testUnpluggedOnScreenDoesNotStopButSaysItWill() {
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 90, charging: false)
+        makeSession()
+        address = hotspot
+        session.watch()
+        XCTAssertTrue(session.sharing)
+        XCTAssertEqual(session.belowBatteryStop, BelowBatteryStop(percent: 90, level: .unplugged))
+        battery.charging = true
+        session.watch()
+        XCTAssertNil(session.belowBatteryStop, "charging")
+    }
+
+    /// The restart: a Shortcuts automation on When Charger Is Connected runs Start Tether. Unplugged
+    /// it's refused, as it would stop again; on the charger it shares again.
+    func testStartTetherSharesAgainOnceThePhoneIsPluggedIn() async {
+        var refused: BelowBatteryStop?
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: false)
+        shareInTheBackground()
+        XCTAssertEqual(session.idleStopped?.lowBattery, .unplugged)
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertEqual(refused, BelowBatteryStop(percent: 70, level: .unplugged))
+        XCTAssertFalse(session.sharing)
+        battery.charging = true
+        now = minutes(3)
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNil(refused, "plugged in")
+        XCTAssertTrue(session.wake(byYou: true), "the sound plays, so iOS keeps Tether running")
+        XCTAssertTrue(session.sharing)
+        XCTAssertTrue(server.running)
+        XCTAssertNil(session.idleStopped)
+        session.watch()
+        XCTAssertTrue(session.sharing, "stays sharing on the charger")
+    }
+
+    /// iOS may have ended Tether since the stop: the automation launches it straight into the
+    /// background, on the charger, and Start Tether shares.
+    func testStartTetherOnTheChargerSharesAfterARelaunch() async {
+        var refused: BelowBatteryStop?
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: true)
+        makeSession(sceneActive: false)
+        address = hotspot
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNil(refused)
+        session.wake(byYou: true)
+        session.watch()
+        XCTAssertTrue(session.sharing)
+    }
+
+    /// Right after a relaunch iOS may not know the battery yet: Start Tether isn't refused and shares,
+    /// and the first round that reads unplugged stops it.
+    func testStartTetherWhileTheBatteryIsUnknownSharesUntilARoundReadsUnplugged() async {
+        var refused: BelowBatteryStop?
+        batteryLevel = .unplugged
+        battery = .unknown
+        makeSession(sceneActive: false)
+        address = hotspot
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNil(refused)
+        session.wake(byYou: true)
+        session.watch()
+        XCTAssertTrue(session.sharing, "unknown never stops")
+        battery = LowBatteryStop.Battery(percent: 80, charging: false)
+        now = minutes(1)
+        session.watch()
+        XCTAssertFalse(session.sharing)
+        XCTAssertEqual(session.idleStopped?.lowBattery, .unplugged)
+    }
+
+    /// The log tells an unplugged stop and a refused Start Tether with the reading, so a device test
+    /// can see a refusal on a stale reading.
+    func testTheLogSaysUnpluggedAndWhyStartTetherWasRefused() async {
+        var refused: BelowBatteryStop?
+        var logged: [String] = []
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: false)
+        makeSession(sceneActive: false, log: { logged.append($0) })
+        address = hotspot
+        session.wake(byYou: true)
+        session.watch()
+        XCTAssertTrue(logged.contains("iPhone unplugged at 70%, stopping until Tether is opened"), "\(logged)")
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNotNil(refused)
+        XCTAssertEqual(logged.last, "Start Tether refused: iPhone unplugged at 70%")
+        battery.percent = 15
+        batteryLevel = .twenty
+        refused = await session.refuseStartAtLowBattery(settle: {})
+        XCTAssertNotNil(refused)
+        XCTAssertEqual(logged.last, "Start Tether refused: battery at 15%, at or below 20%")
+    }
+
+    /// A charger automation can resume a suspended Tether before iOS tells it the charger is in, so
+    /// the first reading still says unplugged. Start Tether reads again after a moment, and shares.
+    func testStartTetherReadsAgainBeforeRefusingAndSharesOnceTheChargerShows() async {
+        var logged: [String] = []
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: false)
+        makeSession(sceneActive: false, log: { logged.append($0) })
+        address = hotspot
+        var waited = 0
+        let refused = await session.refuseStartAtLowBattery(settle: { waited += 1; self.battery.charging = true })
+        XCTAssertNil(refused)
+        XCTAssertEqual(waited, 1)
+        XCTAssertEqual(logged.last, "Start Tether: charging on a second reading")
+        XCTAssertTrue(session.wake(byYou: true))
+        session.watch()
+        XCTAssertTrue(session.sharing)
+    }
+
+    /// Charging from the first reading: no wait.
+    func testStartTetherOnTheChargerDoesNotWait() async {
+        batteryLevel = .unplugged
+        battery = LowBatteryStop.Battery(percent: 70, charging: true)
+        makeSession(sceneActive: false)
+        var waited = 0
+        let refused = await session.refuseStartAtLowBattery(settle: { waited += 1 })
+        XCTAssertNil(refused)
+        XCTAssertEqual(waited, 0)
     }
 
     // MARK: Only share through a VPN
@@ -2686,6 +2963,28 @@ final class HotspotSessionTests: XCTestCase {
         session.checkVPN()
         XCTAssertFalse(session.blockedWithoutVPN)
         XCTAssertNil(session.vpnOnlyFamily, "a VPN for both: nothing to say")
+    }
+
+    /// A VPN for IPv4 while IPv6 has no route (#473) says in the log why the devices wait, and once
+    /// more when it counts, without logging each check.
+    func testTheLogSaysWhyAVPNForIPv4WaitsAndWhenItCounts() {
+        var logged: [String] = []
+        onlyThroughVPN = true
+        noIPv6Route = .waiting
+        makeSession(log: { logged.append($0) })
+        address = hotspot
+        session.syncWithHotspot()
+        session.checkVPN()
+        XCTAssertTrue(session.blockedWithoutVPN)
+        vpn = "utun3"
+        noIPv6Route = .counted
+        session.checkVPN()
+        session.checkVPN()
+        XCTAssertFalse(session.blockedWithoutVPN)
+        XCTAssertEqual(logged.filter { $0.hasPrefix("IPv6 ") }, [
+            "IPv6 has no route while a VPN carries IPv4: the VPN counts once that has held for 10 s",
+            "IPv6 still has no route, so the VPN for IPv4 counts",
+        ])
     }
 
     /// Off screen with the switch off, a round doesn't read the routes again: `Model` hears of a
@@ -2998,7 +3297,7 @@ final class HotspotSessionTests: XCTestCase {
         session.syncWithHotspot()
         session.openAddWindow(replacing: pc.id)
         let ready = try XCTUnwrap(session.wireGuardReady)
-        let download = page.ask(.config)
+        let download = page.ask(.config())
         XCTAssertEqual(download.status, .ok)
         XCTAssertTrue(download.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-iPad.conf\""))
         XCTAssertEqual(session.wireGuardPeers.map(\.id), [pc.id])
@@ -3015,12 +3314,12 @@ final class HotspotSessionTests: XCTestCase {
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow()
-        let first = page.ask(.config)
+        let first = page.ask(.config(nonce: "a"))
         XCTAssertTrue(first.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-Device.conf\""))
         session.closeAddWindow()
         session.openAddWindow(replacing: ipad.id)
         let ready = try XCTUnwrap(session.wireGuardReady)
-        let second = page.ask(.config)
+        let second = page.ask(.config(nonce: "a"))
         XCTAssertTrue(second.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-iPad.conf\""), "the iPad's new config")
         XCTAssertEqual(session.wireGuardPeers.first { $0.id == ipad.id }?.publicKey, ready.publicKey, "the iPad took the new key")
     }
@@ -3034,12 +3333,12 @@ final class HotspotSessionTests: XCTestCase {
         address = hotspot
         session.syncWithHotspot()
         session.openAddWindow(replacing: ipad.id)
-        let first = page.ask(.config)
+        let first = page.ask(.config(nonce: "a"))
         XCTAssertTrue(first.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-iPad.conf\""))
         session.closeAddWindow()
         session.openAddWindow()
         let ready = try XCTUnwrap(session.wireGuardReady)
-        let second = page.ask(.config)
+        let second = page.ask(.config(nonce: "a"))
         XCTAssertTrue(second.extraHeaders.contains("Content-Disposition: attachment; filename=\"Tether-Device.conf\""), "a new device's config")
         XCTAssertNotEqual(second.body, first.body)
         XCTAssertEqual(session.wireGuardPeers.count, 2, "listed next to the iPad")
@@ -3090,7 +3389,7 @@ final class HotspotSessionTests: XCTestCase {
         session.openAddWindow(replacing: first.id)
         let ready = try XCTUnwrap(session.wireGuardReady)
         let before = server.setups.count
-        XCTAssertEqual(page.ask(.config).status, .ok)
+        XCTAssertEqual(page.ask(.config()).status, .ok)
         XCTAssertEqual(session.wireGuardPeers.first { $0.id == first.id }?.address, ready.address, "claimed")
         try assertLeftBeforeTaken(first.address, since: before)
     }
@@ -3729,6 +4028,7 @@ final class HotspotSessionTests: XCTestCase {
         session.sampleTraffic()
         onlyThroughVPN = true
         session.checkVPN()
+        XCTAssertEqual(server.carrierStops, 1, "kept out: the carrier's series in flight ends")
         session.measureLink(of: scanned.id)
         XCTAssertEqual(server.probeCalls.count, 1, "kept out without a VPN")
         onlyThroughVPN = false
@@ -3767,7 +4067,373 @@ final class HotspotSessionTests: XCTestCase {
     }
 }
 
+extension HotspotSessionTests {
+    // MARK: The carrier (#378)
+
+    /// The carrier is measured once each time Tether is on screen while sharing, at the first sample:
+    /// not again at the next, not off screen, and not while the devices are kept out without a VPN,
+    /// where it waits for the VPN. Again on the next visit, when sharing starts again, and on Measure
+    /// again. Leaving the screen ends a running series.
+    func testTheCarrierIsMeasuredOnceEachTimeOnScreenWhileSharing() {
+        makeSession()
+        session.sampleTraffic()
+        session.measureCarrier()
+        XCTAssertEqual(server.carrierCalls, [], "not sharing")
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["1.1.1.1"])
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 1, "once on each visit")
+        session.leftScreen()
+        XCTAssertEqual(server.probeStops, 1, "a running series ends off screen")
+        session.sampleTraffic()
+        session.measureCarrier()
+        XCTAssertEqual(server.carrierCalls.count, 1, "nothing is measured off screen")
+        session.cameOnScreen()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 2, "again on the next visit")
+        session.measureCarrier()
+        XCTAssertEqual(server.carrierCalls.count, 3, "Measure again")
+        onlyThroughVPN = true
+        session.checkVPN()
+        session.leftScreen()
+        session.cameOnScreen()
+        session.sampleTraffic()
+        session.measureCarrier()
+        XCTAssertEqual(server.carrierCalls.count, 3, "kept out without a VPN")
+        onlyThroughVPN = false
+        session.checkVPN()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 4, "once the devices get through")
+        address = nil
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 5, "again when sharing starts again")
+    }
+
+    /// The carrier is published when its result changes, with the data line's radio as its series
+    /// started, and an unchanged read publishes nothing (#166). With the hotspot gone it goes.
+    func testTheCarrierIsPublishedOnlyWhenItChanges() {
+        radio = "CTRadioAccessTechnologyLTE"
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        XCTAssertEqual(session.carrierQuality, CarrierQuality(measuring: true, network: "LTE", running: 1, measuringTarget: "1.1.1.1"))
+        var changes = 0
+        session.willChange = { changes += 1 }
+        radio = "CTRadioAccessTechnologyNR" // during the series, which keeps the radio it started on
+        now = now.addingTimeInterval(1)
+        session.sampleTraffic()
+        XCTAssertEqual(changes, 0, "the same result")
+        server.endCarrier(with: CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now))
+        session.sampleTraffic()
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(session.carrierQuality, CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now, network: "LTE", series: 1))
+        session.measureCarrier()
+        server.endCarrier(with: CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 30, jitter: 4, at: now))
+        session.sampleTraffic()
+        XCTAssertEqual(session.carrierQuality.network, "5G", "Measure again reads the radio again")
+        address = nil
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        XCTAssertEqual(session.carrierQuality, CarrierQuality(), "no server, nothing measured")
+    }
+
+    /// The pings go to the DNS server the devices' lookups go to, its first address, so Tether talks
+    /// to nothing new. Control D's profile, asked over HTTPS, has no address: nothing is pinged, and
+    /// the card says why.
+    func testTheCarrierPingsTheDNSServer() {
+        dns = .servers(["9.9.9.9", "149.112.112.112"])
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierRunningTarget, "9.9.9.9")
+        XCTAssertEqual(session.carrierQuality.measuringTarget, "9.9.9.9")
+        XCTAssertFalse(session.carrierQuality.noAddress)
+        dns = .doh(URL(string: "https://dns.controld.com/abc123")!)
+        session.dnsChanged()
+        XCTAssertNil(server.carrierRunningTarget, "the series to Quad9 ends")
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["9.9.9.9"], "nothing to ping")
+        XCTAssertTrue(session.carrierQuality.noAddress)
+        dns = DNSChoice.defaultUpstream
+        session.dnsChanged()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["9.9.9.9", "1.1.1.1"])
+        XCTAssertEqual(server.carrierRunningTarget, "1.1.1.1")
+        XCTAssertEqual(session.carrierQuality.measuringTarget, "1.1.1.1")
+        XCTAssertFalse(session.carrierQuality.noAddress)
+        server.endCarrier(with: CarrierQuality(sent: 20, got: 20, ping: 38, jitter: 6, at: now))
+        session.sampleTraffic()
+        XCTAssertEqual(session.carrierQuality.target, "1.1.1.1", "the result is the running series'")
+        XCTAssertEqual(server.probeCarrier("2606:4700:4700::1111"), 0, "refused, as Go does")
+        XCTAssertNil(server.carrierRunningTarget)
+    }
+
+    /// Settings tells the session the DNS choice may have changed each time it closes. With the same
+    /// server, a finished series stays and one in flight goes on: nothing is measured again.
+    func testTheSameDNSServerMeasuresNothingAgain() {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        session.homeInFront = false // Settings opens while it measures, then closes
+        session.homeInFront = true
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["1.1.1.1", "1.1.1.1"])
+        session.dnsChanged()
+        XCTAssertEqual(server.carrierStops, 1, "the one in flight goes on")
+        server.endCarrier(with: CarrierQuality(sent: 20, got: 20, ping: 38, jitter: 6, at: now))
+        session.sampleTraffic()
+        session.homeInFront = false
+        dns = .servers(["1.1.1.1", "1.0.0.1"]) // picked again
+        session.dnsChanged()
+        session.homeInFront = true
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 2, "a finished series stays")
+        XCTAssertEqual(server.carrierStops, 1)
+    }
+
+    /// Picking another DNS server measures again, against the new one, and a series still pinging
+    /// the old one ends.
+    func testPickingAnotherDNSServerMeasuresAgainAgainstIt() {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["1.1.1.1"])
+        dns = .servers(["9.9.9.9", "149.112.112.112"])
+        session.dnsChanged()
+        XCTAssertEqual(server.carrierStops, 1, "the old server's series ends")
+        XCTAssertEqual(server.probeStops, 0, "the carrier's alone")
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["1.1.1.1", "9.9.9.9"])
+    }
+
+    /// The pings went through a VPN when the route to the DNS server's address does, whatever carries
+    /// the rest of the internet: a DNS app's tunnel that carries only its resolver carries them, a VPN
+    /// that leaves that server out (split tunnelling) doesn't, and one that carries only IPv4 does.
+    func testTheCarrierGoesThroughAVPNWhenTheRouteToItsServerDoes() {
+        vpnToward = ["1.1.1.1": "utun7"]
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        server.carrierAnswer = CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now)
+        session.sampleTraffic()
+        XCTAssertTrue(session.carrierQuality.throughVPN, "a DNS app's tunnel, no VPN for the internet")
+        vpn = "utun5"
+        vpnToward = [:]
+        session.checkVPN()
+        session.measureCarrier()
+        session.sampleTraffic()
+        XCTAssertFalse(session.carrierQuality.throughVPN, "a VPN that leaves the DNS server out")
+        vpn = nil
+        onlyFamily = .ipv4
+        vpnToward = ["9.9.9.9": "utun5"]
+        dns = .servers(["9.9.9.9", "149.112.112.112"])
+        session.checkVPN()
+        session.dnsChanged()
+        server.carrierAnswer?.target = "9.9.9.9"
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.last, "9.9.9.9")
+        XCTAssertTrue(session.carrierQuality.throughVPN, "a VPN that carries only IPv4 carries the IPv4 pings")
+    }
+
+    /// The card shows the numbers with what the session knew as their own series started, by the
+    /// server's number for it: a later series that leaves no result, stopped or with no ping sent,
+    /// leaves them with their network and VPN, and so does one still running. A request while one
+    /// runs changes nothing, as Go starts no other. Two results ending in the same second are each
+    /// their own.
+    func testTheLastNumbersKeepWhatTheirSeriesStartedWith() {
+        radio = "CTRadioAccessTechnologyLTE"
+        vpnToward = ["1.1.1.1": "utun5"]
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        radio = "CTRadioAccessTechnologyNR"
+        vpnToward = [:]
+        session.measureCarrier() // Measure again tapped twice: the running series keeps what it started with
+        server.endCarrier(with: CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now))
+        session.sampleTraffic()
+        XCTAssertTrue(session.carrierQuality.throughVPN)
+        XCTAssertEqual(session.carrierQuality.network, "LTE")
+        session.measureCarrier()
+        session.sampleTraffic()
+        XCTAssertTrue(session.carrierQuality.measuring)
+        XCTAssertEqual(session.carrierQuality.ping, 38, "the last numbers stay while it runs")
+        XCTAssertTrue(session.carrierQuality.throughVPN, "with their own VPN, not the running series'")
+        XCTAssertEqual(session.carrierQuality.network, "LTE")
+        server.endCarrier(with: nil) // it sent nothing, so the last result stays
+        session.sampleTraffic()
+        XCTAssertTrue(session.carrierQuality.throughVPN, "still the first series' numbers, through the VPN")
+        XCTAssertEqual(session.carrierQuality.network, "LTE")
+        session.measureCarrier()
+        server.endCarrier(with: CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 30, jitter: 4, at: now))
+        session.sampleTraffic()
+        XCTAssertFalse(session.carrierQuality.throughVPN, "a new result in the same second, without the VPN")
+        XCTAssertEqual(session.carrierQuality.network, "5G")
+    }
+
+    /// A series that ended just before Tether left the screen, its result not read yet, keeps what it
+    /// started with when the next visit starts another before the first read.
+    func testAResultReadLateKeepsWhatItsSeriesStartedWith() {
+        radio = "CTRadioAccessTechnologyLTE"
+        vpnToward = ["1.1.1.1": "utun5"]
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        server.endCarrier(with: CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: now))
+        session.leftScreen()
+        radio = "CTRadioAccessTechnologyNR"
+        vpnToward = [:]
+        session.cameOnScreen()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 2, "measured again on the visit")
+        XCTAssertEqual(session.carrierQuality.ping, 38)
+        XCTAssertEqual(session.carrierQuality.network, "LTE", "the numbers' own series, not the one just started")
+        XCTAssertTrue(session.carrierQuality.throughVPN)
+        XCTAssertEqual(session.carrierQuality.measuringTarget, "1.1.1.1")
+        server.endCarrier(with: nil)
+        session.sampleTraffic()
+        XCTAssertEqual(session.carrierQuality.network, "LTE")
+        XCTAssertTrue(session.carrierQuality.throughVPN)
+    }
+
+    /// The carrier is measured only while Home is in front: not under a sheet like Settings, or with
+    /// a device's screen pushed on it. A series in flight then ends, the carrier's alone, so a
+    /// device's link measured on its screen goes on, and Home measures again once it's back. One
+    /// that already finished isn't measured again for that.
+    func testTheCarrierIsMeasuredOnlyWhileHomeIsInFront() {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.homeInFront = false
+        session.sampleTraffic()
+        session.measureCarrier()
+        XCTAssertEqual(server.carrierCalls, [], "Settings or a device's screen over Home")
+        session.homeInFront = true
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["1.1.1.1"])
+        session.homeInFront = false
+        XCTAssertEqual(server.carrierStops, 1, "the series in flight ends")
+        XCTAssertEqual(server.probeStops, 0, "a device's link goes on")
+        dns = .servers(["9.9.9.9", "149.112.112.112"])
+        session.dnsChanged()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["1.1.1.1"], "another DNS server picked in Settings waits for Home")
+        session.homeInFront = true
+        server.carrierAnswer = CarrierQuality(target: "9.9.9.9", sent: 20, got: 20, ping: 30, jitter: 4, at: now)
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls, ["1.1.1.1", "9.9.9.9"], "measured again with Home back")
+        session.homeInFront = false
+        XCTAssertEqual(server.carrierStops, 1, "nothing in flight to end")
+        session.homeInFront = true
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 2, "a finished series isn't measured again")
+    }
+
+    /// A server restart that never stops sharing, a new hotspot address or Start over with new keys,
+    /// starts a server with nothing measured: the next sample measures again rather than leave
+    /// Not measured yet until the next visit.
+    func testTheCarrierIsMeasuredAgainAfterARestart() {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 1)
+        address = "172.20.10.3"
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        XCTAssertEqual(server.starts.count, 2, "restarted on the new address")
+        XCTAssertEqual(server.carrierCalls.count, 2, "measured again after the address changed")
+        session.resetWireGuard()
+        session.sampleTraffic()
+        XCTAssertEqual(server.starts.count, 3, "restarted with new keys")
+        XCTAssertEqual(server.carrierCalls.count, 3, "measured again after Start over")
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 3, "once")
+    }
+
+    /// The carrier is measured only while its card shows, where the status card says Sharing: not
+    /// with Local Network off. A series in flight ends when the devices are kept out without a VPN or
+    /// Local Network goes off, and the next sample after they're back measures again.
+    func testTheCarrierIsMeasuredOnlyWhileItsCardShows() {
+        var denied = true
+        makeSession()
+        session.localNetworkDenied = { denied }
+        address = hotspot
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        session.measureCarrier()
+        XCTAssertEqual(server.carrierCalls.count, 0, "Local Network off: no card")
+        denied = false
+        session.localNetworkAccessChanged()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 1)
+        denied = true
+        session.localNetworkAccessChanged()
+        XCTAssertEqual(server.carrierStops, 1, "a series in flight ends with the card")
+        denied = false
+        session.localNetworkAccessChanged()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 2, "measured again once the card is back")
+        onlyThroughVPN = true
+        session.checkVPN()
+        XCTAssertEqual(server.carrierStops, 2, "kept out without a VPN: the series in flight ends")
+        onlyThroughVPN = false
+        session.checkVPN()
+        session.sampleTraffic()
+        XCTAssertEqual(server.carrierCalls.count, 3, "measured again once the devices get through")
+    }
+
+    /// The card says what the session knew as the series started: whether a VPN carried the internet,
+    /// so the numbers include it, and whether the carrier gives this iPhone IPv6 only, which tells no
+    /// IPv4 route there from no connection at all.
+    func testTheCarrierKnowsAboutAVPNAndAnIPv6OnlyCarrier() {
+        vpnToward = ["1.1.1.1": "utun5"]
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        server.carrierAnswer = CarrierQuality(target: "1.1.1.1", noRoute: true, at: now)
+        session.sampleTraffic()
+        XCTAssertTrue(session.carrierQuality.throughVPN)
+        XCTAssertFalse(session.carrierQuality.ipv6Only, "the hotspot is on IPv4: no route is no connection")
+        address = nil
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        vpnToward = [:]
+        address = "2607:fb91:88a2:e822::a"
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        XCTAssertFalse(session.carrierQuality.throughVPN)
+        XCTAssertTrue(session.carrierQuality.ipv6Only, "the hotspot is on IPv6, the carrier gives no IPv4")
+    }
+}
+
 final class InternetVPNTests: XCTestCase {
+    /// The VPN the route to one address goes through, for the carrier's pings (#378): the tunnel that
+    /// holds the local address iOS picks toward it. None for cellular or Wi-Fi, with no route, or
+    /// when the question failed.
+    func testTheVPNTowardOneAddressIsTheTunnelItsRouteLeavesOn() {
+        let lines = ["pdp_ip0: 10.180.2.3", "en0: 192.168.1.158", "utun5: 10.2.0.2"]
+        let routes: [String: Interfaces.Route] = ["1.1.1.1": .local("10.2.0.2"), "9.9.9.9": .local("10.180.2.3"),
+                                                  "8.8.8.8": .local("192.168.1.158"), "4.4.4.4": .none, "1.0.0.1": .unknown]
+        let vpn = { (host: String) in Interfaces.vpn(toward: host, addresses: lines, route: { routes[$0]! }) }
+        XCTAssertEqual(vpn("1.1.1.1"), "utun5")
+        XCTAssertNil(vpn("9.9.9.9"), "cellular")
+        XCTAssertNil(vpn("8.8.8.8"), "Wi-Fi")
+        XCTAssertNil(vpn("4.4.4.4"), "no route")
+        XCTAssertNil(vpn("1.0.0.1"), "nothing known")
+    }
+
     /// The internet's local address is on a tunnel: a VPN carries it. On cellular or Wi-Fi, or a tunnel
     /// that only holds an address (Tailscale without an exit node), no.
     func testAVPNIsTheInterfaceTheInternetsAddressIsOn() {

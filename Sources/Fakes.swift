@@ -77,6 +77,7 @@ final class FakeServer: WireGuardServing {
         listening = hosts.map { Hotspot.withPort($0, port) }
         running = true
         page = []
+        (carrier, carrierSeries, carrierRunningTarget) = (CarrierQuality(), 0, nil)
         do {
             try setPeers(setup, dns: dns, blockLocal: blockLocal)
         } catch {
@@ -140,7 +141,8 @@ final class FakeServer: WireGuardServing {
         }
         return ServerSnapshot(totals: totals, peers: peers, proxy: proxy, stale: running ? stale : nil,
                               recentStale: running ? earlierStale + [stale].compactMap(\.self) : [],
-                              diagnostics: running ? runDiagnostics : ServerDiagnostics(), probes: running ? probes : [:])
+                              diagnostics: running ? runDiagnostics : ServerDiagnostics(), probes: running ? probes : [:],
+                              carrier: running ? carrier : CarrierQuality())
     }
 
     func freshSnapshot() -> ServerSnapshot {
@@ -173,6 +175,52 @@ final class FakeServer: WireGuardServing {
     func stopProbes() {
         guard running else { return }
         probeStops += 1
+        endCarrier(with: nil)
+    }
+
+    /// The carrier's result, reported only while running, and the address each `probeCarrier` asked
+    /// to ping. Like Go's: each start numbers a series, which runs until `endCarrier` or a stop, a
+    /// request while one runs changes nothing and gets its number, and a new run starts from nothing.
+    private(set) var carrier = CarrierQuality()
+    private(set) var carrierCalls: [String] = []
+    private var carrierSeries = 0
+    /// The address the running series pings, which its result is for. Nil with none running.
+    private(set) var carrierRunningTarget: String?
+    /// What a new series ends with at once, for the demos. Nil leaves it running.
+    var carrierAnswer: CarrierQuality?
+
+    @discardableResult func probeCarrier(_ target: String) -> Int {
+        guard running else { return 0 }
+        carrierCalls.append(target)
+        var address = in_addr()
+        guard inet_pton(AF_INET, target, &address) == 1 else { return 0 } // Go pings IPv4 only
+        if carrier.measuring { return carrier.running }
+        carrierSeries += 1
+        (carrier.measuring, carrier.running, carrierRunningTarget) = (true, carrierSeries, target)
+        if let carrierAnswer { endCarrier(with: carrierAnswer) }
+        return carrierSeries
+    }
+
+    /// Ends the running series with `result`, its numbers for the running series' target, or with nil,
+    /// as one that sent nothing: the last result stays.
+    func endCarrier(with result: CarrierQuality?) {
+        guard carrier.measuring else { return }
+        if var result {
+            (result.series, result.target, result.measuring, result.running) = (carrier.running, carrierRunningTarget, false, 0)
+            carrier = result
+        } else {
+            (carrier.measuring, carrier.running) = (false, 0)
+        }
+        carrierRunningTarget = nil
+    }
+
+    /// How many times the carrier's running series alone was ended.
+    private(set) var carrierStops = 0
+
+    func stopCarrier() {
+        guard running else { return }
+        carrierStops += 1
+        endCarrier(with: nil)
     }
 }
 

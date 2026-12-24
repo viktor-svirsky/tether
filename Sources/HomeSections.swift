@@ -60,6 +60,39 @@ struct AddDeviceSection: View {
     }
 }
 
+/// This iPhone's link to the internet while sharing (#378): the data line's network and ping, jitter
+/// and loss to the devices' DNS server, in a device's link's words, measured when Tether comes on
+/// screen and on Measure again, see `HotspotSession.measureCarrier`.
+struct CarrierSection: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        let carrier = model.carrierQuality
+        Section {
+            ForEach(carrier.rows, id: \.id) { row in
+                LabeledContent { Text(row.value).foregroundStyle(Theme.secondary) } label: { DashLabel(row.label) }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("carrier.\(row.id)")
+            }
+            if !carrier.measuring {
+                Button { model.measureCarrier() } label: {
+                    Text(carrier.at == nil ? "Measure" : "Measure again").underline().foregroundStyle(Theme.ink)
+                }
+                .accessibilityIdentifier("carrier.measure")
+            }
+        } header: {
+            PaperHeader(title: "Carrier")
+        } footer: {
+            if let footer = carrier.footer() {
+                Text(footer)
+                    .foregroundStyle(Theme.secondary)
+                    .accessibilityIdentifier("carrier.footer")
+            }
+        }
+        .paperRow()
+    }
+}
+
 /// The way out of a WireGuard problem, under its title and line on the status card (M9): start over
 /// with new keys, after the same question as before, or share the log for a GitHub issue.
 struct WireGuardProblemAction: View {

@@ -90,6 +90,43 @@ enum Interfaces {
         var vpn: String?
         /// Only when `vpn` is nil, on an iPhone with routes for both families.
         var onlyFamily: Family?
+        /// A tunnel carries IPv4 while IPv6, which the iPhone has, has no route at all (#473): waiting to
+        /// see it hold, or `vpn` counts because it has.
+        var noIPv6Route: NoIPv6Route?
+    }
+
+    enum NoIPv6Route { case waiting, counted }
+
+    /// How long IPv6's "no route" has held while one tunnel carries IPv4 (#473), so it can count as
+    /// IPv6 having no way out instead of a route that failed for a moment (#330): 10 s or more over two
+    /// checks or more with IPv6 of the iPhone's own, none more than 25 s after the last (a background
+    /// round is 15 s, 5 s late at most). A check without IPv6 of its own neither starts nor extends it,
+    /// but doesn't end what has held. One check with anything else ends it. A clock that runs on while
+    /// the iPhone sleeps.
+    final class IPv6NoRouteWatch {
+        static let wait: Duration = .seconds(10), longestGap: Duration = .seconds(25)
+        private let now: () -> ContinuousClock.Instant
+        private var tunnel: String?, first: ContinuousClock.Instant?, last: ContinuousClock.Instant?, checks = 0
+
+        init(now: @escaping () -> ContinuousClock.Instant = { .now }) { self.now = now }
+
+        /// After a check: `tunnel` carries every IPv4 probe while no IPv6 probe has a route, nil for
+        /// anything else. Whether that has held long enough to count.
+        func saw(tunnel: String?, ownIPv6: Bool) -> Bool {
+            let now = now()
+            guard let tunnel, tunnel == self.tunnel, let first, let last, now - last <= Self.longestGap else {
+                self.tunnel = tunnel != nil && ownIPv6 ? tunnel : nil
+                first = now; last = now; checks = 1
+                return false
+            }
+            // Without IPv6 of its own nothing is learned, but what has held holds until the gap is too long.
+            guard ownIPv6 else {
+                if checks < 2 || last - first < Self.wait { self.tunnel = nil; return false }
+                return true
+            }
+            self.last = now; checks += 1
+            return checks >= 2 && now - first >= Self.wait
+        }
     }
 
     enum Family: String {
@@ -98,11 +135,28 @@ enum Interfaces {
         var other: Family { self == .ipv4 ? .ipv6 : .ipv4 }
     }
 
-    static func reading(nat64: () -> String?) -> Reading {
-        reading(nat64: nat64, addresses: addresses(), route: route(toward:))
+    static func reading(nat64: () -> String?, noIPv6Route: IPv6NoRouteWatch) -> Reading {
+        reading(nat64: nat64, addresses: addresses(), route: route(toward:), noIPv6Route: noIPv6Route)
     }
 
-    static func reading(nat64: () -> String?, addresses: [String], route: (String) -> Route) -> Reading {
+    static func reading(nat64: () -> String?, addresses: [String], route: (String) -> Route,
+                        noIPv6Route: IPv6NoRouteWatch? = nil) -> Reading {
+        let raw = Dictionary(uniqueKeysWithValues: internetProbes.map { ($0, route($0)) })
+        let ownIPv6 = hasOwn(ipv6: true, in: addresses)
+        var ipv4InTunnel: String?
+        let ipv4 = internetProbes.filter { !$0.contains(":") }.compactMap { raw[$0] }
+        if internetProbes.filter({ $0.contains(":") }).allSatisfy({ raw[$0] == Route.none }) {
+            ipv4InTunnel = onlyTunnel(in: addresses, routes: ipv4)
+        }
+        if let noIPv6Route, noIPv6Route.saw(tunnel: ipv4InTunnel, ownIPv6: ownIPv6) {
+            return Reading(vpn: ipv4InTunnel, noIPv6Route: ownIPv6 ? .counted : nil)
+        }
+        var reading = reading(nat64: nat64, addresses: addresses, route: { raw[$0] ?? route($0) })
+        if noIPv6Route != nil, ipv4InTunnel != nil, ownIPv6, reading.vpn == nil { reading.noIPv6Route = .waiting }
+        return reading
+    }
+
+    private static func reading(nat64: () -> String?, addresses: [String], route: (String) -> Route) -> Reading {
         // No route for a family the iPhone has, on cellular or Wi-Fi, is a route that failed for a
         // moment, not an answer, so it's unknown and counts against a VPN (#330). Left as "none", the
         // other family would decide, and the devices would get through while this one goes around
@@ -121,6 +175,19 @@ enum Interfaces {
         }
         if let vpn = vpn(in: addresses, routes: routes) { return Reading(vpn: vpn) }
         return Reading(onlyFamily: onlyFamily(in: addresses, routes: routes))
+    }
+
+    /// The one tunnel every route leaves on, nil when one leaves elsewhere or on an address more than
+    /// one interface has, or isn't known.
+    static func onlyTunnel(in interfaces: [String], routes: [Route]) -> String? {
+        let lines = parse(interfaces)
+        let names = routes.map { route -> Set<String> in
+            guard case .local(let address) = route else { return [] }
+            return Set(lines.filter { $0.address == address }.map(\.name))
+        }
+        guard let first = names.first, first.count == 1, let name = first.first, name.hasPrefix("utun") || name.hasPrefix("ipsec"),
+              names.allSatisfy({ $0 == first }) else { return nil }
+        return name
     }
 
     /// The iPhone has an address of that family to reach the internet by, on cellular (pdp_ip) or
@@ -178,7 +245,7 @@ enum Interfaces {
         withUnsafeMutableBytes(of: &address) { $0[12..<16].copyBytes(from: [1, 1, 1, 1]) }
         var text = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
         guard inet_ntop(AF_INET6, &address, &text, socklen_t(text.count)) != nil else { return nil }
-        return String(cString: text)
+        return string(text)
     }
 
     /// Where iOS would send from toward one address.
@@ -206,6 +273,18 @@ enum Interfaces {
             if case .local(let address) = self { return !address.contains(":") }
             return false
         }
+    }
+
+    /// The VPN the route to one address goes through, like utun5, nil for cellular, Wi-Fi, no route
+    /// or a route nothing is known about. For the carrier's pings (#378), which a VPN for the internet
+    /// can leave out, or a DNS app's tunnel carry alone. No packet is sent.
+    static func vpn(toward host: String) -> String? {
+        vpn(toward: host, addresses: addresses(), route: route(toward:))
+    }
+
+    static func vpn(toward host: String, addresses: [String], route: (String) -> Route) -> String? {
+        guard case .local(let address) = route(host) else { return nil }
+        return vpn(in: addresses, local: [address])
     }
 
     /// A route nothing is known about counts against a VPN: guessing would let devices through.
@@ -252,7 +331,12 @@ enum Interfaces {
                 getnameinfo($0, length, &name, socklen_t(name.count), nil, 0, NI_NUMERICHOST)
             }
         }
-        return found == 0 ? .local(String(cString: name)) : .unknown
+        return found == 0 ? .local(string(name)) : .unknown
+    }
+
+    /// A C string a call filled into `chars`, up to its terminating zero.
+    private static func string(_ chars: [CChar]) -> String {
+        String(decoding: chars.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
     /// Every address but loopback's, IPv4 and IPv6, as "name: address".
@@ -267,7 +351,7 @@ enum Interfaces {
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
             let name = String(cString: p.pointee.ifa_name)
-            let addr = String(cString: host)
+            let addr = string(host)
             if name != "lo0" { out.append("\(name): \(addr)") }
         }
         return out

@@ -38,9 +38,8 @@ struct SettingsView: View {
     @State private var backingUp = false
     @State private var picking = false
     @State private var restoring: RestoreFile?
-    #if DEBUG
-    @State private var demoRestoreOpened = false
-    #endif
+    /// Its own ID each time, so the same file picked again is read again.
+    @State private var pickedFile: PickedFile?
     /// The Notifications row's value. The switches are saved where `Notifier` reads them, which
     /// SwiftUI doesn't watch, so it's read again when their page closes and when iOS's answer changes.
     @State private var noticeSummary: String
@@ -102,21 +101,41 @@ struct SettingsView: View {
             // Any file: the first bytes say whether it's a backup.
             .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in
                 switch picked {
-                case let .success(url): restoring = RestoreFile.read(url)
-                case .failure: restoring = RestoreFile(name: "", contents: .failure(.couldNotRead)) // a cancel doesn't come here
+                case let .success(url):
+                    model.dropOpenedBackup() // a file still being read from another app gives way to this one
+                    pickedFile = PickedFile(url: url)
+                case .failure:
+                    model.dropOpenedBackup()
+                    pickedFile = nil
+                    restoring = RestoreFile(name: "", contents: .failure(.couldNotRead)) // a cancel doesn't come here
                 }
             }
             .sheet(item: $restoring, onDismiss: readNoticeSummary) { RestoreSheet(model: model, file: $0) }
+            // Read off the main thread, as Files may download it first. Settings closing or another
+            // pick cancels it.
+            .task(id: pickedFile?.id) {
+                guard let url = pickedFile?.url else { return }
+                let file = await Task.detached { RestoreFile.read(url) }.value
+                guard !Task.isCancelled else { return }
+                restoring = file
+                pickedFile = nil // so the same file can be picked again
+            }
         }
-        #if DEBUG
-        // The restore demos open on the Restore sheet, once Settings is up.
-        .task {
-            guard !demoRestoreOpened, let file = model.opensRestore else { return }
-            demoRestoreOpened = true
+        // A backup tapped in Files or Mail (#383), and the restore demos' backup: the Restore sheet, as
+        // for a file picked here. Back up and the picker close first. A Restore sheet that's up gives
+        // way to it, as nothing is restored before its confirmation. After a moment, once Settings
+        // or the sheet closing has finished moving.
+        .task(id: model.openedBackup?.id) {
+            guard model.openedBackup != nil else { return }
+            backingUp = false
+            picking = false
+            pickedFile = nil // a pick still being read gives way to it
             try? await Task.sleep(for: .milliseconds(600))
+            // Taken only now: Settings closed in the meantime cancels this, and leaves the file for the
+            // next time it opens.
+            guard !Task.isCancelled, let file = model.takeOpenedBackup() else { return }
             restoring = file
         }
-        #endif
         // Settings may have changed it while Tether was away.
         .task { await model.refreshNoticePermission() }
         .onChange(of: model.noticePermission) { readNoticeSummary() }
@@ -197,7 +216,7 @@ struct SettingsView: View {
         .paperRow()
     }
 
-    static let whenToStopHelp = "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. Open Tether to share again."
+    static let whenToStopHelp = "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. When unplugged stops as soon as the iPhone is unplugged. Open Tether to share again, or run Start Tether from a Shortcuts automation for When Charger Is Connected."
 
     private var data: some View {
         Section {
@@ -323,7 +342,7 @@ struct SettingsView: View {
             Button { backingUp = true } label: {
                 // Without the keys there's nothing to back up or to compare a backup with.
                 DashLabel("Back up", note: model.keysReadable ? "Your devices' keys and these settings, locked with a passphrase."
-                    : "Not while Tether can't read its keys.")
+                    : BackupHelp.keysUnreadable)
                     .rowMark(.sheet)
             }
             .foregroundStyle(Theme.ink)
@@ -385,6 +404,10 @@ struct SettingsView: View {
                 DashLabel("Chat on Discord").rowMark(.link)
             }
             .accessibilityIdentifier("settings.discord")
+            Link(destination: URL(string: "https://github.com/viktor-svirsky/tether")!) {
+                DashLabel("Star Tether on GitHub").rowMark(.link)
+            }
+            .accessibilityIdentifier("settings.star")
         } header: {
             header("Help", help: "settings.logFooter", info: "help")
         }
@@ -480,4 +503,10 @@ final class SystemNoticeCenter: NSObject, NoticeCenter, UNUserNotificationCenter
             log("notification \(notice.kind.rawValue) not posted: \(error)")
         }
     }
+}
+
+/// A file picked for Restore, see `SettingsView.pickedFile`.
+private struct PickedFile {
+    let id = UUID()
+    let url: URL
 }

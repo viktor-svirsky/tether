@@ -33,7 +33,7 @@ struct DashMark: View {
         let advance: CGFloat
         let space: CGFloat
 
-        init(size: DynamicTypeSize, bold: Bool) {
+        @MainActor init(size: DynamicTypeSize, bold: Bool) {
             let traits = UITraitCollection {
                 $0.preferredContentSizeCategory = UIContentSizeCategory(size)
                 $0.legibilityWeight = bold ? .bold : .regular

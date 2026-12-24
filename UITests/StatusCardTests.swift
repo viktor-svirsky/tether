@@ -15,7 +15,7 @@ final class StatusCardTests: TetherUITestCase {
 
     func testWaitingHidesTheSharingSections() {
         launch(.waiting)
-        assertNowhere(element("traffic.speeds"), element("traffic.history"), sectionHeader("DEVICES"))
+        assertNowhere(element("traffic.speeds"), element("traffic.history"), sectionHeader("DEVICES"), element("carrier.ping"))
         XCTAssertTrue(reveal(element("add.open")).exists, "it leads with adding a device")
     }
 
@@ -160,6 +160,32 @@ final class StatusCardTests: TetherUITestCase {
     func testWaitingHasNoStopHint() {
         launch(.waiting)
         assertNowhere(element("status.stopHint"))
+    }
+
+    /// The carrier while sharing (#378): the demo's 5G and 20 of 20 pings to its DNS server, 1.1.1.1,
+    /// at 38 ms, a minute before the demo's 6 PM, with Measure again.
+    func testSharingShowsTheCarrier() {
+        launch(.sharing)
+        let network = reveal(element("carrier.network")).label
+        XCTAssertTrue(sectionHeader("Carrier").exists)
+        XCTAssertTrue(network.contains("Network") && network.contains("5G"), network)
+        let ping = reveal(element("carrier.ping")).label
+        XCTAssertTrue(ping.contains("Ping") && ping.contains("38 ms"), ping)
+        XCTAssertTrue(reveal(element("carrier.jitter")).label.contains("6 ms"))
+        XCTAssertTrue(reveal(element("carrier.lost")).label.contains("0 of 20"))
+        let footer = reveal(element("carrier.footer")).label
+        XCTAssertTrue(footer.hasPrefix("20 pings from this iPhone to your DNS server (1.1.1.1) at") && footer.contains("5:59"), footer)
+        XCTAssertTrue(reveal(app.buttons["carrier.measure"].firstMatch).exists)
+    }
+
+    /// On an IPv6-only carrier with no IPv4 route, the carrier can't be measured yet, and the screen
+    /// says so rather than a failure, and nothing about the devices, which no IPv4 ping can tell (#378).
+    func testAnIPv6OnlyCarrierCantBeMeasuredYet() {
+        launch(.nameNotAnswered)
+        XCTAssertTrue(reveal(element("carrier.ping")).label.contains("Can't measure yet"))
+        assertNowhere(element("carrier.jitter"), element("carrier.lost"), message: "nothing measured")
+        let footer = reveal(element("carrier.footer")).label
+        XCTAssertTrue(footer.contains("IPv6 only") && !footer.contains("get through"), footer)
     }
 
     /// Scrolled, Home never shows through the status bar: it looks the same with the title scrolled

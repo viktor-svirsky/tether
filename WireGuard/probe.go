@@ -207,8 +207,10 @@ func (p *probes) forget(device netip.Addr) {
 	delete(p.last, device)
 }
 
-// StopProbes ends the running series, when Tether leaves the screen. The last results stay.
+// StopProbes ends the running series, the carrier's too, when Tether leaves the screen. The last
+// results stay.
 func (s *Server) StopProbes() {
+	s.carrier.end()
 	s.probes.mu.Lock()
 	defer s.probes.mu.Unlock()
 	for device, run := range s.probes.running {
@@ -217,28 +219,43 @@ func (s *Server) StopProbes() {
 	}
 }
 
-func (s *Server) runProbe(target netip.Addr, run *probeRun, every time.Duration) {
-	p := &s.probes
+// pingSeries sends a series' count pings, every apart, until send says no more, then waits for the
+// last one's reply. sent is how many send took. ok is false when stop or Close came first, with
+// nothing to store. The carrier's series is the same, see carrier.go, but its send takes a ping it
+// skips too.
+func (s *Server) pingSeries(count int, every, wait time.Duration, stop <-chan struct{}, send func(seq int) bool) (sent int, ok bool) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
-	wait := func(d <-chan time.Time) bool {
+	waited := func(d <-chan time.Time) bool {
 		select {
 		case <-d:
 			return true
-		case <-run.stop:
+		case <-stop:
 		case <-s.ctx.Done():
 		}
 		return false
 	}
-	sent := 0
-	for seq := range len(run.series.sent) {
-		if seq > 0 && !wait(tick.C) {
-			return
+	for seq := range count {
+		if seq > 0 && !waited(tick.C) {
+			return sent, false
 		}
-		if !s.sendProbe(target, run, seq) {
-			break // paused, removed or stopped: what went out counts
+		if !send(seq) {
+			break // what went out counts
 		}
 		sent++
+	}
+	if sent == 0 {
+		return 0, true
+	}
+	return sent, waited(time.After(wait))
+}
+
+func (s *Server) runProbe(target netip.Addr, run *probeRun, every time.Duration) {
+	p := &s.probes
+	// A device paused or removed, or the series stopped, sends no more.
+	sent, ok := s.pingSeries(len(run.series.sent), every, run.series.wait, run.stop, func(seq int) bool { return s.sendProbe(target, run, seq) })
+	if !ok {
+		return
 	}
 	if sent == 0 {
 		// Paused or removed before the first ping: nothing to say, and the last result stays.
@@ -247,9 +264,6 @@ func (s *Server) runProbe(target netip.Addr, run *probeRun, every time.Duration)
 		if p.running[target] == run {
 			delete(p.running, target)
 		}
-		return
-	}
-	if !wait(time.After(run.series.wait)) {
 		return
 	}
 	p.mu.Lock()

@@ -13,7 +13,7 @@ final class DemoScenarioTests: XCTestCase {
                                                     .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig,
                                                     .notUsingTether, .vpnIPv4Only, .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
-                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .stats]
+                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats]
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
                                               .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceConnects]
 
@@ -56,6 +56,26 @@ final class DemoScenarioTests: XCTestCase {
         let session = DemoState(.sharing).makeSession()
         let pc = try XCTUnwrap(session.wireGuardPeers.first { $0.name == "Windows PC" })
         XCTAssertEqual(session.lastConnected(of: pc.id), DemoScenario.now.addingTimeInterval(-2 * 3600))
+    }
+
+    /// The carrier on Home (#378): 38 ms on 5G, a minute before the demo's clock, or no route on the
+    /// IPv6-only carrier's demos, said as such. Nothing measured while the hotspot is off or WireGuard
+    /// isn't running, or while the devices are kept out without a VPN, where the card doesn't show.
+    func testTheCarrierIsMeasuredWhereWireGuardRuns() {
+        let measured = DemoScenario.now.addingTimeInterval(-60)
+        let notRunning = waiting.union([.wireGuardLocked, .wireGuardNeedsReset, .wireGuardUnsaved, .vpnBlocked])
+        for scenario in DemoScenario.allCases {
+            let carrier = DemoState(scenario).makeSession().carrierQuality
+            if notRunning.contains(scenario) {
+                XCTAssertEqual(carrier, CarrierQuality(), "\(scenario)")
+            } else if [.addDeviceComputerIPv6, .proxyIPv6, .nameNotAnswered].contains(scenario) {
+                XCTAssertEqual(carrier, CarrierQuality(target: "1.1.1.1", noRoute: true, at: measured, network: "5G", ipv6Only: true, series: 1), "\(scenario)")
+            } else {
+                XCTAssertEqual(carrier.ping, 38, "\(scenario)")
+                XCTAssertFalse(carrier.ipv6Only, "\(scenario)")
+                XCTAssertEqual(carrier.at, measured, "\(scenario)")
+            }
+        }
     }
 
     /// The iPad connects from an address on the hotspot, so its screen says it (#73). Not while it's paused.
@@ -243,8 +263,27 @@ final class DemoScenarioTests: XCTestCase {
         }
         let same = try Backup.open(try XCTUnwrap(DemoState(.restoreBackupNewDevice).backupFile()), passphrase: DemoState.backupPassphrase)
         XCTAssertEqual(try same.setup().peers.map(\.name), ["iPad", "MacBook"])
-        for scenario in DemoScenario.allCases where ![.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice].contains(scenario) {
+        for scenario in DemoScenario.allCases where ![.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile].contains(scenario) {
             XCTAssertNil(DemoState(scenario).backupFile(), "\(scenario)")
+        }
+    }
+
+    /// The restore demos hand Model their backup as iOS hands over a file opened in Files (#383): a
+    /// copy in the demo's inbox, which opening reads and deletes. `restoreOpenedFile` opens on the
+    /// first launch's screen about Local Network, with the same backup as `restoreBackup`.
+    func testTheRestoreDemosOpenTheirBackupAsAFileFromAnotherApp() throws {
+        let url = try XCTUnwrap(DemoState(.restoreOpenedFile).openedBackup())
+        XCTAssertEqual(url.lastPathComponent, Backup.fileName(made: DemoScenario.now, calendar: .current))
+        let opened = try XCTUnwrap(RestoreFile.opened(url, inbox: DemoState.inbox))
+        let data = try opened.contents.get()
+        XCTAssertEqual(try Backup.open(data, passphrase: DemoState.backupPassphrase).setup().peers.map(\.name), ["iPad", "MacBook"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "read and deleted, as iOS's copy is")
+        XCTAssertTrue(DemoState(.restoreOpenedFile).showsLocalNetworkIntro)
+        XCTAssertFalse(DemoState(.restoreBackup).showsLocalNetworkIntro)
+        for scenario in DemoScenario.allCases {
+            let url = DemoState(scenario).openedBackup()
+            XCTAssertEqual(url != nil, DemoState(scenario).backupFile() != nil, "\(scenario)")
+            if let url { try? FileManager.default.removeItem(at: url) }
         }
     }
 

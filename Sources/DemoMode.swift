@@ -113,6 +113,9 @@ enum DemoScenario: String, CaseIterable {
     /// Like `restoreBackup`, with Add a device closed a moment ago and a device that connected with its
     /// code since the server last read the handshakes: Restore reads them, and finds the list changed (#388).
     case restoreBackupNewDevice
+    /// Like `restoreBackup`, on the first launch, with the backup tapped in Files (#383): iOS's copy
+    /// waits behind the screen about Local Network, and Continue goes on to Settings' Restore sheet.
+    case restoreOpenedFile
     /// Like `sharing`, with Home's note on anonymous stats (#431), a crash and a day's exits waiting.
     case stats
 
@@ -196,7 +199,7 @@ struct DemoState {
         case .sharing, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .stats:
+             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats:
             var setup = WireGuardSetup.new()
             let ipad = setup.addPeer(name: "iPad")
             if scenario == .paused, let ipad { setup.pausePeer(ipad.id, .byYou) }
@@ -256,7 +259,7 @@ struct DemoState {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
         return ([.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .stats] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
+                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
 
     /// The demos with the proxy on.
@@ -290,7 +293,7 @@ struct DemoState {
                                                           exceptionType: 1, exceptionCode: 0, signal: 11))
         let exits = StatsDailyExits(end: DemoScenario.now, appVersion: "1.15", osVersion: "iPhone OS 26.1 (23B85)", deviceType: "iPhone17,1",
                                     background: .init(normal: 4, memoryPressure: 1), foreground: .init(normal: 2))
-        try? queue.append([crash.map(StatsRow.diagnostic), exits.map(StatsRow.dailyExits)].compactMap { $0 }, now: DemoScenario.now)
+        _ = try? queue.append([crash.map(StatsRow.diagnostic), exits.map(StatsRow.dailyExits)].compactMap { $0 }, now: DemoScenario.now)
         return queue
     }
 
@@ -317,7 +320,7 @@ struct DemoState {
 
     /// The backup the restore demos open, sealed at launch, nil for the others.
     func backupFile() -> Data? {
-        guard [.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice].contains(scenario) else { return nil }
+        guard [.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile].contains(scenario) else { return nil }
         var other = WireGuardSetup.new()
         _ = other.addPeer(name: "iPad")
         _ = other.addPeer(name: "MacBook\u{7}") // saved by another app or a bug: restore drops the bell
@@ -330,13 +333,32 @@ struct DemoState {
         return file
     }
 
-    var showsLocalNetworkIntro: Bool { scenario == .localNetworkIntro }
+    /// Where the restore demos' backup waits to be opened, as iOS puts a file tapped in Files in
+    /// Documents/Inbox (#383), which only iOS may write to.
+    static var inbox: URL { FileManager.default.temporaryDirectory.appendingPathComponent("DemoInbox", isDirectory: true) }
+
+    /// The restore demos' backup, written to `inbox` for Model to open as one tapped in Files, nil for
+    /// the others.
+    func openedBackup() -> URL? {
+        guard let file = backupFile() else { return nil }
+        let url = Self.inbox.appendingPathComponent(Backup.fileName(made: DemoScenario.now, calendar: .current))
+        do {
+            try FileManager.default.createDirectory(at: Self.inbox, withIntermediateDirectories: true)
+            try file.write(to: url)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    var showsLocalNetworkIntro: Bool { [.localNetworkIntro, .restoreOpenedFile].contains(scenario) }
 
     /// The real session, run the way the app would have by the time the screen shows: the hotspot comes
     /// up or doesn't, the iPad's tunnel is up or not, and two samples a second apart give the speed.
     @MainActor
     func makeSession(log: @escaping @MainActor (String) -> Void = { _ in }) -> HotspotSession {
         let server = FakeServer()
+        let page = FakePage()
         let clock = DemoClock()
         // As long as a carrier's address gets, in the documentation range, so the screen is tried at full length.
         let ipv6 = "2001:db8:9e74:4eaa:459:5cd0:7ec7:f792"
@@ -346,17 +368,19 @@ struct DemoState {
         // `manyWarnings`: 15%, not charging, under the 20% stop level.
         let lowBattery = scenario == .manyWarnings
         let session = HotspotSession(devices: WireGuardDevices(secrets: secrets()), server: server, keepAlive: FakeSound(),
-                                     page: FakePage(), sceneActive: true, hotspotAddress: { address },
+                                     page: page, sceneActive: true, hotspotAddress: { address },
                                      lowBatteryStop: { lowBattery ? .twenty : .never },
                                      battery: { _ in lowBattery ? LowBatteryStop.Battery(percent: 15, charging: false) : .unknown },
                                      dns: { DNSChoice.upstream(in: UserDefaults(suiteName: Self.settingsSuite)!) },
                                      blockLocal: { !LocalNetworks.allowed(in: UserDefaults(suiteName: Self.settingsSuite)!) },
                                      noteDefaults: settings, settingsDefaults: settings, now: { clock.now }, resetDay: { ResetDay.saved(in: UserDefaults(suiteName: Self.settingsSuite)!) },
+                                     radio: { "CTRadioAccessTechnologyNR" },
                                      // A demo never has a VPN, so the switch in Settings keeps its devices out.
                                      internetVPN: { [scenario] in Interfaces.Reading(onlyFamily: scenario == .vpnIPv4Only ? .ipv4 : nil) },
                                      onlyThroughVPN: { UserDefaults(suiteName: Self.settingsSuite)!.bool(forKey: HotspotSession.onlyThroughVPNKey) },
                                      log: log)
         session.syncWithHotspot()
+        page.becomeReady() // listening, as the real page does by the time the sheet shows its PAC address
         server.connected = connected
         // What the iPad used this month, for its screen. The Windows PC used nothing.
         if connected.contains("10.7.0.2") { server.peerTraffic = ["10.7.0.2": TrafficTotals(bytesUp: 120_000_000, bytesDown: 3_000_000_000)] }
@@ -370,6 +394,9 @@ struct DemoState {
             server.probes = ["10.7.0.2": scenario == .linkNoReply ? LinkQuality(sent: 20, got: 0, at: clock.now.addingTimeInterval(-60))
                                                                   : LinkQuality(sent: 20, got: 20, ping: 4, jitter: 1, at: clock.now.addingTimeInterval(-60))]
         }
+        // The carrier, measured a minute ago (#378): 38 ms to 1.1.1.1, or no IPv4 route on an IPv6-only carrier.
+        server.carrierAnswer = ipv6Only ? CarrierQuality(target: "1.1.1.1", noRoute: true, at: clock.now.addingTimeInterval(-60))
+                                        : CarrierQuality(target: "1.1.1.1", sent: 20, got: 20, ping: 38, jitter: 6, at: clock.now.addingTimeInterval(-60))
         if [.staleConfig, .manyWarnings].contains(scenario) { server.stale = StaleConfig(kind: .device, at: clock.now) }
         // `limits`: the iPad at 95% of its 10 GB, the Windows PC at its 5 GB, the Pixel over its 1 GB.
         if scenario == .limits {

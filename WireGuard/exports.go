@@ -227,13 +227,42 @@ func TetherWGProbe(target *C.char, count, everyMs C.int) (result *C.char) {
 	return cerr(probe(C.GoString(target), int(count), int(everyMs)))
 }
 
-// TetherWGStopProbes ends the running series, when Tether leaves the screen.
+// TetherWGProbeCarrier pings target from the iPhone, count times, everyMs apart, to measure its link
+// to the internet (#378). The result comes in the stats. series gets the series' number, the running
+// one's while one runs, 0 on an error. Returns nil, or an error message.
+//
+//export TetherWGProbeCarrier
+func TetherWGProbeCarrier(target *C.char, count, everyMs C.int, series *C.int) (result *C.char) {
+	if series != nil {
+		*series = 0 // until a series has its number, so an error or a panic says none
+	}
+	defer survive(&result)
+	if target == nil {
+		return C.CString("no address")
+	}
+	n, err := probeCarrier(C.GoString(target), int(count), int(everyMs))
+	if series != nil {
+		*series = C.int(n)
+	}
+	return cerr(err)
+}
+
+// TetherWGStopProbes ends the running series, the carrier's too, when Tether leaves the screen.
 //
 //export TetherWGStopProbes
 func TetherWGStopProbes() {
 	// A panic that leaves here would end the whole app, see survive. There's no error to return.
 	defer func() { _ = recover() }()
 	stopProbes()
+}
+
+// TetherWGStopCarrier ends the carrier's running series alone, when Home goes behind another screen.
+//
+//export TetherWGStopCarrier
+func TetherWGStopCarrier() {
+	// A panic that leaves here would end the whole app, see survive. There's no error to return.
+	defer func() { _ = recover() }()
+	stopCarrier()
 }
 
 //export TetherWGFree

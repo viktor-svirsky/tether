@@ -26,6 +26,8 @@ final class LastStopTests: XCTestCase {
                        "Sharing stopped today at 2:05 PM. No device was connected for 30 minutes.")
         XCTAssertEqual(said(LastStop(at: at, reason: .lowBattery(percent: 18)), now: now),
                        "Sharing stopped today at 2:05 PM. The battery reached 18%.")
+        XCTAssertEqual(said(LastStop(at: at, reason: .unplugged), now: now),
+                       "Sharing stopped today at 2:05 PM. The iPhone was unplugged.")
         XCTAssertEqual(said(LastStop(at: at, reason: .byYou), now: now),
                        "You stopped sharing today at 2:05 PM, from a widget or Control Center.")
     }
@@ -50,6 +52,8 @@ final class LastStopTests: XCTestCase {
                        "what the battery read")
         XCTAssertEqual(LastStop(IdleStopped(at: at, after: .tenMinutes, lowBattery: .ten)).reason, .lowBattery(percent: 10),
                        "the level when the read isn't known")
+        XCTAssertEqual(LastStop(IdleStopped(at: at, after: .never, lowBattery: .unplugged, batteryPercent: 80)).reason, .unplugged,
+                       "unplugged, not a percent (#362)")
         XCTAssertEqual(LastStop(IdleStopped(at: at, after: .never, byYou: true)).reason, .byYou)
         XCTAssertEqual(LastStop(IdleStopped(at: at, after: .never)).at, at)
     }
@@ -65,6 +69,9 @@ final class LastStopTests: XCTestCase {
         let second = LastStop(at: date(2026, 10, 17, 15), reason: .lowBattery(percent: 20))
         second.save(to: defaults)
         XCTAssertEqual(LastStop.load(from: defaults), second)
+        let unplugged = LastStop(at: date(2026, 10, 17, 16), reason: .unplugged)
+        unplugged.save(to: defaults)
+        XCTAssertEqual(LastStop.load(from: defaults), unplugged)
         LastStop.clear(in: defaults)
         XCTAssertNil(LastStop.load(from: defaults))
         defaults.set(Data("not a stop".utf8), forKey: LastStop.key)

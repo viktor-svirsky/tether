@@ -7,6 +7,8 @@ struct MainView: View {
 
     @State private var showSettings = false
     @State private var addingDevice = false
+    /// A device's screen or the proxy's is pushed on Home.
+    @State private var pushedAway = false
     /// The Settings button grows with the text size, so the dots stay inside its tap area.
     @ScaledMetric(relativeTo: .title3) private var settingsSize: CGFloat = 44
 
@@ -45,6 +47,10 @@ struct MainView: View {
 
     /// A sheet or the intro covers Home, so its chart needn't move.
     private var covered: Bool { showSettings || addingDevice || model.showsStats || model.showsLocalNetworkIntro }
+
+    /// A backup tapped in Files or Mail (#383), once the first launch's screen about Local Network is
+    /// through: only its Continue closes that.
+    private var backupWaiting: RestoreFile.ID? { model.showsLocalNetworkIntro ? nil : model.openedBackup?.id }
 
     var body: some View {
         NavigationStack {
@@ -122,6 +128,11 @@ struct MainView: View {
                 AddDeviceSection(model: model, first: model.wireGuardPeers.isEmpty && !model.proxyOn) { addingDevice = true }
                     .paperRow()
 
+                // Only where the status card says Sharing, the same as measuring, see `HotspotSession.measureCarrier`.
+                if model.homeStatus == .sharing {
+                    CarrierSection(model: model)
+                }
+
                 // At the foot of the screen, like the board: turning the hotspot off is the switch. Kept
                 // out is sharing too. A sentence, not the board's mono capitals: it's an instruction (M11).
                 if sharing {
@@ -162,7 +173,31 @@ struct MainView: View {
                 if model.opensSettings { showSettings = true }
                 if model.opensAddDevice { addingDevice = true }
             }
-            .onChange(of: covered, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
+            // A backup tapped in Files or Mail opens Settings, whose Restore sheet takes it. Add a device
+            // or What's sent closes first, and the sheet or the intro going has a moment to finish.
+            .onOpenURL { model.openBackup($0) }
+            .task(id: backupWaiting) {
+                guard backupWaiting != nil, !showSettings else { return }
+                addingDevice = false
+                model.showsStats = false
+                try? await Task.sleep(for: .milliseconds(600))
+                if !Task.isCancelled { showSettings = true }
+            }
+            .onChange(of: covered, initial: true) {
+                model.home(covered: covered, active: scenePhase == .active)
+                model.homeInFront(!covered && !pushedAway)
+            }
+            // Pushing a screen takes Home away, and going back brings it again. The carrier is measured
+            // only while Home is in front, see `HotspotSession.homeInFront`. Told here directly, not
+            // through a change this view, as it goes, may never see.
+            .onAppear {
+                pushedAway = false
+                model.homeInFront(!covered)
+            }
+            .onDisappear {
+                pushedAway = true
+                model.homeInFront(false)
+            }
             .onChange(of: scenePhase, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
         }
     }
@@ -376,7 +411,7 @@ struct SpeedHistoryGraph: View {
                     Text("Peak")
                     peakText.lineLimit(1).minimumScaleFactor(0.6)
                 } else {
-                    Text("Peak ") + peakText
+                    Text("Peak \(peakText)")
                     Spacer(minLength: 8)
                 }
                 Text("30 s")
