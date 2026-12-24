@@ -16,7 +16,7 @@ final class SettingsLocalNetworksTests: TetherUITestCase {
         XCTAssertEqual(showHelp("newDevices", "localNetworks.footer").label, Self.footer)
         XCTAssertTrue(element("newDevices.footer").exists)
         try audit(only: "localNetworks.")
-        let before = value(of: toggle)
+        let before = value(of: reveal(toggle)) // the help opened above can push it off the screen
         flip(toggle)
         XCTAssertNotEqual(value(of: toggle), before, "the tap flipped it")
         let after = value(of: toggle)

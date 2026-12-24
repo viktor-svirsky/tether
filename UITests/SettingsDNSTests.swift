@@ -15,7 +15,7 @@ final class SettingsDNSTests: TetherUITestCase {
         XCTAssertEqual(showHelp("newDevices", "newDevices.footer").label, Self.footer)
         XCTAssertTrue(sectionHeader("Your devices").exists)
         try audit(only: "newDevices.")
-        menu.tap()
+        reveal(menu).tap() // the help opened above can push it off the screen
         for choice in [first, "Cloudflare (1.1.1.2, blocks malware)", "Quad9 (9.9.9.9, blocks malware)",
                        "AdGuard (94.140.14.14, blocks ads)", "Control D (your profile, over HTTPS)", "Other server"] {
             XCTAssertTrue(app.buttons[choice].waitForExistence(timeout: 3), choice)
