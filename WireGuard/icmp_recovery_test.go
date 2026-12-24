@@ -28,6 +28,7 @@ type fakePings struct {
 	mu      sync.Mutex
 	sockets []*fakePing
 	fail    func(n int, to netip.Addr) error
+	delay   time.Duration // before each reply
 	writes  int
 	// unbounded counts writes with no deadline within a second, and overlapped is set when a
 	// deadline changed under a write, which on a real socket moves that write's deadline too.
@@ -160,7 +161,10 @@ func (c *fakePing) WriteTo(b []byte, to net.Addr) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	c.replies <- fakeReply{reply, to}
+	f.mu.Lock()
+	delay := f.delay
+	f.mu.Unlock()
+	time.AfterFunc(delay, func() { c.replies <- fakeReply{reply, to} })
 	return len(b), nil
 }
 
@@ -188,9 +192,14 @@ func onFirst(err error) func(int, netip.Addr) error {
 	}
 }
 
-func opensSockets(t *testing.T, f *fakePings, n int) {
+// opensSockets waits until the server uses its nth ping socket, not only opened it.
+func opensSockets(t *testing.T, s *Server, f *fakePings, n int) {
 	t.Helper()
-	if !waitFor(5*time.Second, func() bool { return f.opened() == n }) {
+	if !waitFor(5*time.Second, func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return len(f.sockets) == n && s.pings.conn.Load().PacketConn == net.PacketConn(f.sockets[n-1])
+	}) {
 		t.Fatalf("%d ping sockets opened, want %d", f.opened(), n)
 	}
 }
@@ -214,7 +223,7 @@ func TestAPingSocketThatStopsSendingIsReplaced(t *testing.T) {
 			s, c := setup(t)
 			f := fakeSockets(s, onFirst(err))
 			pingAndForget(c, "lost")
-			opensSockets(t, f, 2)
+			opensSockets(t, s, f, 2)
 			if _, err := pingFrom(c, remote, 1, []byte("after"), 5*time.Second); err != nil {
 				t.Fatal("no reply on the new socket: ", err)
 			}
@@ -287,7 +296,7 @@ func TestALateSendErrorLeavesTheNewPingSocketOpen(t *testing.T) {
 	first := f.sockets[0]
 	f.mu.Unlock()
 	first.Close() // the read fails, and the socket is opened again while the write is still on it
-	opensSockets(t, f, 2)
+	opensSockets(t, s, f, 2)
 	letGo()
 	if _, err := pingFrom(c, remote, 1, []byte("after"), 5*time.Second); err != nil {
 		t.Fatal(err)
@@ -379,6 +388,38 @@ func TestACarrierPingIsTimedFromItsOwnWrite(t *testing.T) {
 	}
 }
 
+// Nor do the replies to its earlier pings wait with it: each is read, and timed, as it comes.
+func TestCarrierRepliesAreReadWhileItsNextPingWaits(t *testing.T) {
+	s, c := setup(t)
+	s.carrierWait = 300 * time.Millisecond
+	second, writing := make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	sent := 0
+	f := fakeSockets(s, func(_ int, to netip.Addr) error {
+		if to != cloudflare {
+			close(writing)
+			time.Sleep(600 * time.Millisecond)
+			return nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if sent++; sent == 2 {
+			close(second)
+		}
+		return nil
+	})
+	f.delay = 200 * time.Millisecond
+	if _, err := s.ProbeCarrier(cloudflare, 3, 80*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	<-second
+	pingAndForget(c, "slow") // the third waits for it, and the first two's replies come meanwhile
+	<-writing
+	if r := carried(t, s); r.Sent != 3 || r.Got != 3 {
+		t.Fatalf("%+v, want all 3 answered in time", r)
+	}
+}
+
 // Sockets that keep failing are opened at most once a second, so it can't spin.
 func TestABrokenPingSocketIsReplacedAtMostOnceASecond(t *testing.T) {
 	s, c := setup(t)
@@ -398,7 +439,7 @@ func TestClosingWhileABrokenPingSocketWaitsToBeReplaced(t *testing.T) {
 	s, c := setup(t)
 	f := fakeSockets(s, func(int, netip.Addr) error { return syscall.EPIPE })
 	pingAndForget(c, "x")
-	opensSockets(t, f, 2)
+	opensSockets(t, s, f, 2)
 	pingAndForget(c, "x")
 	if !waitFor(5*time.Second, func() bool { return f.closed(1) }) {
 		t.Fatal("the second socket wasn't closed")

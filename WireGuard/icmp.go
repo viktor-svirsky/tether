@@ -211,7 +211,7 @@ func (s *Server) sendPing(p echoRequest) {
 		s.pings.take(id, dst, s.now())
 		return
 	}
-	if err := s.writePing(b, s.toNet(netip.AddrPortFrom(dst, 0)).Addr(), nil); err != nil {
+	if err := s.writePing(b, s.toNet(netip.AddrPortFrom(dst, 0)).Addr()); err != nil {
 		s.pings.take(id, dst, s.now())
 		return
 	}
@@ -222,13 +222,14 @@ func (s *Server) sendPing(p echoRequest) {
 // that fails because of the socket, or that the socket doesn't take in pingWriteWait, closes it, and
 // receivePings opens a new one. One that fails because of where it goes, no route say, doesn't:
 // the socket is every device's and the carrier's, see carrier.go.
-// sending, unless nil, is called once no other ping is being written, right before this one is.
-func (s *Server) writePing(b []byte, to netip.Addr, sending func()) error {
+func (s *Server) writePing(b []byte, to netip.Addr) error {
 	s.pings.writing.Lock()
 	defer s.pings.writing.Unlock()
-	if sending != nil {
-		sending()
-	}
+	return s.writePingLocked(b, to)
+}
+
+// writePingLocked is writePing with pings.writing held.
+func (s *Server) writePingLocked(b []byte, to netip.Addr) error {
 	conn := s.pings.conn.Load()
 	err := conn.SetWriteDeadline(time.Now().Add(pingWriteWait))
 	if err == nil {
