@@ -136,6 +136,8 @@ struct SettingsView: View {
             guard !Task.isCancelled, let file = model.takeOpenedBackup() else { return }
             restoring = file
         }
+        // Settings closed: the share sheet has its own copy of the days exported (#348).
+        .onDisappear { UsageCSV.removeFile() }
         // Settings may have changed it while Tether was away.
         .task { await model.refreshNoticePermission() }
         .onChange(of: model.noticePermission) { readNoticeSummary() }
@@ -227,6 +229,18 @@ struct SettingsView: View {
             .accessibilityIdentifier("sharing.resetDay")
             // The screens show the new dates as soon as Settings closes (#187).
             .onChange(of: resetDay) { model.resetDayChanged() }
+            let usage = model.usageRow
+            if usage == .ready {
+                ShareLink(item: UsageFile(model: model), preview: SharePreview("Tether data per day")) {
+                    DashLabel(UsageCSV.title, note: usage.note).rowMark(.share)
+                }
+                .accessibilityIdentifier("data.export")
+            } else {
+                // Nothing to share: words, not a button that does nothing.
+                DashLabel(UsageCSV.title, note: usage.note)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("data.noExport")
+            }
         } header: {
             header("Data", help: "data.footer", info: "data")
         }
