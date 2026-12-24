@@ -127,8 +127,10 @@ type Server struct {
 	sendTo  func(c *net.UDPConn, payload []byte, to netip.AddrPort) error
 	// nat64 reaches IPv4 addresses from an iPhone that has no IPv4 route, see nat64.go.
 	nat64 nat64
-	// pings are the devices' echo requests waiting for their replies, see icmp.go.
-	pings pinger
+	// pings are the devices' echo requests waiting for their replies, see icmp.go. listenPing opens
+	// their socket, and tests swap it for one that needs no network.
+	pings      pinger
+	listenPing func() (net.PacketConn, error)
 	// probes are the server's own pings to the devices, see probe.go.
 	probes probes
 	// carrier is the server's own pings to the internet, see carrier.go. ownPing sends one of them,
@@ -317,6 +319,7 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 	}
 	s.proxy = newProxy()
 	s.ownPing, s.carrierWait = s.sendOwnPing, carrierWait
+	s.listenPing = listenPing
 	s.page.Store(&[]netip.AddrPort{})
 	s.local.Store(&map[netip.Addr]struct{}{})
 	s.onLink.Store(&[]netip.Prefix{})

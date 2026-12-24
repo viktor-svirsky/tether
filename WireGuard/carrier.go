@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"math"
-	"net"
 	"net/netip"
 	"sync"
 	"time"
@@ -195,8 +194,7 @@ func (s *Server) sendCarrierPing(run *carrierRun, seq int) bool {
 // sendOwnPing writes ping seq of the carrier's series to the ping socket, under an identifier of its
 // own, see receivePings. Called with carrier.mu held, so it never takes s.mu.
 func (s *Server) sendOwnPing(run *carrierRun, seq int) error {
-	conn := s.pings.conn.Load()
-	if conn == nil {
+	if s.pings.conn.Load() == nil {
 		return errors.New("no ping socket")
 	}
 	// A series is 50 pings at most, see probeCarrier, so it needs no cap of its own.
@@ -206,8 +204,7 @@ func (s *Server) sendOwnPing(run *carrierRun, seq int) error {
 	}
 	b, err := (&icmp.Message{Type: ipv4.ICMPTypeEcho, Body: &icmp.Echo{ID: int(id), Seq: seq, Data: make([]byte, probeData)}}).Marshal(nil)
 	if err == nil {
-		to := s.toNet(netip.AddrPortFrom(run.target, 0)).Addr()
-		_, err = conn.WriteTo(b, &net.UDPAddr{IP: to.AsSlice()})
+		err = s.writePing(b, s.toNet(netip.AddrPortFrom(run.target, 0)).Addr())
 	}
 	if err != nil {
 		s.pings.take(id, run.target, s.now())

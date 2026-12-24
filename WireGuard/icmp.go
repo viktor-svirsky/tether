@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -29,6 +31,8 @@ import (
 const (
 	// pingWait is how long a reply is waited for. ping itself gives up on one sooner.
 	pingWait = 10 * time.Second
+	// pingWriteWait bounds a send on the ping socket, so a stuck one can't hold up every later ping.
+	pingWriteWait = time.Second
 	// maxPings caps a device's requests waiting for a reply. ping sends one a second, so only a
 	// flood reaches it, and the device's next ones are dropped until replies come or time runs out.
 	maxPings = 64
@@ -36,10 +40,14 @@ const (
 
 type pinger struct {
 	once sync.Once
-	// conn is nil when it couldn't be opened. receivePings opens a new one when iOS closes it.
-	conn atomic.Pointer[icmp.PacketConn]
+	// conn is nil when it couldn't be opened. receivePings opens a new one when iOS or writePing
+	// closes it.
+	conn atomic.Pointer[pingSocket]
 	// closing is set by closePings, under mu, so receivePings opens no new socket after it.
 	closing bool
+	// writing is held from setting the socket's write deadline to the end of the write: a socket
+	// has one deadline, and the devices' pings and the carrier's are written from two goroutines.
+	writing sync.Mutex
 	// reopened is when receivePings last opened the socket again.
 	reopened time.Time
 	queue    chan echoRequest
@@ -51,6 +59,11 @@ type pinger struct {
 	waiting map[uint16]waitingPing // by the identifier the request went out with
 	of      map[netip.Addr]int     // requests waiting, by owner
 }
+
+// pingSocket is one ping socket. The pointer to it says which one a read or write was on.
+type pingSocket struct{ net.PacketConn }
+
+func listenPing() (net.PacketConn, error) { return icmp.ListenPacket("udp4", "0.0.0.0") }
 
 type waitingPing struct {
 	device netip.Addr // where the request came from: a device's tunnel address or a router's client
@@ -138,12 +151,12 @@ func (s *Server) startPinging() {
 	if closed {
 		return
 	}
-	conn, err := icmp.ListenPacket("udp4", "0.0.0.0")
+	conn, err := s.listenPing()
 	if err != nil {
 		s.notice("ping: %v", err)
 		return
 	}
-	s.pings.conn.Store(conn)
+	s.pings.conn.Store(&pingSocket{conn})
 	s.pings.queue = make(chan echoRequest, 256)
 	s.pings.waiting = map[uint16]waitingPing{}
 	s.pings.of = map[netip.Addr]int{}
@@ -198,17 +211,34 @@ func (s *Server) sendPing(p echoRequest) {
 		s.pings.take(id, dst, s.now())
 		return
 	}
-	to := s.toNet(netip.AddrPortFrom(dst, 0)).Addr()
-	if _, err := s.pings.conn.Load().WriteTo(b, &net.UDPAddr{IP: to.AsSlice()}); err != nil {
+	if err := s.writePing(b, s.toNet(netip.AddrPortFrom(dst, 0)).Addr()); err != nil {
 		s.pings.take(id, dst, s.now())
 		return
 	}
 	s.count(counts, true, len(m.Payload())) // the data, as UDP and TCP count theirs
 }
 
+// writePing sends the ICMP message b to to on the ping socket, which must have been opened. A send
+// that fails because of the socket, or that the socket doesn't take in pingWriteWait, closes it, and
+// receivePings opens a new one. One that fails because of where it goes, no route say, doesn't:
+// the socket is every device's and the carrier's, see carrier.go.
+func (s *Server) writePing(b []byte, to netip.Addr) error {
+	s.pings.writing.Lock()
+	defer s.pings.writing.Unlock()
+	conn := s.pings.conn.Load()
+	err := conn.SetWriteDeadline(time.Now().Add(pingWriteWait))
+	if err == nil {
+		_, err = conn.WriteTo(b, &net.UDPAddr{IP: to.AsSlice()})
+	}
+	if deadSocket(err) || errors.Is(err, os.ErrDeadlineExceeded) {
+		conn.Close() // this socket only: a new one may be open by now
+	}
+	return err
+}
+
 // receivePings hands each reply to the device whose request it answers, until Close. A socket iOS
-// closed, during a phone call say (#106), is opened again, at most once a second like reopen, so
-// pings work after the call too (#151).
+// closed, during a phone call say (#106), or that writePing closed, is opened again, at most once a
+// second like reopen, so pings work after the call too (#151).
 func (s *Server) receivePings() {
 	buf := make([]byte, 65535)
 	for {
@@ -273,7 +303,7 @@ func (s *Server) reopenPings() bool {
 		case <-wait:
 		}
 		s.pings.reopened = s.now()
-		conn, err := icmp.ListenPacket("udp4", "0.0.0.0")
+		conn, err := s.listenPing()
 		if err != nil {
 			s.notice("ping: can't listen again: %v", err)
 			continue
@@ -281,7 +311,7 @@ func (s *Server) reopenPings() bool {
 		s.pings.mu.Lock()
 		closing := s.pings.closing
 		if !closing {
-			s.pings.conn.Store(conn)
+			s.pings.conn.Store(&pingSocket{conn})
 		}
 		s.pings.mu.Unlock()
 		if closing {
