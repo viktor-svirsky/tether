@@ -414,6 +414,9 @@ final class StatsRecorder {
     /// Reads what an earlier launch left. A session on it was ended with no warning, so it's over now.
     private func load(now: Date) {
         guard !loaded, center.isOn, center.config != nil, !stale, let source else { return }
+        // Written without the new note seen: never read into a row. Before the read, or a file that can't
+        // be read yet would wait and count once the note is seen.
+        guard center.sharingNoteShown else { return deleteFile() }
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -423,8 +426,6 @@ final class StatsRecorder {
         }
         onFile = true
         saved = nil
-        // Written without the new note seen: never read into a row.
-        guard center.sharingNoteShown else { return deleteFile() }
         loaded = true
         if let file = try? JSONDecoder().decode(Saved.self, from: data) {
             let here = finished
@@ -470,6 +471,7 @@ final class StatsRecorder {
             try StatsQueue.delete(url)
             onFile = false
             loaded = true // nothing left to read
+            if stale { center.willChange?() } // the Stats screen says it's still to be deleted
             center.defaults.removeObject(forKey: Stats.staleSessionKey)
         } catch {
             loaded = false

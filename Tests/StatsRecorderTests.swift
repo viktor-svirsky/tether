@@ -580,6 +580,45 @@ final class StatsRecorderTests: XCTestCase {
         XCTAssertEqual(sessions, [])
     }
 
+    func testTheScreensHearThatTheFileWentAtALaterRound() throws {
+        send(.started, at: 0)
+        try lock(sessionFolder)
+        center.setOn(false, now: start.addingTimeInterval(10))
+        try unlock(sessionFolder)
+        var pendingAsTold: [Bool] = []
+        center.willChange = { [unowned self] in pendingAsTold.append(center.deletePending) }
+        send(at: 20)
+        XCTAssertFalse(center.deletePending)
+        XCTAssertEqual(pendingAsTold, [true], "told before it changed, once")
+        send(at: 30)
+        XCTAssertEqual(pendingAsTold.count, 1)
+    }
+
+    /// Unreadable while the note wasn't seen: the note seen later says nothing about what's on it.
+    func testAnUnreadableCheckpointWithoutTheNewNoteIsNeverMadeIntoARow() throws {
+        try XCTSkipIf(getuid() == 0, "root reads anything")
+        send(.started, at: 0)
+        defaults.removeObject(forKey: Stats.sharingNoteShownKey)
+        for deletable in [true, false] {
+            if !deletable {
+                center.markNoteShown()
+                send(.started, at: 50)
+                defaults.removeObject(forKey: Stats.sharingNoteShownKey)
+            }
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sessionFile.path)
+            if !deletable { try lock(sessionFolder) }
+            launch(at: 100)
+            try unlock(sessionFolder)
+            if FileManager.default.fileExists(atPath: sessionFile.path) {
+                try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: sessionFile.path)
+            }
+            center.markNoteShown()
+            send(at: 200)
+            XCTAssertEqual(sessions, [], "deletable \(deletable)")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: sessionFile.path), "deletable \(deletable)")
+        }
+    }
+
     func testACheckpointWithoutTheNewNoteIsNeverMadeIntoARow() throws {
         send(.started, at: 0)
         defaults.removeObject(forKey: Stats.sharingNoteShownKey)
