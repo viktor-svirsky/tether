@@ -385,6 +385,10 @@ struct DemoState {
         defer { month.save(to: settings) }
         var used = TrafficTotals()
         // In `limits` it's all from today.
+        if scenario == .sharing {
+            history.add(TrafficTotals(bytesUp: 25_000_000, bytesDown: 350_000_000), to: UUID(), name: "Old laptop",
+                        at: Calendar.current.date(byAdding: .day, value: -Self.iPadsDays.count, to: DemoScenario.now)!, in: .current)
+        }
         guard scenario != .limits, let ipad = setup?.peers.first(where: { connected.contains($0.address) }) else { return used }
         for (index, day) in Self.iPadsDays.enumerated() {
             used += TrafficTotals(bytesUp: day.up * 1_000_000, bytesDown: day.down * 1_000_000)

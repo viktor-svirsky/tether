@@ -1844,6 +1844,16 @@ final class HotspotSession {
         return monthlyUsage.of(id, at: now(), calendar: calendar)
     }
 
+    /// Whether there are days to export, for Settings (#348).
+    var usageRow: UsageCSV.Row { UsageCSV.Row(usageHistory.history) }
+
+    /// The CSV file of every device's days as of now, the removed ones' too (#348). Throws while the
+    /// history can't be read, so a file never looks like nothing was used.
+    func usageFile() throws -> (name: String, text: String) {
+        guard let history = usageHistory.history else { throw CocoaError(.fileReadUnknown) }
+        return (UsageCSV.fileName(at: now(), in: calendar.timeZone), UsageCSV.text(history))
+    }
+
     /// What the device used each day, for its chart (#348), saved or not. Nil while the history can't
     /// be read, which isn't an empty one.
     func usageDays(of id: WireGuardSetup.Peer.ID) -> UsageDays? {
