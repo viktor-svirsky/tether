@@ -230,6 +230,9 @@ struct DemoState {
     /// Where a demo launch keeps its settings, see `settingsDefaults`.
     static let settingsSuite = "TetherDemo"
 
+    /// Where `KeptChoices` keeps its copy. Never the Keychain, so a demo leaves the app's own alone.
+    func choiceSecrets() -> SecretStore { InMemorySecrets() }
+
     func settingsDefaults() -> UserDefaults {
         UserDefaults.standard.removePersistentDomain(forName: Self.settingsSuite)
         return UserDefaults(suiteName: Self.settingsSuite)!

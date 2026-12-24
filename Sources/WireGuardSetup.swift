@@ -422,7 +422,7 @@ extension WireGuardSetup.PendingRestore {
     }
 }
 
-/// Where the setup is kept. It holds private keys, so the app keeps it in the Keychain.
+/// Where the setup is kept, and the copy `KeptChoices` makes. It holds private keys, so the app keeps it in the Keychain.
 protocol SecretStore: AnyObject {
     /// Nil when nothing is saved. Throws when something may be saved but can't be read now.
     func load() throws -> Data?
@@ -439,7 +439,7 @@ final class InMemorySecrets: SecretStore {
 final class KeychainSecrets: SecretStore {
     private let query: [String: Any]
 
-    /// `service` only changes in tests, which keep their own item apart from the app's.
+    /// `service` is another for `KeptChoices`, and in tests, which keep their own item apart from the app's.
     init(service: String = "tether.wireguard") {
         query = [
             kSecClass as String: kSecClassGenericPassword,
