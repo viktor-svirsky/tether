@@ -1,8 +1,8 @@
 import XCTest
 
-/// Settings > Data: the day the data counts and limits start over (#187), and how the screens
-/// name the count then. The periods themselves are covered by the unit tests (MonthlyUsageTests,
-/// LimitTests), and the words by FormatTests.
+/// Settings > Data: the day the data counts and limits start over (#187), how the screens name the
+/// count then, and the export of each day's data (#348). The periods themselves are covered by the unit
+/// tests (MonthlyUsageTests, LimitTests), and the words by FormatTests.
 final class SettingsResetDayTests: TetherUITestCase {
     static let footer = "Data counts start again on this day each month. Set it to your plan's billing day so the limits match your carrier."
     /// Starts the demo on the 15th. Read through the launch arguments, so the menu can't change it.
@@ -62,15 +62,15 @@ final class SettingsResetDayTests: TetherUITestCase {
     }
 
     /// On the 15th, a device's row and screen count since October 15, and the limit's words name
-    /// November 15. The screen passes the audit.
+    /// November 15. The iPad used 875 MB of its 3.12 GB on those days. The screen passes the audit.
     func testAnotherDaySaysSinceItOnTheDevice() throws {
         launch(.sharing, arguments: onThe15th)
         let ipad = reveal(element("device.iPad"))
-        XCTAssertTrue(ipad.label.contains("3.12 GB of 10 GB since Oct 15"), ipad.label)
+        XCTAssertTrue(ipad.label.contains("875 MB of 10 GB since Oct 15"), ipad.label)
         XCTAssertTrue(reveal(element("device.Windows PC")).label.contains("Nothing used since Oct 15"))
         openDevice("iPad")
         let meter = reveal(element("device.thisMonth")).label
-        XCTAssertTrue(meter.contains("3.12 GB of 10 GB since Oct 15") && meter.contains("Resets on November 15"), meter)
+        XCTAssertTrue(meter.contains("875 MB of 10 GB since Oct 15") && meter.contains("Resets on November 15"), meter)
         XCTAssertFalse(meter.contains("this month"), meter)
         let lastPeriod = reveal(element("device.lastMonth")).label
         XCTAssertTrue(lastPeriod.contains("Sep 15 to Oct 14") && !lastPeriod.contains("Last month"), lastPeriod)
@@ -108,5 +108,47 @@ final class SettingsResetDayTests: TetherUITestCase {
         shot.name = name
         shot.lifetime = .keepAlways
         return shot
+    }
+
+    /// The days of every device, as a file through the share sheet (#348). What's in it is covered by
+    /// the unit tests (UsageCSVTests).
+    func testExportDataPerDayOpensTheShareSheet() throws {
+        launch(.sharing)
+        openSettings()
+        let export = reveal(app.buttons["data.export"].firstMatch)
+        XCTAssertTrue(export.label.contains("Export data per day"), export.label)
+        XCTAssertTrue(export.label.contains("A CSV file with the bytes each device used each day, removed devices too."), export.label)
+        add(screenshot("settings-export"))
+        try audit(only: "data.")
+        export.tap()
+        let sheet = app.otherElements["ActivityListView"].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "no share sheet:\n\(app.debugDescription)")
+        let title = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Tether data per day")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "the sheet names the file")
+        add(screenshot("settings-export-share-sheet"))
+    }
+
+    /// With no days, or days that can't be read, the row says so and has nothing to tap.
+    func testWithNoDaysThereIsNothingToExport() throws {
+        for (scenario, note) in [(Scenario.waiting, "Nothing to export yet. Each day a device uses Tether from now on counts."),
+                                 (.historyUnreadable, "Tether can't read the days it saved right now. It tries again by itself.")] {
+            launch(scenario)
+            openSettings()
+            let row = reveal(element("data.noExport"))
+            XCTAssertTrue(row.label.contains("Export data per day") && row.label.contains(note), row.label)
+            XCTAssertFalse(app.buttons["data.export"].exists, "\(scenario)")
+            try audit(only: "data.")
+            app.terminate()
+        }
+    }
+
+    /// At a large text size the row's words wrap and stay whole.
+    func testTheExportFitsWithLargeText() throws {
+        launch(.sharing, arguments: accessibilityXL)
+        openSettings()
+        let export = reveal(app.buttons["data.export"].firstMatch, maxSwipes: 30)
+        add(screenshot("settings-export-large-text"))
+        XCTAssertTrue(export.isHittable)
+        try audit(types: [.textClipped], only: "data.")
     }
 }

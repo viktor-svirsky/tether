@@ -118,6 +118,8 @@ enum DemoScenario: String, CaseIterable {
     case restoreOpenedFile
     /// Like `sharing`, with Home's note on anonymous stats (#431), a crash and a day's exits waiting.
     case stats
+    /// Like `sharing`, but the file with what each device used each day can't be read (#348).
+    case historyUnreadable
 
     static let argument = "-TetherDemo"
 
@@ -185,10 +187,10 @@ struct DemoState {
             return
         }
         if [.noDevices, .wireGuardUnsaved, .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceConnects].contains(scenario) { return }
-        // -demoDownSpeed sets another, for a test of a wide peak (#406). At most 500 Mbit/s: the 30 s
-        // of history it seeds come out of the iPad's 3 GB, which a faster one would overrun.
+        // -demoDownSpeed sets another, for a test of a wide peak (#406). At most 200 Mbit/s: the 30 s
+        // of history it seeds come out of the iPad's 600 MB today, which a faster one would overrun.
         let chosen = UserDefaults.standard.double(forKey: "demoDownSpeed")
-        downSpeed = chosen > 0 ? min(chosen, 500_000_000) : 3_200_000
+        downSpeed = chosen > 0 ? min(chosen, 200_000_000) : 3_200_000
         upSpeed = 400_000
     }
 
@@ -199,7 +201,7 @@ struct DemoState {
         case .sharing, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats:
+             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable:
             var setup = WireGuardSetup.new()
             let ipad = setup.addPeer(name: "iPad")
             if scenario == .paused, let ipad { setup.pausePeer(ipad.id, .byYou) }
@@ -259,7 +261,7 @@ struct DemoState {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
         return ([.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
+                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
 
     /// The demos with the proxy on.
@@ -362,6 +364,43 @@ struct DemoState {
 
     var showsLocalNetworkIntro: Bool { [.localNetworkIntro, .restoreOpenedFile].contains(scenario) }
 
+    /// What the connected iPad used before today, in MB, from the 1st of the month: up and down (#348).
+    private static let iPadsDays: [(up: UInt64, down: UInt64)] = [
+        (3, 90), (6, 180), (40, 310), (0, 0), (0, 0), (4, 120), (8, 240), (5, 150),
+        (14, 420), (8, 260), (0, 0), (2, 80), (3, 190), (2, 110), (3, 140), (2, 110),
+    ]
+
+    /// The days before today, counted as the app counts them, by day in `history` and for the month in
+    /// `settings`, where the session reads it. Returns what the iPad used on them. The month is written
+    /// for every scenario, so one's doesn't leak into the next in a test run.
+    @MainActor
+    private func seedDays(_ setup: WireGuardSetup?, in history: UsageHistoryStore, _ settings: UserDefaults) -> TrafficTotals {
+        var month = MonthlyUsage(resetDay: ResetDay.saved(in: settings))
+        defer { month.save(to: settings) }
+        var used = TrafficTotals()
+        // In `limits` it's all from today.
+        if scenario == .sharing {
+            history.add(TrafficTotals(bytesUp: 25_000_000, bytesDown: 350_000_000), to: UUID(), name: "Old laptop",
+                        at: Calendar.current.date(byAdding: .day, value: -Self.iPadsDays.count, to: DemoScenario.now)!, in: .current)
+        }
+        guard scenario != .limits, let ipad = setup?.peers.first(where: { connected.contains($0.address) }) else { return used }
+        for (index, day) in Self.iPadsDays.enumerated() {
+            used += TrafficTotals(bytesUp: day.up * 1_000_000, bytesDown: day.down * 1_000_000)
+            let at = Calendar.current.date(byAdding: .day, value: index - Self.iPadsDays.count, to: DemoScenario.now)!
+            for (id, added) in month.record([ipad.id: used], at: at, calendar: .current) {
+                history.add(added, to: id, name: ipad.name, at: at, in: .current)
+            }
+        }
+        return used
+    }
+
+    /// The history a demo starts with, in memory. In `historyUnreadable` its file is a folder, which
+    /// can't be read or written over.
+    @MainActor
+    private func usageHistory() -> UsageHistoryStore {
+        UsageHistoryStore(url: scenario == .historyUnreadable ? FileManager.default.temporaryDirectory : nil)
+    }
+
     /// The real session, run the way the app would have by the time the screen shows: the hotspot comes
     /// up or doesn't, the iPad's tunnel is up or not, and two samples a second apart give the speed.
     @MainActor
@@ -376,12 +415,16 @@ struct DemoState {
         seedSettings(settings)
         // `manyWarnings`: 15%, not charging, under the 20% stop level.
         let lowBattery = scenario == .manyWarnings
-        let session = HotspotSession(devices: WireGuardDevices(secrets: secrets()), server: server, keepAlive: FakeSound(),
+        let secrets = secrets(), history = usageHistory()
+        let setup = (try? secrets.load()).flatMap { try? JSONDecoder().decode(WireGuardSetup.self, from: $0) }
+        let before = seedDays(setup, in: history, settings)
+        let session = HotspotSession(devices: WireGuardDevices(secrets: secrets), server: server, keepAlive: FakeSound(),
                                      page: page, sceneActive: true, hotspotAddress: { address },
                                      lowBatteryStop: { lowBattery ? .twenty : .never },
                                      battery: { _ in lowBattery ? LowBatteryStop.Battery(percent: 15, charging: false) : .unknown },
                                      dns: { DNSChoice.upstream(in: UserDefaults(suiteName: Self.settingsSuite)!) },
                                      blockLocal: { !LocalNetworks.allowed(in: UserDefaults(suiteName: Self.settingsSuite)!) },
+                                     usageDefaults: settings, usageHistory: history,
                                      noteDefaults: settings, settingsDefaults: settings, now: { clock.now }, resetDay: { ResetDay.saved(in: UserDefaults(suiteName: Self.settingsSuite)!) },
                                      radio: { "CTRadioAccessTechnologyNR" },
                                      // A demo never has a VPN, so the switch in Settings keeps its devices out.
@@ -391,8 +434,11 @@ struct DemoState {
         session.syncWithHotspot()
         page.becomeReady() // listening, as the real page does by the time the sheet shows its PAC address
         server.connected = connected
-        // What the iPad used this month, for its screen. The Windows PC used nothing.
-        if connected.contains("10.7.0.2") { server.peerTraffic = ["10.7.0.2": TrafficTotals(bytesUp: 120_000_000, bytesDown: 3_000_000_000)] }
+        // What the iPad used today: with the days before, 3.12 GB this month, for its screen. The Windows
+        // PC used nothing.
+        if connected.contains("10.7.0.2") {
+            server.peerTraffic = ["10.7.0.2": TrafficTotals(bytesUp: 120_000_000 - before.bytesUp, bytesDown: 3_000_000_000 - before.bytesDown)]
+        }
         // Where the iPad's handshake comes from, an address on the hotspot, for its screen (#73).
         if connected.contains("10.7.0.2") { server.endpoints = ["10.7.0.2": "172.20.10.2:52345"] }
         // The Windows PC last connected two hours ago, so its screen says when.

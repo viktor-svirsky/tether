@@ -21,6 +21,26 @@ struct StartTetherIntent: AppIntent {
     }
 }
 
+struct StopTetherIntent: AppIntent {
+    static let title: LocalizedStringResource = "Stop Tether"
+    static let description = IntentDescription(
+        "Stops sharing until you open Tether or run Start Tether, as Stop on a widget does. While Tether is open it does nothing: turn off Personal Hotspot then. True once Tether is stopped.")
+    /// Not from a locked iPhone, like Stop on a widget: whoever holds it could cut every device off.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
+        let model = Model.shared
+        // No syncWithHotspot first: on a cold launch it would start sharing.
+        model.stopNow()
+        // Before returning, since iOS suspends Tether then: the Live Activity's end, the widgets and
+        // the Control Center button, and the alarm for iOS closing Tether.
+        await model.publishWidgets(after: nil)
+        let state = model.shortcutState()
+        return .result(value: state.idleStopped, dialog: "\(ShortcutReply.stop(state))")
+    }
+}
+
 struct TetherStatusIntent: AppIntent {
     static let title: LocalizedStringResource = "Is Tether Sharing?"
     static let description = IntentDescription(
@@ -41,6 +61,9 @@ struct TetherShortcuts: AppShortcutsProvider {
         AppShortcut(intent: StartTetherIntent(),
                     phrases: ["Start \(.applicationName)", "Share internet with \(.applicationName)"],
                     shortTitle: "Start Tether", systemImageName: "link")
+        AppShortcut(intent: StopTetherIntent(),
+                    phrases: ["Stop \(.applicationName)", "Stop sharing with \(.applicationName)"],
+                    shortTitle: "Stop Tether", systemImageName: "stop.circle")
         AppShortcut(intent: TetherStatusIntent(),
                     phrases: ["Is \(.applicationName) sharing", "\(.applicationName) status"],
                     shortTitle: "Is Tether Sharing?", systemImageName: "link.circle")

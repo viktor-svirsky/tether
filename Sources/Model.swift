@@ -40,6 +40,9 @@
 //     StatsQueue.swift keeps the rows waiting, StatsSender.swift sends them once a day (both Foundation only),
 //     StatsMetricKit.swift turns MetricKit's reports into rows, and StatsView.swift is the Stats screen.
 //     StatsSession.swift has the session summary and daily rows, StatsRecorder.swift makes them (both Foundation only)
+//   MonthlyUsage.swift  each device's data this month and last; UsageHistory.swift has it by day, in a file,
+//     and UsageDays.swift the chart of those days (all Foundation only); UsageDaysView.swift draws it
+//   UsageCSV.swift      those days as a CSV file (Foundation only); UsageFile.swift, what Settings shares
 //   DemoMode.swift      fake app state for the UI tests, Debug builds only
 //   Fakes.swift         the stand-in server, page and sound the tests and demos share, Debug builds only
 //   Shortcuts.swift     the Shortcuts actions; ShortcutReply.swift has what they say, Foundation only
@@ -348,6 +351,7 @@ final class Model: ObservableObject {
     init() {
         Self.append("Tether \(Self.version) launched")
         BackupExport.remove() // a backup left from the last run, see BackupSheet
+        UsageCSV.removeFile() // the same for the days exported, see SettingsView
         #if DEBUG
         let demo = DemoState.fromLaunchArguments()
         let secrets: SecretStore = demo?.secrets() ?? KeychainSecrets()
@@ -483,7 +487,8 @@ final class Model: ObservableObject {
                        blockLocal: {
                            settleLocalNetworks(settings, secrets: secrets) // once the Keychain can be read
                            return !LocalNetworks.allowed(in: settings)
-                       }, usageDefaults: settings, noteDefaults: settings, settingsDefaults: settings,
+                       }, usageDefaults: settings, usageHistory: UsageHistoryStore(url: UsageHistoryStore.defaultURL, log: Self.append),
+                       noteDefaults: settings, settingsDefaults: settings,
                        resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append), hadIPv6: addressKeeper.hadIPv6,
                        cellular: { "\(Interfaces.cellular(in: Interfaces.addresses())), \(cellular.dataLine())" },
                        radio: { radio.dataRadio },
@@ -695,10 +700,11 @@ final class Model: ObservableObject {
         reloadWidgets(state, redrawnByIOS: nil)
     }
 
-    /// The same after the widgets' own Start and Stop, see `WidgetButton`. Everything is done before
-    /// this returns: after Stop iOS suspends Tether, and what's left to a task would wait. That's the
-    /// Live Activity's end, and the alarm for iOS closing Tether, which a Stop mustn't leave to ring.
-    func publishWidgets(after button: WidgetButton) async {
+    /// The same after Start and Stop on a widget or in Control Center, see `WidgetButton`, and after
+    /// Stop Tether in Shortcuts, which ran no button (nil). Everything is done before this returns:
+    /// after Stop iOS suspends Tether, and what's left to a task would wait. That's the Live
+    /// Activity's end, and the alarm for iOS closing Tether, which a Stop mustn't leave to ring.
+    func publishWidgets(after button: WidgetButton?) async {
         guard let state = widgetStateNow() else { return }
         widgets.activityAsked()
         await followLiveActivity(state, mayStart: true)?.value
@@ -884,6 +890,18 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.usage(of:)`.
     func usage(of id: WireGuardSetup.Peer.ID) -> MonthlyUsage.Usage { session.usage(of: id) }
+
+    /// See `HotspotSession.usageRow`.
+    var usageRow: UsageCSV.Row { session.usageRow }
+
+    /// The CSV file to share, see `UsageFile`.
+    func writeUsage() throws -> URL {
+        let file = try session.usageFile()
+        return try UsageCSV.write(file.text, named: file.name)
+    }
+
+    /// See `HotspotSession.usageDays(of:)`.
+    func usageDays(of id: WireGuardSetup.Peer.ID) -> UsageDays? { session.usageDays(of: id) }
 
     /// "Today at 4:00 PM", or "Never": see `HotspotSession.lastConnected(of:)`. A demo goes by its own
     /// clock, like the expiry warning.

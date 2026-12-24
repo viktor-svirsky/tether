@@ -151,7 +151,7 @@ final class HotspotSession {
     }
     /// The last config that knocked but no longer works, read with every sample, see `showsStaleConfig`.
     private(set) var staleConfig: StaleConfig? { willSet { willChange() } }
-    /// Sharing stopped after a time with no device connected, from a widget, or at low battery, until
+    /// Sharing stopped after a time with no device connected, by a Stop, or at low battery, until
     /// Tether is opened or Start Tether runs.
     private(set) var idleStopped: IdleStopped? { willSet { willChange() } }
     /// The last stop, for a note on Home until "Got it" (H3). It outlives `idleStopped`, which opening
@@ -225,6 +225,8 @@ final class HotspotSession {
     private let blockLocal: () -> Bool
     /// Where each device's data per month is saved, see `MonthlyUsage`. Nil keeps it in memory only.
     private let usageDefaults: UserDefaults?
+    /// What each device used each day (#348), fed from `monthlyUsage`'s reads, see `recordHistory`.
+    let usageHistory: UsageHistoryStore
     /// Where `lastStop` is saved. Nil keeps it in memory only.
     private let noteDefaults: UserDefaults?
     /// Where Settings saves its choices, which a restore writes (#372). In the app the same store as
@@ -240,6 +242,8 @@ final class HotspotSession {
     /// When it was last saved, and whether a read has changed it since.
     private var usageSavedAt: Date?
     private var usageUnsaved = false
+    /// What the ready device used, by its id, until it's listed, see `recordHistory`.
+    private var readyUsage: [WireGuardSetup.Peer.ID: TrafficTotals] = [:]
     /// When this run noted a restore applied, read one noted before, or last couldn't clear one, for
     /// `clearFinishedRestore`.
     private var restoreNotedAt: Date?
@@ -336,7 +340,8 @@ final class HotspotSession {
          battery: @escaping (_ monitor: Bool) -> LowBatteryStop.Battery = { _ in .unknown },
          dns: @escaping () -> DNSChoice.Upstream = { DNSChoice.defaultUpstream },
          blockLocal: @escaping () -> Bool = { false },
-         usageDefaults: UserDefaults? = nil, noteDefaults: UserDefaults? = nil, settingsDefaults: UserDefaults? = nil,
+         usageDefaults: UserDefaults? = nil, usageHistory: UsageHistoryStore = UsageHistoryStore(url: nil),
+         noteDefaults: UserDefaults? = nil, settingsDefaults: UserDefaults? = nil,
          calendar: Calendar = .autoupdatingCurrent, now: @escaping () -> Date = Date.init,
          resetDay: @escaping () -> ResetDay = { .default }, hostName: HostNamePublishing? = nil,
          hadIPv6: @escaping () -> Bool = { false }, cellular: @escaping @MainActor () -> String = { "" },
@@ -357,6 +362,7 @@ final class HotspotSession {
         self.battery = battery
         self.dns = dns
         self.usageDefaults = usageDefaults
+        self.usageHistory = usageHistory
         self.noteDefaults = noteDefaults
         self.settingsDefaults = settingsDefaults
         lastStop = noteDefaults.flatMap(LastStop.load)
@@ -425,6 +431,10 @@ final class HotspotSession {
         stopWhenIdle()
         stopAtLowBattery()
         clearFinishedRestore()
+        let unreadable = usageHistory.unreadable
+        usageHistory.saveIfDue(at: now(), in: calendar.timeZone) // also with nothing new, for a save that failed
+        // It was read at last: a device's screen that's open still says it can't be.
+        if unreadable && !usageHistory.unreadable { willChange() }
     }
 
     /// The hotspot interface exists only while Personal Hotspot is on. This starts WireGuard when
@@ -929,7 +939,7 @@ final class HotspotSession {
         return wireGuardPeers.filter { connected.contains($0.address) }
     }
 
-    /// Stop on a widget or in Control Center: stops sharing now, as the idle stop does, and stays
+    /// Stop on a widget, in Control Center or in Shortcuts: stops sharing now, as the idle stop does, and stays
     /// stopped with the hotspot on until Tether is opened or started again (`wake`). The sound stops,
     /// so iOS suspends Tether. Says whether it was sharing. Not while Tether is on screen, where
     /// nothing stops it but the hotspot, like the idle stop: opening it is what starts it again.
@@ -938,7 +948,7 @@ final class HotspotSession {
         if sceneActive { ignoreStop() }
         guard !sceneActive, idleStopped == nil else { return false }
         let was = running
-        log("stopped from a widget, until Tether is opened or started")
+        log("stopped by you (widget, Control Center or Shortcuts), until Tether is opened or started")
         stop(IdleStopped(at: now(), after: idleStopAfter(), byYou: true))
         return was
     }
@@ -1559,13 +1569,15 @@ final class HotspotSession {
     }
 
     /// Drops the usage of devices the setup no longer has, and of `dropped`. Only from a setup that was
-    /// read: a locked Keychain lists no devices, and that isn't a removal.
+    /// read: a locked Keychain lists no devices, and that isn't a removal. The history by day keeps
+    /// them all, and hears of the names here.
     private func keepUsageOfSetup(dropping dropped: [UUID] = []) {
         guard devices.loaded else { return }
         let before = monthlyUsage
         let kept = Set(devices.setup.peers.map(\.id) + [devices.setup.ready?.id, devices.setup.proxy?.id].compactMap { $0 })
         monthlyUsage.keep(only: kept.subtracting(dropped))
         if monthlyUsage != before { usageUnsaved = true }
+        usageHistory.rename(Dictionary(devices.setup.peers.map { ($0.id, $0.name) }) { $1 })
     }
 
     /// Why the next code can't be saved: on screen in plain words, and each new reason, a Keychain
@@ -1809,6 +1821,22 @@ final class HotspotSession {
         return monthlyUsage.of(id, at: now(), calendar: calendar)
     }
 
+    /// Whether there are days to export, for Settings (#348).
+    var usageRow: UsageCSV.Row { UsageCSV.Row(usageHistory.history) }
+
+    /// The CSV file of every device's days as of now, the removed ones' too (#348). Throws while the
+    /// history can't be read, so a file never looks like nothing was used.
+    func usageFile() throws -> (name: String, text: String) {
+        guard let history = usageHistory.history else { throw CocoaError(.fileReadUnknown) }
+        return (UsageCSV.fileName(at: now(), in: calendar.timeZone), UsageCSV.text(history))
+    }
+
+    /// What the device used each day, for its chart (#348), saved or not. Nil while the history can't
+    /// be read, which isn't an empty one.
+    func usageDays(of id: WireGuardSetup.Peer.ID) -> UsageDays? {
+        usageHistory.history.map { UsageDays($0, of: id, at: now(), in: calendar.timeZone) }
+    }
+
     /// The device's last handshake, kept through restarts and relaunches (#73). Nil for never, and for
     /// a device that hasn't connected since the version that started keeping it.
     func lastConnected(of id: WireGuardSetup.Peer.ID) -> Date? { monthlyUsage.lastConnected(id) }
@@ -1880,7 +1908,7 @@ final class HotspotSession {
     private func countUsage(_ snap: ServerSnapshot) {
         recordUsage(snap, setup: devices.setup)
         checkLimits()
-        if usageSavedAt.map({ now().timeIntervalSince($0) >= 60 }) ?? true { saveUsage() }
+        if usageSavedAt.map({ now().timeIntervalSince($0) >= 60 }) ?? true { saveMonthlyUsage() }
     }
 
     /// Adds what the counters grew by, with `setup` mapping the snapshot's addresses to devices: the
@@ -1901,8 +1929,25 @@ final class HotspotSession {
         followResetDay()
         let before = monthlyUsage
         let now = self.now()
-        monthlyUsage.record(counts, handshakes: handshakes, paused: paused, at: now, calendar: calendar)
+        let added = monthlyUsage.record(counts, handshakes: handshakes, paused: paused, at: now, calendar: calendar)
         if monthlyUsage != before { usageUnsaved = true }
+        recordHistory(added, setup: setup, at: now)
+    }
+
+    /// Files what a read added under its day (#348), by the names in `setup`. The ready device's waits
+    /// until it's listed: before that it has no name, and one that takes a listed device's place is
+    /// counted again in full under that device's id, see `MonthlyUsage.newCounters`. A code nobody was
+    /// listed with takes its count with it, as in the month.
+    private func recordHistory(_ added: [WireGuardSetup.Peer.ID: TrafficTotals], setup: WireGuardSetup, at now: Date) {
+        var names: [WireGuardSetup.Peer.ID: String] = [:]
+        for peer in setup.peers { names[peer.id] = peer.name }
+        if let proxy = setup.proxy { names[proxy.id] = ProxyStatus.name }
+        var used = readyUsage
+        for (id, grown) in added { used[id, default: TrafficTotals()] += grown }
+        readyUsage = used.filter { $0.key == setup.ready?.id }
+        for (id, used) in used {
+            if let name = names[id] { usageHistory.add(used, to: id, name: name, at: now, in: calendar.timeZone) }
+        }
     }
 
     /// Each device's limit against what it used this month, after every read: at 90% it's told once,
@@ -1972,6 +2017,11 @@ final class HotspotSession {
 
     /// Also when sharing stops and when Tether leaves the screen, see `Model`.
     func saveUsage() {
+        usageHistory.save(at: now(), in: calendar.timeZone)
+        saveMonthlyUsage()
+    }
+
+    private func saveMonthlyUsage() {
         guard usageUnsaved, let usageDefaults else { return }
         monthlyUsage.save(to: usageDefaults)
         usageSavedAt = now()
