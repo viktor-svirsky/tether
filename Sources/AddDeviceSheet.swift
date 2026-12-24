@@ -17,7 +17,8 @@ struct AddDeviceSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// The device behind the code, see `AddDeviceFollow`.
     @State private var follow: AddDeviceFollow
-    /// Which way the device gets its config: a phone or tablet scans, a computer or a travel router
+    /// Which way the device gets its config: an iPhone or iPad scans, an Android phone or tablet has a
+    /// code and file of its own, see `HotspotSession.androidConfig`, and a computer or a travel router
     /// gets the file (#171).
     @State private var kind = Kind.phone
     /// The device's name, typed once it connects and saved when the sheet closes.
@@ -44,7 +45,7 @@ struct AddDeviceSheet: View {
     /// snapshot is taken as the scene leaves, see `scan` (#427).
     @Environment(\.scenePhase) private var scenePhase
 
-    enum Kind: Hashable { case phone, computer }
+    enum Kind: Hashable { case phone, android, computer }
 
     /// `replacing`: the device to give a new config to, from its screen (M1). Its name, limit, pause and
     /// use stay, see `HotspotSession.openAddWindow(replacing:)`.
@@ -231,7 +232,7 @@ struct AddDeviceSheet: View {
                     }
                     // The code shows while step 2 is the current one too: only WireGuard can use it.
                     StepRow(number: 3, of: 4, mark: mark(steps[2], step: 3, current: current), lineDone: steps[2] == .done,
-                            title: kind == .phone ? "Scan the code with WireGuard" : "Get the file into WireGuard", id: "add.step3") {
+                            title: kind == .computer ? "Get the file into WireGuard" : "Scan the code with WireGuard", id: "add.step3") {
                         config(progress)
                     }
                     StepRow(number: 4, of: 4, mark: mark(steps[3], step: 4, current: current), lineDone: nil,
@@ -457,40 +458,53 @@ struct AddDeviceSheet: View {
 
     /// The device picks how it gets the config. The browser needs the hotspot. On a carrier with IPv6
     /// only the code and the file name the iPhone, so they show before any device joins, see
-    /// `HotspotSession.deviceHost`, but only while mDNS can answer the name.
+    /// `HotspotSession.deviceHost`, but only while mDNS can answer the name. Android's always show,
+    /// see `HotspotSession.androidConfig`.
     @ViewBuilder private func config(_ progress: AddDeviceProgress) -> some View {
         if let device = progress.device {
             note("\(device.name) has it")
-        } else if let ready = model.wireGuardReady, let config = model.wireGuardConfig(for: ready) {
-            let code = ReadyCode.for(config)
+        } else if let ready = model.wireGuardReady {
             VStack(alignment: .leading, spacing: 14) {
                 if dynamicTypeSize.isAccessibilitySize {
-                    // A segmented control keeps its small text at every size, so here the two kinds
+                    // A segmented control keeps its small text at every size, so here the kinds
                     // are full-width buttons, one under the other (#176).
-                    kindButton("Phone or tablet", .phone, id: "add.kind.phone")
+                    kindButton("iPhone or iPad", .phone, id: "add.kind.phone")
+                    kindButton("Android", .android, id: "add.kind.android")
                     kindButton("Computer or router", .computer, id: "add.kind.computer")
                 } else {
+                    // Short labels: the three segments share the width.
                     Picker("Kind of device", selection: $kind) {
-                        Text("Phone or tablet").tag(Kind.phone)
-                        Text("Computer or router").tag(Kind.computer)
+                        Text("iPhone, iPad").tag(Kind.phone)
+                        Text("Android").tag(Kind.android)
+                        Text("Computer").tag(Kind.computer)
                     }
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("add.kind")
                 }
-                switch kind {
-                case .phone:
-                    VStack(alignment: .leading, spacing: 14) { scan(code.qr) }
+                // `wireGuardConfig` records where its code points, so not while Android's shows.
+                if let config = kind == .android ? model.androidConfig(for: ready) : model.wireGuardConfig(for: ready) {
+                    let code = ReadyCode.for(config)
+                    switch kind {
+                    case .phone:
+                        VStack(alignment: .leading, spacing: 14) {
+                            scan(code.qr, how: "In WireGuard, tap + and Create from QR code.")
+                            windowNote(id: "add.codeWindow")
+                        }
                         .transition(.opacity)
-                case .computer:
-                    VStack(alignment: .leading, spacing: 14) { download(hosts: model.pageHosts, file: code.file) }
-                        .transition(.opacity)
+                    case .android:
+                        VStack(alignment: .leading, spacing: 14) { android(code) }
+                            .transition(.opacity)
+                    case .computer:
+                        VStack(alignment: .leading, spacing: 14) { download(hosts: model.pageHosts, file: code.file) }
+                            .transition(.opacity)
+                    }
+                } else {
+                    note("It shows up here once the device is on the hotspot.")
+                        .accessibilityIdentifier("add.joinFirst")
                 }
             }
             // The code fades out as the device's name fades in, see `wireGuardSteps`.
             .transition(.opacity)
-        } else if model.wireGuardReady != nil {
-            note("It shows up here once the device is on the hotspot.")
-                .accessibilityIdentifier("add.joinFirst")
         } else if let problem = model.wireGuardReadyProblem {
             // A new code for this time couldn't be saved, and the old one no longer works.
             note("\(problem) If this stays, share the log from Settings.")
@@ -507,7 +521,8 @@ struct AddDeviceSheet: View {
             .accessibilityIdentifier(id)
     }
 
-    @ViewBuilder private func scan(_ qr: UIImage?) -> some View {
+    /// `how`: where WireGuard on that device has its scanner.
+    @ViewBuilder private func scan(_ qr: UIImage?, how: String) -> some View {
         if let qr {
             Image(uiImage: qr)
                 .interpolation(.none)
@@ -533,12 +548,27 @@ struct AddDeviceSheet: View {
                 .accessibilityLabel("QR code for the next device")
                 .accessibilityIdentifier("add.qr")
         }
-        // WireGuard for Android says Scan from QR code (#171).
-        Text("In WireGuard, tap + and Create from QR code. On Android, tap + and Scan from QR code.")
+        Text(how)
             .font(.subheadline)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .accessibilityIdentifier("add.scan")
+            .padding(.top, 6) // clear of the card's shadow
+    }
+
+    /// Android's code and file, both with 172.20.10.1.
+    @ViewBuilder private func android(_ code: (qr: UIImage?, file: URL?)) -> some View {
+        // WireGuard for Android says Scan from QR code (#171).
+        scan(code.qr, how: "In WireGuard, tap + and Scan from QR code.")
+        if let file = code.file {
+            shareButton(file)
+            Text("Or send it the file, then in WireGuard tap + and Import from file or archive.")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("add.androidFile")
+        }
         windowNote(id: "add.codeWindow")
     }
 
@@ -566,32 +596,7 @@ struct AddDeviceSheet: View {
             ipv6Note
         }
         if let file {
-            HStack(spacing: 10) {
-                Rectangle().fill(Theme.secondary.opacity(0.35)).frame(height: 1)
-                Text("or").font(.footnote).foregroundStyle(Theme.secondary)
-                Rectangle().fill(Theme.secondary.opacity(0.35)).frame(height: 1)
-            }
-            .accessibilityHidden(true)
-            ShareLink(item: file) {
-                Group {
-                    // At accessibility sizes the icon goes above the text: on one line the text
-                    // breaks inside a word (#176).
-                    if dynamicTypeSize.isAccessibilitySize {
-                        VStack(spacing: 6) {
-                            Image(systemName: "square.and.arrow.up").accessibilityHidden(true)
-                            Text("Share the file")
-                        }
-                    } else {
-                        Label("Share the file", systemImage: "square.and.arrow.up")
-                    }
-                }
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .buttonBorderShape(.capsule)
-            .accessibilityIdentifier("add.share")
+            shareButton(file)
             Text("AirDrop it to a Mac, then open it in WireGuard.")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondary)
@@ -605,6 +610,36 @@ struct AddDeviceSheet: View {
                 .accessibilityIdentifier("add.router")
             windowNote(id: "add.fileWindow")
         }
+    }
+
+    /// Share the file, below an "or": it's the other way to the config.
+    @ViewBuilder private func shareButton(_ file: URL) -> some View {
+        HStack(spacing: 10) {
+            Rectangle().fill(Theme.secondary.opacity(0.35)).frame(height: 1)
+            Text("or").font(.footnote).foregroundStyle(Theme.secondary)
+            Rectangle().fill(Theme.secondary.opacity(0.35)).frame(height: 1)
+        }
+        .accessibilityHidden(true)
+        ShareLink(item: file) {
+            Group {
+                // At accessibility sizes the icon goes above the text: on one line the text
+                // breaks inside a word (#176).
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.up").accessibilityHidden(true)
+                        Text("Share the file")
+                    }
+                } else {
+                    Label("Share the file", systemImage: "square.and.arrow.up")
+                }
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+        .accessibilityIdentifier("add.share")
     }
 
     /// One address of the page, with a button to copy it. `caption` names it above, for the proxy's
@@ -1148,10 +1183,10 @@ extension StepMark.Look {
     }
 }
 
-/// The ready device's QR code and file, made once for each config: a new ready device, or a new
-/// hotspot address. The sheet redraws every second with the speeds the model publishes, and making
-/// them on each redraw cost a CIContext and a file write every second. The QR code leaves the
-/// config's comment lines out, see `WireGuardSetup.qrText`.
+/// The ready device's QR code and file, made once for each config: a new ready device, a new
+/// hotspot address, or a switch to or from Android's. The sheet redraws every second with the speeds
+/// the model publishes, and making them on each redraw cost a CIContext and a file write every
+/// second. The QR code leaves the config's comment lines out, see `WireGuardSetup.qrText`.
 @MainActor
 enum ReadyCode {
     private static var made: (text: String, qr: UIImage?, file: URL?)?
