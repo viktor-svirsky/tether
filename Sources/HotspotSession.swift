@@ -394,7 +394,10 @@ final class HotspotSession {
         stopWhenIdle()
         stopAtLowBattery()
         clearFinishedRestore()
+        let unreadable = usageHistory.unreadable
         usageHistory.saveIfDue(at: now(), in: calendar.timeZone) // also with nothing new, for a save that failed
+        // It was read at last: a device's screen that's open still says it can't be.
+        if unreadable && !usageHistory.unreadable { willChange() }
     }
 
     /// The hotspot interface exists only while Personal Hotspot is on. This starts WireGuard when
