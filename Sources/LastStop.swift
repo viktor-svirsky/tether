@@ -1,6 +1,6 @@
 import Foundation
 
-/// The last time sharing stopped by itself or from a widget (H3), for a note on Home until "Got it".
+/// The last time sharing stopped by itself or by a Stop (H3), for a note on Home until "Got it".
 /// Saved when it stops, since iOS can end Tether soon after, and opening Tether starts sharing again
 /// at once, so the stop itself is gone by the time anyone looks. A newer stop takes its place.
 /// Foundation only, so `swift test` covers the sentence.
@@ -10,7 +10,7 @@ struct LastStop: Codable, Equatable {
         case idle(IdleStop.After)
         /// The battery read this percent, at or under the stop level, not charging, see `LowBatteryStop`.
         case lowBattery(percent: Int)
-        /// Stop on a widget or in Control Center.
+        /// Stop on a widget, in Control Center or in Shortcuts.
         case byYou
         /// Not charging at When unplugged (#362), see `LowBatteryStop`.
         case unplugged
@@ -45,7 +45,7 @@ struct LastStop: Codable, Equatable {
         case let .idle(after): "Sharing stopped \(when). No device was connected for \(after.spelledOut)."
         case let .lowBattery(percent): "Sharing stopped \(when). The battery reached \(percent)%."
         case .unplugged: "Sharing stopped \(when). The iPhone was unplugged."
-        case .byYou: "You stopped sharing \(when), from a widget or Control Center."
+        case .byYou: "You stopped sharing \(when), from a widget, Control Center or Shortcuts."
         }
     }
 
