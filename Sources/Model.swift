@@ -885,6 +885,9 @@ final class Model: ObservableObject {
         session.resumeWireGuardDevice(id)
     }
 
+    /// See `HotspotSession.setSchedule`.
+    func setSchedule(_ id: WireGuardSetup.Peer.ID, _ schedule: WireGuardSetup.Schedule?) { session.setSchedule(id, schedule) }
+
     /// See `HotspotSession.removeWireGuardDevice`.
     @discardableResult
     func removeWireGuardDevice(_ id: WireGuardSetup.Peer.ID) -> Bool {

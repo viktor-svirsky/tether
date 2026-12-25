@@ -106,6 +106,40 @@ extension WireGuardSetup.Pause {
     }
 }
 
+extension WireGuardSetup.Schedule {
+    /// The weekdays from the region's first day of the week.
+    static func weekOrder(_ calendar: Calendar) -> [Int] {
+        (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }
+    }
+
+    /// A time of day as a date, for a picker or a formatter: on a day no clock changes on.
+    static func date(_ minutes: Int, calendar: Calendar) -> Date {
+        calendar.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: minutes / 60, minute: minutes % 60)) ?? Date()
+    }
+
+    static func minutes(_ date: Date, calendar: Calendar) -> Int {
+        calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
+    }
+
+    /// The day's name, like "Monday", or "Mon" when `short`.
+    static func name(of weekday: Int, short: Bool = false, calendar: Calendar, locale: Locale = .current) -> String {
+        var calendar = calendar
+        calendar.locale = locale
+        return (short ? calendar.shortStandaloneWeekdaySymbols : calendar.standaloneWeekdaySymbols)[weekday - 1]
+    }
+
+    /// "10:00 PM–7:00 AM, every day", or with the days' short names, for its row.
+    func summary(calendar: Calendar = .autoupdatingCurrent, locale: Locale = .current) -> String {
+        let time = { Format.time(Self.date($0, calendar: calendar), calendar: calendar, locale: locale) }
+        let times = String(localized: "\(time(start))–\(time(end))", bundle: Copy.bundle, comment: "A schedule's start and end time.")
+        let named = days.count == 7
+            ? String(localized: "every day", bundle: Copy.bundle)
+            : Self.weekOrder(calendar).filter(days.contains).map { Self.name(of: $0, short: true, calendar: calendar, locale: locale) }
+                .formatted(.list(type: .and, width: .narrow).locale(locale))
+        return Copy.listed(times, named)
+    }
+}
+
 /// What the proxy's row on the main screen and its own screen say about it (#78), like `DeviceStatus`
 /// for a device: paused, or how many connections the devices on it have open.
 struct ProxyStatus: Equatable {

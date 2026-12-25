@@ -444,6 +444,7 @@ final class HotspotSession {
     func syncWithHotspot() {
         defer { followHostName() }
         checkSetup()
+        if !server.running { followSchedules() } // before a start
         // Before a start, which lets in what `serverSetup` says. Off screen with the switch off nothing
         // hangs on it, and `Model` still hears of a change from NWPathMonitor, so the round skips it,
         // unless they're still kept out: the switch counts as on until the Keychain says, see `KeptChoices`.
@@ -804,6 +805,7 @@ final class HotspotSession {
     private var serverSetup: WireGuardSetup {
         var setup = devices.setup
         if !readyLetIn { setup.ready = nil }
+        setup.holdSchedules(at: now(), calendar: calendar)
         // A paused device's new config is paused before it's claimed too. The claim copies the pause
         // into the saved setup, see `WireGuardSetup.claimReady`.
         if let replacing, setup.ready?.paused == nil, let pause = setup.pause(of: replacing) { setup.ready?.paused = pause }
@@ -1071,7 +1073,7 @@ final class HotspotSession {
         // The server's proxy counter has no id: under a new one it would all count again. A backup
         // without a proxy leaves this one, off.
         if devices.loaded, var here = devices.setup.proxy {
-            if let backup = next.proxy { here = WireGuardSetup.Proxy(id: here.id, on: backup.on, paused: backup.paused, limit: backup.limit) } else { here.on = false }
+            if let backup = next.proxy { here = WireGuardSetup.Proxy(id: here.id, on: backup.on, paused: backup.paused, limit: backup.limit, schedule: backup.schedule) } else { here.on = false }
             next.proxy = here
         }
         for i in next.peers.indices {
@@ -1109,6 +1111,7 @@ final class HotspotSession {
         showSetupProblem()
         log("WireGuard setup restored from a backup, \(devices.setup.peers.count) devices")
         if running, let boundHost { startWireGuard(on: boundHost) }
+        followSchedules()
         return true
     }
 
@@ -1239,6 +1242,17 @@ final class HotspotSession {
         return true
     }
 
+    /// When the device or the proxy pauses itself (#347), or nil for never. It counts at once: what
+    /// the old one paused is lifted and a window of the new one that holds is followed, in one save.
+    /// False when it couldn't be saved, and its screen says so.
+    @discardableResult
+    func setSchedule(_ id: WireGuardSetup.Peer.ID, _ schedule: WireGuardSetup.Schedule?) -> Bool {
+        let saved = checkLimits { $0.setSchedule(id, schedule) }
+        if !saved { log("WireGuard: the schedule couldn't be saved, nothing changed") }
+        showDeviceProblem(saved ? nil : DeviceProblem(device: id, text: String(localized: "The schedule couldn't be saved.", bundle: Copy.bundle)))
+        return saved
+    }
+
     /// Turns the HTTP proxy on or off (#78). Add a device turns it on, its screen off. Go listens from
     /// the next change, which this sends, and the stats are read at once, for where it listens. False
     /// when it couldn't be saved: then nothing changes, and `proxyProblem` says so.
@@ -1250,7 +1264,7 @@ final class HotspotSession {
             if proxyProblem != nil { proxyProblem = nil }
             return true
         }
-        guard devices.proxy(on: on) else {
+        guard devices.proxy(on: on, at: now(), calendar: calendar) else {
             log("Proxy: turning it \(on ? "on" : "off") couldn't be saved")
             proxyProblem = on ? String(localized: "The proxy couldn't be turned on.", bundle: Copy.bundle) : String(localized: "The proxy couldn't be turned off.", bundle: Copy.bundle)
             return false
@@ -1258,6 +1272,7 @@ final class HotspotSession {
         if proxyProblem != nil { proxyProblem = nil }
         log("Proxy: turned \(on ? "on" : "off")")
         wireGuardPeersChanged()
+        followSchedules() // turned on in a window of its own
         publishProxyStats(server.snapshot().proxy)
         return true
     }
@@ -1325,7 +1340,7 @@ final class HotspotSession {
 
     @discardableResult
     private func pause(_ id: WireGuardSetup.Peer.ID, _ pause: WireGuardSetup.Pause?, problem: String) -> Bool {
-        let saved = devices.pause(id, pause)
+        let saved = devices.pause(id, pause, at: now(), calendar: calendar)
         if !saved { log("WireGuard: the \(pause == nil ? "resume" : "pause") couldn't be saved, nothing changed") }
         showDeviceProblem(saved ? nil : DeviceProblem(device: id, text: problem))
         wireGuardPeersChanged()
@@ -1607,6 +1622,9 @@ final class HotspotSession {
         if readyProblem != wireGuardReadyProblem { wireGuardReadyProblem = readyProblem }
     }
 
+    /// What `applyPeers` last gave the server, see `checkLimits`.
+    private var sentSetup: WireGuardSetup?
+
     /// The server lets in exactly the saved devices, and the ready one while the add window is open. If
     /// it refuses the new list, it starts again with the saved setup, and a start that fails leaves it
     /// stopped: a removed device is never let in, the problem shows, and the watcher tries again.
@@ -1621,8 +1639,10 @@ final class HotspotSession {
 
     private func applyPeers() {
         publishSetup()
+        let setup = serverSetup
+        sentSetup = setup
         do {
-            try server.setPeers(serverSetup, dns: dns(), blockLocal: applyBlockLocal())
+            try server.setPeers(setup, dns: dns(), blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error), restarting")
             // Never left running with the list from before: it may let in what this one keeps out.
@@ -1976,33 +1996,42 @@ final class HotspotSession {
         }
     }
 
-    /// Each device's limit against what it used this month, after every read: at 90% it's told once,
-    /// at its limit it's paused and told, unless it was resumed at its limit this month. A device paused
-    /// at its limit connects again once it's under it: when the count resets, or with a higher limit or none. A
-    /// pause or resume that can't be saved is tried again at the next read, and only a saved one is told.
-    private func checkLimits() {
-        guard devices.loaded else { return }
+    /// A schedule's window that holds is saved and shown at once, not only by the next read (#347):
+    /// before a start, after a restore and as the proxy is turned on. The server gets its pause even
+    /// when that fails, see `serverSetup`. With no schedule, the limits wait for their read.
+    private func followSchedules() {
+        let setup = devices.setup
+        if setup.peers.contains(where: { $0.schedule != nil }) || setup.proxy?.schedule != nil { checkLimits() }
+    }
+
+    /// What pauses and resumes by itself, after every read: a timed pause's end (#312), the data limit
+    /// and the schedule (#347). At 90% of its limit a device is told once, at its limit it's paused
+    /// and told, unless it was resumed at its limit this month. A device paused at its limit connects
+    /// again once it's under it: when the count resets, or with a higher limit or none. All of it is
+    /// saved at once, so no device is let through between one rule and the next, and a save that
+    /// fails leaves the pauses as they were, for the next round. Only a saved pause is told.
+    /// `edit` goes into the same save, like a new schedule. False when nothing could be saved.
+    @discardableResult
+    private func checkLimits(after edit: (inout WireGuardSetup) -> Void = { _ in }) -> Bool {
+        guard devices.loaded else { return false }
         followResetDay()
         let now = self.now()
-        var changed = false
-        // A timed pause ends at the first round at or after its end (#312), and the limit below counts
-        // in the same round as if it weren't paused. Over its limit, it goes straight to paused at its
-        // limit in one save, so a save that fails leaves the timed pause, never the device let through.
-        // One that couldn't be saved is tried again at the next round.
-        let devicesNow = limitDevices(at: now)
-        let over = Set(LimitRules.timedPausesOver(devicesNow, at: now))
-        for var device in devicesNow {
-            var ended = over.contains(device.id)
-            if ended { device.paused = nil }
+        var next = devices.setup
+        edit(&next)
+        // A timed pause ends at the first round at or after its end, and a window that's over or gone
+        // lets go, so the limit below counts them as not paused. A window that holds pauses last,
+        // after the limit had its say: at both, it's paused at its limit.
+        let over = LimitRules.timedPausesOver(limitDevices(of: next, at: now), at: now)
+        for id in over { next.setPause(id, nil) }
+        next.dropSchedules(at: now, calendar: calendar)
+        var reached: [LimitRules.Device] = []
+        for device in limitDevices(of: next, at: now) {
             switch LimitRules.action(for: device) {
             case .resume?:
-                changed = devices.pause(device.id, nil) || changed
+                next.setPause(device.id, nil)
             case .pauseAtLimit?:
-                ended = false // this save replaces the timed pause, or leaves it
-                guard let limit = device.limit, devices.pause(device.id, .atLimit) else { continue }
-                changed = true
-                log("WireGuard: a device reached its limit and is paused until the count resets")
-                alert(device.id, device.name, .reached, used: device.used, limit: limit, now: now)
+                next.setPause(device.id, .atLimit)
+                reached.append(device)
             case .near?:
                 guard let limit = device.limit else { continue }
                 monthlyUsage.markNearTold(device.id, at: now, calendar: calendar)
@@ -2011,22 +2040,34 @@ final class HotspotSession {
             case nil:
                 break
             }
-            if ended, devices.pause(device.id, nil) {
-                changed = true
-                log("WireGuard: a timed pause ended")
-            }
         }
-        if changed {
-            wireGuardPeersChanged()
-            publishConnected()
+        let scheduled = next.applySchedules(at: now, calendar: calendar)
+        guard next != devices.setup else {
+            // A hold that never got saved ends with its window too.
+            if serverSetup != sentSetup { applyPeers() }
+            return true
         }
+        guard devices.update(next) else {
+            applyPeers() // a window that just started still keeps it out, see `serverSetup`
+            return false
+        }
+        for device in reached {
+            guard let limit = device.limit else { continue }
+            log("WireGuard: a device reached its limit and is paused until the count resets")
+            alert(device.id, device.name, .reached, used: device.used, limit: limit, now: now)
+        }
+        if over.contains(where: { next.pause(of: $0) == nil }) { log("WireGuard: a timed pause ended") }
+        if scheduled { log("WireGuard: a device is paused by its schedule") }
+        wireGuardPeersChanged()
+        publishConnected()
+        return true
     }
 
-    /// The devices and the proxy as `LimitRules` reads them, from the saved setup and this period's
-    /// counts. The proxy is named "Proxy" in the notifications.
-    private func limitDevices(at now: Date) -> [LimitRules.Device] {
-        var list = devices.setup.peers.map { (id: $0.id, name: $0.name, paused: $0.paused, limit: $0.limit) }
-        if let proxy = devices.setup.proxy { list.append((proxy.id, ProxyStatus.name, proxy.paused, proxy.limit)) }
+    /// The devices and the proxy as `LimitRules` reads them, from `setup` and this period's counts.
+    /// The proxy is named "Proxy" in the notifications.
+    private func limitDevices(of setup: WireGuardSetup, at now: Date) -> [LimitRules.Device] {
+        var list = setup.peers.map { (id: $0.id, name: $0.name, paused: $0.paused, limit: $0.limit) }
+        if let proxy = setup.proxy { list.append((proxy.id, ProxyStatus.name, proxy.paused, proxy.limit)) }
         return list.map { device in
             LimitRules.Device(id: device.id, name: device.name, paused: device.paused, limit: device.limit,
                               used: monthlyUsage.of(device.id, at: now, calendar: calendar).thisMonth.total,
