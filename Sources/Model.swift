@@ -41,6 +41,7 @@
 //     StatsMetricKit.swift turns MetricKit's reports into rows, and StatsView.swift is the Stats screen
 //   MonthlyUsage.swift  each device's data this month and last; UsageHistory.swift has it by day, in a file,
 //     and UsageDays.swift the chart of those days (all Foundation only); UsageDaysView.swift draws it
+//   UsageCSV.swift      those days as a CSV file (Foundation only); UsageFile.swift, what Settings shares
 //   DemoMode.swift      fake app state for the UI tests, Debug builds only
 //   Fakes.swift         the stand-in server, page and sound the tests and demos share, Debug builds only
 //   Shortcuts.swift     the Shortcuts actions; ShortcutReply.swift has what they say, Foundation only
@@ -349,6 +350,7 @@ final class Model: ObservableObject {
     init() {
         Self.append("Tether \(Self.version) launched")
         BackupExport.remove() // a backup left from the last run, see BackupSheet
+        UsageCSV.removeFile() // the same for the days exported, see SettingsView
         #if DEBUG
         let demo = DemoState.fromLaunchArguments()
         let secrets: SecretStore = demo?.secrets() ?? KeychainSecrets()
@@ -879,6 +881,15 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.usage(of:)`.
     func usage(of id: WireGuardSetup.Peer.ID) -> MonthlyUsage.Usage { session.usage(of: id) }
+
+    /// See `HotspotSession.usageRow`.
+    var usageRow: UsageCSV.Row { session.usageRow }
+
+    /// The CSV file to share, see `UsageFile`.
+    func writeUsage() throws -> URL {
+        let file = try session.usageFile()
+        return try UsageCSV.write(file.text, named: file.name)
+    }
 
     /// See `HotspotSession.usageDays(of:)`.
     func usageDays(of id: WireGuardSetup.Peer.ID) -> UsageDays? { session.usageDays(of: id) }

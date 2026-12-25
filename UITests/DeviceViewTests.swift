@@ -205,6 +205,8 @@ final class DeviceViewTests: TetherUITestCase {
         // the keys typed under it land 6 to 24 seconds later, so it taps only when no keyboard is up within 2 s.
         if !app.keyboards.firstMatch.waitForExistence(timeout: 2) { field.tap() }
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: name.count) + newName + "\n")
+        // Even then they can land over 7 seconds later there. The last one, return, closes the field.
+        waitUntilGone(field, timeout: 30)
     }
 
     func testRenamingADeviceChangesItsRow() {
