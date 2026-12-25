@@ -8,9 +8,12 @@ protocol WireGuardServing: AnyObject {
     /// Told as a run of the server ends, with its counters: the next run's start from zero.
     var onRunEnd: (@MainActor (StatsServerCounts) -> Void)? { get set }
     /// Listens on each of `hosts`. Applies the setup's devices as `setPeers` does, and is left
-    /// stopped when they're refused.
-    func start(hosts: [String], setup: WireGuardSetup, dns: DNSChoice.Upstream, blockLocal: Bool, port: UInt16) throws
+    /// stopped when they're refused. `wifi` is nil on the hotspot. With it, `hosts` is the iPhone's
+    /// one address on that network, and the server takes and sends nothing once the permission runs out.
+    func start(hosts: [String], setup: WireGuardSetup, dns: DNSChoice.Upstream, blockLocal: Bool, port: UInt16, wifi: WiFiPermission?) throws
     func stop()
+    /// Gives a running server's Wi-Fi permission `lasts` more. Throws once it ran out.
+    func renewWiFi(for lasts: Duration) throws
     /// Listens on `hosts` instead, on the same port, and keeps every device's session (#219).
     func listen(on hosts: [String]) throws
     /// `blockLocal` keeps the devices out of the iPhone's local networks, see `LocalNetworks`.
@@ -643,7 +646,7 @@ final class HotspotSession {
         guard devices.loaded else { return } // the setup's problem shows already
         let hosts = Self.hosts(for: hotspot)
         do {
-            try server.start(hosts: hosts, setup: serverSetup, dns: dns(), blockLocal: applyBlockLocal(), port: WireGuardSetup.port)
+            try server.start(hosts: hosts, setup: serverSetup, dns: dns(), blockLocal: applyBlockLocal(), port: WireGuardSetup.port, wifi: nil)
             serverRuns += 1
             carrierAsked = false // a new server has measured nothing
             carrierKnew = [:] // and numbers its series from 1 again
