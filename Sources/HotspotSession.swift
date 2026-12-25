@@ -1303,7 +1303,9 @@ final class HotspotSession {
             next.proxy = here
         }
         for i in next.peers.indices {
-            if let host = devices.setup.peers.first(where: { $0.publicKey == next.peers[i].publicKey })?.host { next.peers[i].host = host }
+            guard let here = devices.setup.peers.first(where: { $0.publicKey == next.peers[i].publicKey }), let host = here.host else { continue }
+            if let hotspot = here.onHotspot { next.peers[i].point(at: hotspot) }
+            next.peers[i].point(at: host)
         }
         let before = devices.setup
         // As with setLimit: a resume or a notice for the old limit doesn't hold for a new one.

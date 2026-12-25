@@ -758,6 +758,32 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertEqual(session.wireGuardPeers.map { session.hotspotEndpoint(of: $0) }, ["172.20.10.1:51820"])
     }
 
+    /// A restore keeps where a device's config points as known here, what it had for the hotspot
+    /// with it, over the backup's.
+    func testARestoreKeepsTheHotspotHostKnownHere() throws {
+        var saved = WireGuardSetup.new()
+        _ = saved.addPeer(name: "PC", host: "2001:db8::1")
+        makeSession(saved: saved)
+        try share()
+        connect(session.wireGuardPeers, from: "192.168.8.7:5000")
+        var backup = try XCTUnwrap(session.backupSetup)
+        backup.peers[0].host = "2001:db8::2"
+        backup.peers[0].hotspotHost = nil
+        XCTAssertTrue(session.restoreWireGuard(backup))
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), ["192.168.8.2"])
+        XCTAssertEqual(session.wireGuardPeers.map { session.hotspotEndpoint(of: $0) }, ["[2001:db8::1]:51820"])
+        // And what's known here as a hotspot address takes nothing from the backup.
+        leave()
+        address = hotspot
+        session.watch()
+        connect(session.wireGuardPeers, from: "172.20.10.2:5000")
+        backup.peers[0].host = "192.168.8.2"
+        backup.peers[0].hotspotHost = "2001:db8::2"
+        XCTAssertTrue(session.restoreWireGuard(backup))
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot])
+        XCTAssertEqual(session.wireGuardPeers.map(\.hotspotHost), [nil])
+    }
+
     /// A new config given over Wi-Fi takes the device's place in the list, what it used on the hotspot
     /// with it.
     func testANewConfigOverWiFiKeepsTheHotspotHost() throws {
