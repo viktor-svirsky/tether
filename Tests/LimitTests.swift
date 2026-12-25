@@ -84,8 +84,8 @@ final class LimitTests: XCTestCase {
         let status = DeviceStatus(peer, connected: ["10.7.0.2"], keptOut: false)
         XCTAssertEqual(status.label, "Paused at its limit", "the row says why too (M2)")
         XCTAssertEqual(status.title, "Paused at its limit")
-        XCTAssertEqual(status.detail(resets: "December 1", period: "this month"), "It used its data this month. It connects again on December 1, or when you resume it.")
-        XCTAssertEqual(status.detail(resets: "December 15", period: "since Nov 15"), "It used its data since Nov 15. It connects again on December 15, or when you resume it.")
+        XCTAssertEqual(status.detail(resets: "December 1", period: .thisMonth), "It used its data this month. It connects again on December 1, or when you resume it.")
+        XCTAssertEqual(status.detail(resets: "December 15", period: .since("Nov 15")), "It used its data since Nov 15. It connects again on December 15, or when you resume it.")
     }
 
     func testTheLimitChoices() {

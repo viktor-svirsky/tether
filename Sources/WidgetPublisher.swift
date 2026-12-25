@@ -16,7 +16,7 @@ struct LiveActivityFacts: Equatable {
     var connected: [String]
     var vpn: Bool
     var blockedWithoutVPN: Bool
-    var problem: String?
+    var problem: WidgetProblem?
 
     /// Sharing as the session has it, not as the widgets do: a call can stop the sound for a while,
     /// and the devices are still there. Why not, from `problem`, so only a real wait reads as one.
@@ -29,7 +29,7 @@ struct LiveActivityFacts: Equatable {
         problem = state.problem
     }
 
-    init(sharing: Bool, count: Int, connected: [String], vpn: Bool, blockedWithoutVPN: Bool, problem: String?) {
+    init(sharing: Bool, count: Int, connected: [String], vpn: Bool, blockedWithoutVPN: Bool, problem: WidgetProblem?) {
         self.sharing = sharing
         self.count = count
         self.connected = connected

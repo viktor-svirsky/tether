@@ -6,10 +6,10 @@ import UniformTypeIdentifiers
 /// The passphrase and the key are derived off the main thread, and the passphrase is forgotten when
 /// a sheet closes.
 enum BackupHelp {
-    static let text = "The file has the key every device connects with. Anyone with the file and its passphrase can pose as this Tether to your devices, so keep it private. Tether can't recover a lost passphrase."
+    static var text: String { String(localized: "The file has the key every device connects with. Anyone with the file and its passphrase can pose as this Tether to your devices, so keep it private. Tether can't recover a lost passphrase.", bundle: Copy.bundle) }
     /// Why Back up is off, and why a backup tapped in Files can't be opened (#383).
-    static let keysUnreadable = "Not while Tether can't read its keys."
-    static let restoreKeysUnreadable = "Tether can't restore while it can't read its saved keys."
+    static var keysUnreadable: String { String(localized: "Not while Tether can't read its keys.", bundle: Copy.bundle) }
+    static var restoreKeysUnreadable: String { String(localized: "Tether can't restore while it can't read its saved keys.", bundle: Copy.bundle) }
 }
 
 extension UTType {
@@ -30,14 +30,14 @@ struct BackupSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                PaperTitle("Back up")
+                PaperTitle(String(localized: "Back up", bundle: Copy.bundle))
                 if let made { ready(made.url, devices: made.devices) } else { form }
             }
             .listStyle(.grouped)
             .listSectionSpacing(.compact)
             .paperList()
             .tint(Theme.ink)
-            .paperNavigationBar("Back up")
+            .paperNavigationBar(String(localized: "Back up", bundle: Copy.bundle))
             .toolbar { BackupToolbar { dismiss() } }
         }
         .onDisappear {
@@ -52,9 +52,9 @@ struct BackupSheet: View {
     @ViewBuilder private var form: some View {
         Section {
             // Fixed while the file is made: it's locked with what was typed when Back up was tapped.
-            PassphraseField(title: "Passphrase", text: $passphrase, id: "backup.passphrase")
+            PassphraseField(title: String(localized: "Passphrase", bundle: Copy.bundle), text: $passphrase, id: "backup.passphrase")
                 .disabled(working)
-            PassphraseField(title: "Again", text: $again, id: "backup.again")
+            PassphraseField(title: String(localized: "Again", bundle: Copy.bundle), text: $again, id: "backup.again")
                 .disabled(working)
             if rule == .different {
                 Text(Backup.mismatch)
@@ -179,7 +179,7 @@ struct RestoreSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                PaperTitle("Restore")
+                PaperTitle(String(localized: "Restore", bundle: Copy.bundle))
                 if !file.name.isEmpty {
                     Text(file.name)
                         .foregroundStyle(Theme.secondary)
@@ -203,7 +203,7 @@ struct RestoreSheet: View {
             .listSectionSpacing(.compact)
             .paperList()
             .tint(Theme.ink)
-            .paperNavigationBar("Restore")
+            .paperNavigationBar(String(localized: "Restore", bundle: Copy.bundle))
             .toolbar { BackupToolbar { dismiss() } }
         }
         .onDisappear { passphrase = "" }
@@ -218,7 +218,7 @@ struct RestoreSheet: View {
 
     @ViewBuilder private func form(_ data: Data) -> some View {
         Section {
-            PassphraseField(title: "Passphrase", text: $passphrase, id: "restore.passphrase")
+            PassphraseField(title: String(localized: "Passphrase", bundle: Copy.bundle), text: $passphrase, id: "restore.passphrase")
             if let problem { line(problem, id: "restore.problem") }
             Button { open(data) } label: {
                 if working { ProgressView().tint(Theme.paper) } else { Text("Open") }
@@ -260,28 +260,28 @@ struct RestoreSheet: View {
         .paperRow()
         Section {
             ForEach(restored?.peers ?? []) { device in
-                row(device.name, value: [device.paused.map { _ in "Paused" }, device.limit.map { "Limit \(Format.bytes($0))" }]
-                    .compactMap { $0 }.joined(separator: ", "))
+                let facts = [device.paused.map { _ in String(localized: "Paused", bundle: Copy.bundle) }, device.limit.map { String(localized: "Limit \(Format.bytes($0))", bundle: Copy.bundle) }].compactMap { $0 }
+                row(device.name, value: facts.count == 2 ? Copy.listed(facts[0], facts[1]) : facts.first ?? "")
                     .accessibilityIdentifier("restore.device.\(device.name)")
             }
             if let proxy = restored?.proxy {
-                row(ProxyStatus.name, value: proxy.on ? "On" : "Off").accessibilityIdentifier("restore.proxy")
+                row(ProxyStatus.title, value: proxy.on ? String(localized: "On", bundle: Copy.bundle) : String(localized: "Off", bundle: Copy.bundle)).accessibilityIdentifier("restore.proxy")
             }
         } header: {
-            PaperHeader(title: "In the backup")
+            PaperHeader(title: String(localized: "In the backup", bundle: Copy.bundle))
         }
         .paperRow()
-        settings(changes.filter { !$0.notice }, title: "Settings that change")
+        settings(changes.filter { !$0.notice }, title: String(localized: "Settings that change", bundle: Copy.bundle))
         settings(changes.filter(\.notice), title: Copy.notifyMeWhen)
         if !cutOff.isEmpty {
             Section {
                 ForEach(cutOff, id: \.self) {
-                    DashLabel($0.name, note: $0.reason.text)
+                    DashLabel($0.reason == .proxyOff ? ProxyStatus.title : $0.name, note: $0.reason.text)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("restore.cutOff.\($0.name)")
                 }
             } header: {
-                PaperHeader(title: "Stop connecting")
+                PaperHeader(title: String(localized: "Stop connecting", bundle: Copy.bundle))
             }
             .paperRow()
         }
@@ -308,11 +308,11 @@ struct RestoreSheet: View {
     @ViewBuilder private func settings(_ changes: [TetherBackup.Settings.Change], title: String) -> some View {
         if !changes.isEmpty {
             Section {
-                ForEach(changes, id: \.title) {
+                ForEach(changes, id: \.id) {
                     DashLabel($0.title, note: $0.shown)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel($0.spoken)
-                        .accessibilityIdentifier("restore.setting.\($0.title)")
+                        .accessibilityIdentifier("restore.setting.\($0.id)")
                 }
             } header: {
                 PaperHeader(title: title)

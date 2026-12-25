@@ -149,11 +149,11 @@ struct AddDeviceSheet: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("add.question")
                 VStack(spacing: 4) {
-                    wayButton(.wireGuard, title: "Yes, install WireGuard",
-                              detail: "Recommended. The app is free. Everything on it goes through Tether, games and calls too.",
+                    wayButton(.wireGuard, title: String(localized: "Yes, install WireGuard", bundle: Copy.bundle),
+                              detail: String(localized: "Recommended. The app is free. Everything on it goes through Tether, games and calls too.", bundle: Copy.bundle),
                               id: "add.way.wireGuard")
-                    wayButton(.proxy, title: "No, use the proxy",
-                              detail: "No app needed. For a TV, a console or a work laptop. Most apps go through Tether, some don't.",
+                    wayButton(.proxy, title: String(localized: "No, use the proxy", bundle: Copy.bundle),
+                              detail: String(localized: "No app needed. For a TV, a console or a work laptop. Most apps go through Tether, some don't.", bundle: Copy.bundle),
                               id: "add.way.proxy")
                 }
             }
@@ -213,9 +213,9 @@ struct AddDeviceSheet: View {
                 }
                 VStack(spacing: 0) {
                     StepRow(number: 1, of: 4, mark: mark(steps[0], step: 1, current: current), lineDone: steps[0] == .done,
-                            title: "Join this iPhone's hotspot", id: "add.step1") {
+                            title: String(localized: "Join this iPhone's hotspot", bundle: Copy.bundle), id: "add.step1") {
                         if progress.joined == .done {
-                            note("The hotspot is on. Join it on the new device too.")
+                            note(String(localized: "The hotspot is on. Join it on the new device too.", bundle: Copy.bundle))
                         } else {
                             HotspotWaitingHint(id: "add")
                                 .font(.subheadline)
@@ -223,7 +223,7 @@ struct AddDeviceSheet: View {
                     }
                     // Every step after this assumes WireGuard is on the other device (#169).
                     StepRow(number: 2, of: 4, mark: mark(steps[1], step: 2, current: current), lineDone: steps[1] == .done,
-                            title: "Install WireGuard on it", id: "add.step2") {
+                            title: String(localized: "Install WireGuard on it", bundle: Copy.bundle), id: "add.step2") {
                         Text("The app is free: App Store, Google Play, or wireguard.com/install.")
                             .font(.subheadline)
                             .foregroundStyle(steps[1] == .done ? Theme.secondary : Theme.ink)
@@ -232,24 +232,24 @@ struct AddDeviceSheet: View {
                     }
                     // The code shows while step 2 is the current one too: only WireGuard can use it.
                     StepRow(number: 3, of: 4, mark: mark(steps[2], step: 3, current: current), lineDone: steps[2] == .done,
-                            title: kind == .computer ? "Get the file into WireGuard" : "Scan the code with WireGuard", id: "add.step3") {
+                            title: kind == .computer ? String(localized: "Get the file into WireGuard", bundle: Copy.bundle) : String(localized: "Scan the code with WireGuard", bundle: Copy.bundle), id: "add.step3") {
                         config(progress)
                     }
                     StepRow(number: 4, of: 4, mark: mark(steps[3], step: 4, current: current), lineDone: nil,
-                            title: "Turn it on in WireGuard", id: "add.step4") {
+                            title: String(localized: "Turn it on in WireGuard", bundle: Copy.bundle), id: "add.step4") {
                         switch (progress.tunnel, progress.device) {
-                        case (.done, _): note("Connected")
+                        case (.done, _): note(String(localized: "Connected", bundle: Copy.bundle))
                         // Its pause keeps it out, so it won't tick off: the end below says so.
-                        case (_, let device?) where progress.heldByPause: note("\(device.name) is paused, so it can't connect yet.")
+                        case (_, let device?) where progress.heldByPause: note(String(localized: "\(device.name) is paused, so it can't connect yet.", bundle: Copy.bundle))
                         // It won't tick off by itself: the warning above says why.
-                        case _ where model.localNetworkDenied: note("Waiting for Local Network to be on")
+                        case _ where model.localNetworkDenied: note(String(localized: "Waiting for Local Network to be on", bundle: Copy.bundle))
                         case _ where model.staleConfigShown:
                             Text("A device is trying to connect with a config that no longer works. If it's this one, delete its tunnel in WireGuard and scan the code or get the file again.")
                                 .font(.subheadline)
                                 .foregroundStyle(LocalNetworkWarning.text)
                                 .accessibilityIdentifier("add.stale")
-                        case (.waiting, let device?): note("Waiting for \(device.name) to connect")
-                        default: note("In WireGuard, turn on the tunnel you just added. This ticks off by itself when it connects.")
+                        case (.waiting, let device?): note(String(localized: "Waiting for \(device.name) to connect", bundle: Copy.bundle))
+                        default: note(String(localized: "In WireGuard, turn on the tunnel you just added. This ticks off by itself when it connects.", bundle: Copy.bundle))
                         }
                     }
                 }
@@ -297,7 +297,7 @@ struct AddDeviceSheet: View {
             } }
             .animation(motion, value: showsEnd(progress))
         }
-        .navigationTitle(replacing.map { "New config for \($0.name)" } ?? "Use WireGuard")
+        .navigationTitle(replacing.map { String(localized: "New config for \($0.name)", bundle: Copy.bundle) } ?? String(localized: "Use WireGuard", bundle: Copy.bundle))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { closeButton }
         .paperBar()
@@ -337,8 +337,9 @@ struct AddDeviceSheet: View {
                     .accessibilityIdentifier("add.result")
             }
             .font(Self.titleFont)
-            Text(paused ? "It has its \(replacing == nil ? "" : "new ")config. It connects once it's resumed: tap it under Devices, then Resume."
-                        : "It uses this iPhone's data now.")
+            Text(!paused ? "It uses this iPhone's data now."
+                 : replacing == nil ? "It has its config. It connects once it's resumed: tap it under Devices, then Resume."
+                 : "It has its new config. It connects once it's resumed: tap it under Devices, then Resume.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
@@ -462,15 +463,15 @@ struct AddDeviceSheet: View {
     /// see `HotspotSession.androidConfig`.
     @ViewBuilder private func config(_ progress: AddDeviceProgress) -> some View {
         if let device = progress.device {
-            note("\(device.name) has it")
+            note(String(localized: "\(device.name) has it", bundle: Copy.bundle))
         } else if let ready = model.wireGuardReady {
             VStack(alignment: .leading, spacing: 14) {
                 if dynamicTypeSize.isAccessibilitySize {
                     // A segmented control keeps its small text at every size, so here the kinds
                     // are full-width buttons, one under the other (#176).
-                    kindButton("iPhone or iPad", .phone, id: "add.kind.phone")
-                    kindButton("Android", .android, id: "add.kind.android")
-                    kindButton("Computer or router", .computer, id: "add.kind.computer")
+                    kindButton(String(localized: "iPhone or iPad", bundle: Copy.bundle), .phone, id: "add.kind.phone")
+                    kindButton(String(localized: "Android", bundle: Copy.bundle), .android, id: "add.kind.android")
+                    kindButton(String(localized: "Computer or router", bundle: Copy.bundle), .computer, id: "add.kind.computer")
                 } else {
                     // Short labels: the three segments share the width.
                     Picker("Kind of device", selection: $kind) {
@@ -487,7 +488,7 @@ struct AddDeviceSheet: View {
                     switch kind {
                     case .phone:
                         VStack(alignment: .leading, spacing: 14) {
-                            scan(code.qr, how: "In WireGuard, tap + and Create from QR code.")
+                            scan(code.qr, how: String(localized: "In WireGuard, tap + and Create from QR code.", bundle: Copy.bundle))
                             windowNote(id: "add.codeWindow")
                         }
                         .transition(.opacity)
@@ -499,7 +500,7 @@ struct AddDeviceSheet: View {
                             .transition(.opacity)
                     }
                 } else {
-                    note("It shows up here once the device is on the hotspot.")
+                    note(String(localized: "It shows up here once the device is on the hotspot.", bundle: Copy.bundle))
                         .accessibilityIdentifier("add.joinFirst")
                 }
             }
@@ -507,7 +508,7 @@ struct AddDeviceSheet: View {
             .transition(.opacity)
         } else if let problem = model.wireGuardReadyProblem {
             // A new code for this time couldn't be saved, and the old one no longer works.
-            note("\(problem) If this stays, share the log from Settings.")
+            note(String(localized: "\(problem) If this stays, share the log from Settings.", bundle: Copy.bundle))
                 .accessibilityIdentifier("add.codeProblem")
         }
     }
@@ -559,7 +560,7 @@ struct AddDeviceSheet: View {
     /// Android's code and file, both with 172.20.10.1.
     @ViewBuilder private func android(_ code: (qr: UIImage?, file: URL?)) -> some View {
         // WireGuard for Android says Scan from QR code (#171).
-        scan(code.qr, how: "In WireGuard, tap + and Scan from QR code.")
+        scan(code.qr, how: String(localized: "In WireGuard, tap + and Scan from QR code.", bundle: Copy.bundle))
         if let file = code.file {
             shareButton(file)
             Text("Or send it the file, then in WireGuard tap + and Import from file or archive.")
@@ -578,7 +579,7 @@ struct AddDeviceSheet: View {
     /// file, which names the iPhone, can already be shared.
     @ViewBuilder private func download(hosts: [String], file: URL?) -> some View {
         if hosts.isEmpty {
-            note("The address to open in the computer's browser shows up here once it's on the hotspot.")
+            note(String(localized: "The address to open in the computer's browser shows up here once it's on the hotspot.", bundle: Copy.bundle))
                 .accessibilityIdentifier("add.laptopLater")
         } else {
             Text("Open this in the computer's browser while Tether is on screen:")
@@ -644,7 +645,7 @@ struct AddDeviceSheet: View {
 
     /// One address of the page, with a button to copy it. `caption` names it above, for the proxy's
     /// server and port, and `name` is what VoiceOver says it is.
-    private func addressRow(_ address: String, caption: String? = nil, name: String = "Page address", copyLabel: String = "Copy the address",
+    private func addressRow(_ address: String, caption: String? = nil, name: String = String(localized: "Page address", bundle: Copy.bundle), copyLabel: String = String(localized: "Copy the address", bundle: Copy.bundle),
                             id: String, copyID: String) -> some View {
         // At accessibility sizes the copy button goes under the address, which then has the whole width.
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
@@ -703,16 +704,16 @@ struct AddDeviceSheet: View {
                 }
                 VStack(spacing: 0) {
                     StepRow(number: 1, of: 3, mark: hotspot ? .done : .current, lineDone: hotspot,
-                            title: "Join this iPhone's hotspot", id: "add.proxy.step1") {
+                            title: String(localized: "Join this iPhone's hotspot", bundle: Copy.bundle), id: "add.proxy.step1") {
                         if hotspot {
-                            note("The hotspot is on. Join it on the new device too.")
+                            note(String(localized: "The hotspot is on. Join it on the new device too.", bundle: Copy.bundle))
                         } else {
                             HotspotWaitingHint(id: "add.proxy")
                                 .font(.subheadline)
                         }
                     }
                     StepRow(number: 2, of: 3, mark: working ? .done : hotspot ? .current : .later, lineDone: working,
-                            title: "In its Wi-Fi settings, set the proxy", id: "add.proxy.step2") {
+                            title: String(localized: "In its Wi-Fi settings, set the proxy", bundle: Copy.bundle), id: "add.proxy.step2") {
                         if let blocked {
                             proxyBlocked(blocked)
                                 .transition(.opacity)
@@ -722,10 +723,10 @@ struct AddDeviceSheet: View {
                         }
                     }
                     StepRow(number: 3, of: 3, mark: working ? .done : hotspot && blocked == nil ? .waiting : .later, lineDone: nil,
-                            title: "Open a page on it", id: "add.proxy.step3") {
+                            title: String(localized: "Open a page on it", bundle: Copy.bundle), id: "add.proxy.step3") {
                         // Nothing while it's off or paused: step 2 says why.
                         if working || blocked == nil {
-                            note(working ? "Working" : "Waiting for the first page")
+                            note(working ? String(localized: "Working", bundle: Copy.bundle) : String(localized: "Waiting for the first page", bundle: Copy.bundle))
                                 .accessibilityIdentifier("add.proxy.result")
                         }
                     }
@@ -770,7 +771,7 @@ struct AddDeviceSheet: View {
         .onChange(of: model.proxyStats) { _, stats in
             let was = proxyProgress?.working
             proxyProgress?.follow(stats)
-            if was == false, proxyProgress?.working == true { AccessibilityNotification.Announcement("The proxy is working").post() }
+            if was == false, proxyProgress?.working == true { AccessibilityNotification.Announcement(String(localized: "The proxy is working", bundle: Copy.bundle)).post() }
         }
     }
 
@@ -819,17 +820,17 @@ struct AddDeviceSheet: View {
     /// The PAC's URL the same way, on the page at each of those addresses, see `ConfigPage.pac`.
     @ViewBuilder private func proxySettings(_ servers: [String]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            addressRow(servers[0], caption: "Server", name: "Server", copyLabel: "Copy the server", id: "add.proxy.server",
+            addressRow(servers[0], caption: String(localized: "Server", bundle: Copy.bundle), name: String(localized: "Server", bundle: Copy.bundle), copyLabel: String(localized: "Copy the server", bundle: Copy.bundle), id: "add.proxy.server",
                        copyID: "add.proxy.copyServer")
             if servers.count > 1 {
                 Text("An iPhone, iPad or Mac gets only IPv6 on this hotspot, so on those:")
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("add.proxy.ipv6Label")
-                addressRow(servers[1], caption: "Server", name: "Server for an iPhone, iPad or Mac", copyLabel: "Copy that server",
+                addressRow(servers[1], caption: String(localized: "Server", bundle: Copy.bundle), name: String(localized: "Server for an iPhone, iPad or Mac", bundle: Copy.bundle), copyLabel: String(localized: "Copy that server", bundle: Copy.bundle),
                            id: "add.proxy.serverIPv6", copyID: "add.proxy.copyServerIPv6")
             }
-            addressRow(ProxyAddress.port, caption: "Port", name: "Port", copyLabel: "Copy the port", id: "add.proxy.port",
+            addressRow(ProxyAddress.port, caption: String(localized: "Port", bundle: Copy.bundle), name: String(localized: "Port", bundle: Copy.bundle), copyLabel: String(localized: "Copy the port", bundle: Copy.bundle), id: "add.proxy.port",
                        copyID: "add.proxy.copyPort")
             // One field in place of two, and a Mac or a Windows PC on it goes direct on other networks (#346).
             // Only where the page listens: another app may have port 80.
@@ -841,12 +842,12 @@ struct AddDeviceSheet: View {
                     .accessibilityIdentifier("add.proxy.pacLabel")
             }
             if pac[0] {
-                addressRow(ConfigPage.pacURL(host: servers[0]), caption: "Proxy URL", name: "Proxy URL", copyLabel: "Copy the URL",
+                addressRow(ConfigPage.pacURL(host: servers[0]), caption: String(localized: "Proxy URL", bundle: Copy.bundle), name: String(localized: "Proxy URL", bundle: Copy.bundle), copyLabel: String(localized: "Copy the URL", bundle: Copy.bundle),
                            id: "add.proxy.pac", copyID: "add.proxy.copyPAC")
             }
             if servers.count > 1, pac[1] {
-                addressRow(ConfigPage.pacURL(host: servers[1]), caption: "Proxy URL for an iPhone, iPad or Mac", name: "Proxy URL for an iPhone, iPad or Mac",
-                           copyLabel: "Copy that URL", id: "add.proxy.pacIPv6", copyID: "add.proxy.copyPACIPv6")
+                addressRow(ConfigPage.pacURL(host: servers[1]), caption: String(localized: "Proxy URL for an iPhone, iPad or Mac", bundle: Copy.bundle), name: String(localized: "Proxy URL for an iPhone, iPad or Mac", bundle: Copy.bundle),
+                           copyLabel: String(localized: "Copy that URL", bundle: Copy.bundle), id: "add.proxy.pacIPv6", copyID: "add.proxy.copyPACIPv6")
             }
             Text(Copy.proxyIsOn)
                 .font(.subheadline)
@@ -957,13 +958,16 @@ struct CopyButton: View {
 /// Where each kind of device sets the proxy, under Add a device's server and port (#78). The name
 /// and the path side by side, or one under the other at the accessibility sizes.
 struct ProxyPlaces: View {
-    static let places = [
-        ("iPhone, iPad", "Wi-Fi > (i) > Configure Proxy > Manual"),
-        ("Mac", "Wi-Fi > Details > Proxies > Web and Secure Web"),
-        ("Windows", "Settings > Network & internet > Proxy > Manual proxy setup"),
-        ("Android", "Wi-Fi > network > Edit > Proxy > Manual"),
-        ("PlayStation, Switch, TV", "In the network settings, Proxy"),
-    ]
+    /// The paths are the other system's words, as it shows them in this language.
+    static var places: [(String, String)] {
+        [
+            ("iPhone, iPad", String(localized: "Wi-Fi > (i) > Configure Proxy > Manual", bundle: Copy.bundle)),
+            ("Mac", String(localized: "Wi-Fi > Details > Proxies > Web and Secure Web", bundle: Copy.bundle)),
+            ("Windows", String(localized: "Settings > Network & internet > Proxy > Manual proxy setup", bundle: Copy.bundle)),
+            ("Android", String(localized: "Wi-Fi > network > Edit > Proxy > Manual", bundle: Copy.bundle)),
+            (String(localized: "PlayStation, Switch, TV", bundle: Copy.bundle), String(localized: "In the network settings, Proxy", bundle: Copy.bundle)),
+        ]
+    }
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -1175,9 +1179,9 @@ extension StepMark.Look {
     /// How far the step is, read after its title. Nothing for a step not reached yet.
     var spoken: String {
         switch self {
-        case .done: "Done"
-        case .current: "Current"
-        case .waiting: "Waiting"
+        case .done: String(localized: "Done (step)", defaultValue: "Done", bundle: Copy.bundle)
+        case .current: String(localized: "Current (step)", defaultValue: "Current", bundle: Copy.bundle)
+        case .waiting: String(localized: "Waiting", bundle: Copy.bundle)
         case .later: ""
         }
     }

@@ -7,14 +7,14 @@ enum NoticeKind: String, CaseIterable {
     /// The switch's label in Settings.
     var label: String {
         switch self {
-        case .connected: "A device connects"
-        case .disconnected: "A device disconnects"
-        case .sharingStopped: "Sharing stops with a problem"
-        case .idleStopped: "Sharing stops while idle"
-        case .lowBattery: "Sharing stops at low battery"
-        case .limit: "A device nears or reaches its limit"
-        case .closed: "iOS stops Tether in the background"
-        case .expiring: "Tether stops opening soon"
+        case .connected: String(localized: "A device connects", bundle: Copy.bundle)
+        case .disconnected: String(localized: "A device disconnects", bundle: Copy.bundle)
+        case .sharingStopped: String(localized: "Sharing stops with a problem", bundle: Copy.bundle)
+        case .idleStopped: String(localized: "Sharing stops while idle", bundle: Copy.bundle)
+        case .lowBattery: String(localized: "Sharing stops at low battery", bundle: Copy.bundle)
+        case .limit: String(localized: "A device nears or reaches its limit", bundle: Copy.bundle)
+        case .closed: String(localized: "iOS stops Tether in the background", bundle: Copy.bundle)
+        case .expiring: String(localized: "Tether stops opening soon", bundle: Copy.bundle)
         }
     }
 
@@ -61,14 +61,26 @@ struct LimitAlert: Equatable {
     /// One notice per device, so "paused" takes the place of "near" in Notification Center.
     func notice(calendar: Calendar, locale: Locale = .current) -> Notice {
         let counted = Format.period(period, calendar: calendar, locale: locale)
-        return switch kind {
+        let name = proxy ? ProxyStatus.title : name
+        let title: String, body: String
+        switch kind {
         case .near:
-            Notice(kind: .limit, id: "limit-\(device)", title: "\(name) is near its limit",
-                   body: "It used \(Format.bytes(used)) of its \(Format.bytes(limit)) \(counted).")
+            title = String(localized: "\(name) is near its limit", bundle: Copy.bundle)
+            body = switch counted {
+            case .thisMonth: String(localized: "It used \(Format.bytes(used)) of its \(Format.bytes(limit)) this month.", bundle: Copy.bundle)
+            case let .since(day): String(localized: "It used \(Format.bytes(used)) of its \(Format.bytes(limit)) since \(day).", bundle: Copy.bundle)
+            }
         case .reached:
-            Notice(kind: .limit, id: "limit-\(device)", title: "\(name) paused at its limit",
-                   body: "It used \(Format.bytes(limit)) \(counted). It \(proxy ? "works" : "connects") again on \(Self.day(resets, calendar: calendar, locale: locale)), or when you resume it.")
+            title = String(localized: "\(name) paused at its limit", bundle: Copy.bundle)
+            let again = Self.day(resets, calendar: calendar, locale: locale)
+            body = switch (counted, proxy) {
+            case (.thisMonth, false): String(localized: "It used \(Format.bytes(limit)) this month. It connects again on \(again), or when you resume it.", bundle: Copy.bundle)
+            case (.thisMonth, true): String(localized: "It used \(Format.bytes(limit)) this month. It works again on \(again), or when you resume it.", bundle: Copy.bundle)
+            case let (.since(day), false): String(localized: "It used \(Format.bytes(limit)) since \(day). It connects again on \(again), or when you resume it.", bundle: Copy.bundle)
+            case let (.since(day), true): String(localized: "It used \(Format.bytes(limit)) since \(day). It works again on \(again), or when you resume it.", bundle: Copy.bundle)
+            }
         }
+        return Notice(kind: .limit, id: "limit-\(device)", title: title, body: body)
     }
 
     /// "December 1" in the US, "1 December" in the UK: the day and the month, as the region writes them.
@@ -225,8 +237,8 @@ struct Notifier {
             guard kind.isOn(in: defaults) else { continue }
             device.lastPost = round.now
             notices.append(Notice(kind: kind, id: "device.\(peer.id.uuidString)",
-                                  title: "\(peer.name) \(now ? "connected" : "disconnected")",
-                                  body: now ? "It's using this iPhone's data now." : "It left a few minutes ago."))
+                                  title: now ? String(localized: "\(peer.name) connected", bundle: Copy.bundle) : String(localized: "\(peer.name) disconnected", bundle: Copy.bundle),
+                                  body: now ? String(localized: "It's using this iPhone's data now.", bundle: Copy.bundle) : String(localized: "It left a few minutes ago.", bundle: Copy.bundle)))
         }
         return notices
     }
@@ -256,7 +268,7 @@ struct Notifier {
                 if on {
                     device.lastPost = round.now
                     notices.append(Notice(kind: .disconnected, id: "device.\(peer.id.uuidString)",
-                                          title: "\(peer.name) disconnected", body: "It left a few minutes ago."))
+                                          title: String(localized: "\(peer.name) disconnected", bundle: Copy.bundle), body: String(localized: "It left a few minutes ago.", bundle: Copy.bundle)))
                 }
                 devices[peer.id] = device
             }
@@ -269,9 +281,12 @@ struct Notifier {
         if round.onScreen, !gone.isEmpty, on { wouldTell = true }
         guard !round.onScreen, !gone.isEmpty, on else { return [] }
         let names = gone.map(\.name)
-        let who = names.count == 1 ? "\(names[0]) was" : names.count == 2 ? "\(names[0]) and \(names[1]) were" : "\(names.count) devices were"
-        return [Notice(kind: .sharingStopped, id: "sharing", title: "Sharing stopped",
-                       body: "WireGuard stopped while \(who) connected. Open Tether to see why.")]
+        let body = switch names.count {
+        case 1: String(localized: "WireGuard stopped while \(names[0]) was connected. Open Tether to see why.", bundle: Copy.bundle)
+        case 2: String(localized: "WireGuard stopped while \(names[0]) and \(names[1]) were connected. Open Tether to see why.", bundle: Copy.bundle)
+        default: String(localized: "WireGuard stopped while \(names.count) devices were connected. Open Tether to see why.", bundle: Copy.bundle)
+        }
+        return [Notice(kind: .sharingStopped, id: "sharing", title: String(localized: "Sharing stopped", bundle: Copy.bundle), body: body)]
     }
 
     /// Each idle or low battery stop once. It happens only in the background, since on screen nothing stops.
@@ -281,15 +296,15 @@ struct Notifier {
         if let level = stopped.lowBattery {
             guard !round.onScreen, NoticeKind.lowBattery.isOn(in: defaults) else { return [] }
             if level == .unplugged {
-                return [Notice(kind: .lowBattery, id: "idleStop", title: "Sharing stopped when unplugged",
-                               body: "The iPhone isn't charging. Open Tether to share again.")]
+                return [Notice(kind: .lowBattery, id: "idleStop", title: String(localized: "Sharing stopped when unplugged", bundle: Copy.bundle),
+                               body: String(localized: "The iPhone isn't charging. Open Tether to share again.", bundle: Copy.bundle))]
             }
-            return [Notice(kind: .lowBattery, id: "idleStop", title: "Sharing stopped at low battery",
-                           body: "The battery reached \(level.rawValue)%. Open Tether to share again.")]
+            return [Notice(kind: .lowBattery, id: "idleStop", title: String(localized: "Sharing stopped at low battery", bundle: Copy.bundle),
+                           body: String(localized: "The battery reached \(level.rawValue)%. Open Tether to share again.", bundle: Copy.bundle))]
         }
         guard !round.onScreen, NoticeKind.idleStopped.isOn(in: defaults) else { return [] }
-        return [Notice(kind: .idleStopped, id: "idleStop", title: "Sharing stopped while idle",
-                       body: "No device was connected for \(stopped.after.spelledOut). Open Tether to share again.")]
+        return [Notice(kind: .idleStopped, id: "idleStop", title: String(localized: "Sharing stopped while idle", bundle: Copy.bundle),
+                       body: String(localized: "No device was connected for \(stopped.after.spelledOut). Open Tether to share again.", bundle: Copy.bundle))]
     }
 
     /// Each limit alert once. On screen the device's screen shows it, so it's the moment to ask.
@@ -329,8 +344,10 @@ struct ClosedAlarm {
     /// tolerance, so a late round never lets it show.
     static let delay: TimeInterval = 3 * 60
     static let pushBackEvery: TimeInterval = 60
-    static let notice = Notice(kind: .closed, id: "closed", title: "Tether stopped sharing",
-                               body: "Connections through Tether stop until it runs again.")
+    static var notice: Notice {
+        Notice(kind: .closed, id: "closed", title: String(localized: "Tether stopped sharing", bundle: Copy.bundle),
+               body: String(localized: "Connections through Tether stop until it runs again.", bundle: Copy.bundle))
+    }
 
     enum Action: Equatable {
         /// Show it after this long, in place of any waiting one, and take away one that showed.
@@ -370,9 +387,9 @@ extension NoticeKind {
     /// can be delivered.
     static func summary(_ permission: NoticePermission, defaults: UserDefaults) -> String {
         switch permission {
-        case .notAsked: "Not allowed yet"
-        case .denied: "Off in iOS Settings"
-        case .allowed: "\(allCases.filter { $0.isOn(in: defaults) }.count) on"
+        case .notAsked: String(localized: "Not allowed yet", bundle: Copy.bundle)
+        case .denied: String(localized: "Off in iOS Settings", bundle: Copy.bundle)
+        case .allowed: String(localized: "\(allCases.filter { $0.isOn(in: defaults) }.count) on", bundle: Copy.bundle)
         }
     }
 }

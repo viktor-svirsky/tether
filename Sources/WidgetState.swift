@@ -10,7 +10,7 @@ struct WidgetState: Codable, Equatable {
     /// Awake: sharing, or waiting for the hotspot with the sound playing. Off after Stop, the idle
     /// stop, or once iOS may suspend it. The Control Center button shows this.
     var awake = false
-    var problem: String?
+    var problem: WidgetProblem?
     /// The connected devices, in the list's order.
     var connected: [Device] = []
     var vpn = false
@@ -54,7 +54,7 @@ struct WidgetState: Codable, Equatable {
     /// stopped, so a widget doesn't say Sharing for hours after iOS closed Tether, and its button
     /// offers Start.
     static func load(now: Date = Date()) -> WidgetState {
-        guard SharedGroup.available else { return WidgetState(problem: noGroup) }
+        guard SharedGroup.available else { return WidgetState(problem: .noGroup) }
         let defaults = SharedGroup.defaults
         let saved = defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(WidgetState.self, from: $0) } ?? WidgetState()
         return saved.fresh(alive: defaults?.object(forKey: aliveKey) as? Date, now: now)
@@ -75,29 +75,21 @@ struct WidgetState: Codable, Equatable {
 
     /// The Live Activity's headline. Waiting only while Tether waits for a device on the hotspot,
     /// not when WireGuard couldn't start.
-    static func activityHeadline(sharing: Bool, count: Int, blockedWithoutVPN: Bool, problem: String?) -> String {
-        if !sharing, problem != nil { return "Not running" }
+    static func activityHeadline(sharing: Bool, count: Int, blockedWithoutVPN: Bool, problem: WidgetProblem?) -> String {
+        if !sharing, problem != nil { return String(localized: "Not running", bundle: Copy.bundle) }
         guard sharing else { return Copy.waitingForDevice }
-        if blockedWithoutVPN { return "No VPN, devices kept out" }
-        switch count {
-        case 0: return "Sharing, no device connected"
-        case 1: return "Sharing with 1 device"
-        case let n: return "Sharing with \(n) devices"
-        }
+        if blockedWithoutVPN { return String(localized: "No VPN, devices kept out", bundle: Copy.bundle) }
+        return count == 0 ? String(localized: "Sharing, no device connected", bundle: Copy.bundle) : String(localized: "Sharing with \(count) devices", bundle: Copy.bundle)
     }
 
     /// The line under it: the problem, or the names that fit (`activityNames`) and the count of the rest.
-    static func activityLine(sharing: Bool, count: Int, names: [String], problem: String?) -> String {
-        if let problem { return problem }
-        guard count > 0 else { return sharing ? "No device connected" : "" }
+    static func activityLine(sharing: Bool, count: Int, names: [String], problem: WidgetProblem?) -> String {
+        if let problem { return problem.text }
+        guard count > 0 else { return sharing ? Copy.noDeviceConnected : "" }
         let more = count - names.count
         guard more > 0 else { return names.joined(separator: ", ") }
-        return (names + ["\(more) more"]).joined(separator: ", ")
+        return (names + [String(localized: "\(more) more", bundle: Copy.bundle)]).joined(separator: ", ")
     }
-
-    /// What a widget says when the install has no app group to read Tether's state through, see
-    /// `SharedGroup.available`.
-    static let noGroup = "This install was signed without Tether's app group, so widgets can't see it."
 
     static func markAlive(_ now: Date = Date()) {
         SharedGroup.defaults?.set(now, forKey: aliveKey)
@@ -109,20 +101,89 @@ struct WidgetState: Codable, Equatable {
 
     /// "Sharing with 2 devices", "Waiting for the hotspot", "Stopped".
     var title: String {
-        if sharing, blockedWithoutVPN { return "No VPN" }
-        if sharing { return connected.isEmpty ? "Sharing" : "Sharing with \(connected.count)" }
-        if problem == Self.noGroup { return "No data" }
-        if problem != nil { return "Not running" }
-        return awake ? "Waiting" : "Stopped"
+        if sharing, blockedWithoutVPN { return String(localized: "No VPN", bundle: Copy.bundle) }
+        if sharing { return connected.isEmpty ? String(localized: "Sharing", bundle: Copy.bundle) : String(localized: "Sharing with \(connected.count)", bundle: Copy.bundle) }
+        if problem == .noGroup { return String(localized: "No data", bundle: Copy.bundle) }
+        if problem != nil { return String(localized: "Not running", bundle: Copy.bundle) }
+        return awake ? String(localized: "Waiting", bundle: Copy.bundle) : String(localized: "Stopped", bundle: Copy.bundle)
     }
 
     /// The line under the title: why it isn't running, that devices are kept out, or a VPN while one
     /// carries the internet. Nothing without one (M10): most people run none, and Only share through a
     /// VPN says "Devices kept out" when it matters. The VPN only while Tether is awake to have looked.
     var detail: String {
-        if let problem, !sharing { return problem }
-        if sharing, blockedWithoutVPN { return "Devices kept out" }
-        return awake && vpn ? "Through a VPN" : ""
+        if let problem, !sharing { return problem.text }
+        if sharing, blockedWithoutVPN { return Copy.keptOut }
+        return awake && vpn ? String(localized: "Through a VPN", bundle: Copy.bundle) : ""
+    }
+}
+
+/// Why Tether doesn't share, or can't keep running, as the app stores it for the widgets and the Live
+/// Activity: which one, not a sentence, so each words it in its own language.
+enum WidgetProblem: Codable, Hashable {
+    case keysLocked, keysUnreadable, keysUnsaved, couldNotStart, cantStay
+    /// The install has no app group to read Tether's state through, see `SharedGroup.available`.
+    case noGroup
+    /// The number as written: in a lookup it would be grouped, "51,820".
+    case portTaken(port: String)
+    /// A sentence an older Tether stored, shown as it is.
+    case words(String)
+    /// One a newer Tether stored.
+    case unknown
+
+    var text: String {
+        switch self {
+        case .keysLocked: String(localized: "Tether can't read its keys yet", bundle: Copy.bundle)
+        case .keysUnreadable: String(localized: "Tether can't read its saved keys", bundle: Copy.bundle)
+        case .keysUnsaved: String(localized: "Tether can't save its keys", bundle: Copy.bundle)
+        case .couldNotStart: String(localized: "Tether couldn't start", bundle: Copy.bundle)
+        case .cantStay: String(localized: "Tether couldn't keep running in the background. Open it once.", bundle: Copy.bundle)
+        case .noGroup: String(localized: "This install was signed without Tether's app group, so widgets can't see it.", bundle: Copy.bundle)
+        case let .portTaken(port): String(localized: "Port \(port) is taken", bundle: Copy.bundle)
+        case let .words(words): words
+        case .unknown: String(localized: "Open Tether to check", bundle: Copy.bundle)
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey { case name = "is", port }
+
+    init(from decoder: Decoder) throws {
+        if let words = try? decoder.singleValueContainer().decode(String.self) {
+            self = .words(words)
+            return
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self = switch try c.decode(String.self, forKey: .name) {
+        case "keysLocked": .keysLocked
+        case "keysUnreadable": .keysUnreadable
+        case "keysUnsaved": .keysUnsaved
+        case "couldNotStart": .couldNotStart
+        case "cantStay": .cantStay
+        case "noGroup": .noGroup
+        case "portTaken": .portTaken(port: try c.decode(String.self, forKey: .port))
+        default: .unknown
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        if case let .words(words) = self {
+            var c = encoder.singleValueContainer()
+            try c.encode(words)
+            return
+        }
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        let name = switch self {
+        case .keysLocked: "keysLocked"
+        case .keysUnreadable: "keysUnreadable"
+        case .keysUnsaved: "keysUnsaved"
+        case .couldNotStart: "couldNotStart"
+        case .cantStay: "cantStay"
+        case .noGroup: "noGroup"
+        case .portTaken: "portTaken"
+        case .words, .unknown: "unknown"
+        }
+        try c.encode(name, forKey: .name)
+        if case let .portTaken(port) = self { try c.encode(port, forKey: .port) }
     }
 }
 

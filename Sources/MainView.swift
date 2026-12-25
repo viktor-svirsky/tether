@@ -210,7 +210,7 @@ extension MainView {
     private func proxyRow(_ proxy: WireGuardSetup.Proxy) -> some View {
         let status = ProxyStatus(proxy, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily)
         return NavigationLink { ProxyView(model: model) } label: {
-            HomeDeviceRow(name: ProxyStatus.name, status: status.look, state: status.label(now: model.clockNow),
+            HomeDeviceRow(name: ProxyStatus.title, status: status.look, state: status.label(now: model.clockNow),
                           used: Format.used(model.usage(of: proxy.id).thisMonth.total, model.usagePeriod, limit: proxy.limit))
         }
         .navigationLinkIndicatorVisibility(.hidden)
@@ -538,9 +538,8 @@ struct SpeedRow: View {
 
     /// "↓ 3.2" big, with "Mbit/s" small and secondary after it.
     private func speed(_ symbol: String, _ bps: Double) -> some View {
-        let text = Format.speed(bps)
-        let space = text.lastIndex(of: " ") ?? text.endIndex
-        let number = String(text[..<space]), unit = String(text[space...])
+        let speed = Format.speedParts(bps)
+        let number = speed.number, unit = " " + speed.unit
         return Text("\(Text(Image(systemName: symbol)).font(.title2)) \(number)\(Text(unit).font(.subheadline.weight(.regular)).foregroundStyle(Theme.secondary))")
             .font(.title.weight(.medium).monospacedDigit())
             .contentTransition(.numericText(value: bps))

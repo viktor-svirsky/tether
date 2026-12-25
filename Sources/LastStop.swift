@@ -42,20 +42,22 @@ struct LastStop: Codable, Equatable {
     func text(now: Date, calendar: Calendar, locale: Locale = .current) -> String {
         let when = Self.when(at, now: now, calendar: calendar, locale: locale)
         return switch reason {
-        case let .idle(after): "Sharing stopped \(when). No device was connected for \(after.spelledOut)."
-        case let .lowBattery(percent): "Sharing stopped \(when). The battery reached \(percent)%."
-        case .unplugged: "Sharing stopped \(when). The iPhone was unplugged."
-        case .byYou: "You stopped sharing \(when), from a widget, Control Center or Shortcuts."
+        case let .idle(after): String(localized: "Sharing stopped \(when). No device was connected for \(after.spelledOut).", bundle: Copy.bundle)
+        case let .lowBattery(percent): String(localized: "Sharing stopped \(when). The battery reached \(percent)%.", bundle: Copy.bundle)
+        case .unplugged: String(localized: "Sharing stopped \(when). The iPhone was unplugged.", bundle: Copy.bundle)
+        case .byYou: String(localized: "You stopped sharing \(when), from a widget, Control Center or Shortcuts.", bundle: Copy.bundle)
         }
     }
 
-    /// "today at 2:05 PM", "yesterday at ...", "on October 3 at ...", with the year only for another
-    /// year: `Format.lastConnected`'s days, inside a sentence.
+    /// "today at 2:05 PM", "yesterday at ...", "on October 3 at ...": when, as it goes inside those
+    /// sentences.
     static func when(_ date: Date, now: Date, calendar: Calendar, locale: Locale = .current) -> String {
-        let said = Format.lastConnected(date, now: now, calendar: calendar, locale: locale)
-        if said.hasPrefix("Today ") { return "today" + said.dropFirst("Today".count) }
-        if said.hasPrefix("Yesterday ") { return "yesterday" + said.dropFirst("Yesterday".count) }
-        return "on \(said)"
+        let time = Format.time(date, calendar: calendar, locale: locale)
+        return switch Format.Day(date, now: now, calendar: calendar, locale: locale) {
+        case .today: String(localized: "today at \(time)", bundle: Copy.bundle)
+        case .yesterday: String(localized: "yesterday at \(time)", bundle: Copy.bundle)
+        case let .on(day): String(localized: "on \(day) at \(time)", bundle: Copy.bundle)
+        }
     }
 
     static let key = "home.lastStop"

@@ -42,7 +42,7 @@ struct ProxyView: View {
     }
 
     private var limitChoice: DataLimitChoice {
-        DataLimitChoice(name: ProxyStatus.name, limit: proxy.limit, paused: proxy.paused,
+        DataLimitChoice(name: ProxyStatus.title, limit: proxy.limit, paused: proxy.paused,
                         used: model.usage(of: proxy.id).thisMonth.total, resets: model.nextResetDay) { model.setLimit(proxy.id, $0) }
     }
 
@@ -58,7 +58,7 @@ struct ProxyView: View {
             }
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    DeviceScreenTitle(name: ProxyStatus.name, live: status.inUse)
+                    DeviceScreenTitle(name: ProxyStatus.title, live: status.inUse)
                     let title = status.title(now: model.clockNow)
                     Text(title)
                         .font(.body)
@@ -88,13 +88,13 @@ struct ProxyView: View {
             usageSection
             UsageDaysSection(days: model.usageDays(of: proxy.id), identifier: "proxy.days")
             Section {
-                serverRow(servers[0], label: "Server", copyLabel: "Copy the server", id: "proxy.server")
+                serverRow(servers[0], label: String(localized: "Server", bundle: Copy.bundle), copyLabel: String(localized: "Copy the server", bundle: Copy.bundle), id: "proxy.server")
                 if servers.count > 1 {
-                    serverRow(servers[1], label: "Server for an iPhone, iPad or Mac", copyLabel: "Copy that server", id: "proxy.serverIPv6")
+                    serverRow(servers[1], label: String(localized: "Server for an iPhone, iPad or Mac", bundle: Copy.bundle), copyLabel: String(localized: "Copy that server", bundle: Copy.bundle), id: "proxy.serverIPv6")
                 }
-                serverRow(ProxyAddress.port, label: "Port", copyLabel: "Copy the port", id: "proxy.port")
+                serverRow(ProxyAddress.port, label: String(localized: "Port", bundle: Copy.bundle), copyLabel: String(localized: "Copy the port", bundle: Copy.bundle), id: "proxy.port")
             } header: {
-                PaperHeader(title: "Details")
+                PaperHeader(title: String(localized: "Details", bundle: Copy.bundle))
             } footer: {
                 Text("Games, calls and apps that skip the proxy still go out as hotspot data. For those, use WireGuard on that device.")
                     .foregroundStyle(Theme.secondary)
@@ -127,7 +127,7 @@ struct ProxyView: View {
         .animation(PaperMotion.change(reduceMotion: reduceMotion), value: rows(servers: servers.count))
         .copiedToast($copied, id: "proxy.copied")
         .watchesSpeed(model.deviceSpeed, of: proxy.id)
-        .navigationTitle(ProxyStatus.name)
+        .navigationTitle(ProxyStatus.title)
         .navigationBarTitleDisplayMode(.inline)
         .paperBar()
         .dataLimitQuestions($limitQuestions, limitChoice)
@@ -152,7 +152,7 @@ struct ProxyView: View {
                 .accessibilityIdentifier("proxy.lastMonth")
             DataLimitPicker(choice: limitChoice, questions: $limitQuestions, id: "proxy.limit")
         } header: {
-            PaperHeader(title: "Data through Tether")
+            PaperHeader(title: String(localized: "Data through Tether", bundle: Copy.bundle))
         }
         .paperRow()
     }

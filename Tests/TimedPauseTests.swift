@@ -105,7 +105,7 @@ final class TimedPauseTests: XCTestCase {
         let status = DeviceStatus(peer, connected: [], keptOut: false)
         XCTAssertEqual(plain(status.label(now: at(15, 15), calendar: calendar, locale: locale)), "Paused until 3:45 PM")
         XCTAssertEqual(plain(status.title(now: at(15, 15), calendar: calendar, locale: locale)), "Paused until 3:45 PM")
-        XCTAssertEqual(status.detail(resets: "December 1", period: "this month"), "It connects again then, or when you resume it.")
+        XCTAssertEqual(status.detail(resets: "December 1", period: .thisMonth), "It connects again then, or when you resume it.")
         peer.paused = .until(at(6, 0, day: 11))
         XCTAssertEqual(plain(DeviceStatus(peer, connected: [], keptOut: false).label(now: at(15, 15), calendar: calendar, locale: locale)),
                        "Paused until tomorrow, 6:00 AM")

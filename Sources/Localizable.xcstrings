@@ -1,6 +1,521 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    " of %@" : {
+      "comment" : "After the amount used, smaller: “3 GB of 10 GB”."
+    },
+    "%@" : {
+      "shouldTranslate" : false
+    },
+    "%@ %@" : {
+      "comment" : "Two sentences, one after the other.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%@ %@%@" : {
+      "comment" : "A speed: its arrow, the number, the unit.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@%3$@"
+          }
+        }
+      }
+    },
+    "%@ If this stays, share the log from Settings." : {
+
+    },
+    "%@ If this stays, share the log." : {
+
+    },
+    "%@ already used %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ already used %2$@"
+          }
+        }
+      }
+    },
+    "%@ and %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ and %2$@"
+          }
+        }
+      }
+    },
+    "%@ at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ at %2$@"
+          }
+        }
+      }
+    },
+    "%@ can connect again." : {
+
+    },
+    "%@ connected" : {
+
+    },
+    "%@ didn't answer %lld pings at %@. Some devices don't answer pings, so this alone doesn't mean the link is down." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ didn't answer %#@pings@ at %3$@. Some devices don't answer pings, so this alone doesn't mean the link is down."
+          },
+          "substitutions" : {
+            "pings" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg ping"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pings"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ didn't answer %lld pings, so these are from its connections at %@. Loss isn't measured then." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ didn't answer %#@pings@, so these are from its connections at %3$@. Loss isn't measured then."
+          },
+          "substitutions" : {
+            "pings" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg ping"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pings"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ disconnected" : {
+
+    },
+    "%@ down, %@ up" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ down, %2$@ up"
+          }
+        }
+      }
+    },
+    "%@ has it" : {
+
+    },
+    "%@ in %lld days. Most on %@, %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ in %#@days@. Most on %3$@, %4$@."
+          },
+          "substitutions" : {
+            "days" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ in %lld days. Most today, %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ in %#@days@. Most today, %3$@."
+          },
+          "substitutions" : {
+            "days" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ in %lld days. Most yesterday, %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ in %#@days@. Most yesterday, %3$@."
+          },
+          "substitutions" : {
+            "days" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ is connected" : {
+
+    },
+    "%@ is near its limit" : {
+
+    },
+    "%@ is paused until %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ is paused until %2$@."
+          }
+        }
+      }
+    },
+    "%@ is paused until you resume it." : {
+
+    },
+    "%@ is paused, so it can't connect yet" : {
+
+    },
+    "%@ is paused, so it can't connect yet." : {
+
+    },
+    "%@ isn't paused." : {
+
+    },
+    "%@ ms" : {
+
+    },
+    "%@ of %@ since %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@ since %3$@"
+          }
+        }
+      }
+    },
+    "%@ of %@ this month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@ this month"
+          }
+        }
+      }
+    },
+    "%@ paused at its limit" : {
+
+    },
+    "%@ set up" : {
+
+    },
+    "%@ since %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ since %2$@"
+          }
+        }
+      }
+    },
+    "%@ stop connecting." : {
+
+    },
+    "%@ stops connecting." : {
+
+    },
+    "%@ this month" : {
+
+    },
+    "%@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ to %2$@"
+          }
+        }
+      }
+    },
+    "%@ was already paused. It's now paused until %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ was already paused. It's now paused until %2$@."
+          }
+        }
+      }
+    },
+    "%@ was already paused. It's now paused until you resume it." : {
+
+    },
+    "%@ → %@" : {
+      "comment" : "A setting's old value and the new one.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ → %2$@"
+          }
+        }
+      }
+    },
+    "%@%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
+    "%@, %@" : {
+      "comment" : "Two parts of one list.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, %@, %@ down, %@ up" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@, %3$@ down, %4$@ up"
+          }
+        }
+      }
+    },
+    "%@, %@, changes to %@" : {
+      "comment" : "VoiceOver: a setting, its old value, its new one.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@, changes to %3$@"
+          }
+        }
+      }
+    },
+    "%@, nothing used" : {
+
+    },
+    "%@. %@" : {
+      "comment" : "A problem's title and the line under it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@. %2$@"
+          }
+        }
+      }
+    },
+    "%@: %@" : {
+      "comment" : "A device's name and its status.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "%lld" : {
+      "shouldTranslate" : false
+    },
+    "%lld connections open" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld connection open"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld connections open"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld devices and your settings." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld device and your settings."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld devices and your settings."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld devices connected" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld device connected"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld devices connected"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld devices connected and the proxy in use" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld device connected and the proxy in use"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld devices connected and the proxy in use"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld devices on the hotspot aren't using Tether (%@). Set them up." : {
       "localizations" : {
         "de" : {
@@ -77,6 +592,2643 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld devices paused" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld device paused"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld devices paused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld drops" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld drop"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld drops"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld exits" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld exit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld exits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld min ago" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld min ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld min ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld more" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "%lld on" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld on"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld on"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld pings from this iPhone to your DNS server (%@) at %@." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld ping from this iPhone to your DNS server (%2$@) at %3$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld pings from this iPhone to your DNS server (%2$@) at %3$@."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld pings from this iPhone to your DNS server at %@." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld ping from this iPhone to your DNS server at %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld pings from this iPhone to your DNS server at %2$@."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld pings over the hotspot at %@." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld ping over the hotspot at %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld pings over the hotspot at %2$@."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rows" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld row"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld rows"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld unexpected" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld unexpected"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld unexpected"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "1 device" : {
+
+    },
+    "1 hour" : {
+
+    },
+    "1 to 3 s" : {
+
+    },
+    "10 minutes" : {
+
+    },
+    "2 devices" : {
+
+    },
+    "2 to 6 h" : {
+
+    },
+    "3 to 10 s" : {
+
+    },
+    "3 to 5 devices" : {
+
+    },
+    "30 min to 2 h" : {
+
+    },
+    "30 minutes" : {
+
+    },
+    "30 s" : {
+
+    },
+    "5 to 30 min" : {
+
+    },
+    "6 or more devices" : {
+
+    },
+    "9.9.9.10" : {
+      "shouldTranslate" : false
+    },
+    "?" : {
+      "shouldTranslate" : false
+    },
+    "A CSV file with the bytes each device used each day, removed devices too." : {
+
+    },
+    "A Mac or a Windows PC keeps a server and port on other networks too, so turn the proxy off there when you leave this hotspot." : {
+
+    },
+    "A device connects" : {
+
+    },
+    "A device disconnects" : {
+
+    },
+    "A device is trying to connect with a config that no longer works. Delete its tunnel in WireGuard, then add the device again." : {
+
+    },
+    "A device is trying to connect with a config that no longer works. If it's this one, delete its tunnel in WireGuard and scan the code or get the file again." : {
+
+    },
+    "A device nears or reaches its limit" : {
+
+    },
+    "A device set up with an address this iPhone doesn't have needs a new config, and its row says so." : {
+
+    },
+    "About" : {
+
+    },
+    "About %@" : {
+
+    },
+    "AdGuard (94.140.14.14, blocks ads)" : {
+
+    },
+    "Add a device" : {
+
+    },
+    "Add a device's code stops working too. Tether can't see a device that scanned it but hasn't connected yet, so that device needs a new code." : {
+
+    },
+    "Add another device" : {
+
+    },
+    "Addresses, ports or hostnames, sites, what your devices send, device names, keys, configs, any ID of your iPhone or of you, exact times, location, your carrier." : {
+
+    },
+    "After 1 hour" : {
+
+    },
+    "After 10 min" : {
+
+    },
+    "After 30 min" : {
+
+    },
+    "After no device is connected for this long." : {
+
+    },
+    "After that it can't connect. Delete its tunnel in its WireGuard app too." : {
+
+    },
+    "Again" : {
+
+    },
+    "AirDrop it to a Mac, then open it in WireGuard." : {
+
+    },
+    "Allow notifications" : {
+
+    },
+    "An iPad, a laptop or a travel router. It takes a minute." : {
+
+    },
+    "An iPhone, iPad or Mac gets only IPv6 on this hotspot, so on those:" : {
+
+    },
+    "Android" : {
+
+    },
+    "Anonymous stats help make Tether more stable. What's sent shows what's waiting to go." : {
+
+    },
+    "At %lld%%" : {
+
+    },
+    "At least %lld characters. Tether can't recover it if it's lost." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "At least %lld character. Tether can't recover it if it's lost."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "At least %lld characters. Tether can't recover it if it's lost."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Back up" : {
+
+    },
+    "Backup" : {
+
+    },
+    "Backup ready" : {
+
+    },
+    "Battery is at %lld%%, at or below your %lld%% stop level. Sharing stops when you leave Tether." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Battery is at %1$lld%%, at or below your %2$lld%% stop level. Sharing stops when you leave Tether."
+          }
+        }
+      }
+    },
+    "Can you install an app on the other device?" : {
+
+    },
+    "Can't measure" : {
+
+    },
+    "Can't measure yet" : {
+
+    },
+    "Can't reach" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Carrier" : {
+
+    },
+    "Carriers may slow down or drop pings, so some lost here doesn't always mean lost data." : {
+
+    },
+    "Chat on Discord" : {
+
+    },
+    "Cloudflare (1.1.1.1, no filtering)" : {
+
+    },
+    "Cloudflare (1.1.1.2, blocks malware)" : {
+
+    },
+    "Cloudflare with malware blocking" : {
+
+    },
+    "Computer" : {
+
+    },
+    "Computer or router" : {
+
+    },
+    "Connected" : {
+
+    },
+    "Connected devices drop and connect again by themselves." : {
+
+    },
+    "Connected, near its limit" : {
+
+    },
+    "Connected, over its limit" : {
+
+    },
+    "Connections through Tether stop until it runs again." : {
+
+    },
+    "Connects from %@" : {
+
+    },
+    "Continue" : {
+
+    },
+    "Control Center: add the Tether button and turn it on." : {
+
+    },
+    "Control D (your profile, over HTTPS)" : {
+
+    },
+    "Copied" : {
+
+    },
+    "Copies every row, for a bug report" : {
+
+    },
+    "Copies the value" : {
+
+    },
+    "Copy" : {
+
+    },
+    "Copy all" : {
+
+    },
+    "Copy that URL" : {
+
+    },
+    "Copy that server" : {
+
+    },
+    "Copy the URL" : {
+
+    },
+    "Copy the address" : {
+
+    },
+    "Copy the port" : {
+
+    },
+    "Copy the server" : {
+
+    },
+    "Counts data both ways. When %@ reaches it, Tether pauses %@ until the count resets. You can resume it sooner." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Counts data both ways. When %1$@ reaches it, Tether pauses %2$@ until the count resets. You can resume it sooner."
+          }
+        }
+      }
+    },
+    "Counts data both ways. With a limit, Tether pauses %@ when it reaches it, until the count resets on %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Counts data both ways. With a limit, Tether pauses %1$@ when it reaches it, until the count resets on %2$@."
+          }
+        }
+      }
+    },
+    "Crash" : {
+
+    },
+    "Crashes, how sharing went and a daily “Tether ran” row. Never addresses, sites or device names." : {
+
+    },
+    "Current (step)" : {
+      "comment" : "VoiceOver, after a step's title: the step the person is on.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Current"
+          }
+        }
+      }
+    },
+    "DNS" : {
+
+    },
+    "DNS: %@" : {
+
+    },
+    "Data" : {
+
+    },
+    "Data counts reset on" : {
+
+    },
+    "Data counts start again on this day each month. Set it to your plan's billing day so the limits match your carrier." : {
+
+    },
+    "Data limit" : {
+
+    },
+    "Data per day" : {
+
+    },
+    "Data per day, last %lld days" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Data per day, last %lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Data per day, last %lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Data through Tether" : {
+
+    },
+    "Day" : {
+
+    },
+    "Day row, %@" : {
+
+    },
+    "Day's exits, %@" : {
+
+    },
+    "Delete the old tunnel in WireGuard on that device." : {
+
+    },
+    "Details" : {
+
+    },
+    "Device" : {
+
+    },
+    "Devices" : {
+
+    },
+    "Devices can't connect" : {
+
+    },
+    "Devices kept out" : {
+
+    },
+    "Devices on it can't load anything. Tether tries again by itself." : {
+
+    },
+    "Devices reach the iPhone's Wi-Fi and VPN networks" : {
+
+    },
+    "Devices set to its server and port lose their connection, and ones set to its URL may go direct. Its data count and limit are kept." : {
+
+    },
+    "Diagnostics" : {
+
+    },
+    "Done" : {
+
+    },
+    "Done (step)" : {
+      "comment" : "VoiceOver, after a step's title: the step is done.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "Download %@" : {
+
+    },
+    "Dropped for their source address" : {
+
+    },
+    "Each one wakes Tether for %lld minutes, the same as opening it." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Each one wakes Tether for %lld minute, the same as opening it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Each one wakes Tether for %lld minutes, the same as opening it."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Every device has to be added again. If you went back to an older Tether, update it instead." : {
+
+    },
+    "Every device in Tether's list, and whether it's connected or paused, in the words of its row in Tether." : {
+
+    },
+    "Export data per day" : {
+
+    },
+    "For" : {
+
+    },
+    "For 1 hour" : {
+
+    },
+    "For 30 minutes" : {
+
+    },
+    "From %@" : {
+
+    },
+    "From a Widget" : {
+
+    },
+    "GB" : {
+
+    },
+    "Games, calls and apps that skip the proxy still go out as hotspot data. For those, use WireGuard on that device." : {
+
+    },
+    "Get the file into WireGuard" : {
+
+    },
+    "Give it a new config" : {
+
+    },
+    "Got it" : {
+
+    },
+    "Hang" : {
+
+    },
+    "Help" : {
+
+    },
+    "Help and source code" : {
+
+    },
+    "Hidden" : {
+
+    },
+    "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. When unplugged stops as soon as the iPhone is unplugged. Open Tether to share again, or run Start Tether from a Shortcuts automation for When Charger Is Connected." : {
+
+    },
+    "If neither opens, turn on IPv6 for the computer's Wi-Fi." : {
+
+    },
+    "In WireGuard, tap + and Create from QR code." : {
+
+    },
+    "In WireGuard, tap + and Scan from QR code." : {
+
+    },
+    "In WireGuard, turn on the tunnel you just added. This ticks off by itself when it connects." : {
+
+    },
+    "In its Wi-Fi settings, set the proxy" : {
+
+    },
+    "In the backup" : {
+
+    },
+    "In the network settings, Proxy" : {
+
+    },
+    "Install WireGuard on it" : {
+
+    },
+    "Is Tether Sharing?" : {
+
+    },
+    "It can't connect until you resume it." : {
+
+    },
+    "It connects again then, or when you resume it." : {
+
+    },
+    "It has its config. It connects once it's resumed: tap it under Devices, then Resume." : {
+
+    },
+    "It has its new config. It connects once it's resumed: tap it under Devices, then Resume." : {
+
+    },
+    "It left a few minutes ago." : {
+
+    },
+    "It shows up here once the device is on the hotspot." : {
+
+    },
+    "It tries again by itself. If this stays, share the log in a GitHub issue." : {
+
+    },
+    "It used %@ of its %@ since %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It used %1$@ of its %2$@ since %3$@."
+          }
+        }
+      }
+    },
+    "It used %@ of its %@ this month." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It used %1$@ of its %2$@ this month."
+          }
+        }
+      }
+    },
+    "It used %@ since %@. It connects again on %@, or when you resume it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It used %1$@ since %2$@. It connects again on %3$@, or when you resume it."
+          }
+        }
+      }
+    },
+    "It used %@ since %@. It works again on %@, or when you resume it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It used %1$@ since %2$@. It works again on %3$@, or when you resume it."
+          }
+        }
+      }
+    },
+    "It used %@ this month. It connects again on %@, or when you resume it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It used %1$@ this month. It connects again on %2$@, or when you resume it."
+          }
+        }
+      }
+    },
+    "It used %@ this month. It works again on %@, or when you resume it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It used %1$@ this month. It works again on %2$@, or when you resume it."
+          }
+        }
+      }
+    },
+    "It used its data since %@. It connects again on %@, or when you resume it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It used its data since %1$@. It connects again on %2$@, or when you resume it."
+          }
+        }
+      }
+    },
+    "It used its data since %@. It works again on %@, or when you resume it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It used its data since %1$@. It works again on %2$@, or when you resume it."
+          }
+        }
+      }
+    },
+    "It used its data this month. It connects again on %@, or when you resume it." : {
+
+    },
+    "It used its data this month. It works again on %@, or when you resume it." : {
+
+    },
+    "It uses this iPhone's data now." : {
+
+    },
+    "It uses this iPhone's data now. Other devices can use the same server and port." : {
+
+    },
+    "It will %@. %@" : {
+      "comment" : "After “Tether may stop opening tomorrow”. Unless what, then what to do.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It will %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "It works again then, or when you resume it." : {
+
+    },
+    "It's using this iPhone's data now." : {
+
+    },
+    "Its config points at an old address of this iPhone, so it can't connect." : {
+
+    },
+    "Its config points at an old address. %@." : {
+
+    },
+    "Its config uses this iPhone's name, which isn't answering on the hotspot, so it can't connect." : {
+
+    },
+    "Its config uses this iPhone's name, which isn't answering. %@." : {
+
+    },
+    "Jitter" : {
+
+    },
+    "Join this iPhone's hotspot" : {
+
+    },
+    "Just now" : {
+
+    },
+    "Keep it private. Anyone with the file and the passphrase can pose as Tether." : {
+
+    },
+    "Kept out" : {
+
+    },
+    "Kept out, VPN for %@ only" : {
+
+    },
+    "Kept out, no VPN" : {
+
+    },
+    "Kind of device" : {
+
+    },
+    "Last UDP from" : {
+
+    },
+    "Last connected" : {
+
+    },
+    "Last connection error" : {
+
+    },
+    "Last day" : {
+
+    },
+    "Last handshake" : {
+
+    },
+    "Last month" : {
+
+    },
+    "Last send error" : {
+
+    },
+    "Last sent" : {
+
+    },
+    "Lets a paused device connect again, as Resume on its screen in Tether does." : {
+
+    },
+    "License" : {
+
+    },
+    "Limit %@" : {
+
+    },
+    "Link to this iPhone" : {
+
+    },
+    "List Tether Devices" : {
+
+    },
+    "Listening on" : {
+
+    },
+    "Local Network is off for Tether" : {
+
+    },
+    "Lost" : {
+
+    },
+    "Made on %@ by Tether %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Made on %1$@ by Tether %2$@"
+          }
+        }
+      }
+    },
+    "Make the backup" : {
+
+    },
+    "Mbit/s" : {
+      "comment" : "A speed's unit."
+    },
+    "Measure" : {
+
+    },
+    "Measure again" : {
+
+    },
+    "Measuring" : {
+
+    },
+    "Measuring with %lld pings over the hotspot." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Measuring with %lld ping over the hotspot."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Measuring with %lld pings over the hotspot."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Measuring with %lld pings to your DNS server (%@)." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Measuring with %1$lld ping to your DNS server (%2$@)."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Measuring with %1$lld pings to your DNS server (%2$@)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Measuring with %lld pings to your DNS server." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Measuring with %lld ping to your DNS server."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Measuring with %lld pings to your DNS server."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "NAT64 prefix" : {
+
+    },
+    "Name" : {
+
+    },
+    "Network" : {
+
+    },
+    "Never" : {
+
+    },
+    "Never sent" : {
+
+    },
+    "New config for %@" : {
+
+    },
+    "No VPN" : {
+
+    },
+    "No VPN is on" : {
+
+    },
+    "No VPN is on, so Tether keeps every device out until one is." : {
+
+    },
+    "No VPN is on, so nothing gets through. It works again when a VPN is on." : {
+
+    },
+    "No VPN, devices kept out" : {
+
+    },
+    "No app needed. For a TV, a console or a work laptop. Most apps go through Tether, some don't." : {
+
+    },
+    "No data" : {
+
+    },
+    "No days yet. Each day it uses Tether from now on shows here." : {
+
+    },
+    "No device connected" : {
+
+    },
+    "No device gets through until a VPN is on. Turn your VPN on, or turn off Only share through a VPN in Settings." : {
+
+    },
+    "No device is using Tether yet" : {
+
+    },
+    "No device was connected for %@. Open Tether to share again." : {
+
+    },
+    "No reply" : {
+
+    },
+    "No, use the proxy" : {
+
+    },
+    "None" : {
+
+    },
+    "None (data limit)" : {
+      "comment" : "The Data limit menu: no limit.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "None"
+          }
+        }
+      }
+    },
+    "None yet" : {
+
+    },
+    "Not allowed yet" : {
+
+    },
+    "Not connected" : {
+
+    },
+    "Not in the backup. Stops connecting after the restore." : {
+
+    },
+    "Not in use" : {
+
+    },
+    "Not listening" : {
+
+    },
+    "Not measured" : {
+
+    },
+    "Not measured yet" : {
+
+    },
+    "Not needed yet" : {
+
+    },
+    "Not now" : {
+
+    },
+    "Not running" : {
+
+    },
+    "Not used this month" : {
+
+    },
+    "Not while Tether can't read its keys." : {
+
+    },
+    "Nothing goes through it until you resume it." : {
+
+    },
+    "Nothing is sent. Stats are off, and what was waiting is deleted as soon as the iPhone lets Tether." : {
+
+    },
+    "Nothing to export yet. Each day a device uses Tether from now on counts." : {
+
+    },
+    "Nothing used in the last %lld days." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nothing used in the last %lld day."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Nothing used in the last %lld days."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Nothing used since %@" : {
+
+    },
+    "Nothing yet. Stats are sent about once a day." : {
+
+    },
+    "Nothing. Stats are off, and what was waiting was deleted." : {
+
+    },
+    "Notifications" : {
+
+    },
+    "Notifications are off for Tether in iOS Settings." : {
+
+    },
+    "Notify me when" : {
+
+    },
+    "Now" : {
+
+    },
+    "Off" : {
+
+    },
+    "Off in iOS Settings" : {
+
+    },
+    "Off: your devices reach the internet, but not the iPhone's Wi-Fi network, a VPN's private addresses or a Tailscale network. Tether's page still opens." : {
+
+    },
+    "On" : {
+
+    },
+    "On a Mac, or if that one doesn't open:" : {
+
+    },
+    "On a travel router, import the file in its VPN settings, under WireGuard." : {
+
+    },
+    "On that device, join the hotspot and turn on its tunnel in WireGuard." : {
+
+    },
+    "On. %@" : {
+
+    },
+    "One or two IPv4 addresses, like 9.9.9.10. Until then, Tether asks 1.1.1.1." : {
+
+    },
+    "Only share through a VPN" : {
+
+    },
+    "Only while Tether is in the background. While it's open, you see it on screen." : {
+
+    },
+    "Only while the iPhone isn't charging." : {
+
+    },
+    "Open" : {
+
+    },
+    "Open Tether before you turn the hotspot on. It waits %lld minutes after you leave it, then sleeps. To wake it without opening it, see Settings > Help." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Open Tether before you turn the hotspot on. It waits %lld minute after you leave it, then sleeps. To wake it without opening it, see Settings > Help."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Open Tether before you turn the hotspot on. It waits %lld minutes after you leave it, then sleeps. To wake it without opening it, see Settings > Help."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Open Tether to check" : {
+
+    },
+    "Open Tether's Settings" : {
+
+    },
+    "Open a page on it" : {
+
+    },
+    "Open iOS Settings" : {
+
+    },
+    "Open this in the computer's browser while Tether is on screen:" : {
+
+    },
+    "Opens Add a device" : {
+
+    },
+    "Opens GitHub" : {
+
+    },
+    "Opens Settings" : {
+
+    },
+    "Opens Tether's Settings" : {
+
+    },
+    "Or send it the file, then in WireGuard tap + and Import from file or archive." : {
+
+    },
+    "Or set an automatic proxy with this URL: Automatic proxy configuration on a Mac, Use setup script on Windows, Automatic on an iPhone or iPad." : {
+
+    },
+    "Other amount" : {
+
+    },
+    "Other server" : {
+
+    },
+    "Out to the internet" : {
+
+    },
+    "Over its limit until %@, because you resumed it." : {
+
+    },
+    "Packets in" : {
+
+    },
+    "Packets in stays at 0 when a device's tunnel sends nothing to Tether. Dropped packets come from an address the device's config doesn't give it, like a router's clients before Tether finds the router." : {
+
+    },
+    "Page address" : {
+
+    },
+    "Passphrase" : {
+
+    },
+    "Pause" : {
+
+    },
+    "Pause ${device} ${length}" : {
+
+    },
+    "Pause Length" : {
+
+    },
+    "Pause Tether Device" : {
+
+    },
+    "Pause stops everything on it for a while, or until you resume it." : {
+
+    },
+    "Pause stops it from connecting for a while, or until you resume it." : {
+
+    },
+    "Paused" : {
+
+    },
+    "Paused at its limit" : {
+
+    },
+    "Paused until %@" : {
+
+    },
+    "Peak" : {
+
+    },
+    "Peak %@" : {
+
+    },
+    "Peak download %@, peak upload %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Peak download %1$@, peak upload %2$@"
+          }
+        }
+      }
+    },
+    "Per month, both ways, in GB." : {
+
+    },
+    "Ping" : {
+
+    },
+    "PlayStation, Switch, TV" : {
+
+    },
+    "Port" : {
+
+    },
+    "Port %@ is taken" : {
+
+    },
+    "Proxy" : {
+
+    },
+    "Proxy URL" : {
+
+    },
+    "Proxy URL for an iPhone, iPad or Mac" : {
+
+    },
+    "QR code for the next device" : {
+
+    },
+    "Quad9 (9.9.9.9, blocks malware)" : {
+
+    },
+    "Reach the iPhone's Wi-Fi and VPN networks" : {
+
+    },
+    "Recommended. The app is free. Everything on it goes through Tether, games and calls too." : {
+
+    },
+    "Refresh it in SideStore or AltStore, or reinstall it, before then." : {
+
+    },
+    "Rejected messages" : {
+
+    },
+    "Remove" : {
+
+    },
+    "Remove %@?" : {
+
+    },
+    "Remove device" : {
+
+    },
+    "Rename" : {
+
+    },
+    "Replace this iPhone's devices?" : {
+
+    },
+    "Replies not sent" : {
+
+    },
+    "Resets on %@" : {
+
+    },
+    "Resolver ID or DoH link" : {
+
+    },
+    "Restore" : {
+
+    },
+    "Restore from a backup" : {
+
+    },
+    "Resume" : {
+
+    },
+    "Resume ${device}" : {
+
+    },
+    "Resume Tether Device" : {
+
+    },
+    "Resume the proxy" : {
+
+    },
+    "Save" : {
+
+    },
+    "Save or share the file" : {
+
+    },
+    "Scan the code with WireGuard" : {
+
+    },
+    "Server" : {
+
+    },
+    "Server address" : {
+
+    },
+    "Server for an iPhone, iPad or Mac" : {
+
+    },
+    "Set" : {
+
+    },
+    "Set it to your plan's billing day." : {
+
+    },
+    "Set the limit and pause it" : {
+
+    },
+    "Set to the URL, it may go direct here while the proxy is off or paused, so use the server and port where a pause or a limit must hold. On another network it follows whatever that network serves at the address, so remove it on networks you don't trust." : {
+
+    },
+    "Set up with this iPhone's current keys, which the backup replaces. Give it a new config after the restore." : {
+
+    },
+    "Settings" : {
+
+    },
+    "Settings > Network & internet > Proxy > Manual proxy setup" : {
+
+    },
+    "Settings > Personal Hotspot > Allow Others to Join" : {
+
+    },
+    "Settings that change" : {
+
+    },
+    "Share anonymous stats" : {
+
+    },
+    "Share the file" : {
+
+    },
+    "Share the log" : {
+
+    },
+    "Sharing" : {
+
+    },
+    "Sharing session, %@" : {
+
+    },
+    "Sharing stopped" : {
+
+    },
+    "Sharing stopped %@. No device was connected for %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sharing stopped %1$@. No device was connected for %2$@."
+          }
+        }
+      }
+    },
+    "Sharing stopped %@. The battery reached %lld%%." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sharing stopped %1$@. The battery reached %2$lld%%."
+          }
+        }
+      }
+    },
+    "Sharing stopped %@. The iPhone was unplugged." : {
+
+    },
+    "Sharing stopped at low battery" : {
+
+    },
+    "Sharing stopped when unplugged" : {
+
+    },
+    "Sharing stopped while idle" : {
+
+    },
+    "Sharing stops at low battery" : {
+
+    },
+    "Sharing stops while idle" : {
+
+    },
+    "Sharing stops with a problem" : {
+
+    },
+    "Sharing with %lld" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sharing with %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sharing with %lld"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Sharing with %lld devices" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sharing with %lld device"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sharing with %lld devices"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Sharing, no device connected" : {
+
+    },
+    "Shortcuts: put Start Tether after Set Personal Hotspot, and run that shortcut." : {
+
+    },
+    "Show the data as sent" : {
+
+    },
+    "Shown" : {
+
+    },
+    "Shows the other notes" : {
+
+    },
+    "Slow launch" : {
+
+    },
+    "Something else on this iPhone uses it. Turn off other VPN or WireGuard tunnels here, or restart the iPhone. Tether tries again by itself." : {
+
+    },
+    "Speed history, last 30 seconds" : {
+
+    },
+    "Star Tether on GitHub" : {
+
+    },
+    "Start" : {
+
+    },
+    "Start Over" : {
+
+    },
+    "Start Tether" : {
+
+    },
+    "Start or stop Tether." : {
+
+    },
+    "Start over with new keys" : {
+
+    },
+    "Start over with new keys. Every device has to be added again." : {
+
+    },
+    "Start over with new keys?" : {
+
+    },
+    "Start without opening Tether" : {
+
+    },
+    "Stats" : {
+
+    },
+    "Status" : {
+
+    },
+    "Status, %@" : {
+
+    },
+    "Step %@ done" : {
+
+    },
+    "Step %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Step %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Step %lld of %lld, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Step %1$lld of %2$lld, %3$@"
+          }
+        }
+      }
+    },
+    "Steps %@ and %@ done" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steps %1$@ and %2$@ done"
+          }
+        }
+      }
+    },
+    "Stop" : {
+
+    },
+    "Stop Tether" : {
+
+    },
+    "Stop connecting" : {
+
+    },
+    "Stop does nothing while Tether is open. To stop, turn off Personal Hotspot." : {
+
+    },
+    "Stop sharing at low battery" : {
+
+    },
+    "Stop sharing when idle" : {
+
+    },
+    "Stopped" : {
+
+    },
+    "Stops a device from connecting for a while, or until it's resumed, as Pause on its screen in Tether does." : {
+
+    },
+    "Stops opening" : {
+
+    },
+    "Stops sharing until you open Tether or run Start Tether, as Stop on a widget does. While Tether is open it does nothing: turn off Personal Hotspot then. True once Tether is stopped." : {
+
+    },
+    "TCP connections failed" : {
+
+    },
+    "TCP connections tried" : {
+
+    },
+    "Tether" : {
+      "shouldTranslate" : false
+    },
+    "Tether Device" : {
+
+    },
+    "Tether can tell you when a device connects or sharing stops." : {
+
+    },
+    "Tether can't open this backup. Check the passphrase. If it's right, the file is damaged." : {
+
+    },
+    "Tether can't read its devices right now. Open Tether to see why." : {
+
+    },
+    "Tether can't read its keys yet" : {
+
+    },
+    "Tether can't read its saved keys" : {
+
+    },
+    "Tether can't read the days it saved right now. It tries again by itself." : {
+
+    },
+    "Tether can't read this backup. It may come from another app or a broken Tether." : {
+
+    },
+    "Tether can't restore while it can't read its saved keys." : {
+
+    },
+    "Tether can't save its keys" : {
+
+    },
+    "Tether couldn't keep running in the background. Open it once." : {
+
+    },
+    "Tether couldn't read the file. Try again." : {
+
+    },
+    "Tether couldn't save the change. Try again on the device's screen in Tether." : {
+
+    },
+    "Tether couldn't start" : {
+
+    },
+    "Tether data per day" : {
+
+    },
+    "Tether has no device called %@ any more." : {
+
+    },
+    "Tether has no devices yet. Add one in Tether." : {
+
+    },
+    "Tether is ready. It starts sharing when a device joins Personal Hotspot in the next %lld minutes." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tether is ready. It starts sharing when a device joins Personal Hotspot in the next %lld minute."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tether is ready. It starts sharing when a device joins Personal Hotspot in the next %lld minutes."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Tether is sharing with %lld devices and the proxy." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tether is sharing with %lld device and the proxy."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tether is sharing with %lld devices and the proxy."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Tether is sharing with %lld devices." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tether is sharing with %lld device."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tether is sharing with %lld devices."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Tether is sharing. No device is connected." : {
+
+    },
+    "Tether is sharing. The proxy is in use." : {
+
+    },
+    "Tether is stopped. Open it, or run Start Tether, to share again." : {
+
+    },
+    "Tether is waiting for a device on the hotspot." : {
+
+    },
+    "Tether isn't sharing, so there's nothing to count. Start sharing, then come back." : {
+
+    },
+    "Tether keeps these on the iPhone and sends them about once a day. Turning stats off deletes them." : {
+
+    },
+    "Tether log" : {
+
+    },
+    "Tether may stop opening %@" : {
+
+    },
+    "Tether measures with pings to your DNS server, and Control D is asked over HTTPS, with no address to ping." : {
+
+    },
+    "Tether needs Local Network" : {
+
+    },
+    "Tether sends anonymous stats, like crashes, how sharing went and a daily “Tether ran” row, to get more stable. Never addresses, sites or device names." : {
+
+    },
+    "Tether stopped sharing" : {
+
+    },
+    "Tether stopped sharing at low battery. Charge the iPhone first, or open Tether to share again." : {
+
+    },
+    "Tether stopped sharing at low battery. Open Tether to share again." : {
+
+    },
+    "Tether stopped sharing because the iPhone isn't charging. Plug it in first, or open Tether to share again." : {
+
+    },
+    "Tether stopped sharing when the iPhone was unplugged. Plug it in and run Start Tether, or open Tether, to share again." : {
+
+    },
+    "Tether stopped sharing while idle. Open it, or run Start Tether, to share again." : {
+
+    },
+    "Tether stops opening %@ %@. %@" : {
+      "comment" : "When, like “tomorrow”; unless what, “if it hasn't been refreshed since Dec 7”; then what to do.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tether stops opening %1$@ %2$@. %3$@"
+          }
+        }
+      }
+    },
+    "Tether stops opening soon" : {
+
+    },
+    "Tether uses the backup's keys and settings." : {
+
+    },
+    "Tether's issues on GitHub" : {
+
+    },
+    "The address to open in the computer's browser shows up here once it's on the hotspot." : {
+
+    },
+    "The app is free: App Store, Google Play, or wireguard.com/install." : {
+
+    },
+    "The backup couldn't be made. Try again." : {
+
+    },
+    "The backup couldn't be saved. Nothing changed." : {
+
+    },
+    "The backup gives it another address. Give it a new config after the restore." : {
+
+    },
+    "The backup is too big to be a Tether backup." : {
+
+    },
+    "The backup turns it off." : {
+
+    },
+    "The battery reached %lld%%. Open Tether to share again." : {
+
+    },
+    "The code for the next device can't be saved. Tether tries again by itself." : {
+
+    },
+    "The connections this iPhone makes for your devices." : {
+
+    },
+    "The data as sent" : {
+
+    },
+    "The device couldn't be paused." : {
+
+    },
+    "The device couldn't be removed." : {
+
+    },
+    "The device couldn't be resumed." : {
+
+    },
+    "The devices here changed. Check the list, then tap Restore again." : {
+
+    },
+    "The file has the key every device connects with. Anyone with the file and its passphrase can pose as this Tether to your devices, so keep it private. Tether can't recover a lost passphrase." : {
+
+    },
+    "The hotspot is on. Join it on the new device too." : {
+
+    },
+    "The iPhone isn't charging. Open Tether to share again." : {
+
+    },
+    "The iPhone isn't charging. Sharing stops when you leave Tether." : {
+
+    },
+    "The log is a text file of what Tether did lately, for a bug report. Keys and full addresses are left out." : {
+
+    },
+    "The new limit couldn't be saved." : {
+
+    },
+    "The new name couldn't be saved." : {
+
+    },
+    "The proxy couldn't be turned off." : {
+
+    },
+    "The proxy couldn't be turned on." : {
+
+    },
+    "The proxy has no password. While it's on, any device on the hotspot can use it." : {
+
+    },
+    "The proxy is in use" : {
+
+    },
+    "The proxy is on. To turn it off, tap Proxy under Devices." : {
+
+    },
+    "The proxy is paused at its data limit. To use it anyway, close this, tap Proxy under Devices and tap Resume." : {
+
+    },
+    "The proxy is paused." : {
+
+    },
+    "The proxy is working" : {
+
+    },
+    "The proxy turns off." : {
+
+    },
+    "The rest drop and connect again by themselves." : {
+
+    },
+    "The two don't match." : {
+
+    },
+    "This backup is from a newer Tether. Update Tether, then restore it." : {
+
+    },
+    "This backup would be too big to restore. Shorten long device names or DNS addresses, then try again." : {
+
+    },
+    "This build has nowhere to send them, so nothing leaves the iPhone." : {
+
+    },
+    "This iPhone had no way to reach your DNS server (%@) at %@, so no ping went out: no internet connection, or none to that server." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This iPhone had no way to reach your DNS server (%1$@) at %2$@, so no ping went out: no internet connection, or none to that server."
+          }
+        }
+      }
+    },
+    "This iPhone had no way to reach your DNS server at %@, so no ping went out: no internet connection, or none to that server." : {
+
+    },
+    "This iPhone's %@ goes around it, so no device gets through. Turn on %@ in your VPN, or turn off Only share through a VPN in Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This iPhone's %1$@ goes around it, so no device gets through. Turn on %2$@ in your VPN, or turn off Only share through a VPN in Settings."
+          }
+        }
+      }
+    },
+    "This install was signed without Tether's app group, so widgets can't see it." : {
+
+    },
+    "This isn't a Tether backup." : {
+
+    },
+    "Through a VPN" : {
+
+    },
+    "To Tether's own database on Supabase. The server keeps no address, but Supabase keeps it in its request logs for a while. Diagnostic reports (crashes, hangs, slow launches and the like) are deleted after 90 days; sharing summaries, the daily “Tether ran” rows and the daily counts of how Tether stopped after 180. Each batch goes with a random code of its own, so a batch sent again after its answer was lost is kept once; the server keeps only a scrambled form of the code, apart from the reports, for 17 days." : {
+
+    },
+    "To stop, turn off Personal Hotspot. Once you leave Tether, Stop on the widget or in Control Center works too." : {
+
+    },
+    "Today" : {
+
+    },
+    "Today at %@" : {
+
+    },
+    "Too many disk writes" : {
+
+    },
+    "Too much CPU" : {
+
+    },
+    "True while Tether is sharing Personal Hotspot, for an If in a shortcut. It also says how many devices are connected, and whether the proxy is in use." : {
+
+    },
+    "Tunnel" : {
+
+    },
+    "Turn Off" : {
+
+    },
+    "Turn Tether On or Off" : {
+
+    },
+    "Turn it on in WireGuard" : {
+
+    },
+    "Turn off" : {
+
+    },
+    "Turn off the proxy" : {
+
+    },
+    "Turn off the proxy?" : {
+
+    },
+    "Turn on Personal Hotspot, then join it from the other device. Tether starts when the first device joins." : {
+
+    },
+    "Turn on in iOS Settings" : {
+
+    },
+    "Turn on the proxy" : {
+
+    },
+    "UDP in" : {
+
+    },
+    "UDP in stays at 0 when nothing from a device reaches this iPhone. Rejected messages often mean a config that no longer works. The counts start again each time sharing starts. Tap a row to copy its value, or Copy all for a bug report." : {
+
+    },
+    "UDP sends failed" : {
+
+    },
+    "Under 1 ms" : {
+
+    },
+    "Until I resume it" : {
+
+    },
+    "Until then, what's above is from %@, through a VPN, which may have answered the pings itself." : {
+
+    },
+    "Until then, what's above is from %@." : {
+
+    },
+    "Until tomorrow" : {
+
+    },
+    "Until you allow them, Tether sends none. Tether also offers this on its main screen the first time it has something to tell you." : {
+
+    },
+    "Upload %@" : {
+
+    },
+    "Use WireGuard" : {
+
+    },
+    "Use the proxy" : {
+
+    },
+    "VPN" : {
+      "shouldTranslate" : false
+    },
+    "VPN for %@ only" : {
+
+    },
+    "VPN for %@ only, devices kept out" : {
+
+    },
+    "Version" : {
+
+    },
+    "Waiting" : {
+
+    },
+    "Waiting for %@ to connect" : {
+
+    },
+    "Waiting for Local Network to be on" : {
+
+    },
+    "Waiting for a device on the hotspot" : {
+
+    },
+    "Waiting for the first page" : {
+
+    },
+    "Waiting for traffic samples" : {
+
+    },
+    "Waiting to send" : {
+
+    },
+    "Wakes Tether in the background, the same as opening it. It shares as soon as a device joins Personal Hotspot in the next 10 minutes. Put it after Set Personal Hotspot, or in an automation for When Charger Is Connected." : {
+
+    },
+    "What's sent" : {
+
+    },
+    "When it's on and no VPN carries this iPhone's internet, no device gets through. Tether pauses the devices when it sees the VPN go, which can take a few seconds. Turn a VPN on in its app, or with Set VPN in Shortcuts: Tether can't pick one." : {
+
+    },
+    "When to stop" : {
+
+    },
+    "When unplugged" : {
+
+    },
+    "Where it goes" : {
+
+    },
+    "Whether Tether is sharing, the connected devices, and Start or Stop." : {
+
+    },
+    "Wi-Fi > (i) > Configure Proxy > Manual" : {
+
+    },
+    "Wi-Fi > Details > Proxies > Web and Secure Web" : {
+
+    },
+    "Wi-Fi > network > Edit > Proxy > Manual" : {
+
+    },
+    "Widget: add the Tether widget and tap Start." : {
+
+    },
+    "WireGuard port" : {
+
+    },
+    "WireGuard stopped while %@ and %@ were connected. Open Tether to see why." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "WireGuard stopped while %1$@ and %2$@ were connected. Open Tether to see why."
+          }
+        }
+      }
+    },
+    "WireGuard stopped while %@ was connected. Open Tether to see why." : {
+
+    },
+    "WireGuard stopped while %lld devices were connected. Open Tether to see why." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "WireGuard stopped while %lld device was connected. Open Tether to see why."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "WireGuard stopped while %lld devices were connected. Open Tether to see why."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "With a %@ limit it pauses now, until the count resets on %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "With a %1$@ limit it pauses now, until the count resets on %2$@."
+          }
+        }
+      }
+    },
+    "With a VPN on, the pings go through it, and some VPN apps answer them on the iPhone itself: turn the VPN off, and Only share through a VPN with it, to measure the carrier." : {
+
+    },
+    "With a free Apple ID, Tether stops opening after 7 days. %@ That date counts from %@, when this copy of Tether was signed. A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "With a free Apple ID, Tether stops opening after 7 days. %1$@ That date counts from %2$@, when this copy of Tether was signed. A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date."
+          }
+        }
+      }
+    },
+    "With a free Apple ID, Tether stops opening after 7 days. %@ That date counts from when this copy of Tether was signed. A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date." : {
+
+    },
+    "Working" : {
+
+    },
+    "Works while this screen is open, and for %lld minutes after you close it or leave Tether." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Works while this screen is open, and for %lld minute after you close it or leave Tether."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Works while this screen is open, and for %lld minutes after you close it or leave Tether."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Works while this screen is open, and for %lld minutes after you leave Tether. Closing this screen ends it." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Works while this screen is open, and for %lld minute after you leave Tether. Closing this screen ends it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Works while this screen is open, and for %lld minutes after you leave Tether. Closing this screen ends it."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Yes, install WireGuard" : {
+
+    },
+    "Yesterday" : {
+
+    },
+    "Yesterday at %@" : {
+
+    },
+    "You stopped sharing %@, from a widget, Control Center or Shortcuts." : {
+
+    },
+    "Your DNS server (%@) didn't answer %lld pings at %@. Some servers and carriers block pings, so this alone doesn't mean the internet is down." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your DNS server (%1$@) didn't answer %#@pings@ at %3$@. Some servers and carriers block pings, so this alone doesn't mean the internet is down."
+          },
+          "substitutions" : {
+            "pings" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg ping"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg pings"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Your DNS server didn't answer %lld pings at %@. Some servers and carriers block pings, so this alone doesn't mean the internet is down." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your DNS server didn't answer %1$lld ping at %2$@. Some servers and carriers block pings, so this alone doesn't mean the internet is down."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your DNS server didn't answer %1$lld pings at %2$@. Some servers and carriers block pings, so this alone doesn't mean the internet is down."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Your VPN carries only %@" : {
+
+    },
+    "Your VPN carries only %@, so nothing gets through. It works again when it carries %@ too." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your VPN carries only %1$@, so nothing gets through. It works again when it carries %2$@ too."
+          }
+        }
+      }
+    },
+    "Your carrier gives this iPhone IPv6 only, and Tether measures with IPv4 pings for now." : {
+
+    },
+    "Your devices" : {
+
+    },
+    "Your devices ask Tether, and Tether asks this server, so a change reaches them at once. A device whose DNS in WireGuard isn't 10.7.0.1 keeps its own: set it to 10.7.0.1 there, or add the device again. The server can see which sites your devices visit." : {
+
+    },
+    "Your devices ask Tether, and Tether asks your Control D profile over HTTPS. Pick the country sites see in Control D, under Redirect (a paid plan). A device whose DNS in WireGuard isn't 10.7.0.1 keeps its own: set it to 10.7.0.1 there. Control D can see which sites your devices visit." : {
+
+    },
+    "Your devices connect to Tether over the hotspot." : {
+
+    },
+    "Your devices' keys and these settings, locked with a passphrase." : {
+
+    },
+    "Your profile's resolver ID or DoH link, from Control D's dashboard. Until then, Tether asks 1.1.1.1." : {
+
+    },
+    "Your settings, and no devices." : {
+
+    },
+    "and %lld more" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "and %lld more"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "and %lld more"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "bit/s" : {
+      "comment" : "A speed's unit."
+    },
+    "by you" : {
+
+    },
+    "hotspot off" : {
+
+    },
+    "iOS blocks Tether's answers to your devices until it's on." : {
+
+    },
+    "iOS ended it" : {
+
+    },
+    "iOS may ask if Tether can find and connect to devices on your local network. Tap Allow. Without it, no device can connect." : {
+
+    },
+    "iOS opens them after the first unlock since a restart. Tether tries again by itself. If this stays for a minute, restart the iPhone." : {
+
+    },
+    "iOS stops Tether in the background" : {
+
+    },
+    "iPhone or iPad" : {
+
+    },
+    "iPhone, iPad" : {
+
+    },
+    "idle" : {
+
+    },
+    "if it hasn't been refreshed since %@" : {
+
+    },
+    "if it hasn't been refreshed since this copy was signed" : {
+
+    },
+    "in %lld days" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "in %lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "in %lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "kbit/s" : {
+      "comment" : "A speed's unit."
+    },
+    "low battery" : {
+
+    },
+    "no devices" : {
+
+    },
+    "on %@ at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "on %1$@ at %2$@"
+          }
+        }
+      }
+    },
+    "or" : {
+
+    },
+    "ordinal.language" : {
+      "comment" : "Not shown. This translation's language code, such as de, so that days read 1. rather than 1st.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "en"
+          }
+        }
+      }
+    },
+    "other" : {
+
+    },
+    "over 10 s" : {
+
+    },
+    "over 6 h" : {
+
+    },
+    "since %@" : {
+
+    },
+    "stopped: %@" : {
+
+    },
+    "this copy was signed" : {
+
+    },
+    "this month" : {
+
+    },
+    "today" : {
+
+    },
+    "today at %@" : {
+
+    },
+    "tomorrow" : {
+
+    },
+    "tomorrow, %@" : {
+
+    },
+    "under 1 s" : {
+
+    },
+    "under 5 min" : {
+
+    },
+    "unknown" : {
+
+    },
+    "unplugged" : {
+
+    },
+    "yesterday" : {
+
+    },
+    "yesterday at %@" : {
+
+    },
+    "↓ %@ ↑ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "↓ %1$@ ↑ %2$@"
           }
         }
       }

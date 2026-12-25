@@ -30,9 +30,9 @@ enum DeviceStatus: Equatable {
         switch self {
         case .connected:
             switch standing {
-            case .under: "Connected"
-            case .near: "Connected, near its limit"
-            case .over: "Connected, over its limit"
+            case .under: String(localized: "Connected", bundle: Copy.bundle)
+            case .near: String(localized: "Connected, near its limit", bundle: Copy.bundle)
+            case .over: String(localized: "Connected, over its limit", bundle: Copy.bundle)
             }
         case .notConnected: Copy.notConnected
         case let .paused(pause): pause.title(now: now, calendar: calendar, locale: locale)
@@ -55,7 +55,7 @@ enum DeviceStatus: Equatable {
 
     /// The line under the title on its screen, for a paused or kept out device only. `resets` is the
     /// day the count starts over, like "December 1", and `period` the running count, see `Format.period`.
-    func detail(resets: String, period: String) -> String? {
+    func detail(resets: String, period: Format.Period) -> String? {
         switch self {
         case let .paused(pause): pause.detail(resets: resets, period: period)
         case let .keptOut(family): VPNText.keptOutDetail(onlyFamily: family)
@@ -87,17 +87,21 @@ extension WireGuardSetup.Pause {
 
     func title(now: Date = Date(), calendar: Calendar = .autoupdatingCurrent, locale: Locale = .current) -> String {
         switch self {
-        case .byYou: "Paused"
-        case .atLimit: "Paused at its limit"
-        case let .until(end): "Paused until \(Format.until(end, now: now, calendar: calendar, locale: locale))"
+        case .byYou: String(localized: "Paused", bundle: Copy.bundle)
+        case .atLimit: String(localized: "Paused at its limit", bundle: Copy.bundle)
+        case let .until(end): String(localized: "Paused until \(Format.until(end, now: now, calendar: calendar, locale: locale))", bundle: Copy.bundle)
         }
     }
 
-    func detail(resets: String, period: String) -> String {
+    func detail(resets: String, period: Format.Period) -> String {
         switch self {
-        case .byYou: "It can't connect until you resume it."
-        case .atLimit: "It used its data \(period). It connects again on \(resets), or when you resume it."
-        case .until: "It connects again then, or when you resume it."
+        case .byYou: String(localized: "It can't connect until you resume it.", bundle: Copy.bundle)
+        case .atLimit:
+            switch period {
+            case .thisMonth: String(localized: "It used its data this month. It connects again on \(resets), or when you resume it.", bundle: Copy.bundle)
+            case let .since(day): String(localized: "It used its data since \(day). It connects again on \(resets), or when you resume it.", bundle: Copy.bundle)
+            }
+        case .until: String(localized: "It connects again then, or when you resume it.", bundle: Copy.bundle)
         }
     }
 }
@@ -105,8 +109,10 @@ extension WireGuardSetup.Pause {
 /// What the proxy's row on the main screen and its own screen say about it (#78), like `DeviceStatus`
 /// for a device: paused, or how many connections the devices on it have open.
 struct ProxyStatus: Equatable {
-    /// Its row's name, and its name in a limit notification.
+    /// The name it's saved under, in the usage history and its export, and in the backup's cut-off list.
     static let name = "Proxy"
+    /// Its name on screen and in a limit notification.
+    static var title: String { String(localized: "Proxy", bundle: Copy.bundle) }
 
     enum State: Equatable {
         case paused(WireGuardSetup.Pause)
@@ -142,7 +148,7 @@ struct ProxyStatus: Equatable {
         switch state {
         case let .paused(pause): DeviceStatus.paused(pause).label(now: now, calendar: calendar, locale: locale)
         case let .keptOut(family): VPNText.keptOutRow(onlyFamily: family)
-        case .cantListen: "Not listening"
+        case .cantListen: String(localized: "Not listening", bundle: Copy.bundle)
         // Home's row says what the proxy does, not the hotspot: the status card says that.
         case .waiting: Copy.notInUse
         case .open: title(now: now, calendar: calendar, locale: locale)
@@ -156,10 +162,9 @@ struct ProxyStatus: Equatable {
         switch state {
         case let .paused(pause): pause.title(now: now, calendar: calendar, locale: locale)
         case .open(0): Copy.notInUse
-        case .open(1): "1 connection open"
-        case let .open(n): "\(n) connections open"
+        case let .open(n): String(localized: "\(n) connections open", bundle: Copy.bundle)
         case .waiting: Copy.waitingForDevice
-        case .cantListen: "Not listening"
+        case .cantListen: String(localized: "Not listening", bundle: Copy.bundle)
         case .keptOut: Copy.keptOutTitle
         }
     }
@@ -188,9 +193,9 @@ struct ProxyStatus: Equatable {
 
         var text: String {
             switch self {
-            case .off: "The proxy has no password. While it's on, any device on the hotspot can use it."
-            case .paused: "The proxy is paused."
-            case .atLimit: "The proxy is paused at its data limit. To use it anyway, close this, tap Proxy under Devices and tap Resume."
+            case .off: String(localized: "The proxy has no password. While it's on, any device on the hotspot can use it.", bundle: Copy.bundle)
+            case .paused: String(localized: "The proxy is paused.", bundle: Copy.bundle)
+            case .atLimit: String(localized: "The proxy is paused at its data limit. To use it anyway, close this, tap Proxy under Devices and tap Resume.", bundle: Copy.bundle)
             }
         }
 
@@ -218,12 +223,16 @@ struct ProxyStatus: Equatable {
     var inUse: Bool { look == .connected }
 
     /// The line under the title on its screen, while it's paused or can't listen, see `DeviceStatus.detail`.
-    func detail(resets: String, period: String) -> String? {
+    func detail(resets: String, period: Format.Period) -> String? {
         switch state {
-        case .paused(.byYou): "Nothing goes through it until you resume it."
-        case .paused(.until): "It works again then, or when you resume it."
-        case .paused(.atLimit): "It used its data \(period). It works again on \(resets), or when you resume it."
-        case .cantListen: "Devices on it can't load anything. Tether tries again by itself."
+        case .paused(.byYou): String(localized: "Nothing goes through it until you resume it.", bundle: Copy.bundle)
+        case .paused(.until): String(localized: "It works again then, or when you resume it.", bundle: Copy.bundle)
+        case .paused(.atLimit):
+            switch period {
+            case .thisMonth: String(localized: "It used its data this month. It works again on \(resets), or when you resume it.", bundle: Copy.bundle)
+            case let .since(day): String(localized: "It used its data since \(day). It works again on \(resets), or when you resume it.", bundle: Copy.bundle)
+            }
+        case .cantListen: String(localized: "Devices on it can't load anything. Tether tries again by itself.", bundle: Copy.bundle)
         case let .keptOut(family): VPNText.keptOutDetail(onlyFamily: family)
         default: nil
         }
@@ -250,14 +259,11 @@ enum UsingTether {
     /// `paused` counts the devices paused, for any reason. `added` is true once a device or the proxy is.
     static func headline(devices: Int, proxy: Bool, paused: Int, added: Bool) -> String {
         switch (devices, proxy) {
-        case (0, false) where paused == 1: "1 device paused"
-        case (0, false) where paused > 1: "\(paused) devices paused"
+        case (0, false) where paused > 0: String(localized: "\(paused) devices paused", bundle: Copy.bundle)
         case (0, false): added ? Copy.noDeviceConnected : Copy.noDeviceYet
-        case (0, true): "The proxy is in use"
-        case (1, false): "1 device connected"
-        case (1, true): "1 device connected and the proxy in use"
-        case let (n, false): "\(n) devices connected"
-        case let (n, true): "\(n) devices connected and the proxy in use"
+        case (0, true): String(localized: "The proxy is in use", bundle: Copy.bundle)
+        case let (n, false): String(localized: "\(n) devices connected", bundle: Copy.bundle)
+        case let (n, true): String(localized: "\(n) devices connected and the proxy in use", bundle: Copy.bundle)
         }
     }
 }

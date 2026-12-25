@@ -9,7 +9,7 @@ struct NotificationsView: View {
 
     var body: some View {
         List {
-            PaperTitle("Notifications")
+            PaperTitle(String(localized: "Notifications", bundle: Copy.bundle))
             permission
             Section {
                 ForEach(NoticeKind.allCases, id: \.self) { kind in
@@ -33,7 +33,7 @@ struct NotificationsView: View {
         .tint(Theme.ink)
         // Allowed in iOS's question or in iOS Settings: the first rows go and the switches wake up.
         .animation(PaperMotion.change(reduceMotion: reduceMotion), value: model.noticePermission)
-        .paperNavigationBar("Notifications")
+        .paperNavigationBar(String(localized: "Notifications", bundle: Copy.bundle))
         .task { await model.refreshNoticePermission() }
     }
 
@@ -41,7 +41,7 @@ struct NotificationsView: View {
         switch model.noticePermission {
         case .notAsked:
             Section {
-                Button { model.askForNotices() } label: { DashLabel("Allow notifications") }
+                Button { model.askForNotices() } label: { DashLabel(String(localized: "Allow notifications", bundle: Copy.bundle)) }
                     .accessibilityIdentifier("notices.allow")
             } footer: {
                 Text("Until you allow them, Tether sends none. Tether also offers this on its main screen the first time it has something to tell you.")
@@ -66,7 +66,7 @@ struct NotificationsView: View {
                 Button {
                     UIApplication.shared.open(URL(string: UIApplication.openNotificationSettingsURLString)!)
                 } label: {
-                    DashLabel("Open iOS Settings")
+                    DashLabel(String(localized: "Open iOS Settings", bundle: Copy.bundle))
                 }
                 .accessibilityIdentifier("notices.settings")
             }

@@ -18,9 +18,9 @@ struct TetherActivityAttributes: ActivityAttributes {
         var vpn: Bool
         var blockedWithoutVPN: Bool
         /// Why Tether doesn't share, or can't keep running, as the widgets say it.
-        var problem: String?
+        var problem: WidgetProblem?
 
-        init(sharing: Bool, count: Int, connected: [String], vpn: Bool, blockedWithoutVPN: Bool, problem: String? = nil) {
+        init(sharing: Bool, count: Int, connected: [String], vpn: Bool, blockedWithoutVPN: Bool, problem: WidgetProblem? = nil) {
             self.sharing = sharing
             self.count = count
             self.connected = connected
@@ -37,7 +37,7 @@ struct TetherActivityAttributes: ActivityAttributes {
             count = try c.decodeIfPresent(Int.self, forKey: .count) ?? connected.count
             vpn = try c.decode(Bool.self, forKey: .vpn)
             blockedWithoutVPN = try c.decode(Bool.self, forKey: .blockedWithoutVPN)
-            problem = try c.decodeIfPresent(String.self, forKey: .problem)
+            problem = try c.decodeIfPresent(WidgetProblem.self, forKey: .problem)
         }
     }
 }

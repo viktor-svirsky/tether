@@ -217,7 +217,7 @@ final class Model: ObservableObject {
 
     /// When the last batch went: "Today at 9:12 AM", "Never", or "Off".
     var statsLastSent: String {
-        stats.isOn ? Format.lastConnected(stats.lastSent, now: screenNow, calendar: .current) : "Off"
+        stats.isOn ? Format.lastConnected(stats.lastSent, now: screenNow, calendar: .current) : String(localized: "Off", bundle: Copy.bundle)
     }
 
     /// MetricKit's reports, kept while stats are on, and a line in the log either way, so a phone can
@@ -739,8 +739,8 @@ final class Model: ObservableObject {
         #endif
         // Running, but not for long: what Start Tether says in Shortcuts then (#164), so a Start on a
         // widget that couldn't keep Tether running says why it shows Stopped again.
-        let cantStay = session.running && !session.staysRunning ? "Tether couldn't keep running in the background. Open it once." : nil
-        return WidgetState(sharing: session.sharing && session.staysRunning, awake: session.awake, problem: session.wireGuardProblem?.title ?? cantStay,
+        let cantStay: WidgetProblem? = session.running && !session.staysRunning ? .cantStay : nil
+        return WidgetState(sharing: session.sharing && session.staysRunning, awake: session.awake, problem: session.wireGuardProblem?.widget ?? cantStay,
                            connected: session.connectedPeers.map { WidgetState.Device(id: $0.id, name: $0.name) },
                            vpn: session.vpnInterface != nil, blockedWithoutVPN: session.blockedWithoutVPN)
     }
@@ -973,7 +973,7 @@ final class Model: ObservableObject {
     var nextResetDay: String { LimitAlert.day(session.nextReset, calendar: .current) }
 
     /// "this month", or "since Nov 15" with another reset day: see `Format.period`.
-    var usagePeriod: String { Format.period(session.period, calendar: .current) }
+    var usagePeriod: Format.Period { Format.period(session.period, calendar: .current) }
 
     /// "Last month", or "Oct 15 to Nov 14" with another reset day: see `Format.lastPeriod`.
     var lastPeriodLabel: String { Format.lastPeriod(session.lastPeriod, calendar: .current) }

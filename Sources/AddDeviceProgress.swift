@@ -38,14 +38,15 @@ struct AddDeviceProgress: Equatable {
     /// a VoiceOver user doesn't hear the sheet move on (#175). A scan ticks the last three steps at
     /// once, and the connection says it all.
     func announcement(after old: AddDeviceProgress) -> String? {
-        if finished, !old.finished, let device { return "\(device.name) is connected" }
+        if finished, !old.finished, let device { return String(localized: "\(device.name) is connected", bundle: Copy.bundle) }
         // The sheet ends there, so its pause says it all.
-        if heldByPause, !old.heldByPause, let device { return "\(device.name) is paused, so it can't connect yet" }
+        if heldByPause, !old.heldByPause, let device { return String(localized: "\(device.name) is paused, so it can't connect yet", bundle: Copy.bundle) }
         let before = old.steps, now = steps
         let ticked = now.indices.filter { now[$0] == .done && before[$0] != .done }.map { String($0 + 1) }
         guard let last = ticked.last else { return nil }
-        if ticked.count == 1 { return "Step \(last) done" }
-        return "Steps \(ticked.dropLast().joined(separator: ", ")) and \(last) done"
+        if ticked.count == 1 { return String(localized: "Step \(last) done", bundle: Copy.bundle) }
+        let others = ticked.dropFirst().dropLast().reduce(ticked[0], Copy.listed)
+        return String(localized: "Steps \(others) and \(last) done", bundle: Copy.bundle)
     }
 
     init(ready: WireGuardSetup.Peer.ID?, peers: [WireGuardSetup.Peer], connected: Set<String>, hotspotOn: Bool) {

@@ -6,100 +6,116 @@ import Foundation
 /// extension as well (project.yml), so nothing here can use another of Tether's types.
 enum Copy {
     /// Where the translations are: the app's or the widgets' bundle, and in `swift test` the package's.
-    static let bundle = #bundle
-    static let waitingForDevice = "Waiting for a device on the hotspot"
+    /// Task-local so a test can put a made-up translation in its place.
+    @TaskLocal static var bundle: Bundle = #bundle
+    /// `body` with its words in English, for the log and what's copied for a bug report.
+    static func inEnglish<T>(_ body: () throws -> T) rethrows -> T {
+        try $bundle.withValue(english, operation: body)
+    }
+    private static let english = #bundle.url(forResource: "en", withExtension: "lproj").flatMap(Bundle.init(url:)) ?? Bundle()
+    static var waitingForDevice: String { String(localized: "Waiting for a device on the hotspot", bundle: bundle) }
     /// The status card's line while sharing with no device added yet.
-    static let noDeviceYet = "No device is using Tether yet"
+    static var noDeviceYet: String { String(localized: "No device is using Tether yet", bundle: bundle) }
     /// The same once a device or the proxy is added and none is connected.
-    static let noDeviceConnected = "No device connected"
-    static let notConnected = "Not connected"
-    static let untilResumed = "Until I resume it"
-    static let hotspotPath = "Settings > Personal Hotspot > Allow Others to Join"
+    static var noDeviceConnected: String { String(localized: "No device connected", bundle: bundle) }
+    static var notConnected: String { String(localized: "Not connected", bundle: bundle) }
+    static var untilResumed: String { String(localized: "Until I resume it", bundle: bundle) }
+    static var hotspotPath: String { String(localized: "Settings > Personal Hotspot > Allow Others to Join", bundle: bundle) }
 
     /// Only share through a VPN keeps the devices out (H1): the status title, and a device's or the
     /// proxy's screen.
-    static let keptOut = "Devices kept out"
-    static let keptOutTitle = "Kept out"
+    static var keptOut: String { String(localized: "Devices kept out", bundle: bundle) }
+    static var keptOutTitle: String { String(localized: "Kept out", bundle: bundle) }
     /// The status card's link while devices are kept out, to the Settings sheet.
-    static let openTetherSettings = "Open Tether's Settings"
+    static var openTetherSettings: String { String(localized: "Open Tether's Settings", bundle: bundle) }
 
     /// A device whose config no longer reaches this iPhone (M1): the button, and the end of the
     /// sentence on its row.
-    static let giveNewConfig = "Give it a new config"
+    static var giveNewConfig: String { String(localized: "Give it a new config", bundle: bundle) }
     /// A device's screen while it isn't connected (M1).
-    static let notConnectedHint = "On that device, join the hotspot and turn on its tunnel in WireGuard."
+    static var notConnectedHint: String { String(localized: "On that device, join the hotspot and turn on its tunnel in WireGuard.", bundle: bundle) }
 
     /// The label for a device's or the proxy's monthly cap (M4).
-    static let dataLimit = "Data limit"
+    static var dataLimit: String { String(localized: "Data limit", bundle: bundle) }
     /// The proxy while no connection is open on it (M4).
-    static let notInUse = "Not in use"
+    static var notInUse: String { String(localized: "Not in use", bundle: bundle) }
     /// The proxy's screen, under Pause (M4).
-    static let proxyPauseFooter = "Pause stops everything on it for a while, or until you resume it."
+    static var proxyPauseFooter: String { String(localized: "Pause stops everything on it for a while, or until you resume it.", bundle: bundle) }
     /// The question before Turn off the proxy (M4).
-    static let turnOffProxyTitle = "Turn off the proxy?"
-    static let turnOffProxyMessage = "Devices set to its server and port lose their connection, and ones set to its URL may go direct. Its data count and limit are kept."
-    static let turnOffProxyButton = "Turn Off"
+    static var turnOffProxyTitle: String { String(localized: "Turn off the proxy?", bundle: bundle) }
+    static var turnOffProxyMessage: String { String(localized: "Devices set to its server and port lose their connection, and ones set to its URL may go direct. Its data count and limit are kept.", bundle: bundle) }
+    static var turnOffProxyButton: String { String(localized: "Turn Off", bundle: bundle) }
     /// Add a device's proxy steps (H5).
-    static let turnOnProxy = "Turn on the proxy"
-    static let resumeProxy = "Resume the proxy"
-    static let proxyIsOn = "The proxy is on. To turn it off, tap Proxy under Devices."
+    static var turnOnProxy: String { String(localized: "Turn on the proxy", bundle: bundle) }
+    static var resumeProxy: String { String(localized: "Resume the proxy", bundle: bundle) }
+    static var proxyIsOn: String { String(localized: "The proxy is on. To turn it off, tap Proxy under Devices.", bundle: bundle) }
 
     /// The foot of Home while sharing (M11), in sentence text, read in one pass (#413).
-    static let stopHint = "To stop, turn off Personal Hotspot. Once you leave Tether, Stop on the widget or in Control Center works too."
+    static var stopHint: String { String(localized: "To stop, turn off Personal Hotspot. Once you leave Tether, Stop on the widget or in Control Center works too.", bundle: bundle) }
     /// A note on Home: Stop on a widget or in Control Center was pressed while Tether was open (M11).
-    static let stopIgnored = "Stop does nothing while Tether is open. To stop, turn off Personal Hotspot."
+    static var stopIgnored: String { String(localized: "Stop does nothing while Tether is open. To stop, turn off Personal Hotspot.", bundle: bundle) }
     /// Every note on Home goes with this link, which takes it away (H3, M7, M11).
-    static let gotIt = "Got it"
+    static var gotIt: String { String(localized: "Got it", bundle: bundle) }
     /// The note on Home that offers notifications, instead of iOS asking by itself (M7).
-    static let offerNotifications = "Tether can tell you when a device connects or sharing stops."
-    static let allowNotifications = "Allow notifications"
-    static let notNow = "Not now"
+    static var offerNotifications: String { String(localized: "Tether can tell you when a device connects or sharing stops.", bundle: bundle) }
+    static var allowNotifications: String { String(localized: "Allow notifications", bundle: bundle) }
+    static var notNow: String { String(localized: "Not now", bundle: bundle) }
 
-    /// Where to send the log, under Share the log (M9).
+    /// Where to send the log, under Share the log (M9). An address, the same in every language.
     static let issuesLink = "github.com/viktor-svirsky/tether/issues"
     /// What VoiceOver reads for `issuesLink`: the audit finds the address itself not human-readable.
-    static let issuesLinkLabel = "Tether's issues on GitHub"
+    static var issuesLinkLabel: String { String(localized: "Tether's issues on GitHub", bundle: bundle) }
 
     /// What every copy button and copied row says for a moment (L4).
-    static let copied = "Copied"
+    static var copied: String { String(localized: "Copied", bundle: bundle) }
 
     /// The settings' titles in Settings, also in the list of what a restore changes (#388).
-    static let idleStopSetting = "Stop sharing when idle"
-    static let lowBatterySetting = "Stop sharing at low battery"
-    static let resetDaySetting = "Data counts reset on"
-    static let onlyThroughVPNSetting = "Only share through a VPN"
-    static let dnsSetting = "DNS"
+    static var idleStopSetting: String { String(localized: "Stop sharing when idle", bundle: bundle) }
+    static var lowBatterySetting: String { String(localized: "Stop sharing at low battery", bundle: bundle) }
+    static var resetDaySetting: String { String(localized: "Data counts reset on", bundle: bundle) }
+    static var onlyThroughVPNSetting: String { String(localized: "Only share through a VPN", bundle: bundle) }
+    static var dnsSetting: String { String(localized: "DNS", bundle: bundle) }
     /// Under the Your devices header it reads as one sentence, its verb saying what on does (#413).
     /// iOS's own switch is "Local Network" (M3).
-    static let localNetworksSetting = "Reach the iPhone's Wi-Fi and VPN networks"
+    static var localNetworksSetting: String { String(localized: "Reach the iPhone's Wi-Fi and VPN networks", bundle: bundle) }
     /// The same switch in a restore's list, where no header goes before it.
-    static let localNetworksChange = "Devices reach the iPhone's Wi-Fi and VPN networks"
+    static var localNetworksChange: String { String(localized: "Devices reach the iPhone's Wi-Fi and VPN networks", bundle: bundle) }
     /// The header over the notification switches.
-    static let notifyMeWhen = "Notify me when"
+    static var notifyMeWhen: String { String(localized: "Notify me when", bundle: bundle) }
     /// Under Restore when the devices here changed between its tap and the confirmation (#388): the
     /// list above it is the new one.
-    static let restoreDevicesChanged = "The devices here changed. Check the list, then tap Restore again."
+    static var restoreDevicesChanged: String { String(localized: "The devices here changed. Check the list, then tap Restore again.", bundle: bundle) }
 
     /// Anonymous stats (#430, #431): Home's note, the switch in Settings, and the Stats screen.
-    static let statsNote = "Tether sends anonymous stats, like crashes, how sharing went and a daily “Tether ran” row, to get more stable. Never addresses, sites or device names."
-    static let statsSetting = "Share anonymous stats"
-    static let statsSettingNote = "Crashes, how sharing went and a daily “Tether ran” row. Never addresses, sites or device names."
-    static let statsWhatsSent = "What's sent"
-    static let statsTurnOff = "Turn off"
-    static let statsTitle = "Stats"
-    static let statsWaiting = "Waiting to send"
-    static let statsWaitingHelp = "Tether keeps these on the iPhone and sends them about once a day. Turning stats off deletes them."
-    static let statsEmpty = "Nothing yet. Stats are sent about once a day."
-    static let statsOffQueue = "Nothing. Stats are off, and what was waiting was deleted."
-    static let statsOffDeletePending = "Nothing is sent. Stats are off, and what was waiting is deleted as soon as the iPhone lets Tether."
-    static let statsShowData = "Show the data as sent"
-    static let statsLastSent = "Last sent"
-    static let statsNeverSent = "Never sent"
-    static let statsNever = "Addresses, ports or hostnames, sites, what your devices send, device names, keys, configs, any ID of your iPhone or of you, exact times, location, your carrier."
-    static let statsWhereTitle = "Where it goes"
-    static let statsWhere = "To Tether's own database on Supabase. The server keeps no address, but Supabase keeps it in its request logs for a while. Diagnostic reports (crashes, hangs, slow launches and the like) are deleted after 90 days; sharing summaries, the daily “Tether ran” rows and the daily counts of how Tether stopped after 180. Each batch goes with a random code of its own, so a batch sent again after its answer was lost is kept once; the server keeps only a scrambled form of the code, apart from the reports, for 17 days."
+    static var statsNote: String { String(localized: "Tether sends anonymous stats, like crashes, how sharing went and a daily “Tether ran” row, to get more stable. Never addresses, sites or device names.", bundle: bundle) }
+    static var statsSetting: String { String(localized: "Share anonymous stats", bundle: bundle) }
+    static var statsSettingNote: String { String(localized: "Crashes, how sharing went and a daily “Tether ran” row. Never addresses, sites or device names.", bundle: bundle) }
+    static var statsWhatsSent: String { String(localized: "What's sent", bundle: bundle) }
+    static var statsTurnOff: String { String(localized: "Turn off", bundle: bundle) }
+    static var statsTitle: String { String(localized: "Stats", bundle: bundle) }
+    static var statsWaiting: String { String(localized: "Waiting to send", bundle: bundle) }
+    static var statsWaitingHelp: String { String(localized: "Tether keeps these on the iPhone and sends them about once a day. Turning stats off deletes them.", bundle: bundle) }
+    static var statsEmpty: String { String(localized: "Nothing yet. Stats are sent about once a day.", bundle: bundle) }
+    static var statsOffQueue: String { String(localized: "Nothing. Stats are off, and what was waiting was deleted.", bundle: bundle) }
+    static var statsOffDeletePending: String { String(localized: "Nothing is sent. Stats are off, and what was waiting is deleted as soon as the iPhone lets Tether.", bundle: bundle) }
+    static var statsShowData: String { String(localized: "Show the data as sent", bundle: bundle) }
+    static var statsLastSent: String { String(localized: "Last sent", bundle: bundle) }
+    static var statsNeverSent: String { String(localized: "Never sent", bundle: bundle) }
+    static var statsNever: String { String(localized: "Addresses, ports or hostnames, sites, what your devices send, device names, keys, configs, any ID of your iPhone or of you, exact times, location, your carrier.", bundle: bundle) }
+    static var statsWhereTitle: String { String(localized: "Where it goes", bundle: bundle) }
+    static var statsWhere: String { String(localized: "To Tether's own database on Supabase. The server keeps no address, but Supabase keeps it in its request logs for a while. Diagnostic reports (crashes, hangs, slow launches and the like) are deleted after 90 days; sharing summaries, the daily “Tether ran” rows and the daily counts of how Tether stopped after 180. Each batch goes with a random code of its own, so a batch sent again after its answer was lost is kept once; the server keeps only a scrambled form of the code, apart from the reports, for 17 days.", bundle: bundle) }
     /// Under Where it goes in a build that has nowhere to send, like one built from source.
-    static let statsNowhere = "This build has nowhere to send them, so nothing leaves the iPhone."
+    static var statsNowhere: String { String(localized: "This build has nowhere to send them, so nothing leaves the iPhone.", bundle: bundle) }
     /// The sentence the Help section's (i) gains.
-    static let statsHelp = "Anonymous stats help make Tether more stable. What's sent shows what's waiting to go."
+    static var statsHelp: String { String(localized: "Anonymous stats help make Tether more stable. What's sent shows what's waiting to go.", bundle: bundle) }
+
+    /// Two parts of one list, "3 exits, 1 unexpected". Some languages have a comma of their own.
+    static func listed(_ first: String, _ second: String) -> String {
+        String(localized: "\(first), \(second)", bundle: bundle, comment: "Two parts of one list.")
+    }
+
+    /// Two sentences as one text. Some languages put no space between them.
+    static func sentences(_ first: String, _ second: String) -> String {
+        String(localized: "\(first) \(second)", bundle: bundle, comment: "Two sentences, one after the other.")
+    }
 }

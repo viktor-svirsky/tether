@@ -207,11 +207,11 @@ struct StatsDay: Codable, Equatable, Sendable {
 extension StatsSession.Length {
     var words: String {
         switch self {
-        case .under5Minutes: "under 5 min"
-        case .from5To30Minutes: "5 to 30 min"
-        case .thirtyMinutesTo2Hours: "30 min to 2 h"
-        case .from2To6Hours: "2 to 6 h"
-        case .over6Hours: "over 6 h"
+        case .under5Minutes: String(localized: "under 5 min", bundle: Copy.bundle)
+        case .from5To30Minutes: String(localized: "5 to 30 min", bundle: Copy.bundle)
+        case .thirtyMinutesTo2Hours: String(localized: "30 min to 2 h", bundle: Copy.bundle)
+        case .from2To6Hours: String(localized: "2 to 6 h", bundle: Copy.bundle)
+        case .over6Hours: String(localized: "over 6 h", bundle: Copy.bundle)
         }
     }
 }
@@ -219,13 +219,13 @@ extension StatsSession.Length {
 extension StatsSession.EndReason {
     var words: String {
         switch self {
-        case .hotspotOff: "hotspot off"
-        case .idle: "idle"
-        case .lowBattery: "low battery"
-        case .byYou: "by you"
-        case .unplugged: "unplugged"
-        case .iosEnded: "iOS ended it"
-        case .unknown: "unknown"
+        case .hotspotOff: String(localized: "hotspot off", bundle: Copy.bundle)
+        case .idle: String(localized: "idle", bundle: Copy.bundle)
+        case .lowBattery: String(localized: "low battery", bundle: Copy.bundle)
+        case .byYou: String(localized: "by you", bundle: Copy.bundle)
+        case .unplugged: String(localized: "unplugged", bundle: Copy.bundle)
+        case .iosEnded: String(localized: "iOS ended it", bundle: Copy.bundle)
+        case .unknown: String(localized: "unknown", bundle: Copy.bundle)
         }
     }
 }
@@ -233,11 +233,11 @@ extension StatsSession.EndReason {
 extension StatsSession.Devices {
     var words: String {
         switch self {
-        case .none: "no devices"
-        case .one: "1 device"
-        case .two: "2 devices"
-        case .threeToFive: "3 to 5 devices"
-        case .sixOrMore: "6 or more devices"
+        case .none: String(localized: "no devices", bundle: Copy.bundle)
+        case .one: String(localized: "1 device", bundle: Copy.bundle)
+        case .two: String(localized: "2 devices", bundle: Copy.bundle)
+        case .threeToFive: String(localized: "3 to 5 devices", bundle: Copy.bundle)
+        case .sixOrMore: String(localized: "6 or more devices", bundle: Copy.bundle)
         }
     }
 }
@@ -246,11 +246,11 @@ extension StatsSession.DNS {
     var words: String {
         switch self {
         case .cloudflare: "Cloudflare"
-        case .cloudflareMalware: "Cloudflare with malware blocking"
+        case .cloudflareMalware: String(localized: "Cloudflare with malware blocking", bundle: Copy.bundle)
         case .quad9: "Quad9"
         case .adGuard: "AdGuard"
         case .controlD: "Control D"
-        case .other: "other"
+        case .other: String(localized: "other", bundle: Copy.bundle)
         }
     }
 }

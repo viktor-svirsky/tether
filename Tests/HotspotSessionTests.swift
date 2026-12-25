@@ -2767,6 +2767,19 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertFalse(sound.playing)
     }
 
+    /// The log is for a bug report: English, whatever the screen's language.
+    func testTheIdleStopIsLoggedInEnglish() throws {
+        var logged: [String] = []
+        idleAfter = .tenMinutes
+        makeSession(sceneActive: false, log: { logged.append($0) })
+        address = hotspot
+        session.wake(byYou: true)
+        session.watch()
+        now = minutes(10)
+        try withTranslation(["10 minutes": "10 Minuten"]) { session.watch() }
+        XCTAssertTrue(logged.contains("no device connected for 10 minutes, stopping until Tether is opened"), "\(logged)")
+    }
+
     /// Control Center or an alert over Tether makes it inactive, not backgrounded: it stays on
     /// screen, so the idle time doesn't run out (#364).
     func testIdleTimeInactiveButNotInTheBackgroundDoesNotStop() {

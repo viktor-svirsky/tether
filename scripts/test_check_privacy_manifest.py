@@ -1745,7 +1745,7 @@ class WidgetSourceTests(unittest.TestCase):
             for line in self.code(path.read_text())
             if self.reads_the_group_check(line)
         ], [
-            ("Sources/WidgetState.swift", "guard SharedGroup.available else { return WidgetState(problem: noGroup) }"),
+            ("Sources/WidgetState.swift", "guard SharedGroup.available else { return WidgetState(problem: .noGroup) }"),
             ("Sources/WidgetState.swift", "static let available = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil"),
             ("Sources/WidgetState.swift", "nonisolated(unsafe) static let defaults = available ? UserDefaults(suiteName: id) : nil"),
         ])

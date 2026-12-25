@@ -18,11 +18,14 @@ struct DiagnosticsView: View {
         // The counters change at most once a second, here. Each value animates only when it changed.
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             let sections = Diagnostics.sections(model.serverDiagnostics, sharing: model.sharing)
+            // What's copied is English, whatever the screen says.
+            let english = Diagnostics.english(model.serverDiagnostics, sharing: model.sharing)
+            let rows = english.flatMap(\.rows)
             List {
-                PaperTitle("Diagnostics")
+                PaperTitle(String(localized: "Diagnostics", bundle: Copy.bundle))
                 Section {
-                    Button { copy(Diagnostics.all(sections, header: Model.logHeader)) } label: {
-                        DashLabel("Copy all")
+                    Button { copy(Diagnostics.all(english, header: Model.logHeader)) } label: {
+                        DashLabel(String(localized: "Copy all", bundle: Copy.bundle))
                     }
                     .foregroundStyle(Theme.ink)
                     .accessibilityHint("Copies every row, for a bug report")
@@ -31,7 +34,7 @@ struct DiagnosticsView: View {
                 .paperRow()
                 ForEach(sections) { section in
                     Section {
-                        ForEach(section.rows) { row($0) }
+                        ForEach(section.rows) { shown in row(shown, copies: rows.first { $0.id == shown.id }?.value ?? shown.value) }
                     } header: {
                         PaperHeader(title: section.title)
                     } footer: {
@@ -53,7 +56,7 @@ struct DiagnosticsView: View {
             .contentMargins(.bottom, 52 + copiedLine, for: .scrollContent)
         }
         .copiedToast($copied, id: "diagnostics.copied")
-        .paperNavigationBar("Diagnostics")
+        .paperNavigationBar(String(localized: "Diagnostics", bundle: Copy.bundle))
     }
 
     /// Redacted, on this iPhone only, and gone after `Diagnostics.copyLasts` (#425).
@@ -64,8 +67,8 @@ struct DiagnosticsView: View {
         withAnimation(PaperMotion.change) { copied = Date() }
     }
 
-    private func row(_ row: Diagnostics.Row) -> some View {
-        Button { copy(row.value) } label: {
+    private func row(_ row: Diagnostics.Row, copies value: String) -> some View {
+        Button { copy(value) } label: {
             if row.wide {
                 VStack(alignment: .leading, spacing: 2) {
                     DashLabel(row.title)
@@ -92,7 +95,7 @@ struct DiagnosticsView: View {
         .foregroundStyle(Theme.ink)
         // A long press has Copy too, the way iOS copies elsewhere.
         .contextMenu {
-            Button("Copy", systemImage: "doc.on.doc") { copy(row.value) }
+            Button("Copy", systemImage: "doc.on.doc") { copy(value) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Copies the value")

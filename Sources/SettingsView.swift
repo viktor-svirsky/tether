@@ -60,7 +60,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                PaperTitle("Settings")
+                PaperTitle(String(localized: "Settings", bundle: Copy.bundle))
                 whenToStop
                 data
                 vpn
@@ -78,7 +78,7 @@ struct SettingsView: View {
             .animation(PaperMotion.change(reduceMotion: reduceMotion), value: dns)
             .animation(PaperMotion.change(reduceMotion: reduceMotion), value: DNSChoice.servers(typed: dnsOther) == nil)
             .animation(PaperMotion.change(reduceMotion: reduceMotion), value: DNSChoice.controlD(typed: dnsControlD) == nil)
-            .paperNavigationBar("Settings")
+            .paperNavigationBar(String(localized: "Settings", bundle: Copy.bundle))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Text("Tether")
@@ -204,26 +204,26 @@ struct SettingsView: View {
     private var whenToStop: some View {
         Section {
             helpText(Self.whenToStopHelp, id: "sharing.footer")
-            menu(Copy.idleStopSetting, note: "After no device is connected for this long.", selection: $idleStopAfter) {
+            menu(Copy.idleStopSetting, note: String(localized: "After no device is connected for this long.", bundle: Copy.bundle), selection: $idleStopAfter) {
                 ForEach(IdleStop.After.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .accessibilityIdentifier("sharing.idleStop")
-            menu(Copy.lowBatterySetting, note: "Only while the iPhone isn't charging.", selection: $lowBatteryStop) {
+            menu(Copy.lowBatterySetting, note: String(localized: "Only while the iPhone isn't charging.", bundle: Copy.bundle), selection: $lowBatteryStop) {
                 ForEach(LowBatteryStop.Level.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .accessibilityIdentifier("sharing.lowBattery")
         } header: {
-            header("When to stop", help: "sharing.footer", info: "sharing")
+            header(String(localized: "When to stop", bundle: Copy.bundle), help: "sharing.footer", info: "sharing")
         }
         .paperRow()
     }
 
-    static let whenToStopHelp = "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. When unplugged stops as soon as the iPhone is unplugged. Open Tether to share again, or run Start Tether from a Shortcuts automation for When Charger Is Connected."
+    static var whenToStopHelp: String { String(localized: "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. When unplugged stops as soon as the iPhone is unplugged. Open Tether to share again, or run Start Tether from a Shortcuts automation for When Charger Is Connected.", bundle: Copy.bundle) }
 
     private var data: some View {
         Section {
             helpText(Self.dataHelp, id: "data.footer")
-            menu(Copy.resetDaySetting, note: "Set it to your plan's billing day.", selection: $resetDay) {
+            menu(Copy.resetDaySetting, note: String(localized: "Set it to your plan's billing day.", bundle: Copy.bundle), selection: $resetDay) {
                 ForEach(ResetDay.choices, id: \.self) { Text($0.label).tag($0.day) }
             }
             .accessibilityIdentifier("sharing.resetDay")
@@ -242,12 +242,12 @@ struct SettingsView: View {
                     .accessibilityIdentifier("data.noExport")
             }
         } header: {
-            header("Data", help: "data.footer", info: "data")
+            header(String(localized: "Data", bundle: Copy.bundle), help: "data.footer", info: "data")
         }
         .paperRow()
     }
 
-    static let dataHelp = "Data counts start again on this day each month. Set it to your plan's billing day so the limits match your carrier."
+    static var dataHelp: String { String(localized: "Data counts start again on this day each month. Set it to your plan's billing day so the limits match your carrier.", bundle: Copy.bundle) }
 
     private var vpn: some View {
         Section {
@@ -257,15 +257,15 @@ struct SettingsView: View {
                 .onChange(of: onlyThroughVPN) { model.checkVPN() }
                 .accessibilityIdentifier("vpn.only")
             // With the switch on and no VPN, it says the devices are kept out, right where it's turned on (M8).
-            row("Now", value: VPNText.now(vpn: model.vpnInterface != nil, onlyFamily: model.vpnOnlyFamily, onlyThroughVPN: onlyThroughVPN))
+            row(String(localized: "Now", bundle: Copy.bundle), value: VPNText.now(vpn: model.vpnInterface != nil, onlyFamily: model.vpnOnlyFamily, onlyThroughVPN: onlyThroughVPN))
                 .accessibilityIdentifier("vpn.now")
         } header: {
-            header("VPN", help: "vpn.footer", info: "vpn")
+            header(String(localized: "VPN", bundle: Copy.bundle), help: "vpn.footer", info: "vpn")
         }
         .paperRow()
     }
 
-    static let vpnHelp = "When it's on and no VPN carries this iPhone's internet, no device gets through. Tether pauses the devices when it sees the VPN go, which can take a few seconds. Turn a VPN on in its app, or with Set VPN in Shortcuts: Tether can't pick one."
+    static var vpnHelp: String { String(localized: "When it's on and no VPN carries this iPhone's internet, no device gets through. Tether pauses the devices when it sees the VPN go, which can take a few seconds. Turn a VPN on in its app, or with Set VPN in Shortcuts: Tether can't pick one.", bundle: Copy.bundle) }
 
     /// DNS and the iPhone's own networks: what the devices get. One (i) shows both helps.
     private var yourDevices: some View {
@@ -290,7 +290,7 @@ struct SettingsView: View {
                     .onSubmit { model.dnsChanged() }
                     .accessibilityIdentifier("newDevices.other")
                 if DNSChoice.servers(typed: dnsOther) == nil {
-                    problem("One or two IPv4 addresses, like 9.9.9.10. Until then, Tether asks 1.1.1.1.")
+                    problem(String(localized: "One or two IPv4 addresses, like 9.9.9.10. Until then, Tether asks 1.1.1.1.", bundle: Copy.bundle))
                         .accessibilityIdentifier("newDevices.otherProblem")
                 }
             }
@@ -304,7 +304,7 @@ struct SettingsView: View {
                     .onSubmit { model.dnsChanged() }
                     .accessibilityIdentifier("newDevices.controlD")
                 if DNSChoice.controlD(typed: dnsControlD) == nil {
-                    problem("Your profile's resolver ID or DoH link, from Control D's dashboard. Until then, Tether asks 1.1.1.1.")
+                    problem(String(localized: "Your profile's resolver ID or DoH link, from Control D's dashboard. Until then, Tether asks 1.1.1.1.", bundle: Copy.bundle))
                         .accessibilityIdentifier("newDevices.controlDProblem")
                 }
             }
@@ -314,7 +314,7 @@ struct SettingsView: View {
                 .onChange(of: localNetworksAllowed) { model.localNetworksChanged() }
                 .accessibilityIdentifier("localNetworks.toggle")
         } header: {
-            header("Your devices", help: "newDevices.footer", info: "newDevices")
+            header(String(localized: "Your devices", bundle: Copy.bundle), help: "newDevices.footer", info: "newDevices")
         }
         .paperRow()
         // A device whose config names Tether asks the new choice from its next lookup. What's typed is
@@ -331,16 +331,16 @@ struct SettingsView: View {
             .foregroundStyle(Theme.ink)
     }
 
-    private static let footer = "Your devices ask Tether, and Tether asks this server, so a change reaches them at once. A device whose DNS in WireGuard isn't 10.7.0.1 keeps its own: set it to 10.7.0.1 there, or add the device again. The server can see which sites your devices visit."
-    private static let controlDFooter = "Your devices ask Tether, and Tether asks your Control D profile over HTTPS. Pick the country sites see in Control D, under Redirect (a paid plan). A device whose DNS in WireGuard isn't 10.7.0.1 keeps its own: set it to 10.7.0.1 there. Control D can see which sites your devices visit."
+    private static var footer: String { String(localized: "Your devices ask Tether, and Tether asks this server, so a change reaches them at once. A device whose DNS in WireGuard isn't 10.7.0.1 keeps its own: set it to 10.7.0.1 there, or add the device again. The server can see which sites your devices visit.", bundle: Copy.bundle) }
+    private static var controlDFooter: String { String(localized: "Your devices ask Tether, and Tether asks your Control D profile over HTTPS. Pick the country sites see in Control D, under Redirect (a paid plan). A device whose DNS in WireGuard isn't 10.7.0.1 keeps its own: set it to 10.7.0.1 there. Control D can see which sites your devices visit.", bundle: Copy.bundle) }
 
-    static let localNetworksHelp = "Off: your devices reach the internet, but not the iPhone's Wi-Fi network, a VPN's private addresses or a Tailscale network. Tether's page still opens."
+    static var localNetworksHelp: String { String(localized: "Off: your devices reach the internet, but not the iPhone's Wi-Fi network, a VPN's private addresses or a Tailscale network. Tether's page still opens.", bundle: Copy.bundle) }
 
     /// One row to the switches' own page (M6), with how many are on, or why none can be delivered.
     private var notifications: some View {
         Section {
             Button { showNotifications = true } label: {
-                row("Notifications", value: noticeSummary, mark: .page)
+                row(String(localized: "Notifications", bundle: Copy.bundle), value: noticeSummary, mark: .page)
             }
             // A row, not a link: the title in ink.
             .foregroundStyle(Theme.ink)
@@ -355,7 +355,7 @@ struct SettingsView: View {
             helpText(BackupHelp.text, id: "backup.footer")
             Button { backingUp = true } label: {
                 // Without the keys there's nothing to back up or to compare a backup with.
-                DashLabel("Back up", note: model.keysReadable ? "Your devices' keys and these settings, locked with a passphrase."
+                DashLabel(String(localized: "Back up", bundle: Copy.bundle), note: model.keysReadable ? String(localized: "Your devices' keys and these settings, locked with a passphrase.", bundle: Copy.bundle)
                     : BackupHelp.keysUnreadable)
                     .rowMark(.sheet)
             }
@@ -364,13 +364,13 @@ struct SettingsView: View {
             .accessibilityIdentifier("backup.make")
             Button { picking = true } label: {
                 // The file picker comes up as a sheet.
-                DashLabel("Restore from a backup").rowMark(.sheet)
+                DashLabel(String(localized: "Restore from a backup", bundle: Copy.bundle)).rowMark(.sheet)
             }
             .foregroundStyle(Theme.ink)
             .disabled(!model.keysReadable)
             .accessibilityIdentifier("backup.restore")
         } header: {
-            header("Backup", help: "backup.footer", info: "backup")
+            header(String(localized: "Backup", bundle: Copy.bundle), help: "backup.footer", info: "backup")
         }
         .paperRow()
     }
@@ -390,11 +390,11 @@ struct SettingsView: View {
                 PaperHelp(text: WakeHelp.lines.joined(separator: "\n"), id: "settings.wakeHelp")
             }
             ShareLink(item: LogFile(), preview: SharePreview("Tether log")) {
-                DashLabel("Share the log").rowMark(.share)
+                DashLabel(String(localized: "Share the log", bundle: Copy.bundle)).rowMark(.share)
             }
             .accessibilityIdentifier("settings.log")
             Button { showDiagnostics = true } label: {
-                DashLabel("Diagnostics").rowMark(.page)
+                DashLabel(String(localized: "Diagnostics", bundle: Copy.bundle)).rowMark(.page)
             }
             .accessibilityIdentifier("settings.diagnostics")
             // Anonymous stats (#431): the switch, then the screen of what's sent.
@@ -411,36 +411,36 @@ struct SettingsView: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("settings.statsScreen")
             Link(destination: URL(string: "https://github.com/viktor-svirsky/tether")!) {
-                DashLabel("Help and source code").rowMark(.link)
+                DashLabel(String(localized: "Help and source code", bundle: Copy.bundle)).rowMark(.link)
             }
             .accessibilityIdentifier("settings.help")
             Link(destination: URL(string: "https://discord.gg/c9DVf9bjSE")!) {
-                DashLabel("Chat on Discord").rowMark(.link)
+                DashLabel(String(localized: "Chat on Discord", bundle: Copy.bundle)).rowMark(.link)
             }
             .accessibilityIdentifier("settings.discord")
             Link(destination: URL(string: "https://github.com/viktor-svirsky/tether")!) {
-                DashLabel("Star Tether on GitHub").rowMark(.link)
+                DashLabel(String(localized: "Star Tether on GitHub", bundle: Copy.bundle)).rowMark(.link)
             }
             .accessibilityIdentifier("settings.star")
         } header: {
-            header("Help", help: "settings.logFooter", info: "help")
+            header(String(localized: "Help", bundle: Copy.bundle), help: "settings.logFooter", info: "help")
         }
         .paperRow()
     }
 
-    static let logHelp = "The log is a text file of what Tether did lately, for a bug report. Keys and full addresses are left out. " + Copy.statsHelp
+    static var logHelp: String { Copy.sentences(String(localized: "The log is a text file of what Tether did lately, for a bug report. Keys and full addresses are left out.", bundle: Copy.bundle), Copy.statsHelp) }
 
     @ViewBuilder private var about: some View {
         Section {
-            row("Version", value: Model.version)
+            row(String(localized: "Version", bundle: Copy.bundle), value: Model.version)
                 .accessibilityIdentifier("settings.version")
             if let expiry = model.expiry {
-                row("Stops opening", value: expiry.expires.formatted(date: .abbreviated, time: .omitted))
+                row(String(localized: "Stops opening", bundle: Copy.bundle), value: expiry.expires.formatted(date: .abbreviated, time: .omitted))
                     .accessibilityIdentifier("settings.expires")
             }
-            row("License", value: "MIT")
+            row(String(localized: "License", bundle: Copy.bundle), value: "MIT")
         } header: {
-            header("About")
+            header(String(localized: "About", bundle: Copy.bundle))
         } footer: {
             // Not behind an (i): when the build stops opening is a status, not help.
             if let expiry = model.expiry {

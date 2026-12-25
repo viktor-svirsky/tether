@@ -350,19 +350,19 @@ final class ProxyTests: XCTestCase {
         XCTAssertEqual(status(2).label, "Paused")
         XCTAssertEqual(status(2).look, .paused(.byYou))
         XCTAssertEqual(status(2).title, "Paused")
-        XCTAssertEqual(status(2).detail(resets: "December 1", period: "this month"), "Nothing goes through it until you resume it.")
+        XCTAssertEqual(status(2).detail(resets: "December 1", period: .thisMonth), "Nothing goes through it until you resume it.")
         proxy.paused = .atLimit
         XCTAssertEqual(status(0).label, "Paused at its limit", "the row says why too (M2)")
         XCTAssertEqual(status(0).title, "Paused at its limit")
-        XCTAssertEqual(status(0).detail(resets: "December 1", period: "this month"),
+        XCTAssertEqual(status(0).detail(resets: "December 1", period: .thisMonth),
                        "It used its data this month. It works again on December 1, or when you resume it.")
-        XCTAssertNil(ProxyStatus(WireGuardSetup.Proxy(), stats: ProxyStats(), hotspotOn: true, keptOut: false).detail(resets: "", period: ""))
+        XCTAssertNil(ProxyStatus(WireGuardSetup.Proxy(), stats: ProxyStats(), hotspotOn: true, keptOut: false).detail(resets: "", period: .thisMonth))
         // Go has an address to listen on and can't: the screen says so, not "Not in use".
         let cantListen = ProxyStatus(WireGuardSetup.Proxy(), stats: ProxyStats(cantListen: true), hotspotOn: true, keptOut: false)
         XCTAssertEqual(cantListen.label, "Not listening")
         XCTAssertEqual(cantListen.title, "Not listening")
         XCTAssertEqual(cantListen.look, .notConnected)
-        XCTAssertEqual(cantListen.detail(resets: "", period: ""), "Devices on it can't load anything. Tether tries again by itself.")
+        XCTAssertEqual(cantListen.detail(resets: "", period: .thisMonth), "Devices on it can't load anything. Tether tries again by itself.")
         XCTAssertEqual(ProxyStatus(.init(paused: .byYou), stats: ProxyStats(cantListen: true), hotspotOn: true, keptOut: true).title, "Paused", "a pause comes first")
     }
 
@@ -372,11 +372,11 @@ final class ProxyTests: XCTestCase {
         let keptOut = ProxyStatus(WireGuardSetup.Proxy(), stats: ProxyStats(open: 2), hotspotOn: true, keptOut: true)
         XCTAssertEqual(keptOut.label, "Kept out, no VPN")
         XCTAssertEqual(keptOut.title, "Kept out")
-        XCTAssertEqual(keptOut.detail(resets: "", period: ""), "No VPN is on, so nothing gets through. It works again when a VPN is on.")
+        XCTAssertEqual(keptOut.detail(resets: "", period: .thisMonth), "No VPN is on, so nothing gets through. It works again when a VPN is on.")
         XCTAssertEqual(keptOut.look, .keptOut(onlyFamily: nil))
         let oneFamily = ProxyStatus(WireGuardSetup.Proxy(), stats: ProxyStats(open: 2), hotspotOn: true, keptOut: true, onlyFamily: .ipv6)
         XCTAssertEqual(oneFamily.label, "Kept out, VPN for IPv6 only")
-        XCTAssertEqual(oneFamily.detail(resets: "", period: ""), "Your VPN carries only IPv6, so nothing gets through. It works again when it carries IPv4 too.")
+        XCTAssertEqual(oneFamily.detail(resets: "", period: .thisMonth), "Your VPN carries only IPv6, so nothing gets through. It works again when it carries IPv4 too.")
         XCTAssertFalse(keptOut.inUse)
         XCTAssertEqual(ProxyStatus(WireGuardSetup.Proxy(), stats: ProxyStats(), hotspotOn: false, keptOut: true).title, "Waiting for a device on the hotspot")
     }

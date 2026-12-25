@@ -65,8 +65,8 @@ struct DeviceView: View {
                 if let newConfig {
                     Section {
                         WarningLabel(newConfig == .nameNotAnswered
-                                        ? "Its config uses this iPhone's name, which isn't answering on the hotspot, so it can't connect."
-                                        : "Its config points at an old address of this iPhone, so it can't connect.")
+                                        ? String(localized: "Its config uses this iPhone's name, which isn't answering on the hotspot, so it can't connect.", bundle: Copy.bundle)
+                                        : String(localized: "Its config points at an old address of this iPhone, so it can't connect.", bundle: Copy.bundle))
                             .accessibilityIdentifier("device.oldAddress")
                         // Add a device for this entry: the new code takes its place, with its name, limit and use.
                         Button { givingNewConfig = true } label: {
@@ -117,14 +117,14 @@ struct DeviceView: View {
                     .animation(PaperMotion.change(reduceMotion: reduceMotion), value: rows)
                     // Only while it isn't connected (#73): connected says it all, and a paused one says why.
                     if status == .notConnected {
-                        LabeledContent { Text(model.lastConnected(of: peer.id)).foregroundStyle(Theme.secondary) } label: { DashLabel("Last connected") }
+                        LabeledContent { Text(model.lastConnected(of: peer.id)).foregroundStyle(Theme.secondary) } label: { DashLabel(String(localized: "Last connected", bundle: Copy.bundle)) }
                             .accessibilityElement(children: .combine)
                             .accessibilityIdentifier("device.lastConnected")
                     }
                 }
                 .paperRow()
                 PauseSection(paused: current.paused != nil, id: "device",
-                             footer: "Pause stops it from connecting for a while, or until you resume it.",
+                             footer: String(localized: "Pause stops it from connecting for a while, or until you resume it.", bundle: Copy.bundle),
                              pause: { model.pauseWireGuardDevice(peer.id, for: $0) },
                              resume: { model.resumeWireGuardDevice(peer.id) })
                 // Under Pause, so Pause and Resume stay in the same spot when it goes.
@@ -219,7 +219,7 @@ extension DeviceView {
                 .accessibilityIdentifier("device.lastMonth")
             DataLimitPicker(choice: limitChoice, questions: $limitQuestions, id: "device.limit")
         } header: {
-            PaperHeader(title: "Data through Tether")
+            PaperHeader(title: String(localized: "Data through Tether", bundle: Copy.bundle))
         } footer: {
             Text(current.limit == nil
                  ? "Counts data both ways. With a limit, Tether pauses \(current.name) when it reaches it, until the count resets on \(resets)."
@@ -245,7 +245,7 @@ extension DeviceView {
             if let handshake = model.wireGuardPeerStats[current.address]?.lastHandshake {
                 LabeledContent {
                     Text(Format.handshakeAge(handshake, now: model.clockNow)).foregroundStyle(Theme.secondary)
-                } label: { DashLabel("Last handshake") }
+                } label: { DashLabel(String(localized: "Last handshake", bundle: Copy.bundle)) }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("device.lastHandshake")
             }
@@ -256,7 +256,7 @@ extension DeviceView {
                 .accessibilityIdentifier("device.measureLink")
             }
         } header: {
-            PaperHeader(title: "Link to this iPhone")
+            PaperHeader(title: String(localized: "Link to this iPhone", bundle: Copy.bundle))
         } footer: {
             if let footer = link.footer(name: current.name) {
                 Text(footer)
@@ -275,8 +275,8 @@ struct OldAddressLabel: View {
     var reason = HotspotSession.NewConfig.oldAddress
 
     var body: some View {
-        WarningLabel(reason == .nameNotAnswered ? "Its config uses this iPhone's name, which isn't answering. \(Copy.giveNewConfig)."
-                     : "Its config points at an old address. \(Copy.giveNewConfig).", secondary: true)
+        WarningLabel(reason == .nameNotAnswered ? String(localized: "Its config uses this iPhone's name, which isn't answering. \(Copy.giveNewConfig).", bundle: Copy.bundle)
+                     : String(localized: "Its config points at an old address. \(Copy.giveNewConfig).", bundle: Copy.bundle), secondary: true)
     }
 }
 

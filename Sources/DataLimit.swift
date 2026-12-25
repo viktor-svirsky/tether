@@ -10,7 +10,7 @@ enum DataLimit {
     static let maxGB = 100_000.0
 
     static func label(_ limit: UInt64?) -> String {
-        limit.map(Format.bytes) ?? "None"
+        limit.map(Format.bytes) ?? String(localized: "None (data limit)", defaultValue: "None", bundle: Copy.bundle)
     }
 
     /// The smallest typed limit: less would pause the device at once (#165).
