@@ -867,6 +867,16 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertFalse(session.internetOverWiFi)
     }
 
+    /// What goes back for the hotspot is still known after a relaunch.
+    func testTheHotspotHostSurvivesSaving() throws {
+        var saved = WireGuardSetup.new()
+        _ = saved.addPeer(name: "Android", host: hotspot)
+        saved.pointPeers([saved.peers[0].address], at: "192.168.8.2")
+        let read = try JSONDecoder().decode(WireGuardSetup.self, from: JSONEncoder().encode(saved))
+        XCTAssertEqual(read.peers[0].host, "192.168.8.2")
+        XCTAssertEqual(read.peers[0].hotspotHost, hotspot)
+    }
+
     /// Its keys stay. Until it connects its screen shows the address to put in Endpoint.
     func testADeviceAddedOnTheHotspotIsToldItsAddressIsAnother() throws {
         names = FakeHostName()
