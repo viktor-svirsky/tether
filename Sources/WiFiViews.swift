@@ -124,6 +124,14 @@ struct WiFiAddressView: View {
     var body: some View {
         if let endpoint = model.wifiEndpoint {
             VStack(alignment: .leading, spacing: 4) {
+                if model.internetOverWiFi {
+                    Text("Internet is going out over this Wi-Fi, not cellular.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 8)
+                        .accessibilityIdentifier("wifi.internet")
+                }
                 Text("This iPhone's address")
                     .font(.subheadline)
                     .foregroundStyle(Theme.ink)

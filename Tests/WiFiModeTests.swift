@@ -24,6 +24,8 @@ final class WiFiModeTests: XCTestCase {
     private var dns = DNSChoice.Upstream.servers(["1.1.1.1", "1.0.0.1"])
     private var blockLocal = false
     private var vpn: String?
+    /// This iPhone's address the internet's route leaves from.
+    private var leavesFrom = "10.44.1.2"
     private var onlyThroughVPN = false
     private var now = Date(timeIntervalSince1970: 1_800_000_000)
     private var instant = ContinuousClock.now
@@ -45,7 +47,8 @@ final class WiFiModeTests: XCTestCase {
                                  lowBatteryStop: { [unowned self] in batteryLevel }, battery: { [unowned self] _ in battery },
                                  dns: { [unowned self] in dns }, blockLocal: { [unowned self] in blockLocal },
                                  now: { [unowned self] in now }, hostName: names, hadIPv6: { true }, knocker: knocker,
-                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn) }, onlyThroughVPN: { [unowned self] in onlyThroughVPN },
+                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn) }, internetLeaves: { [unowned self] in leavesFrom == $0 },
+                                 onlyThroughVPN: { [unowned self] in onlyThroughVPN },
                                  wifiNetworks: { [unowned self] in networks }, clock: { [unowned self] in instant })
     }
 
@@ -828,6 +831,40 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertEqual(session.wifiEndpoint, "192.168.8.2:51820")
         session.stopWiFi()
         XCTAssertNil(session.wifiEndpoint)
+    }
+
+    // MARK: Internet over the Wi-Fi
+
+    func testInternetGoingOutOverTheWiFiIsSaidWhileItDoes() throws {
+        leavesFrom = network.address
+        makeSession()
+        join()
+        session.watch()
+        XCTAssertFalse(session.internetOverWiFi, "not sharing")
+        try share()
+        XCTAssertTrue(session.internetOverWiFi, "at once")
+        XCTAssertTrue(session.sharing, "a notice only")
+        leavesFrom = "10.44.1.2" // back to cellular, and iOS says the network changed
+        session.checkVPN()
+        XCTAssertFalse(session.internetOverWiFi)
+        leavesFrom = network.address
+        session.watch()
+        XCTAssertTrue(session.internetOverWiFi)
+        session.stopWiFi()
+        XCTAssertFalse(session.internetOverWiFi)
+        try share()
+        XCTAssertTrue(session.internetOverWiFi)
+        leave()
+        XCTAssertFalse(session.internetOverWiFi)
+    }
+
+    func testNothingIsSaidOnTheHotspot() {
+        leavesFrom = hotspot
+        makeSession()
+        address = hotspot
+        session.watch()
+        XCTAssertTrue(session.sharing)
+        XCTAssertFalse(session.internetOverWiFi)
     }
 
     /// Its keys stay. Until it connects its screen shows the address to put in Endpoint.

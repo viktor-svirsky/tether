@@ -356,6 +356,11 @@ final class HotspotSession {
     private let internetVPN: () -> Interfaces.Reading
     /// The VPN the route to an address goes through, see `Interfaces.vpn(toward:)`.
     private let vpnToward: (String) -> String?
+    /// The internet's route leaves from this iPhone's address there, see `Interfaces.internetLeaves`.
+    private let internetLeaves: (String) -> Bool
+    /// Sharing on a Wi-Fi network while the iPhone's own internet goes out over it, so the devices'
+    /// does too, not over cellular. Read with `checkVPN` and when sharing starts or stops.
+    private(set) var internetOverWiFi = false { willSet { willChange() } }
     /// `checkVPN` ran once, so `vpnInterface` is a reading and not the nil it starts as.
     private var vpnRead = false
     /// Settings > Only share through a VPN, read each time, like the idle stop.
@@ -377,7 +382,7 @@ final class HotspotSession {
          resetDay: @escaping () -> ResetDay = { .default }, hostName: HostNamePublishing? = nil,
          hadIPv6: @escaping () -> Bool = { false }, cellular: @escaping @MainActor () -> String = { "" },
          radio: @escaping @MainActor () -> String? = { nil }, knocker: HotspotKnocker = NetworkKnocker(),
-         internetVPN: @escaping () -> Interfaces.Reading = { Interfaces.Reading() }, vpnToward: @escaping (String) -> String? = { _ in nil }, onlyThroughVPN: @escaping () -> Bool = { false },
+         internetVPN: @escaping () -> Interfaces.Reading = { Interfaces.Reading() }, vpnToward: @escaping (String) -> String? = { _ in nil }, internetLeaves: @escaping (String) -> Bool = { _ in false }, onlyThroughVPN: @escaping () -> Bool = { false },
          wifiNetworks: @escaping () -> [WiFiNetwork] = { [] }, clock: @escaping () -> ContinuousClock.Instant = { .now },
          log: @escaping @MainActor (String) -> Void = { _ in }) {
         self.devices = devices
@@ -402,6 +407,7 @@ final class HotspotSession {
         self.resetDay = resetDay
         self.internetVPN = internetVPN
         self.vpnToward = vpnToward
+        self.internetLeaves = internetLeaves
         self.onlyThroughVPN = onlyThroughVPN
         self.wifiNetworks = wifiNetworks
         self.clock = clock
@@ -475,7 +481,10 @@ final class HotspotSession {
     /// The hotspot interface exists only while Personal Hotspot is on. This starts WireGuard when
     /// it appears and stops it when it goes away or changes, so it never listens anywhere else.
     func syncWithHotspot() {
-        defer { followHostName() }
+        defer {
+            followHostName()
+            checkInternetRoute() // after a start, which this may have been
+        }
         checkWiFi() // before anything here can reconfigure a server on a Wi-Fi network
         checkSetup()
         if !server.running { followSchedules() } // before a start
@@ -564,6 +573,7 @@ final class HotspotSession {
         showProblem()
         followHostName() // now, not next round: after an idle stop iOS may suspend Tether first
         mode = .off // last: what's counted above must still see a Wi-Fi network's setup, with no proxy
+        checkInternetRoute()
     }
 
     // MARK: Sharing on a Wi-Fi network
@@ -1027,10 +1037,18 @@ final class HotspotSession {
         return setup
     }
 
+    private func checkInternetRoute() {
+        let over = if case let .wifi(network) = mode { internetLeaves(network.address) } else { false }
+        guard over != internetOverWiFi else { return }
+        log(over ? "the internet goes out over the Wi-Fi network, not cellular" : "the internet no longer goes out over a shared Wi-Fi network")
+        internetOverWiFi = over
+    }
+
     /// Reads whether the internet goes out through a VPN, and with Only share through a VPN on, lets
     /// the devices through or not by it. Each watcher round, and when iOS says the network changed.
     func checkVPN() {
         checkWiFi()
+        checkInternetRoute()
         vpnRead = true
         let reading = internetVPN()
         let vpn = reading.vpn

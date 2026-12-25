@@ -32379,6 +32379,119 @@
         }
       }
     },
+    "Internet is going out over this Wi-Fi, not cellular." : {
+      "comment" : "Sharing over Wi-Fi: the iPhone's own internet goes over that Wi-Fi, so the devices' does too.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمرّ الإنترنت عبر شبكة Wi-Fi هذه، لا عبر البيانات الخلوية."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ইন্টারনেট সেলুলার দিয়ে নয়, এই Wi-Fi দিয়ে যাচ্ছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Internet läuft über dieses WLAN, nicht über Mobilfunk."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet está saliendo por esta Wi-Fi, no por los datos móviles."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet passe par ce Wi-Fi, pas par le réseau cellulaire."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इंटरनेट मोबाइल डेटा से नहीं, इस वाई-फ़ाई से जा रहा है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet keluar lewat Wi-Fi ini, bukan seluler."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet passa da questo Wi-Fi, non dalla rete cellulare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネット通信はモバイル通信ではなく、このWi-Fiを経由しています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "인터넷이 셀룰러가 아니라 이 Wi-Fi를 통해 나가고 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet idzie przez tę sieć Wi‑Fi, nie przez sieć komórkową."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A internet está saindo por este Wi-Fi, não pela rede celular."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Интернет идёт через эту сеть Wi-Fi, а не через сотовую связь."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İnternet hücresel ağdan değil, bu Wi-Fi üzerinden çıkıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інтернет іде через цю мережу Wi-Fi, а не через стільниковий зв’язок."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet đang đi qua Wi-Fi này, không qua mạng di động."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上网流量正经由此无线局域网，而非蜂窝网络。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上網流量正經由這個 Wi-Fi，而不是行動網路。"
+          }
+        }
+      }
+    },
     "Is Tether Sharing?" : {
       "localizations" : {
         "ar" : {

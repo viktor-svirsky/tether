@@ -120,6 +120,7 @@ final class Model: ObservableObject {
     var wifiEnded: WiFiEnd? { session.wifiEnded }
     var wifiSkipsDNS: Bool { session.wifiSkipsDNS }
     var wifiEndpoint: String? { session.wifiEndpoint }
+    var internetOverWiFi: Bool { session.internetOverWiFi }
     func hotspotEndpoint(of peer: WireGuardSetup.Peer) -> String { session.hotspotEndpoint(of: peer) }
     var usualHotspotEndpoint: String { session.usualHotspotEndpoint }
     var onWiFi: Bool { if case .wifi = mode { true } else { false } }
@@ -536,7 +537,7 @@ final class Model: ObservableObject {
                        resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append), hadIPv6: addressKeeper.hadIPv6,
                        cellular: { "\(Interfaces.cellular(in: Interfaces.addresses())), \(cellular.dataLine())" },
                        radio: { radio.dataRadio },
-                       internetVPN: { [noIPv6Route = Interfaces.IPv6NoRouteWatch()] in Interfaces.reading(nat64: WireGuardServer.nat64Prefix, noIPv6Route: noIPv6Route) }, vpnToward: { Interfaces.vpn(toward: $0) },
+                       internetVPN: { [noIPv6Route = Interfaces.IPv6NoRouteWatch()] in Interfaces.reading(nat64: WireGuardServer.nat64Prefix, noIPv6Route: noIPv6Route) }, vpnToward: { Interfaces.vpn(toward: $0) }, internetLeaves: { Interfaces.internetLeaves(from: $0) },
                        onlyThroughVPN: { choices.onlyThroughVPN },
                        wifiNetworks: Interfaces.ipv4Networks,
                        log: Self.append)

@@ -287,6 +287,16 @@ enum Interfaces {
         return vpn(in: addresses, local: [address])
     }
 
+    /// The route to one of `internetProbes` leaves from `address`, this iPhone's on a Wi-Fi network:
+    /// the internet goes out over that Wi-Fi then. A VPN's route leaves from the tunnel's address.
+    static func internetLeaves(from address: String) -> Bool {
+        internetLeaves(from: address, route: route(toward:))
+    }
+
+    static func internetLeaves(from address: String, route: (String) -> Route) -> Bool {
+        internetProbes.contains { route($0) == .local(address) }
+    }
+
     /// A route nothing is known about counts against a VPN: guessing would let devices through.
     static func vpn(in interfaces: [String], routes: [Route]) -> String? {
         guard !routes.contains(.unknown) else { return nil }
