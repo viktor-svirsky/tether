@@ -107,7 +107,9 @@ def literals(source):
         if kind in ("string", "quote"):
             text, end = read_string(match.end(), token)
             typed = words[-1:] == ["="] and words[-2:-1] in (["LocalizedStringResource"], ["TypeDisplayRepresentation"])
-            found.append((line, text, [list(f) for f in stack] + [["", "title" if typed else label_of(words), -1, ""]]))
+            cases = stack and stack[-1][0] == "DisplayCases"  # `.case: "Name"`, not a ternary
+            mixed = "mixed" if not cases and beside_a_string(words, source[end:]) else ""
+            found.append((line, text, [list(f) for f in stack] + [["", "title" if typed else label_of(words), -1, mixed]]))
             words.append('""')
         elif kind == "other" and token in "([{":
             callee = callee_of(words) if token == "(" else ""
@@ -128,7 +130,7 @@ def literals(source):
                 stack[-1][2] += 1
                 stack[-1][1] = ""
             words = []
-        elif kind == "other" and token == ":" and words and stack and len(words) == 1:
+        elif kind == "other" and token == ":" and words and stack and len(words) == 1 and words[0] != ")":
             stack[-1][1] = words[0]
             words.append(":")
         elif kind in ("word", "other"):
@@ -136,6 +138,20 @@ def literals(source):
         line += source.count("\n", match.start(), end)
         i = end
     return found
+
+
+def beside_a_string(words, after):
+    """Whether a literal that follows `words` shares its argument with a String: a ternary's other
+    branch or a `??` that isn't a literal. Swift then picks the String initializer, and nothing is
+    looked up."""
+    if words[-2:] == ["?", "?"]:
+        return True
+    if words[-1:] == ["?"]:
+        other = re.match(r'\s*:\s*', after)
+        # A literal, or another ternary that starts with one.
+        return bool(other) and not re.match(r'(?:[^"(){},?]*\?\s*)?"', after[other.end():])
+    label = len(words) == 2 and re.fullmatch(r"[A-Za-z_]\w*", words[0])
+    return words[-1:] == [":"] and len(words) > 1 and not label and words[-2] != '""'
 
 
 def callee_of(words):
@@ -154,7 +170,7 @@ def callee_of(words):
 
 def label_of(words):
     """The argument's label, only at its start: a ternary's colon isn't one."""
-    return words[0] if len(words) == 2 and words[1] == ":" else ""
+    return words[0] if len(words) == 2 and words[1] == ":" and re.fullmatch(r"[A-Za-z_]\w*", words[0]) else ""
 
 
 def is_prose(text):
@@ -201,6 +217,8 @@ def problems(path, source, keys, phrases, allowed):
         if in_key_place:
             if not any(key_pattern(text).fullmatch(k) for k in keys):
                 yield line, text, "looks localized but isn't in the catalog (a String branch beside it?)"
+            elif calls[-1][3] == "mixed":
+                yield line, text, "has a String beside it, so it isn't looked up: use String(localized:bundle:)"
             continue
         yield line, text, "is never looked up: use String(localized:bundle:), or list it in " + ALLOW
 

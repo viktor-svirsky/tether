@@ -55,6 +55,13 @@ class Translations(unittest.TestCase):
     def test_a_missing_plural_form_is_reported(self):
         self.assertIn("few", " ".join(self.problems(**{"%lld pings": {"plural": {"one": "%lld", "many": "%lld", "other": "%lld"}}})))
 
+    def test_an_added_conversion_of_any_kind_is_reported(self):
+        for added in ["%2$s", "%f", "%.1f", "%i", "%x", "%c", "%5d", "%lf"]:
+            self.assertTrue(self.problems(**{"%@ at %@": f"%1$@ {added} %2$@"}), added)
+
+    def test_a_percent_sign_in_words_is_not_a_placeholder(self):
+        self.assertEqual(self.problems(Stop="100% стоп, 50 % de, %50"), [])
+
     def test_a_lost_or_changed_placeholder_is_reported(self):
         for bad in ["%1$@", "%1$@ %2$lld", "%@ %@"]:
             self.assertTrue(self.problems(**{"%@ at %@": bad}), bad)

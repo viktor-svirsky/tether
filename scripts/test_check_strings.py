@@ -48,6 +48,17 @@ class CheckStrings(unittest.TestCase):
         found = self.found('Text(on ? "Turn it off" : name)')
         self.assertIn("looks localized but isn't in the catalog", found[0])
 
+    def test_a_catalog_entry_doesnt_translate_a_string_expression(self):
+        for source in ['Text(on ? "Turn it off" : name)', 'Text(on ? name : "Turn it off")', 'Text(on ? "Turn it off"\n    : name)',
+                       'Text(on ? row.name() : "Turn it off")', 'Text(name ?? "Turn it off")', '.accessibilityLabel(on ? "Turn it off" : name)']:
+            found = self.found(source, "Turn it off")
+            self.assertEqual(len(found), 1, source)
+            self.assertIn("String beside it", found[0])
+        for source in ['Text(on ? "Turn it off" : "Turn it on")', 'Toggle(on ? "Turn it off" : "Turn it on", isOn: $on)',
+                       'Text(!on ? "Turn it off" : a == nil ? "Turn it on" : "Turn it off")',
+                       'let cases: [Kind: DisplayRepresentation] = [.off: "Turn it off", .on: "Turn it on"]']:
+            self.assertEqual(self.found(source, "Turn it off", "Turn it on"), [], source)
+
     def test_logs_and_identifiers_are_left_alone(self):
         source = 'Self.append("The server stopped")\nimage.accessibilityIdentifier("Main screen")\nUserDefaults.standard.set(1, forKey: "Data limit")'
         self.assertEqual(self.found(source), [])
