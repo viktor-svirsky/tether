@@ -1093,6 +1093,16 @@ final class HotspotSession {
                                    keptAlive: !running || keepAlive.sounding, blockedWithoutVPN: blockedWithoutVPN)
     }
 
+    /// After `stop`, which may do nothing, see `Model.stopNow`: where Tether stands, for Stop Tether's
+    /// answer.
+    func shortcutStop(_ stop: () -> Void) -> ShortcutReply.State {
+        let wifi = wifiApproval != nil
+        stop()
+        var state = shortcutState()
+        state.wifiStopped = wifi && wifiApproval == nil
+        return state
+    }
+
     /// Every saved device for List Tether Devices (#310), connected by the server's latest read,
     /// so a launch in the background for the action says it right too, and none while not sharing.
     /// Nil while the saved setup can't be read, before the first unlock after a restart, say.
@@ -1154,12 +1164,18 @@ final class HotspotSession {
     /// stopped with the hotspot on until Tether is opened or started again (`wake`). The sound stops,
     /// so iOS suspends Tether. Says whether it was sharing. Not while Tether is on screen, where
     /// nothing stops it but the hotspot, like the idle stop: opening it is what starts it again.
-    /// Except on a Wi-Fi network, which has no hotspot to turn off.
+    /// Except on a Wi-Fi network, which has no hotspot to turn off: there, on screen, it's Stop in
+    /// Tether, see `stopWiFi`.
     @discardableResult
     func stopNow() -> Bool {
         if sceneActive, !stopsOnScreen { ignoreStop() }
         guard !sceneActive || stopsOnScreen, idleStopped == nil else { return false }
         let was = running
+        if sceneActive {
+            log("Stop on a widget, in Control Center or in Shortcuts, with Tether on screen")
+            stopWiFi() // nothing stays stopped: the hotspot still starts by itself
+            return was
+        }
         log("stopped by you (widget, Control Center or Shortcuts), until Tether is opened or started")
         stop(IdleStopped(at: now(), after: idleStopAfter(), byYou: true))
         return was

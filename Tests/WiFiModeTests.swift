@@ -371,20 +371,71 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertEqual(session.wifiOffer?.network, network)
     }
 
-    /// A widget, Control Center or Shortcuts: on the hotspot nothing on screen stops it but the
-    /// hotspot, and here there's nothing to turn off.
-    func testAStopFromOutsideStopsOnScreenToo() throws {
+    /// A widget, Control Center or Shortcuts with Tether on screen. On the hotspot nothing there stops
+    /// it but the hotspot, and here there's nothing to turn off: it ends as Stop in Tether does, so the
+    /// hotspot still starts by itself.
+    func testAStopFromOutsideOnScreenEndsAsStopInTetherDoes() throws {
         makeSession()
+        var events: [StatsEvent] = []
+        session.onStats = { event, _ in events.append(event) }
         try share()
         XCTAssertTrue(session.stopNow())
-        XCTAssertEqual(session.mode, .off)
-        XCTAssertFalse(server.running)
-        XCTAssertFalse(sound.playing)
+        assertEnded(nil)
+        XCTAssertNil(session.idleStopped)
         XCTAssertFalse(session.stopIgnored)
+        XCTAssertTrue(events.contains(.stopped(.byYou)))
+        session.watch()
+        XCTAssertEqual(server.starts.count, 1, "starting again doesn't approve")
+        XCTAssertEqual(session.wifiOffer?.network, network)
+        address = hotspot // a device joins the hotspot, with Tether still in front
+        session.watch()
+        XCTAssertEqual(session.mode, .hotspot)
+        XCTAssertEqual(server.starts.count, 2)
+    }
+
+    /// From the background it stays stopped, and the approval is gone: opening Tether doesn't bring
+    /// Wi-Fi sharing back.
+    func testAStopFromOutsideInTheBackgroundNeverLetsWiFiSharingResume() throws {
+        makeSession()
+        try share()
+        session.leftScreen()
+        XCTAssertTrue(session.stopNow())
         XCTAssertEqual(session.idleStopped?.byYou, true)
+        XCTAssertFalse(sound.playing)
+        assertEnded(nil)
+        join()
+        session.watch()
+        session.cameOnScreen()
+        join()
         session.watch()
         session.wake(byYou: true)
-        XCTAssertEqual(server.starts.count, 1, "starting again doesn't approve")
+        XCTAssertNil(session.idleStopped)
+        XCTAssertEqual(server.starts.count, 1)
+        assertEnded(nil)
+        XCTAssertEqual(session.wifiOffer?.network, network)
+    }
+
+    /// Stop Tether answers that it stopped, on screen too, where no stopped state says so.
+    func testStopTetherSaysWiFiSharingStopped() throws {
+        makeSession()
+        try share()
+        let onScreen = session.shortcutStop { session.stopNow() }
+        XCTAssertTrue(onScreen.stopped)
+        XCTAssertEqual(ShortcutReply.stop(onScreen), "Wi-Fi sharing stopped")
+        try share()
+        session.leftScreen()
+        let away = session.shortcutStop { session.stopNow() }
+        XCTAssertTrue(away.stopped)
+        XCTAssertEqual(ShortcutReply.stop(away), "Tether is stopped. Open it, or run Start Tether, to share again.")
+    }
+
+    func testStopTetherWithTetherOpenOnTheHotspotStillSaysItDidNothing() {
+        makeSession()
+        address = hotspot
+        session.watch()
+        let state = session.shortcutStop { session.stopNow() }
+        XCTAssertFalse(state.stopped)
+        XCTAssertEqual(ShortcutReply.stop(state), Copy.stopIgnored)
     }
 
     func testTheIdleStopEndsTheApprovalAndASavedProxyDoesNotHoldItOff() throws {

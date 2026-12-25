@@ -731,6 +731,11 @@ final class Model: ObservableObject {
         return session.stopNow()
     }
 
+    /// See `HotspotSession.shortcutStop`.
+    func shortcutStop() -> ShortcutReply.State {
+        session.shortcutStop { stopNow() }
+    }
+
     /// Gives the widgets, the Control Center button and the Live Activity where Tether stands, through
     /// the app group, and asks iOS to redraw them only when it changed, for the battery. Each watcher
     /// round. When, `WidgetPublisher` decides.

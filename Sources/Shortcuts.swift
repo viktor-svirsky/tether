@@ -32,12 +32,11 @@ struct StopTetherIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
         let model = Model.shared
         // No syncWithHotspot first: on a cold launch it would start sharing.
-        model.stopNow()
+        let state = model.shortcutStop()
         // Before returning, since iOS suspends Tether then: the Live Activity's end, the widgets and
         // the Control Center button, and the alarm for iOS closing Tether.
         await model.publishWidgets(after: nil)
-        let state = model.shortcutState()
-        return .result(value: state.idleStopped, dialog: "\(ShortcutReply.stop(state))")
+        return .result(value: state.stopped, dialog: "\(ShortcutReply.stop(state))")
     }
 }
 
