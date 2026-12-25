@@ -96,15 +96,40 @@ jobs:
           command -v psql || { sudo apt-get update && sudo apt-get install -y postgresql-client; }
           sh tests/run.sh
 
+  # The Go job takes some 16 minutes, so a branch whose Go server, and what builds and tests it, is
+  # main's own goes without. main, the release branches and the weekly run always run it.
+  go-changed:
+    name: Go changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: look
+        run: |
+          run=true
+          # A fetch that fails leaves the tests running.
+          if [[ $GITHUB_EVENT_NAME != schedule && ! $GITHUB_REF =~ ^refs/heads/(main|release-.+)$ ]] &&
+            git fetch --quiet --depth=1 origin main &&
+            git diff --quiet FETCH_HEAD HEAD -- WireGuard scripts/build-wireguard.sh .github; then
+            run=false
+          fi
+          echo "Run the Go server's tests: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   # The Go server's tests and the app's build and tests run as two jobs at once (#146).
   go:
     name: Go server
-    needs: passed-before
+    needs: [passed-before, go-changed]
     # A branch of this repo already runs on push, so its pull request doesn't run it a second time.
     # !cancelled(), so a pull request or the weekly run, which skip passed-before, still get here,
     # while a newer push still cancels it.
     if: >-
-      !cancelled() && needs.passed-before.outputs.passed != 'true' &&
+      !cancelled() && needs.passed-before.outputs.passed != 'true' && needs.go-changed.outputs.run != 'false' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: macos-26
     permissions:
