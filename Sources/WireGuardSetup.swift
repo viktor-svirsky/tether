@@ -156,9 +156,12 @@ struct WireGuardSetup: Codable, Equatable {
         /// version can't read has no days, and never holds.
         init(from decoder: Decoder) throws {
             let container = try? decoder.container(keyedBy: CodingKeys.self)
-            days = (try? container?.decode(Set<Int>.self, forKey: .days)) ?? []
-            start = (try? container?.decode(Int.self, forKey: .start)) ?? 0
-            end = (try? container?.decode(Int.self, forKey: .end)) ?? 0
+            let from = try? container?.decode(Int.self, forKey: .start)
+            let to = try? container?.decode(Int.self, forKey: .end)
+            // With either time unread there's no schedule, not one from or to midnight.
+            days = from == nil || to == nil ? [] : (try? container?.decode(Set<Int>.self, forKey: .days)) ?? []
+            start = from ?? 0
+            end = to ?? 0
         }
     }
 

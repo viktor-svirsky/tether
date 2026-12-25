@@ -594,6 +594,15 @@ final class ScheduleTests: XCTestCase {
         TetherBackup(setup: setup, settings: nil, made: made, app: "1.18.0 (900)")
     }
 
+    func testAScheduleMissingATimeIsNoneRatherThanMidnight() throws {
+        for saved in [#"{"days":[1,2,3],"end":420}"#, #"{"days":[1,2,3],"start":1320}"#, #"{"days":[1,2,3],"start":"22:00","end":420}"#] {
+            let read = try JSONDecoder().decode(Schedule.self, from: Data(saved.utf8))
+            XCTAssertNil(read.window(at: at(23, 0), calendar: calendar), saved)
+            XCTAssertNil(read.window(at: at(0, 30), calendar: calendar), saved)
+            XCTAssertTrue(read.days.isEmpty, "a backup keeps none: \(saved)")
+        }
+    }
+
     func testABackupCarriesTheScheduleButNotWhatItApplied() throws {
         var setup = WireGuardSetup.new()
         let ipad = try XCTUnwrap(setup.addPeer(name: "iPad"))
