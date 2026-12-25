@@ -1,6 +1,6 @@
 import Foundation
 
-/// The rows waiting to be sent (#431): one JSON file, `Stats/stats-queue.json` in Application Support,
+/// The rows waiting to be sent (#431): one JSON file, `Stats/stats-queue-2.json` in Application Support,
 /// readable after the first unlock so a background round can add to it, and left out of backups. At most 200 rows or 256 KB,
 /// the oldest dropped first, and rows older than 14 days are dropped unsent.
 struct StatsQueue {
@@ -14,15 +14,22 @@ struct StatsQueue {
 
     /// The file, in a folder of its own in Application Support, so the folder can be left out of
     /// backups along with it.
-    static var defaultURL: URL {
-        support.appendingPathComponent("Stats", isDirectory: true).appendingPathComponent("stats-queue.json")
+    static var defaultURL: URL { fileURL(in: support) }
+
+    static func fileURL(in support: URL) -> URL {
+        support.appendingPathComponent("Stats", isDirectory: true).appendingPathComponent("stats-queue-2.json")
     }
 
-    /// Where test builds of this branch kept the file, in Application Support itself, before it had a
-    /// folder: the app deletes it.
-    static var oldURL: URL { support.appendingPathComponent("stats-queue.json") }
+    /// Earlier files, which the app deletes unread: test builds kept one in Application Support
+    /// itself, and the one in `Stats` could hold reports of an app Tether ran inside, such as
+    /// LiveContainer, which its rows don't say.
+    static func deleteEarlier(in support: URL = support) {
+        for name in ["stats-queue.json", "Stats/stats-queue.json"] {
+            try? FileManager.default.removeItem(at: support.appendingPathComponent(name))
+        }
+    }
 
-    private static var support: URL {
+    static var support: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     }
 

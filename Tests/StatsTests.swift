@@ -102,6 +102,47 @@ final class StatsTests: XCTestCase {
         }
     }
 
+    /// Run inside another app, such as LiveContainer, MetricKit reports on that app (#431).
+    func testOnlyTethersOwnReportsAreKept() {
+        let app = "com.vsvirskyi.phoneshare.AB12CD34EF"
+        XCTAssertTrue(Stats.reportsOn(app, app: app))
+        XCTAssertTrue(Stats.reportsOn(app + ".widgets", app: app))
+        XCTAssertFalse(Stats.reportsOn("com.kdt.livecontainer.AB12CD34EF", app: app))
+        XCTAssertFalse(Stats.reportsOn(app + "2", app: app))
+        // Not known to be Tether's: not sent.
+        XCTAssertFalse(Stats.reportsOn("", app: app))
+        XCTAssertFalse(Stats.reportsOn(app, app: nil))
+        XCTAssertFalse(Stats.reportsOn(".widgets", app: ""))
+    }
+
+    /// A host such as LiveContainer loads Tether from its own folders, and may pass its own identifier
+    /// off as Tether's: only an app iOS installed sends reports.
+    func testAnAppRunFromAHostsFoldersSendsNoReports() {
+        let installed = "/private/var/containers/Bundle/Application/E63EEE1D-D380-4EB6-8C51-DE6BEC0EDF2A/Tether.app"
+        let simulator = "/Users/a/Library/Developer/CoreSimulator/Devices/1/data/Containers/Bundle/Application/2/Tether.app"
+        XCTAssertTrue(Stats.isInstalled(at: installed))
+        XCTAssertTrue(Stats.isInstalled(at: simulator))
+        for hosted in ["/private/var/mobile/Containers/Data/Application/1/Documents/Applications/Tether.app",
+                       "/private/var/mobile/Containers/Shared/AppGroup/1/LiveContainer/Applications/Tether.app", ""] {
+            XCTAssertFalse(Stats.isInstalled(at: hosted), hosted)
+        }
+    }
+
+    /// What an earlier version queued may be another app's report, and a row doesn't say whose: none of it is read.
+    func testAQueueFromBeforeTheFilterIsDeletedNotSent() throws {
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: support) }
+        try FileManager.default.createDirectory(at: support.appendingPathComponent("Stats"), withIntermediateDirectories: true)
+        let earlier = ["stats-queue.json", "Stats/stats-queue.json"].map { support.appendingPathComponent($0) }
+        let current = StatsQueue.fileURL(in: support)
+        for url in earlier + [current] { try Data("{}".utf8).write(to: url) }
+
+        StatsQueue.deleteEarlier(in: support)
+
+        XCTAssertEqual(earlier.map { FileManager.default.fileExists(atPath: $0.path) }, [false, false])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: current.path))
+    }
+
     func testARowFromAVersionOrIOSTheServerDoesntTakeIsntMade() {
         XCTAssertNil(StatsDiagnostic(Self.input(version: "1.15 (66)")))
         XCTAssertNil(StatsDiagnostic(Self.input(os: "iPhone OS 17.0")))
