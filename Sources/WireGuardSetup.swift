@@ -42,8 +42,13 @@ struct WireGuardSetup: Codable, Equatable {
         /// Its data limit per month in bytes, both ways, see `DataLimit`. Nil for none. A release
         /// before it, installed over this one, drops it.
         var limit: UInt64?
+        /// When it pauses itself (#347), nil for never. A release before it, installed over this one,
+        /// drops it, and `applied` too.
+        var schedule: Schedule?
+        /// The window of `schedule` it has followed, see `Scheduled.applySchedule`. Nil outside one.
+        var applied: Applied?
 
-        private enum SavedKeys: String, CodingKey { case id, name, privateKey, publicKey, address, host, paused, limit }
+        private enum SavedKeys: String, CodingKey { case id, name, privateKey, publicKey, address, host, paused, limit, schedule, applied }
 
         func encode(to encoder: Encoder) throws {
             try encode(to: encoder, privateKey: Data())
@@ -60,6 +65,8 @@ struct WireGuardSetup: Codable, Equatable {
             try container.encodeIfPresent(host, forKey: .host)
             try container.encodeIfPresent(paused, forKey: .paused)
             try container.encodeIfPresent(limit, forKey: .limit)
+            try container.encodeIfPresent(schedule, forKey: .schedule)
+            try container.encodeIfPresent(applied, forKey: .applied)
         }
     }
 
@@ -103,6 +110,80 @@ struct WireGuardSetup: Codable, Equatable {
                 try container.encode("until", forKey: .why)
                 try container.encode(end.timeIntervalSince1970, forKey: .at)
             }
+        }
+    }
+
+    /// When a device or the proxy pauses itself (#347): a window that starts on each of `days`, from
+    /// `start` to `end`, in the iPhone's time zone. One whose end is before its start runs past
+    /// midnight. A scheduled pause is `.until` the window's end, which everything that reads a pause
+    /// knows already.
+    struct Schedule: Codable, Hashable {
+        /// The `Calendar` weekdays a window starts on, 1 for Sunday to 7.
+        var days: Set<Int>
+        /// Minutes after midnight.
+        var start: Int
+        var end: Int
+
+        init(days: Set<Int>, start: Int, end: Int) {
+            self.days = days
+            self.start = start
+            self.end = end
+        }
+
+        /// Some days, and two different times of day.
+        var isValid: Bool {
+            !days.isEmpty && days.isSubset(of: 1...7) && (0..<24 * 60).contains(start) && (0..<24 * 60).contains(end) && start != end
+        }
+
+        /// The window that holds at `date`, from its start to just before its end, nil outside every
+        /// one. A time the clock skips moves forward, and one it has twice is the first.
+        func window(at date: Date, calendar: Calendar) -> DateInterval? {
+            guard isValid else { return nil }
+            // The one that started yesterday may run past midnight into today.
+            for offset in [-1, 0] {
+                guard let day = calendar.date(byAdding: .day, value: offset, to: date),
+                      days.contains(calendar.component(.weekday, from: day)),
+                      let endDay = end > start ? day : calendar.date(byAdding: .day, value: 1, to: day),
+                      let from = calendar.date(bySettingHour: start / 60, minute: start % 60, second: 0, of: day),
+                      let to = calendar.date(bySettingHour: end / 60, minute: end % 60, second: 0, of: endDay),
+                      from <= date, date < to else { continue }
+                return DateInterval(start: from, end: to)
+            }
+            return nil
+        }
+
+        /// Whatever was saved, so a newer version's shape never makes the setup unreadable: one this
+        /// version can't read has no days, and never holds.
+        init(from decoder: Decoder) throws {
+            let container = try? decoder.container(keyedBy: CodingKeys.self)
+            days = (try? container?.decode(Set<Int>.self, forKey: .days)) ?? []
+            start = (try? container?.decode(Int.self, forKey: .start)) ?? 0
+            end = (try? container?.decode(Int.self, forKey: .end)) ?? 0
+        }
+    }
+
+    /// What a schedule has done in the window it holds in, saved with the pause.
+    struct Applied: Codable, Hashable {
+        /// The window's end.
+        var end: Date
+        /// The `.until(end)` it's paused with is the schedule's, to lift with it. False once the person
+        /// pauses or resumes it, and when it was already paused for longer.
+        var owns: Bool
+        /// The end of the person's own timed pause that the window made longer.
+        var manual: Date?
+
+        init(end: Date, owns: Bool, manual: Date? = nil) {
+            self.end = end
+            self.owns = owns
+            self.manual = manual
+        }
+
+        /// As lenient as `Schedule`: unreadable, it's a window long over that owns nothing.
+        init(from decoder: Decoder) throws {
+            let container = try? decoder.container(keyedBy: CodingKeys.self)
+            end = (try? container?.decode(Date.self, forKey: .end)) ?? .distantPast
+            owns = (try? container?.decode(Bool.self, forKey: .owns)) ?? false
+            manual = try? container?.decode(Date.self, forKey: .manual)
         }
     }
 
@@ -171,6 +252,8 @@ struct WireGuardSetup: Codable, Equatable {
         var on = true
         var paused: Pause?
         var limit: UInt64?
+        var schedule: Schedule?
+        var applied: Applied?
     }
 
     var serverPrivateKey: Data
@@ -263,6 +346,8 @@ struct WireGuardSetup: Codable, Equatable {
             peer.name = old.name
             peer.limit = old.limit
             peer.paused = old.paused
+            peer.schedule = old.schedule
+            peer.applied = old.applied
             peers[i] = peer
         } else {
             peer.name = freeName("Device")
@@ -288,11 +373,47 @@ struct WireGuardSetup: Codable, Equatable {
         peers.removeAll { $0.id == id }
     }
 
-    /// Pauses the device or the proxy, or resumes it with nil, see `Peer.paused`.
+    /// Pauses the device or the proxy, or resumes it with nil, see `Peer.paused`: by the person, so
+    /// its schedule no longer has a pause of its own to lift, see `Applied.owns`.
     mutating func pausePeer(_ id: Peer.ID, _ pause: Pause?) {
+        setPause(id, pause)
+        if proxy?.id == id { proxy?.applied?.owns = false }
+        if let i = peers.firstIndex(where: { $0.id == id }) { peers[i].applied?.owns = false }
+    }
+
+    /// The pause alone, for what comes and goes by itself, see `HotspotSession.checkLimits`.
+    mutating func setPause(_ id: Peer.ID, _ pause: Pause?) {
         if proxy?.id == id { proxy?.paused = pause }
         guard let i = peers.firstIndex(where: { $0.id == id }) else { return }
         peers[i].paused = pause
+    }
+
+    /// When the device or the proxy pauses itself, or nil for never, see `Peer.schedule`. What the
+    /// old one paused is lifted by `dropSchedules`.
+    mutating func setSchedule(_ id: Peer.ID, _ schedule: Schedule?) {
+        if proxy?.id == id { proxy?.schedule = schedule }
+        guard let i = peers.firstIndex(where: { $0.id == id }) else { return }
+        peers[i].schedule = schedule
+    }
+
+    /// Lets go of each window that's over or that its schedule no longer has.
+    mutating func dropSchedules(at now: Date, calendar: Calendar) {
+        for i in peers.indices { peers[i].dropSchedule(at: now, calendar: calendar) }
+        proxy?.dropSchedule(at: now, calendar: calendar)
+    }
+
+    /// Follows each window that holds at `now` and isn't followed yet. True when that paused any.
+    mutating func applySchedules(at now: Date, calendar: Calendar) -> Bool {
+        var paused = false
+        for i in peers.indices { paused = peers[i].applySchedule(at: now, calendar: calendar) || paused }
+        return proxy?.applySchedule(at: now, calendar: calendar) == true || paused
+    }
+
+    /// Pauses whatever a window holds for that isn't saved as followed: what the server gets, so
+    /// nothing gets through before that pause is saved, or while it can't be.
+    mutating func holdSchedules(at now: Date, calendar: Calendar) {
+        for i in peers.indices { peers[i].holdSchedule(at: now, calendar: calendar) }
+        proxy?.holdSchedule(at: now, calendar: calendar)
     }
 
     /// Its data limit per month in bytes, or nil for none, see `Peer.limit`. The proxy's too.
@@ -320,8 +441,14 @@ struct WireGuardSetup: Codable, Equatable {
             return
         }
         var next = proxy ?? Proxy()
+        // Turned on anew, a window of its schedule that holds pauses it again (#347). Already on,
+        // this is a resume.
+        if proxy?.on != true { next.applied = nil }
         next.on = true
-        if next.paused?.byPerson == true { next.paused = nil }
+        if next.paused?.byPerson == true {
+            next.paused = nil
+            next.applied?.owns = false
+        }
         proxy = next
     }
 
@@ -391,6 +518,50 @@ struct WireGuardSetup: Codable, Equatable {
             tunnel = "Tether-" + joined.dropLast(number.count).prefix(room) + number
         }
         return tunnel + ".conf"
+    }
+}
+
+/// A device or the proxy, as its schedule pauses it (#347).
+protocol Scheduled {
+    var paused: WireGuardSetup.Pause? { get set }
+    var schedule: WireGuardSetup.Schedule? { get }
+    var applied: WireGuardSetup.Applied? { get set }
+}
+
+extension WireGuardSetup.Peer: Scheduled {}
+extension WireGuardSetup.Proxy: Scheduled {}
+
+extension Scheduled {
+    /// Lets go of the followed window once it's over, or isn't one the schedule has any more. A pause
+    /// that's still the schedule's goes with it, back to the person's own timed pause while that lasts.
+    mutating func dropSchedule(at now: Date, calendar: Calendar) {
+        guard let applied, schedule?.window(at: now, calendar: calendar)?.end != applied.end else { return }
+        if applied.owns, paused == .until(applied.end) {
+            paused = applied.manual.flatMap { $0 > now ? .until($0) : nil }
+        }
+        self.applied = nil
+    }
+
+    /// Pauses it for the window that holds at `now`, once: a resume in it holds until the next one.
+    /// A pause until resumed, at the limit, or to the window's end or later stays as it is. True when
+    /// it paused.
+    mutating func applySchedule(at now: Date, calendar: Calendar) -> Bool {
+        guard applied == nil, let end = schedule?.window(at: now, calendar: calendar)?.end else { return false }
+        var new = WireGuardSetup.Applied(end: end, owns: false)
+        switch paused {
+        case nil: new.owns = true
+        case .until(let own)? where own < end: (new.owns, new.manual) = (true, own)
+        default: break
+        }
+        if new.owns { paused = .until(end) }
+        applied = new
+        return new.owns
+    }
+
+    /// See `WireGuardSetup.holdSchedules`.
+    mutating func holdSchedule(at now: Date, calendar: Calendar) {
+        guard paused == nil, let end = schedule?.window(at: now, calendar: calendar)?.end, end != applied?.end else { return }
+        paused = .until(end)
     }
 }
 
@@ -619,6 +790,12 @@ final class WireGuardDevices {
     func point(_ addresses: Set<String>, at host: String) -> Bool {
         guard setup.peers.contains(where: { addresses.contains($0.address) && $0.host != host }) else { return false }
         return change { $0.pointPeers(addresses, at: host) }
+    }
+
+    /// The pauses and schedules as `next` has them. False when it couldn't be saved, and then
+    /// nothing changes.
+    func update(_ next: WireGuardSetup) -> Bool {
+        change { $0 = next }
     }
 
     /// False when the change couldn't be saved, and then nothing changes.

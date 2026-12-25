@@ -127,6 +127,7 @@ struct DeviceView: View {
                              footer: String(localized: "Pause stops it from connecting for a while, or until you resume it.", bundle: Copy.bundle),
                              pause: { model.pauseWireGuardDevice(peer.id, for: $0) },
                              resume: { model.resumeWireGuardDevice(peer.id) })
+                ScheduleSection(model: model, schedule: current.schedule, id: "device") { model.setSchedule(peer.id, $0) }
                 // Under Pause, so Pause and Resume stay in the same spot when it goes.
                 DeviceSpeedSection(history: model.deviceSpeed.history, shown: status == .connected, covered: givingNewConfig, identifier: "device.speedHistory")
                 usageSection

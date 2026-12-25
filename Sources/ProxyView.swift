@@ -84,6 +84,7 @@ struct ProxyView: View {
             PauseSection(paused: proxy.paused != nil, id: "proxy", footer: Copy.proxyPauseFooter,
                          pause: { model.pauseWireGuardDevice(proxy.id, for: $0) },
                          resume: { model.resumeWireGuardDevice(proxy.id) })
+            ScheduleSection(model: model, schedule: proxy.schedule, id: "proxy") { model.setSchedule(proxy.id, $0) }
             DeviceSpeedSection(history: model.deviceSpeed.history, shown: model.proxyOn && status.letsThrough, identifier: "proxy.speedHistory")
             usageSection
             UsageDaysSection(days: model.usageDays(of: proxy.id), identifier: "proxy.days")

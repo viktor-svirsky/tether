@@ -58,6 +58,8 @@ enum Copy {
 
     /// The label for a device's or the proxy's monthly cap (M4).
     static var dataLimit: String { String(localized: "Data limit", bundle: bundle) }
+    /// A device's or the proxy's repeating pause (#347): its row and sheet.
+    static var scheduleTitle: String { String(localized: "Schedule", bundle: bundle) }
     /// The proxy while no connection is open on it (M4).
     static var notInUse: String { String(localized: "Not in use", bundle: bundle) }
     /// The proxy's screen, under Pause (M4).

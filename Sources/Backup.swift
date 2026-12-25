@@ -30,6 +30,7 @@ struct TetherBackup: Codable, Equatable {
         var host: String?
         var pause: WireGuardSetup.Pause?
         var limit: UInt64?
+        var schedule: WireGuardSetup.Schedule?
     }
 
     struct Proxy: Codable, Equatable {
@@ -37,6 +38,7 @@ struct TetherBackup: Codable, Equatable {
         var on: Bool
         var pause: WireGuardSetup.Pause?
         var limit: UInt64?
+        var schedule: WireGuardSetup.Schedule?
     }
 
     /// The choices in Settings, each saved back under its own key. A missing one is left alone.
@@ -58,9 +60,10 @@ struct TetherBackup: Codable, Equatable {
         self.app = app
         serverPrivateKey = setup.serverPrivateKey
         devices = setup.peers.map {
-            Device(id: $0.id, name: $0.name, publicKey: $0.publicKey, address: $0.address, host: $0.host, pause: $0.paused, limit: $0.limit)
+            Device(id: $0.id, name: $0.name, publicKey: $0.publicKey, address: $0.address, host: $0.host,
+                   pause: $0.pauseWithoutSchedule(at: made), limit: $0.limit, schedule: $0.schedule)
         }
-        proxy = setup.proxy.map { Proxy(id: $0.id, on: $0.on, pause: $0.paused, limit: $0.limit) }
+        proxy = setup.proxy.map { Proxy(id: $0.id, on: $0.on, pause: $0.pauseWithoutSchedule(at: made), limit: $0.limit, schedule: $0.schedule) }
         self.settings = settings
     }
 
@@ -77,6 +80,11 @@ struct TetherBackup: Codable, Equatable {
         var ids = Set(proxy.map { [$0.id] } ?? [])
         var used = Set<String>()
         var keys = Set<Data>()
+        func checked(_ schedule: WireGuardSetup.Schedule?) throws -> WireGuardSetup.Schedule? {
+            guard let schedule, !schedule.days.isEmpty else { return nil }
+            guard schedule.isValid else { throw Backup.Failure.unreadable }
+            return schedule
+        }
         let peers = try devices.map { device in
             guard device.publicKey.count == 32, device.publicKey != serverPublicKey,
                   addresses.contains(device.address),
@@ -86,10 +94,11 @@ struct TetherBackup: Codable, Equatable {
             let printable = String(String.UnicodeScalarView(device.name.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
             let name = DeviceName.saved(printable)
             return WireGuardSetup.Peer(id: device.id, name: name.isEmpty ? "Device" : name, publicKey: device.publicKey,
-                                       address: device.address, host: device.host, paused: device.pause, limit: device.limit)
+                                       address: device.address, host: device.host, paused: device.pause, limit: device.limit,
+                                       schedule: try checked(device.schedule))
         }
         return WireGuardSetup(serverPrivateKey: serverPrivateKey, peers: peers,
-                              proxy: proxy.map { WireGuardSetup.Proxy(id: $0.id, on: $0.on, paused: $0.pause, limit: $0.limit) })
+                              proxy: try proxy.map { WireGuardSetup.Proxy(id: $0.id, on: $0.on, paused: $0.pause, limit: $0.limit, schedule: try checked($0.schedule)) })
     }
 
     /// A device here, or the proxy, that can't connect after a restore, and why (#388). The restore
@@ -141,6 +150,15 @@ struct TetherBackup: Codable, Equatable {
         // See `HotspotSession.restoreWireGuard`: the proxy here takes the backup's on, or goes off.
         if here.proxy?.on == true, proxy?.on != true { cut.append(CutOff(name: ProxyStatus.name, publicKey: nil, reason: .proxyOff)) }
         return cut
+    }
+}
+
+private extension Scheduled {
+    /// Its pause as a backup made at `made` keeps it (#347): the schedule's own stays behind, as the
+    /// restored schedule makes it again, leaving the person's timed pause that it made longer.
+    func pauseWithoutSchedule(at made: Date) -> WireGuardSetup.Pause? {
+        guard let applied, applied.owns, paused == .until(applied.end) else { return paused }
+        return applied.manual.flatMap { $0 > made ? .until($0) : nil }
     }
 }
 
