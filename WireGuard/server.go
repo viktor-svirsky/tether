@@ -270,6 +270,9 @@ type arrival struct {
 	taken  bool       // a forwardTCP is making it
 }
 
+// dohDialKey marks the context of a DoH connection's dial.
+type dohDialKey struct{}
+
 // Start listens for WireGuard on port at each of hosts, with the server's private key. An address
 // that can't be listened on fails it, and so does a failed first read of the iPhone's own
 // addresses. Peers come from SetPeers.
@@ -322,10 +325,12 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 	}
 	s.wifi = wifi
 	if wifi != nil {
-		// Checked again on the address a name turned out to have, a DoH server's say.
-		dialer.Control = func(_, address string, _ syscall.RawConn) error {
+		// Checked again on the address a name turned out to have, a DoH server's say. Nothing has
+		// checked that one against Block, which is what knows the Wi-Fi's IPv6 network. The other
+		// dials were checked before, and a DNS server the user chose may be on a local network.
+		dialer.ControlContext = func(ctx context.Context, _, address string, _ syscall.RawConn) error {
 			to, err := netip.ParseAddrPort(address)
-			if err != nil || s.barred(to.Addr()) {
+			if err != nil || s.barred(to.Addr()) || ctx.Value(dohDialKey{}) != nil && s.blocks(to.Addr()) {
 				return errOnWiFi
 			}
 			return nil
@@ -347,6 +352,7 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 	// A lookup's DoH dial is held like its other sockets, so a pause waits for it too, see holdDial.
 	// Through s.dial, which is dialer.DialContext but for tests.
 	dohDial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		ctx = context.WithValue(ctx, dohDialKey{}, true)
 		return holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dial(ctx, network, address) })
 	}
 	s.dohClient, s.dohSpare, s.lookupTimeout = newDoHClient(dohDial), newDoHSpare(dohDial), lookupTimeout

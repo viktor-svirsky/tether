@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
+	"net/http"
 	"net/netip"
 	"strings"
 	"sync"
@@ -608,5 +610,51 @@ func TestPastItsPermissionNoNAT64FallbackIsSent(t *testing.T) {
 		if n := sends.Load(); n != 1 {
 			t.Errorf("%s: %d sends, want only the one made while permitted", what, n)
 		}
+	}
+}
+
+// A DoH server's name can lead anywhere, the Wi-Fi's IPv6 network included, which the permission's
+// IPv4 prefix doesn't name.
+func TestADoHServerOnALocalNetworkIsNotDialed(t *testing.T) {
+	k := &awakeClock{}
+	wifi, err := newWiFiPolicy(interfaceIndex(t, "lo0"), netip.MustParsePrefix("192.168.8.0/24"), wifiLasts, k.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, onLink, _ := net.ParseCIDR("2001:db8:77::1/64")
+	onLink.IP = net.ParseIP("2001:db8:77::1")
+	priv, _ := keyPair(t)
+	s, err := start([]netip.Addr{loopback}, 0, priv, func() ([]net.Addr, error) { return []net.Addr{onLink}, nil }, time.Now, afterFunc, wifi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	refused := func(dial func(context.Context, string, string) (net.Conn, error), address string) bool {
+		// Nothing answers at these: what isn't refused fails some other way, or waits.
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		defer cancel()
+		conn, err := dial(ctx, "tcp", address)
+		if err == nil {
+			conn.Close()
+		}
+		return errors.Is(err, errOnWiFi)
+	}
+	doh := s.dohClient.Transport.(*http.Transport).DialContext
+	for _, address := range []string{"[2001:db8:77::5]:443", "[fd00::5]:443", "10.1.2.3:443", "[64:ff9b::10.1.2.3]:443"} {
+		if !refused(doh, address) {
+			t.Errorf("DoH dialed %s", address)
+		}
+		if !refused(s.dohSpare.Transport.(*http.Transport).DialContext, address) {
+			t.Errorf("the DoH spare dialed %s", address)
+		}
+	}
+	for _, address := range []string{"[2001:db8:78::5]:443", "203.0.113.9:443"} {
+		if refused(doh, address) {
+			t.Errorf("DoH can't dial %s", address)
+		}
+	}
+	// A DNS server the user chose may be on a local network, over a VPN say, and is asked over TCP too.
+	if refused(s.dial, "10.1.2.3:53") {
+		t.Error("a DNS server on another local network isn't dialed")
 	}
 }
