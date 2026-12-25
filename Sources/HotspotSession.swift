@@ -1264,7 +1264,7 @@ final class HotspotSession {
             if proxyProblem != nil { proxyProblem = nil }
             return true
         }
-        guard devices.proxy(on: on) else {
+        guard devices.proxy(on: on, at: now(), calendar: calendar) else {
             log("Proxy: turning it \(on ? "on" : "off") couldn't be saved")
             proxyProblem = on ? String(localized: "The proxy couldn't be turned on.", bundle: Copy.bundle) : String(localized: "The proxy couldn't be turned off.", bundle: Copy.bundle)
             return false
@@ -1340,7 +1340,7 @@ final class HotspotSession {
 
     @discardableResult
     private func pause(_ id: WireGuardSetup.Peer.ID, _ pause: WireGuardSetup.Pause?, problem: String) -> Bool {
-        let saved = devices.pause(id, pause)
+        let saved = devices.pause(id, pause, at: now(), calendar: calendar)
         if !saved { log("WireGuard: the \(pause == nil ? "resume" : "pause") couldn't be saved, nothing changed") }
         showDeviceProblem(saved ? nil : DeviceProblem(device: id, text: problem))
         wireGuardPeersChanged()
@@ -1622,6 +1622,9 @@ final class HotspotSession {
         if readyProblem != wireGuardReadyProblem { wireGuardReadyProblem = readyProblem }
     }
 
+    /// What `applyPeers` last gave the server, see `checkLimits`.
+    private var sentSetup: WireGuardSetup?
+
     /// The server lets in exactly the saved devices, and the ready one while the add window is open. If
     /// it refuses the new list, it starts again with the saved setup, and a start that fails leaves it
     /// stopped: a removed device is never let in, the problem shows, and the watcher tries again.
@@ -1636,8 +1639,10 @@ final class HotspotSession {
 
     private func applyPeers() {
         publishSetup()
+        let setup = serverSetup
+        sentSetup = setup
         do {
-            try server.setPeers(serverSetup, dns: dns(), blockLocal: applyBlockLocal())
+            try server.setPeers(setup, dns: dns(), blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error), restarting")
             // Never left running with the list from before: it may let in what this one keeps out.
@@ -2037,7 +2042,11 @@ final class HotspotSession {
             }
         }
         let scheduled = next.applySchedules(at: now, calendar: calendar)
-        guard next != devices.setup else { return true }
+        guard next != devices.setup else {
+            // A hold that never got saved ends with its window too.
+            if serverSetup != sentSetup { applyPeers() }
+            return true
+        }
         guard devices.update(next) else {
             applyPeers() // a window that just started still keeps it out, see `serverSetup`
             return false

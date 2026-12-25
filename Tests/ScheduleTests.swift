@@ -427,6 +427,27 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(sent(ipad), .until(tonightEnd))
     }
 
+    func testAHoldThatWasNeverSavedEndsWithItsWindow() throws {
+        let ipad = try iPad()
+        XCTAssertTrue(session.setSchedule(ipad.id, night))
+        secrets.savesFail = true
+        pass(to: at(22, 0))
+        XCTAssertNotNil(sent(ipad))
+        pass(to: tonightEnd)
+        XCTAssertNil(sent(ipad))
+    }
+
+    func testAResumeBeforeTheWindowsFirstReadHolds() throws {
+        let ipad = try iPad()
+        XCTAssertTrue(session.setSchedule(ipad.id, night))
+        session.pauseWireGuardDevice(ipad.id)
+        now = at(22, 0) // the window has started, nothing has been read since
+        session.resumeWireGuardDevice(ipad.id)
+        pass(to: at(22, 1))
+        XCTAssertNil(pause(of: ipad))
+        XCTAssertNil(sent(ipad))
+    }
+
     func testAScheduleThatCantBeSavedChangesNothing() throws {
         let ipad = try iPad()
         now = at(23, 0)

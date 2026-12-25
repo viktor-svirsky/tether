@@ -406,6 +406,13 @@ struct WireGuardSetup: Codable, Equatable {
         proxy?.dropSchedule(at: now, calendar: calendar)
     }
 
+    /// The schedules brought up to `now`, before a person's pause or resume: one in a window nothing
+    /// has read yet still counts for that window.
+    mutating func followSchedules(at now: Date, calendar: Calendar) {
+        dropSchedules(at: now, calendar: calendar)
+        _ = applySchedules(at: now, calendar: calendar)
+    }
+
     /// Follows each window that holds at `now` and isn't followed yet. True when that paused any.
     mutating func applySchedules(at now: Date, calendar: Calendar) -> Bool {
         var paused = false
@@ -847,8 +854,11 @@ final class WireGuardDevices {
     /// See `WireGuardSetup.pausePeer`. False when it couldn't be saved, and then nothing changes, since
     /// it wouldn't hold after a relaunch.
     @discardableResult
-    func pause(_ id: WireGuardSetup.Peer.ID, _ pause: WireGuardSetup.Pause?) -> Bool {
-        change { $0.pausePeer(id, pause) }
+    func pause(_ id: WireGuardSetup.Peer.ID, _ pause: WireGuardSetup.Pause?, at now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        change {
+            $0.followSchedules(at: now, calendar: calendar)
+            $0.pausePeer(id, pause)
+        }
     }
 
     /// See `WireGuardSetup.limitPeer`. False when it couldn't be saved, and then nothing changes.
@@ -859,8 +869,12 @@ final class WireGuardDevices {
 
     /// See `WireGuardSetup.turnProxy`. False when it couldn't be saved, and then nothing changes.
     @discardableResult
-    func proxy(on: Bool) -> Bool {
-        change { $0.turnProxy(on: on) }
+    func proxy(on: Bool, at now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        change {
+            // Already on, this is a resume, see `followSchedules`.
+            if on, $0.proxy?.on == true { $0.followSchedules(at: now, calendar: calendar) }
+            $0.turnProxy(on: on)
+        }
     }
 
     /// False when the change couldn't be saved. Then the device stays, here and on the server, since
