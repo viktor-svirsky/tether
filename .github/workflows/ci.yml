@@ -107,7 +107,9 @@ jobs:
       !cancelled() && needs.passed-before.outputs.passed != 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     # The repository variable MAC_RUNNER names a self-hosted Mac, for when GitHub has no macOS runner
-    # to give. A fork's pull request never runs there. Delete the variable to go back.
+    # to give. Delete the variable to go back. A fork's pull request is sent to GitHub's Macs, but it
+    # can rewrite this line: what protects the self-hosted Mac is the repository setting that holds
+    # every outside contributor's run until it's approved. Read the changes before approving one.
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MAC_RUNNER || 'macos-26' }}
     permissions:
       contents: read
@@ -163,7 +165,9 @@ jobs:
       !cancelled() && needs.passed-before.outputs.passed != 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     # The repository variable MAC_RUNNER names a self-hosted Mac, for when GitHub has no macOS runner
-    # to give. A fork's pull request never runs there. Delete the variable to go back.
+    # to give. Delete the variable to go back. A fork's pull request is sent to GitHub's Macs, but it
+    # can rewrite this line: what protects the self-hosted Mac is the repository setting that holds
+    # every outside contributor's run until it's approved. Read the changes before approving one.
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MAC_RUNNER || 'macos-26' }}
     permissions:
       contents: read
