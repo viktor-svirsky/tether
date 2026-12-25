@@ -28457,7 +28457,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Game, panggilan, dan app yang melewati proxy tetap keluar sebagai data hotspot. Untuk itu, gunakan WireGuard di perangkat tersebut."
+            "value" : "Game, panggilan, dan app yang tidak melalui proxy tetap keluar sebagai data hotspot. Untuk itu, gunakan WireGuard di perangkat tersebut."
           }
         },
         "it" : {
@@ -29430,7 +29430,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "الخمول يعني عدم اتصال أي جهاز وعدم مرور شيء عبر الخادم الوكيل. يوفر الإيقاف طاقة البطارية، وعند انخفاض البطارية لا يحدث إلا والـ iPhone لا يُشحن. يوقف خيار «عند فصل الشاحن» المشاركة فور فصل الـ iPhone عن الشاحن. افتح Tether للمشاركة مجددًا، أو شغّل «بدء Tether» من أتمتة في الاختصارات لـ«عند توصيل الشاحن»."
+            "value" : "الخمول يعني عدم اتصال أي جهاز وعدم مرور شيء عبر الخادم الوكيل. يوفر الإيقاف طاقة البطارية، وعند انخفاض البطارية لا يحدث إلا والـ iPhone لا يُشحن. يوقف خيار «عند فصل الشاحن» المشاركة فور فصل الـ iPhone عن الشاحن. افتح Tether للمشاركة مجددًا، أو شغّل «بدء Tether» من تحكم تلقائي في الاختصارات لـ«عند توصيل الشاحن»."
           }
         },
         "bn" : {
@@ -29478,7 +29478,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アイドルとは、接続中のデバイスがなく、プロキシにも通信がない状態です。停止するとバッテリーを節約でき、低残量での停止はiPhoneが充電中でない場合にのみ行われます。「電源を外したとき」は、iPhoneを電源から外すとすぐに停止します。再び共有するにはTetherを開くか、ショートカットの「充電器が接続されたとき」のオートメーションで「Start Tether」を実行してください。"
+            "value" : "アイドルとは、接続中のデバイスがなく、プロキシにも通信がない状態です。停止するとバッテリーを節約でき、低残量での停止はiPhoneが充電中でない場合にのみ行われます。「電源を外したとき」は、iPhoneを電源から外すとすぐに停止します。再び共有するにはTetherを開くか、ショートカットの「充電器が接続されたとき」のオートメーションで「Tetherを開始」を実行してください。"
           }
         },
         "ko" : {
@@ -29514,7 +29514,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Простій — це коли не підключено жодного пристрою і через проксі нічого не йде. Зупинка заощаджує заряд, а при низькому заряді спрацьовує, лише поки iPhone не заряджається. «Після відключення від живлення» зупиняє одразу, щойно iPhone відключено від живлення. Щоб знову роздавати, відкрийте Tether або запускайте «Запустити Tether» з автоматизації «Зарядний пристрій» → «Підʼєднано»."
+            "value" : "Простій — це коли не підключено жодного пристрою і через проксі нічого не йде. Зупинка заощаджує заряд, а при низькому заряді спрацьовує, лише поки iPhone не заряджається. «Після відключення від живлення» зупиняє одразу, щойно iPhone відключено від живлення. Щоб знову роздавати, відкрийте Tether або запускайте «Запустити Tether» з автоматизації «Зарядний пристрій» → «Зʼєднано»."
           }
         },
         "vi" : {
@@ -29526,13 +29526,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "闲置是指没有设备连接，且没有任何流量经过代理。停止共享可省电，低电量停止仅在 iPhone 未充电时生效。“拔下电源时”会在 iPhone 拔下电源后立即停止。打开 Tether 可再次共享，或在“连接充电器时”的快捷指令自动化中运行“Start Tether”。"
+            "value" : "闲置是指没有设备连接，且没有任何流量经过代理。停止共享可省电，低电量停止仅在 iPhone 未充电时生效。“拔下电源时”会在 iPhone 拔下电源后立即停止。打开 Tether 可再次共享，或在“连接充电器时”的快捷指令自动化中运行“启动 Tether”。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "閒置是指沒有裝置連線，也沒有任何流量經過代理伺服器。停止分享可節省電量，低電量停止僅在 iPhone 未充電時發生。「拔掉電源時」會在 iPhone 拔掉電源後立即停止。打開 Tether 即可再次分享，或在「接上充電器時」的捷徑自動化操作中執行「Start Tether」。"
+            "value" : "閒置是指沒有裝置連線，也沒有任何流量經過代理伺服器。停止分享可節省電量，低電量停止僅在 iPhone 未充電時發生。「拔掉電源時」會在 iPhone 拔掉電源後立即停止。打開 Tether 即可再次分享，或在「接上充電器時」的捷徑自動化操作中執行「啟動 Tether」。"
           }
         }
       }
@@ -38781,19 +38781,19 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لم يُرسل قط"
+            "value" : "لا يُرسل أبدًا"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "কখনো পাঠানো হয়নি"
+            "value" : "কখনো পাঠানো হয় না"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Noch nie gesendet"
+            "value" : "Wird nie gesendet"
           }
         },
         "es" : {
@@ -38811,7 +38811,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कभी नहीं भेजा गया"
+            "value" : "कभी नहीं भेजा जाता"
           }
         },
         "id" : {
@@ -38829,7 +38829,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未送信"
+            "value" : "送信しない内容"
           }
         },
         "ko" : {
@@ -38853,19 +38853,19 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Еще не отправлялось"
+            "value" : "Никогда не отправляется"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hiç gönderilmedi"
+            "value" : "Asla gönderilmez"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ще не надсилалося"
+            "value" : "Ніколи не надсилається"
           }
         },
         "vi" : {
@@ -38877,13 +38877,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从未发送"
+            "value" : "绝不发送"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "從未傳送"
+            "value" : "絕不傳送"
           }
         }
       }
@@ -39359,7 +39359,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No hay ninguna VPN activa, así que no pasa nada. Volverá a funcionar cuando haya una VPN activa."
+            "value" : "No hay ninguna VPN activa, así que no se transmite ningún dato. Volverá a funcionar cuando haya una VPN activa."
           }
         },
         "fr" : {
@@ -46828,7 +46828,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O configura un proxy automático con esta URL: “Configuración de proxy automática” en un Mac, “Usar script de configuración” en Windows, “Automática” en un iPhone o iPad."
+            "value" : "O configura un proxy automático con esta URL: “Configuración de proxy automática” en un Mac, “Usar script de configuración” en Windows, “Automático” en un iPhone o iPad."
           }
         },
         "fr" : {
@@ -46852,7 +46852,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oppure imposta un proxy automatico con questo URL: “Configurazione proxy automatica” su un Mac, “Usa script di configurazione” su Windows, “Automatica” su iPhone o iPad."
+            "value" : "Oppure imposta un proxy automatico con questo URL: “Configurazione proxy automatica” su un Mac, “Usa script di configurazione” su Windows, “Automatico” su iPhone o iPad."
           }
         },
         "ja" : {
@@ -46906,7 +46906,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "或者用此 URL 设置自动代理：Mac 上是“自动代理配置”，Windows 上是“使用设置脚本”，iPhone 或 iPad 上是“自动”。"
+            "value" : "或者用此 URL 设置自动代理：Mac 上是“自动配置代理”，Windows 上是“使用设置脚本”，iPhone 或 iPad 上是“自动”。"
           }
         },
         "zh-Hant" : {
@@ -53402,7 +53402,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nếu đặt theo URL, thiết bị có thể kết nối trực tiếp tại đây khi proxy tắt hoặc tạm dừng, nên hãy dùng máy chủ và cổng ở nơi bắt buộc phải áp dụng tạm dừng hoặc giới hạn. Trên mạng khác, thiết bị làm theo bất cứ nội dung nào mạng đó cung cấp tại địa chỉ này, nên hãy gỡ cài đặt trên các mạng bạn không tin cậy."
+            "value" : "Nếu đặt theo URL, thiết bị có thể kết nối trực tiếp tại đây khi proxy tắt hoặc tạm dừng, nên hãy dùng máy chủ và cổng ở nơi bắt buộc phải áp dụng tạm dừng hoặc giới hạn. Trên mạng khác, thiết bị làm theo bất cứ nội dung nào mạng đó cung cấp tại địa chỉ này, nên hãy gỡ URL này trên các mạng bạn không tin cậy."
           }
         },
         "zh-Hans" : {
@@ -59346,13 +59346,13 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "إيقاف الاتصال"
+            "value" : "ستتوقف عن الاتصال"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "কানেক্ট হওয়া বন্ধ করুন"
+            "value" : "এগুলো আর কানেক্ট হবে না"
           }
         },
         "de" : {
@@ -59376,7 +59376,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कनेक्ट होना बंद करें"
+            "value" : "ये अब कनेक्ट नहीं होंगे"
           }
         },
         "id" : {
@@ -59442,13 +59442,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "停止连接"
+            "value" : "将无法再连接"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "停止連線"
+            "value" : "將無法再連線"
           }
         }
       }
@@ -71123,7 +71123,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "إلى قاعدة بيانات Tether الخاصة على Supabase. لا يحتفظ الخادم بأي عنوان، لكن Supabase يحتفظ به في سجلات طلباته لفترة. تُحذف تقارير التشخيص (حالات التعطل والتجمد والإقلاع البطيء وما شابه) بعد 90 يومًا؛ وملخصات المشاركة وصفوف «تم تشغيل Tether» اليومية والأعداد اليومية لكيفية توقف Tether بعد 180 يومًا. تُرسل كل دفعة برمز عشوائي خاص بها، فتُحفظ الدفعة المعاد إرسالها بعد ضياع الرد مرة واحدة؛ ولا يحتفظ الخادم إلا بصيغة مشفرة من الرمز، منفصلة عن التقارير، لمدة 17 يومًا."
+            "value" : "إلى قاعدة بيانات Tether الخاصة على Supabase. لا يحتفظ الخادم بأي عنوان، لكن Supabase يحتفظ به في سجلات طلباته لفترة. تُحذف تقارير التشخيص (حالات التعطل والتجمد والإقلاع البطيء وما شابه) بعد 90 يومًا؛ وملخصات المشاركة وصفوف «تم تشغيل Tether» اليومية والأعداد اليومية لكيفية توقف Tether بعد 180 يومًا. تُرسل كل دفعة برمز عشوائي خاص بها، فتُحفظ الدفعة المعاد إرسالها بعد ضياع الرد مرة واحدة؛ ولا يحتفظ الخادم إلا بصيغة مموّهة من الرمز، منفصلة عن التقارير، لمدة 17 يومًا."
           }
         },
         "bn" : {
@@ -71135,13 +71135,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An Tethers eigene Datenbank bei Supabase. Der Server speichert keine Adresse, Supabase aber eine Zeit lang in seinen Anfrageprotokollen. Diagnoseberichte (Abstürze, Hänger, langsame Starts u. Ä.) werden nach 90 Tagen gelöscht; Zusammenfassungen der Freigabe, die täglichen Zeilen „Tether lief“ und die täglichen Zählungen, wie Tether beendet wurde, nach 180. Jedes Paket erhält einen eigenen Zufallscode, damit ein erneut gesendetes Paket, dessen Antwort verloren ging, nur einmal gespeichert wird; der Server speichert 17 Tage lang nur eine verschlüsselte Form des Codes, getrennt von den Berichten."
+            "value" : "An Tethers eigene Datenbank bei Supabase. Der Server speichert keine Adresse, Supabase aber eine Zeit lang in seinen Anfrageprotokollen. Diagnoseberichte (Abstürze, Hänger, langsame Starts u. Ä.) werden nach 90 Tagen gelöscht; Zusammenfassungen der Freigabe, die täglichen Zeilen „Tether lief“ und die täglichen Zählungen, wie Tether beendet wurde, nach 180. Jedes Paket erhält einen eigenen Zufallscode, damit ein erneut gesendetes Paket, dessen Antwort verloren ging, nur einmal gespeichert wird; der Server speichert 17 Tage lang nur eine unkenntlich gemachte Form des Codes, getrennt von den Berichten."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A la base de datos propia de Tether en Supabase. El servidor no guarda ninguna dirección, pero Supabase la conserva un tiempo en sus registros de solicitudes. Los informes de diagnóstico (cierres inesperados, bloqueos, arranques lentos y similares) se eliminan a los 90 días; los resúmenes de compartición, las filas diarias “Tether se ejecutó” y los recuentos diarios de cómo se detuvo Tether, a los 180. Cada lote lleva un código aleatorio propio, de modo que un lote reenviado porque se perdió su respuesta se guarda una sola vez; el servidor conserva durante 17 días solo una forma cifrada del código, aparte de los informes."
+            "value" : "A la base de datos propia de Tether en Supabase. El servidor no guarda ninguna dirección, pero Supabase la conserva un tiempo en sus registros de solicitudes. Los informes de diagnóstico (cierres inesperados, bloqueos, arranques lentos y similares) se eliminan a los 90 días; los resúmenes de compartición, las filas diarias “Tether se ejecutó” y los recuentos diarios de cómo se detuvo Tether, a los 180. Cada lote lleva un código aleatorio propio, de modo que un lote reenviado porque se perdió su respuesta se guarda una sola vez; el servidor conserva durante 17 días solo una forma irreconocible del código, aparte de los informes."
           }
         },
         "fr" : {
@@ -71165,7 +71165,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Al database di Tether su Supabase. Il server non conserva alcun indirizzo, ma Supabase lo conserva per un po’ nei log delle richieste. I report diagnostici (arresti anomali, blocchi, avvii lenti e simili) vengono eliminati dopo 90 giorni; i riepiloghi della condivisione, le righe giornaliere “Tether eseguito” e i conteggi giornalieri di come si è fermato Tether dopo 180. Ogni lotto ha un proprio codice casuale, così un lotto inviato di nuovo perché la risposta è andata persa viene conservato una sola volta; il server conserva per 17 giorni solo una forma cifrata del codice, separata dai report."
+            "value" : "Al database di Tether su Supabase. Il server non conserva alcun indirizzo, ma Supabase lo conserva per un po’ nei log delle richieste. I report diagnostici (arresti anomali, blocchi, avvii lenti e simili) vengono eliminati dopo 90 giorni; i riepiloghi della condivisione, le righe giornaliere “Tether eseguito” e i conteggi giornalieri di come si è fermato Tether dopo 180. Ogni lotto ha un proprio codice casuale, così un lotto inviato di nuovo perché la risposta è andata persa viene conservato una sola volta; il server conserva per 17 giorni solo una forma irriconoscibile del codice, separata dai report."
           }
         },
         "ja" : {
@@ -71195,7 +71195,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "В собственную базу данных Tether на Supabase. Сервер не хранит адрес, но Supabase некоторое время хранит его в журналах запросов. Диагностические отчеты (сбои, зависания, медленные запуски и т. п.) удаляются через 90 дней; сводки о раздаче, ежедневные записи «Tether работал» и суточные подсчеты того, как Tether останавливался, — через 180. Каждая партия отправляется со своим случайным кодом, чтобы партия, отправленная повторно из-за потерянного ответа, сохранилась один раз; сервер хранит этот код только в зашифрованно-преобразованном виде, отдельно от отчетов, 17 дней."
+            "value" : "В собственную базу данных Tether на Supabase. Сервер не хранит адрес, но Supabase некоторое время хранит его в журналах запросов. Диагностические отчеты (сбои, зависания, медленные запуски и т. п.) удаляются через 90 дней; сводки о раздаче, ежедневные записи «Tether работал» и суточные подсчеты того, как Tether останавливался, — через 180. Каждая партия отправляется со своим случайным кодом, чтобы партия, отправленная повторно из-за потерянного ответа, сохранилась один раз; сервер хранит этот код только в необратимо преобразованном виде, отдельно от отчетов, 17 дней."
           }
         },
         "tr" : {
@@ -71795,7 +71795,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تكون النتيجة «صحيح» أثناء مشاركة Tether لنقطة الاتصال الشخصية، لاستخدامها مع «إذا» في اختصار. كما تذكر عدد الأجهزة المتصلة، وما إذا كان الخادم الوكيل قيد الاستخدام."
+            "value" : "تكون النتيجة «صحيح» أثناء مشاركة Tether لنقطة الاتصال الشخصية، لاستخدامها مع «الشرط» في اختصار. كما تذكر عدد الأجهزة المتصلة، وما إذا كان الخادم الوكيل قيد الاستخدام."
           }
         },
         "bn" : {
@@ -71825,7 +71825,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether के निजी हॉटस्पॉट शेयर करते समय “सही”, शॉर्टकट में “अगर” के लिए। यह यह भी बताता है कि कितने डिवाइस कनेक्टेड हैं और प्रॉक्सी इस्तेमाल में है या नहीं।"
+            "value" : "Tether के निजी हॉटस्पॉट शेयर करते समय “सही”, शॉर्टकट में “If” के लिए। यह यह भी बताता है कि कितने डिवाइस कनेक्टेड हैं और प्रॉक्सी इस्तेमाल में है या नहीं।"
           }
         },
         "id" : {
@@ -74072,7 +74072,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sebelum Anda mengizinkannya, Tether tidak mengirim notifikasi. Tether juga menawarkannya di layar utama saat pertama kali ada yang perlu diberitahukan."
+            "value" : "Sebelum Anda mengizinkannya, Tether tidak mengirim notifikasi. Tether juga menawarkannya di tampilan utama app saat pertama kali ada yang perlu diberitahukan."
           }
         },
         "it" : {
@@ -74096,7 +74096,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dopóki na nie nie zezwolisz, Tether żadnych nie wysyła. Tether proponuje to też na ekranie głównym, gdy po raz pierwszy ma Ci coś do przekazania."
+            "value" : "Dopóki na nie nie zezwolisz, Tether żadnych nie wysyła. Tether proponuje to też na głównym ekranie aplikacji, gdy po raz pierwszy ma Ci coś do przekazania."
           }
         },
         "pt-BR" : {
@@ -74126,19 +74126,19 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cho đến khi bạn cho phép, Tether không gửi thông báo nào. Tether cũng gợi ý việc này trên màn hình chính vào lần đầu có điều cần báo cho bạn."
+            "value" : "Cho đến khi bạn cho phép, Tether không gửi thông báo nào. Tether cũng gợi ý việc này trên màn hình chính của ứng dụng vào lần đầu có điều cần báo cho bạn."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在你允许之前，Tether 不会发送任何内容。当它首次有事要告诉你时，Tether 也会在主屏幕上提供此选项。"
+            "value" : "在你允许之前，Tether 不会发送任何通知。当它首次有事要告诉你时，Tether 也会在自己的主界面上提供此选项。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在你允許之前，Tether 不會傳送任何通知。第一次有事要告訴你時，Tether 也會在主畫面上提供此選項。"
+            "value" : "在你允許之前，Tether 不會傳送任何通知。第一次有事要告訴你時，Tether 也會在 App 的主頁面上提供此選項。"
           }
         }
       }
@@ -75607,7 +75607,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يوقظ Tether في الخلفية، مثل فتحه. يبدأ المشاركة بمجرد انضمام جهاز إلى نقطة الاتصال الشخصية خلال الدقائق العشر التالية. ضعه بعد «إعداد نقطة الاتصال الشخصية»، أو في أتمتة لـ«عند توصيل الشاحن»."
+            "value" : "يوقظ Tether في الخلفية، مثل فتحه. يبدأ المشاركة بمجرد انضمام جهاز إلى نقطة الاتصال الشخصية خلال الدقائق العشر التالية. ضعه بعد «إعداد نقطة الاتصال الشخصية»، أو في تحكم تلقائي لـ«عند توصيل الشاحن»."
           }
         },
         "bn" : {
@@ -75691,7 +75691,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Будить Tether у фоні, так само як відкриття програми. Роздача почнеться, щойно протягом наступних 10 хвилин пристрій підключиться до власної точки доступу. Ставте після дії «Задати стан власної точки доступу» або в автоматизацію «Зарядний пристрій» → «Підʼєднано»."
+            "value" : "Будить Tether у фоні, так само як відкриття програми. Роздача почнеться, щойно протягом наступних 10 хвилин пристрій підключиться до власної точки доступу. Ставте після дії «Задати стан власної точки доступу» або в автоматизацію «Зарядний пристрій» → «Зʼєднано»."
           }
         },
         "vi" : {
@@ -76391,13 +76391,13 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "‏Wi-Fi > (i) > تكوين الخادم الوكيل > يدويًا"
+            "value" : "‏Wi-Fi > (i) > تكوين الخادم الوكيل > يدوي"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wi-Fi > (i) > প্রক্সি কনফিগার করুন > নিজে করুন"
+            "value" : "Wi-Fi > (i) > প্রক্সি কনফিগার করুন > ম্যানুয়াল"
           }
         },
         "de" : {
@@ -76515,7 +76515,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WLAN > Details > Proxys > Web-Proxy und Sicherer Web-Proxy"
+            "value" : "WLAN > Details > Proxies > Web-Proxy und Sicherer Web-Proxy"
           }
         },
         "es" : {
@@ -76551,7 +76551,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wi-Fi > 詳細 > プロキシ > Webプロキシと保護されたWebプロキシ"
+            "value" : "Wi-Fi > 詳細 > プロキシ > ウェブプロキシと保護されたウェブプロキシ"
           }
         },
         "ko" : {
@@ -80490,7 +80490,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu VPN solo transporta %1$@, así que no pasa nada. Volverá a funcionar cuando transporte también %2$@."
+            "value" : "Tu VPN solo transporta %1$@, así que no se transmite ningún dato. Volverá a funcionar cuando transporte también %2$@."
           }
         },
         "fr" : {
