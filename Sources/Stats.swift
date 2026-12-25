@@ -57,9 +57,9 @@ enum Stats {
 
     /// Whether a MetricKit report from the process `bundle` is about the app `app`: its own process
     /// or one of its extensions'. Run inside another app, such as LiveContainer, MetricKit reports
-    /// on that app, and its call stacks aren't Tether's to send. With either unknown, kept.
+    /// on that app, and its call stacks aren't Tether's to send. With either unknown, not sent.
     static func reportsOn(_ bundle: String, app: String?) -> Bool {
-        guard let app, !app.isEmpty, !bundle.isEmpty else { return true }
+        guard let app, !app.isEmpty else { return false }
         return bundle == app || bundle.hasPrefix(app + ".")
     }
 

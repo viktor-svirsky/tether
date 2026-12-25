@@ -85,9 +85,10 @@ final class StatsTests: XCTestCase {
         XCTAssertTrue(Stats.reportsOn(app + ".widgets", app: app))
         XCTAssertFalse(Stats.reportsOn("com.kdt.livecontainer.AB12CD34EF", app: app))
         XCTAssertFalse(Stats.reportsOn(app + "2", app: app))
-        // Nothing to compare: kept, as before.
-        XCTAssertTrue(Stats.reportsOn("", app: app))
-        XCTAssertTrue(Stats.reportsOn(app, app: nil))
+        // Not known to be Tether's: not sent.
+        XCTAssertFalse(Stats.reportsOn("", app: app))
+        XCTAssertFalse(Stats.reportsOn(app, app: nil))
+        XCTAssertFalse(Stats.reportsOn(".widgets", app: ""))
     }
 
     func testARowFromAVersionOrIOSTheServerDoesntTakeIsntMade() {
