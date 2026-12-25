@@ -30,7 +30,7 @@ struct AddDeviceSection: View {
         } else if let problem = model.wireGuardReadyProblem {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
-                    WarningLabel("\(problem) If this stays, share the log.")
+                    WarningLabel(String(localized: "\(problem) If this stays, share the log.", bundle: Copy.bundle))
                         .accessibilityIdentifier("add.problem")
                     // Right here, as on the WireGuard problem's card, not in Settings (#408).
                     ShareLogLinks(id: "add")
@@ -45,7 +45,7 @@ struct AddDeviceSection: View {
         }
     }
 
-    private var title: String { first ? "Add a device" : "Add another device" }
+    private var title: String { first ? String(localized: "Add a device", bundle: Copy.bundle) : String(localized: "Add another device", bundle: Copy.bundle) }
 
     private var addButton: some View {
         // The icon and the title side by side: a Label in a list row can drop its icon.
@@ -81,7 +81,7 @@ struct CarrierSection: View {
                 .accessibilityIdentifier("carrier.measure")
             }
         } header: {
-            PaperHeader(title: "Carrier")
+            PaperHeader(title: String(localized: "Carrier", bundle: Copy.bundle))
         } footer: {
             if let footer = carrier.footer() {
                 Text(footer)

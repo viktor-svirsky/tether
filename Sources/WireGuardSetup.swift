@@ -112,9 +112,9 @@ struct WireGuardSetup: Codable, Equatable {
 
         var title: String {
             switch self {
-            case .halfHour: "For 30 minutes"
-            case .hour: "For 1 hour"
-            case .untilTomorrow: "Until tomorrow"
+            case .halfHour: String(localized: "For 30 minutes", bundle: Copy.bundle)
+            case .hour: String(localized: "For 1 hour", bundle: Copy.bundle)
+            case .untilTomorrow: String(localized: "Until tomorrow", bundle: Copy.bundle)
             case .untilResumed: Copy.untilResumed
             }
         }

@@ -17,14 +17,14 @@ enum UsageCSV {
 
         var note: String {
             switch self {
-            case .ready: "A CSV file with the bytes each device used each day, removed devices too."
-            case .empty: "Nothing to export yet. Each day a device uses Tether from now on counts."
+            case .ready: String(localized: "A CSV file with the bytes each device used each day, removed devices too.", bundle: Copy.bundle)
+            case .empty: String(localized: "Nothing to export yet. Each day a device uses Tether from now on counts.", bundle: Copy.bundle)
             case .unreadable: UsageDays.unreadable
             }
         }
     }
 
-    static let title = "Export data per day"
+    static var title: String { String(localized: "Export data per day", bundle: Copy.bundle) }
 
     /// A line for each device's day, in the order of `UsageHistory.rows`, the bytes as whole numbers.
     /// Two devices with one name have a line each.

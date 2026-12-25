@@ -98,19 +98,19 @@ struct UsageDays: Equatable {
     /// Instead of the chart while there's nothing on it. Tether counted by month alone at first, so a
     /// device can have used data this month and have no days yet.
     var emptyText: String {
-        usedBefore ? "Nothing used in the last \(Self.shown) days." : "No days yet. Each day it uses Tether from now on shows here."
+        usedBefore ? String(localized: "Nothing used in the last \(Self.shown) days.", bundle: Copy.bundle) : String(localized: "No days yet. Each day it uses Tether from now on shows here.", bundle: Copy.bundle)
     }
 
-    static let title = "Data per day"
-    static let unreadable = "Tether can't read the days it saved right now. It tries again by itself."
+    static var title: String { String(localized: "Data per day", bundle: Copy.bundle) }
+    static var unreadable: String { String(localized: "Tether can't read the days it saved right now. It tries again by itself.", bundle: Copy.bundle) }
     /// What VoiceOver calls the chart.
-    static let label = "Data per day, last \(shown) days"
+    static var label: String { String(localized: "Data per day, last \(shown) days", bundle: Copy.bundle) }
 
     /// "Today", "Yesterday" or "October 12".
     func title(_ index: Int, calendar: Calendar, locale: Locale = .current) -> String {
         switch days.count - 1 - index {
-        case 0: "Today"
-        case 1: "Yesterday"
+        case 0: String(localized: "Today", bundle: Copy.bundle)
+        case 1: String(localized: "Yesterday", bundle: Copy.bundle)
         default: LimitAlert.day(days[index].start, calendar: calendar, locale: locale)
         }
     }
@@ -123,8 +123,8 @@ struct UsageDays: Equatable {
     /// A day as VoiceOver reads it: "October 12, 420 MB, 400 MB down, 20 MB up".
     func spoken(_ index: Int, calendar: Calendar, locale: Locale = .current) -> String {
         let title = title(index, calendar: calendar, locale: locale), used = days[index].used
-        guard used.total > 0 else { return "\(title), nothing used" }
-        return "\(title), \(Format.bytes(used.total)), \(Format.bytes(used.bytesDown)) down, \(Format.bytes(used.bytesUp)) up"
+        guard used.total > 0 else { return String(localized: "\(title), nothing used", bundle: Copy.bundle) }
+        return String(localized: "\(title), \(Format.bytes(used.total)), \(Format.bytes(used.bytesDown)) down, \(Format.bytes(used.bytesUp)) up", bundle: Copy.bundle)
     }
 
     /// The whole chart in words, for VoiceOver's chart details.
@@ -132,8 +132,11 @@ struct UsageDays: Equatable {
         var all = TrafficTotals()
         for day in days { all += day.used }
         let most = days.lastIndex { $0.used.total == peak } ?? days.count - 1
-        let title = title(most, calendar: calendar, locale: locale)
-        let when = most >= days.count - 2 ? title.lowercased() : "on \(title)"
-        return "\(Format.bytes(all.total)) in \(Self.shown) days. Most \(when), \(Format.bytes(peak))."
+        let total = Format.bytes(all.total), top = Format.bytes(peak)
+        return switch days.count - 1 - most {
+        case 0: String(localized: "\(total) in \(Self.shown) days. Most today, \(top).", bundle: Copy.bundle)
+        case 1: String(localized: "\(total) in \(Self.shown) days. Most yesterday, \(top).", bundle: Copy.bundle)
+        default: String(localized: "\(total) in \(Self.shown) days. Most on \(title(most, calendar: calendar, locale: locale)), \(top).", bundle: Copy.bundle)
+        }
     }
 }

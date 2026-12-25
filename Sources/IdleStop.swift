@@ -26,10 +26,10 @@ struct IdleStop {
         /// In the menu.
         var label: String {
             switch self {
-            case .never: "Never"
-            case .tenMinutes: "After 10 min"
-            case .thirtyMinutes: "After 30 min"
-            case .oneHour: "After 1 hour"
+            case .never: String(localized: "Never", bundle: Copy.bundle)
+            case .tenMinutes: String(localized: "After 10 min", bundle: Copy.bundle)
+            case .thirtyMinutes: String(localized: "After 30 min", bundle: Copy.bundle)
+            case .oneHour: String(localized: "After 1 hour", bundle: Copy.bundle)
             }
         }
 
@@ -37,9 +37,9 @@ struct IdleStop {
         var spelledOut: String {
             switch self {
             case .never: ""
-            case .tenMinutes: "10 minutes"
-            case .thirtyMinutes: "30 minutes"
-            case .oneHour: "1 hour"
+            case .tenMinutes: String(localized: "10 minutes", bundle: Copy.bundle)
+            case .thirtyMinutes: String(localized: "30 minutes", bundle: Copy.bundle)
+            case .oneHour: String(localized: "1 hour", bundle: Copy.bundle)
             }
         }
     }

@@ -10,7 +10,7 @@ enum DataLimit {
     static let maxGB = 100_000.0
 
     static func label(_ limit: UInt64?) -> String {
-        limit.map(Format.bytes) ?? "None"
+        limit.map(Format.bytes) ?? String(localized: "None (data limit)", defaultValue: "None", bundle: Copy.bundle)
     }
 
     /// The smallest typed limit: less would pause the device at once (#165).
@@ -18,8 +18,14 @@ enum DataLimit {
 
     /// GB typed under Other, like "7.5" (or "7,5"), as bytes. Nil for anything but digits with at
     /// most one separator (`Double` alone takes "0x10" and "1e3"), under `minBytes`, or over `maxGB`.
+    /// The digits and separator can be the region's own, as the decimal pad types them: "٧٫٥", "৭.৫".
     static func bytes(typedGB: String) -> UInt64? {
-        let text = typedGB.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        let ascii = String(String.UnicodeScalarView(typedGB.unicodeScalars.map { scalar in
+            guard scalar.properties.generalCategory == .decimalNumber,
+                  let value = scalar.properties.numericValue else { return scalar == "\u{66B}" ? "." : scalar }
+            return Unicode.Scalar(UInt8(48 + Int(value)))
+        }))
+        let text = ascii.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
         guard text.wholeMatch(of: #/[0-9]+(\.[0-9]*)?|\.[0-9]+/#) != nil,
               let gb = Double(text), gb <= maxGB else { return nil }
         let bytes = UInt64((gb * 1_000_000_000).rounded())

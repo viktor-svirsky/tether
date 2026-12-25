@@ -176,8 +176,11 @@ jobs:
       # The coverage total of Sources/ goes in the run's summary, like the Go one.
       - name: Unit tests
         run: |
-          swift test --enable-code-coverage
-          python3 - "$(swift test --show-codecov-path)" <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          # Xcode 26's own build system copies the String Catalogs without compiling them, so tests
+          # would see no translations.
+          build=(--build-system swiftbuild)
+          swift test "${build[@]}" --enable-code-coverage
+          python3 - "$(swift test "${build[@]}" --show-codecov-path)" <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
           import json, os, sys
           files = json.load(open(sys.argv[1]))["data"][0]["files"]
           lines = [f["summary"]["lines"] for f in files if "/Sources/" in f["filename"] and "/.build/" not in f["filename"]]
@@ -185,10 +188,10 @@ jobs:
           print(f"Swift coverage: {100 * covered / count:.1f}% of lines in Sources/")
           EOF
           # The bundle's name depends on the Xcode version (TetherTests or TetherPackageTests).
-          xctests=("$(swift build --show-bin-path)"/*.xctest)
+          xctests=("$(swift build "${build[@]}" --show-bin-path)"/*.xctest)
           xctest=${xctests[0]}
           xcrun llvm-cov export -format=lcov "$xctest/Contents/MacOS/$(basename "$xctest" .xctest)" \
-            -instr-profile "$(swift build --show-bin-path)/codecov/default.profdata" \
+            -instr-profile "$(swift build "${build[@]}" --show-bin-path)/codecov/default.profdata" \
             -ignore-filename-regex='(\.build|/Tests/)' > "$RUNNER_TEMP/swift.lcov"
       - name: Upload the Swift coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -201,6 +204,7 @@ jobs:
         run: |
           python3 scripts/test_make_source.py
           python3 scripts/test_check_privacy_manifest.py
+          python3 scripts/test_check_strings.py
           scripts/test-next-version.sh
           scripts/test-which-release.sh
           scripts/test-release-notes.sh
@@ -221,6 +225,9 @@ jobs:
               exit 1
           fi
           tail -3 "$log"
+      # The compiler's own list of looked-up strings against the catalogs: none missing, none left over.
+      - name: Check the string catalogs
+        run: python3 scripts/check_strings.py --built "$RUNNER_TEMP/dd"
       # The same unsigned Release build a tag publishes, so a release can't be the first to find it broken.
       - name: Build Tether.ipa
         run: scripts/build-ipa.sh 0.0.0 "$RUNNER_TEMP/ipa"

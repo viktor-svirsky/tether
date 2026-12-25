@@ -43,7 +43,7 @@ struct StatsView: View {
                             .accessibilityIdentifier("stats.row.\(index)")
                     }
                     if rows.count > Self.listed {
-                        note("and \(rows.count - Self.listed) more").accessibilityIdentifier("stats.more")
+                        note(String(localized: "and \(rows.count - Self.listed) more", bundle: Copy.bundle)).accessibilityIdentifier("stats.more")
                     }
                     Toggle(isOn: $showData) { DashLabel(Copy.statsShowData) }
                         .toggleStyle(.ink)
@@ -58,7 +58,7 @@ struct StatsView: View {
             .paperRow()
             Section {
                 LabeledContent {
-                    Text(stats.isOn && stats.lastSent != nil ? "\(stats.lastSentRows) \(stats.lastSentRows == 1 ? "row" : "rows")" : "")
+                    Text(stats.isOn && stats.lastSent != nil ? String(localized: "\(stats.lastSentRows) rows", bundle: Copy.bundle) : "")
                         .foregroundStyle(Theme.secondary)
                 } label: {
                     DashLabel(model.statsLastSent)
@@ -106,7 +106,7 @@ struct StatsView: View {
     /// The request's body, as sent: selectable, and Copy in its menu.
     private func data(_ json: String) -> some View {
         Text(json)
-            .font(.footnote.monospaced())
+            .font(Copy.monospaces() ? .footnote.monospaced() : .footnote)
             .foregroundStyle(Theme.ink)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)

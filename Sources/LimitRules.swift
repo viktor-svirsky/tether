@@ -64,14 +64,14 @@ enum LimitRules {
 
     /// What the screen asks before such a limit (L1).
     struct PausesNowQuestion: Equatable {
-        static let confirm = "Set the limit and pause it"
+        static var confirm: String { String(localized: "Set the limit and pause it", bundle: Copy.bundle) }
         let title: String
         let message: String
 
         /// `resets` is the day the count starts over, like "December 1".
         init(name: String, used: UInt64, limit: UInt64, resets: String) {
-            title = "\(name) already used \(Format.bytes(used))"
-            message = "With a \(Format.bytes(limit)) limit it pauses now, until the count resets on \(resets)."
+            title = String(localized: "\(name) already used \(Format.bytes(used))", bundle: Copy.bundle)
+            message = String(localized: "With a \(Format.bytes(limit)) limit it pauses now, until the count resets on \(resets).", bundle: Copy.bundle)
         }
     }
 }

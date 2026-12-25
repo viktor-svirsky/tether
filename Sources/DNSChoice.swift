@@ -35,12 +35,12 @@ enum DNSChoice: String, CaseIterable {
     /// In the menu, "name (address, what it does)", as signed off in #79 and put in one shape by the design review.
     var label: String {
         switch self {
-        case .cloudflare: "Cloudflare (1.1.1.1, no filtering)"
-        case .cloudflareMalware: "Cloudflare (1.1.1.2, blocks malware)"
-        case .quad9: "Quad9 (9.9.9.9, blocks malware)"
-        case .adGuard: "AdGuard (94.140.14.14, blocks ads)"
-        case .controlD: "Control D (your profile, over HTTPS)"
-        case .other: "Other server"
+        case .cloudflare: String(localized: "Cloudflare (1.1.1.1, no filtering)", bundle: Copy.bundle)
+        case .cloudflareMalware: String(localized: "Cloudflare (1.1.1.2, blocks malware)", bundle: Copy.bundle)
+        case .quad9: String(localized: "Quad9 (9.9.9.9, blocks malware)", bundle: Copy.bundle)
+        case .adGuard: String(localized: "AdGuard (94.140.14.14, blocks ads)", bundle: Copy.bundle)
+        case .controlD: String(localized: "Control D (your profile, over HTTPS)", bundle: Copy.bundle)
+        case .other: String(localized: "Other server", bundle: Copy.bundle)
         }
     }
 

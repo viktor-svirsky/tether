@@ -530,6 +530,13 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(session.deviceHost, hotspot, "the usual address while there's no hotspot")
     }
 
+    /// The session's page answers in the visitor's language, whatever the iPhone's is.
+    func testThePageAnswersInTheVisitorsLanguage() {
+        makeSession()
+        XCTAssertTrue(body(page.ask(.page, language: "de")).contains(#"<html lang="de" dir="ltr">"#))
+        XCTAssertTrue(body(page.ask(.page)).contains(#"<html lang="en" dir="ltr">"#))
+    }
+
     /// A Mac takes no IPv4 on an IPv6-only hotspot, but a Windows PC does, and reaches 172.20.10.1
     /// (#98). So Tether listens there too, and a computer that downloads over IPv4 gets a config for
     /// 172.20.10.1, which never changes. The page shows that address first.
@@ -2765,6 +2772,19 @@ final class HotspotSessionTests: XCTestCase {
         session.watch()
         XCTAssertFalse(server.running)
         XCTAssertFalse(sound.playing)
+    }
+
+    /// The log is for a bug report: English, whatever the screen's language.
+    func testTheIdleStopIsLoggedInEnglish() throws {
+        var logged: [String] = []
+        idleAfter = .tenMinutes
+        makeSession(sceneActive: false, log: { logged.append($0) })
+        address = hotspot
+        session.wake(byYou: true)
+        session.watch()
+        now = minutes(10)
+        try withTranslation(["10 minutes": "10 Minuten"]) { session.watch() }
+        XCTAssertTrue(logged.contains("no device connected for 10 minutes, stopping until Tether is opened"), "\(logged)")
     }
 
     /// Control Center or an alert over Tether makes it inactive, not backgrounded: it stays on

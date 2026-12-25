@@ -50,41 +50,48 @@ struct CarrierQuality: Equatable {
     }
 
     var rows: [LinkQuality.Row] {
-        let network = network.map { [LinkQuality.Row(id: "network", label: "Network", value: $0)] } ?? []
-        if noAddress { return network + [.init(id: "ping", label: "Ping", value: "Can't measure")] }
-        guard at != nil else { return network + [.init(id: "ping", label: "Ping", value: measuring ? "Measuring" : "Not measured yet")] }
-        if noRoute { return network + [.init(id: "ping", label: "Ping", value: ipv6Only ? "Can't measure yet" : "Can't reach")] }
+        let network = network.map { [LinkQuality.Row(id: "network", label: String(localized: "Network", bundle: Copy.bundle), value: $0)] } ?? []
+        func ping(_ value: String) -> LinkQuality.Row { .init(id: "ping", label: String(localized: "Ping", bundle: Copy.bundle), value: value) }
+        if noAddress { return network + [ping(String(localized: "Can't measure", bundle: Copy.bundle))] }
+        guard at != nil else { return network + [ping(measuring ? String(localized: "Measuring", bundle: Copy.bundle) : String(localized: "Not measured yet", bundle: Copy.bundle))] }
+        if noRoute { return network + [ping(ipv6Only ? String(localized: "Can't measure yet", bundle: Copy.bundle) : String(localized: "Can't reach", bundle: Copy.bundle))] }
         if got > 0 {
-            return network + [.init(id: "ping", label: "Ping", value: Format.milliseconds(ping)),
-                              .init(id: "jitter", label: "Jitter", value: Format.milliseconds(jitter)),
-                              .init(id: "lost", label: "Lost", value: "\(sent - got) of \(sent)")]
+            return network + [ping(Format.milliseconds(self.ping)),
+                              .init(id: "jitter", label: String(localized: "Jitter", bundle: Copy.bundle), value: Format.milliseconds(jitter)),
+                              .init(id: "lost", label: String(localized: "Lost", bundle: Copy.bundle), value: String(localized: "\(sent - got) of \(sent)", bundle: Copy.bundle))]
         }
-        return network + [.init(id: "ping", label: "Ping", value: "No reply")]
+        return network + [ping(String(localized: "No reply", bundle: Copy.bundle))]
     }
 
     /// Under the rows: how and when it was measured, and what a lost ping or no reply means. Nil
     /// before any series.
     func footer(calendar: Calendar = .current, locale: Locale = .current) -> String? {
-        if noAddress { return "Tether measures with pings to your DNS server, and Control D is asked over HTTPS, with no address to ping." }
-        let server = target.map { "your DNS server (\($0))" } ?? "your DNS server"
-        let vpn = throughVPN ? " With a VPN on, the pings go through it, and some VPN apps answer them on the iPhone itself: turn the VPN off, and Only share through a VPN with it, to measure the carrier." : ""
+        if noAddress { return String(localized: "Tether measures with pings to your DNS server, and Control D is asked over HTTPS, with no address to ping.", bundle: Copy.bundle) }
+        let vpn = String(localized: "With a VPN on, the pings go through it, and some VPN apps answer them on the iPhone itself: turn the VPN off, and Only share through a VPN with it, to measure the carrier.", bundle: Copy.bundle)
+        let withVPN = { (text: String) in throughVPN ? Copy.sentences(text, vpn) : text }
         let time = at?.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
         if measuring {
-            let measuring = "Measuring with \(Self.count) pings to \(measuringTarget.map { "your DNS server (\($0))" } ?? "your DNS server")."
+            let measuring = measuringTarget.map { String(localized: "Measuring with \(Self.count) pings to your DNS server (\($0)).", bundle: Copy.bundle) }
+                ?? String(localized: "Measuring with \(Self.count) pings to your DNS server.", bundle: Copy.bundle)
             // The numbers shown are the last series', with its own VPN, not the running one's.
-            guard let time else { return measuring + vpn }
-            return measuring + " Until then, what's above is from \(time)" + (throughVPN && !noRoute ? ", through a VPN, which may have answered the pings itself." : ".")
+            guard let time else { return withVPN(measuring) }
+            return Copy.sentences(measuring, throughVPN && !noRoute
+                ? String(localized: "Until then, what's above is from \(time), through a VPN, which may have answered the pings itself.", bundle: Copy.bundle)
+                : String(localized: "Until then, what's above is from \(time).", bundle: Copy.bundle))
         }
         guard let time else { return nil }
         if noRoute {
-            return ipv6Only ? "Your carrier gives this iPhone IPv6 only, and Tether measures with IPv4 pings for now."
-                            : "This iPhone had no way to reach \(server) at \(time), so no ping went out: no internet connection, or none to that server."
+            if ipv6Only { return String(localized: "Your carrier gives this iPhone IPv6 only, and Tether measures with IPv4 pings for now.", bundle: Copy.bundle) }
+            return target.map { String(localized: "This iPhone had no way to reach your DNS server (\($0)) at \(time), so no ping went out: no internet connection, or none to that server.", bundle: Copy.bundle) }
+                ?? String(localized: "This iPhone had no way to reach your DNS server at \(time), so no ping went out: no internet connection, or none to that server.", bundle: Copy.bundle)
         }
         if got == 0 {
-            return "Your DNS server\(target.map { " (\($0))" } ?? "") didn't answer \(sent) pings at \(time). Some servers and carriers block pings, so this alone doesn't mean the internet is down." + vpn
+            return withVPN(target.map { String(localized: "Your DNS server (\($0)) didn't answer \(sent) pings at \(time). Some servers and carriers block pings, so this alone doesn't mean the internet is down.", bundle: Copy.bundle) }
+                ?? String(localized: "Your DNS server didn't answer \(sent) pings at \(time). Some servers and carriers block pings, so this alone doesn't mean the internet is down.", bundle: Copy.bundle))
         }
-        let measured = "\(sent) pings from this iPhone to \(server) at \(time)."
-        return (got == sent ? measured : "\(measured) Carriers may slow down or drop pings, so some lost here doesn't always mean lost data.") + vpn
+        let measured = target.map { String(localized: "\(sent) pings from this iPhone to your DNS server (\($0)) at \(time).", bundle: Copy.bundle) }
+            ?? String(localized: "\(sent) pings from this iPhone to your DNS server at \(time).", bundle: Copy.bundle)
+        return withVPN(got == sent ? measured : Copy.sentences(measured, String(localized: "Carriers may slow down or drop pings, so some lost here doesn't always mean lost data.", bundle: Copy.bundle)))
     }
 
     /// "5G" from "CTRadioAccessTechnologyNR" (or NRNSA, as the status bar says both), "LTE", "3G" or

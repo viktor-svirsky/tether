@@ -1,0 +1,76 @@
+# Words that are never translated: file<TAB>literal as JSON<TAB>why. Interpolations are {}.
+Sources/AddDeviceSheet.swift	"Mac"	a product name, the same in every language
+Sources/AddDeviceSheet.swift	"Windows"	a product name, the same in every language
+Sources/AddDeviceSheet.swift	"Android"	a product name, the same in every language
+Sources/Backup.swift	"Device"	a stored device name, or a folder
+Sources/Backup.swift	"Inbox"	a stored device name, or a folder
+Sources/CallWatch.swift	"outgoing, dialing"	the log
+Sources/CallWatch.swift	"incoming, ringing"	the log
+Sources/CallWatch.swift	"ended, never connected"	the log
+Sources/CallWatch.swift	"data line: no radio"	the log
+Sources/CallWatch.swift	"no service"	the log
+Sources/CallWatch.swift	"data line: {}"	the log
+Sources/CallWatch.swift	"data line: {} on line {}"	the log
+Sources/CallWatch.swift	"data line: unknown"	the log
+Sources/CarrierQuality.swift	"Edge"	the radio's name in CoreTelephony
+Sources/ConfigFile.swift	"Tether"	a file name
+Sources/DebugLog.swift	"Log"	the shared log and its file
+Sources/DebugLog.swift	"Times are in {}.\\n"	the shared log and its file
+Sources/DebugLog.swift	"{} {} couldn't be saved.\\n"	the shared log and its file
+Sources/DebugLog.swift	"Nothing logged yet.\\n"	the shared log and its file
+Sources/DebugLog.swift	"Tether log.txt"	the shared log and its file
+Sources/DeviceStatus.swift	"Proxy"	the stored name; ProxyStatus.title is shown
+Sources/HostName.swift	"no interface has {}"	the log
+Sources/HostName.swift	"no connection to mDNSResponder ({})"	the log
+Sources/HostName.swift	"no queue for mDNS ({})"	the log
+Sources/HostName.swift	"taken by another device on the hotspot"	the log
+Sources/HotspotSession.swift	"WireGuard: can't listen on {} yet, tries again: {}"	the log, and Go's error text
+Sources/HotspotSession.swift	"address already in use"	the log, and Go's error text
+Sources/Interfaces.swift	"pdp_ip0: no address"	the log
+Sources/Interfaces.swift	"no address"	the log
+Sources/KeepAlive.swift	"keep-alive sound didn't start: {}"	the log
+Sources/KeepAlive.swift	"Media services reset"	the log
+Sources/KeepAlive.swift	"Interruption"	the log
+Sources/KeepAlive.swift	"media services still gone when the background time ran out"	the log
+Sources/KeepAlive.swift	"sound still silent when the background time ran out, waiting to be opened"	the log
+Sources/KeepAlive.swift	"media services lost, "	the log
+Sources/KeepAlive.swift	"the player refused to play"	the log
+Sources/KeepAlivePolicy.swift	"the media services were lost"	the log
+Sources/KeepAlivePolicy.swift	"the interruption began"	the log
+Sources/KeepAlivePolicy.swift	"the interruption"	the log
+Sources/KeepAlivePolicy.swift	"keep-alive sound back after {}, {} {}"	the log
+Sources/LowBatteryStop.swift	"iPhone unplugged at {}%"	the log
+Sources/LowBatteryStop.swift	"battery at {}%, at or below {}%"	the log
+Sources/Model.swift	"Windows PC"	demo data and the log
+Sources/Model.swift	"Live Activity: {}"	demo data and the log
+Sources/Model.swift	"a device key Tether doesn't let in"	demo data and the log
+Sources/Model.swift	"made for other server keys"	demo data and the log
+Sources/ResetDay.swift	"not a day of the month"	a decoding error
+Sources/Stats.swift	"unknown row type {}"	an error for the log, and Tether's name with a version
+Sources/Stats.swift	"Tether {}"	an error for the log, and Tether's name with a version
+Sources/StatsMetricKit.swift	"stats: MetricKit sent {} diagnostic reports ({}), {} kept"	the log
+Sources/StatsMetricKit.swift	"stats: MetricKit sent {} daily reports, {} kept"	the log
+Sources/StatsQueue.swift	"Stats"	a folder
+Sources/StatsSession.swift	"Cloudflare"	a product name
+Sources/StatsSession.swift	"Control D"	a product name
+Sources/UsageCSV.swift	"Tether data per day {}.csv"	a file name
+Sources/UsageHistory.swift	"Usage history: can't be saved, tries again"	the log
+Sources/UsageHistory.swift	"Usage history: can't be read yet"	the log
+Sources/UsageHistory.swift	"Usage history: damaged, and can't be set aside"	the log
+Sources/UsageHistory.swift	"Usage history: damaged, starting a new one"	the log
+Sources/WireGuardServer.swift	"the server key isn't 32 bytes"	errors for the log
+Sources/WireGuardServer.swift	"a device key isn't 32 bytes"	errors for the log
+Sources/WireGuardServer.swift	"WireGuard stats can't be read: {}"	errors for the log
+Sources/WireGuardServer.swift	"version {}, this app reads {}"	errors for the log
+Sources/WireGuardServer.swift	"go: the server's log can't be read: {}"	errors for the log
+Sources/WireGuardServer.swift	"go: {} earlier lines were lost"	errors for the log
+Sources/WireGuardSetup.swift	"Device"	stored names, the config file and errors for the log
+Sources/WireGuardSetup.swift	"# Where .local names don't work: Endpoint = {}\\n"	stored names, the config file and errors for the log
+Sources/WireGuardSetup.swift	"Tether"	stored names, the config file and errors for the log
+Sources/WireGuardSetup.swift	"Keychain error {}"	stored names, the config file and errors for the log
+Sources/WireGuardSetup.swift	"the saved WireGuard setup can't be read"	stored names, the config file and errors for the log
+Sources/WireGuardSetup.swift	"the new WireGuard keys can't be saved: {}"	stored names, the config file and errors for the log
+Sources/CallWatch.swift	"line {}: {}"	the log
+Sources/HostName.swift	"{} isn't an IPv6 address"	the log
+Sources/Model.swift	"Tether {}, iOS {}.{}.{}, {}"	the log's first line
+Sources/Stats.swift	"iOS {}"	product name and version

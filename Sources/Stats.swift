@@ -541,12 +541,13 @@ struct StatsCallStack: Codable, Equatable, Sendable {
 
 /// The Stats screen's words for a row: what it is and when, and a short line under it.
 extension StatsRow {
-    func title(now: Date) -> String {
-        switch self {
-        case let .diagnostic(row): "\(row.kind.word), \(Self.when(row.day, now: now))"
-        case let .dailyExits(row): "Day's exits, \(Self.when(row.day, now: now))"
-        case let .session(row): "Sharing session, \(Self.when(row.day, now: now))"
-        case let .day(row): "Day row, \(Self.when(row.day, now: now))"
+    func title(now: Date, locale: Locale = .current) -> String {
+        let when = { (day: String) in Self.when(day, now: now, locale: locale) }
+        return switch self {
+        case let .diagnostic(row): String(localized: "\(row.kind.word), \(when(row.day))", bundle: Copy.bundle)
+        case let .dailyExits(row): String(localized: "Day's exits, \(when(row.day))", bundle: Copy.bundle)
+        case let .session(row): String(localized: "Sharing session, \(when(row.day))", bundle: Copy.bundle)
+        case let .day(row): String(localized: "Day row, \(when(row.day))", bundle: Copy.bundle)
         }
     }
 
@@ -560,25 +561,25 @@ extension StatsRow {
             let exits = row.background.total + row.foreground.total
             let unexpected = row.background.unexpected + row.foreground.unexpected
             return ["Tether \(row.appVersion)", "iOS \(row.iosMajor)", row.iphoneFamily,
-                    "\(exits) \(exits == 1 ? "exit" : "exits"), \(unexpected) unexpected"].joined(separator: " · ")
+                    Copy.listed(String(localized: "\(exits) exits", bundle: Copy.bundle), String(localized: "\(unexpected) unexpected", bundle: Copy.bundle))].joined(separator: " · ")
         case let .session(row):
-            return [row.length.words, row.devicesPeak.words, "stopped: \(row.endReason.words)",
-                    "\(row.drops) \(row.drops == 1 ? "drop" : "drops")", "DNS: \(row.dns.words)"].joined(separator: " · ")
+            return [row.length.words, row.devicesPeak.words, String(localized: "stopped: \(row.endReason.words)", bundle: Copy.bundle),
+                    String(localized: "\(row.drops) drops", bundle: Copy.bundle), String(localized: "DNS: \(row.dns.words)", bundle: Copy.bundle)].joined(separator: " · ")
         case let .day(row):
             return ["Tether \(row.appVersion)", "iOS \(row.iosMajor)", row.iphoneFamily,
-                    "\(row.devicesSetUp.words) set up"].joined(separator: " · ")
+                    String(localized: "\(row.devicesSetUp.words) set up", bundle: Copy.bundle)].joined(separator: " · ")
         }
     }
 
     /// "today", "yesterday" or "October 3", by the UTC day the row has.
-    static func when(_ day: String, now: Date) -> String {
-        if day == Stats.day(now) { return "today" }
-        if day == Stats.day(now.addingTimeInterval(-86_400)) { return "yesterday" }
+    static func when(_ day: String, now: Date, locale: Locale = .current) -> String {
+        if day == Stats.day(now) { return String(localized: "today", bundle: Copy.bundle) }
+        if day == Stats.day(now.addingTimeInterval(-86_400)) { return String(localized: "yesterday", bundle: Copy.bundle) }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let parts = day.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return day }
-        let style = Date.FormatStyle(locale: Locale(identifier: "en_US"), calendar: calendar, timeZone: calendar.timeZone)
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
         return date.formatted(style.month(.wide).day())
     }
 }
@@ -586,11 +587,11 @@ extension StatsRow {
 extension StatsDiagnostic.Kind {
     var word: String {
         switch self {
-        case .crash: "Crash"
-        case .hang: "Hang"
-        case .cpu: "Too much CPU"
-        case .diskWrite: "Too many disk writes"
-        case .launch: "Slow launch"
+        case .crash: String(localized: "Crash", bundle: Copy.bundle)
+        case .hang: String(localized: "Hang", bundle: Copy.bundle)
+        case .cpu: String(localized: "Too much CPU", bundle: Copy.bundle)
+        case .diskWrite: String(localized: "Too many disk writes", bundle: Copy.bundle)
+        case .launch: String(localized: "Slow launch", bundle: Copy.bundle)
         }
     }
 }
@@ -598,10 +599,10 @@ extension StatsDiagnostic.Kind {
 extension StatsDiagnostic.HangLength {
     var words: String {
         switch self {
-        case .under1s: "under 1 s"
-        case .oneTo3s: "1 to 3 s"
-        case .threeTo10s: "3 to 10 s"
-        case .over10s: "over 10 s"
+        case .under1s: String(localized: "under 1 s", bundle: Copy.bundle)
+        case .oneTo3s: String(localized: "1 to 3 s", bundle: Copy.bundle)
+        case .threeTo10s: String(localized: "3 to 10 s", bundle: Copy.bundle)
+        case .over10s: String(localized: "over 10 s", bundle: Copy.bundle)
         }
     }
 }

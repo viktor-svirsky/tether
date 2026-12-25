@@ -31,28 +31,28 @@ struct LinkQuality: Equatable {
     }
 
     var rows: [Row] {
-        if at == nil { return [Row(id: "ping", label: "Ping", value: measuring ? "Measuring" : "Not measured yet")] }
+        if at == nil { return [Row(id: "ping", label: String(localized: "Ping", bundle: Copy.bundle), value: measuring ? String(localized: "Measuring", bundle: Copy.bundle) : String(localized: "Not measured yet", bundle: Copy.bundle))] }
         if got > 0 {
-            return [Row(id: "ping", label: "Ping", value: Format.milliseconds(ping)),
-                    Row(id: "jitter", label: "Jitter", value: Format.milliseconds(jitter)),
-                    Row(id: "lost", label: "Lost", value: "\(sent - got) of \(sent)")]
+            return [Row(id: "ping", label: String(localized: "Ping", bundle: Copy.bundle), value: Format.milliseconds(ping)),
+                    Row(id: "jitter", label: String(localized: "Jitter", bundle: Copy.bundle), value: Format.milliseconds(jitter)),
+                    Row(id: "lost", label: String(localized: "Lost", bundle: Copy.bundle), value: String(localized: "\(sent - got) of \(sent)", bundle: Copy.bundle))]
         }
         if tcpPing > 0 {
-            return [Row(id: "ping", label: "Ping", value: Format.milliseconds(tcpPing)),
-                    Row(id: "jitter", label: "Jitter", value: Format.milliseconds(tcpJitter)),
-                    Row(id: "lost", label: "Lost", value: "Not measured")]
+            return [Row(id: "ping", label: String(localized: "Ping", bundle: Copy.bundle), value: Format.milliseconds(tcpPing)),
+                    Row(id: "jitter", label: String(localized: "Jitter", bundle: Copy.bundle), value: Format.milliseconds(tcpJitter)),
+                    Row(id: "lost", label: String(localized: "Lost", bundle: Copy.bundle), value: String(localized: "Not measured", bundle: Copy.bundle))]
         }
-        return [Row(id: "ping", label: "Ping", value: "No reply")]
+        return [Row(id: "ping", label: String(localized: "Ping", bundle: Copy.bundle), value: String(localized: "No reply", bundle: Copy.bundle))]
     }
 
     /// Under the rows: how and when it was measured, and what a missing reply means. Nil before any
     /// series. `name` is the device's.
     func footer(name: String, calendar: Calendar = .current, locale: Locale = .current) -> String? {
-        if measuring { return "Measuring with \(Self.count) pings over the hotspot." }
+        if measuring { return String(localized: "Measuring with \(Self.count) pings over the hotspot.", bundle: Copy.bundle) }
         guard let at else { return nil }
         let time = at.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
-        if got > 0 { return "\(sent) pings over the hotspot at \(time)." }
-        if tcpPing > 0 { return "\(name) didn't answer \(sent) pings, so these are from its connections at \(time). Loss isn't measured then." }
-        return "\(name) didn't answer \(sent) pings at \(time). Some devices don't answer pings, so this alone doesn't mean the link is down."
+        if got > 0 { return String(localized: "\(sent) pings over the hotspot at \(time).", bundle: Copy.bundle) }
+        if tcpPing > 0 { return String(localized: "\(name) didn't answer \(sent) pings, so these are from its connections at \(time). Loss isn't measured then.", bundle: Copy.bundle) }
+        return String(localized: "\(name) didn't answer \(sent) pings at \(time). Some devices don't answer pings, so this alone doesn't mean the link is down.", bundle: Copy.bundle)
     }
 }

@@ -233,7 +233,7 @@ final class FakePage: ConfigPageServing {
         var description: String { "address in use" }
     }
 
-    var respond: @MainActor (ConfigPage.Request, String) -> ConfigPage.Response = { _, _ in ConfigPage.notFound }
+    var respond: @MainActor (ConfigPage.Request, String, String) -> ConfigPage.Response = { _, _, _ in ConfigPage.notFound }
     var onChange: @MainActor () -> Void = {}
     var onFailure: @MainActor (Error) -> Void = { _ in }
     var onRefused: @MainActor (_ client: String) -> Void = { _ in }
@@ -266,8 +266,8 @@ final class FakePage: ConfigPageServing {
     }
 
     /// A request from a device on the hotspot.
-    func ask(_ request: ConfigPage.Request, from client: String = "172.20.10.2") -> ConfigPage.Response {
-        respond(request, client)
+    func ask(_ request: ConfigPage.Request, from client: String = "172.20.10.2", language: String = "en") -> ConfigPage.Response {
+        respond(request, client, language)
     }
 
     private func setReady(_ hosts: [String]) {

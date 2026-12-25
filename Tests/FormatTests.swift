@@ -4,6 +4,15 @@ import XCTest
 final class FormatTests: XCTestCase {
     /// The Devices section's line (#109): a device first, not an address, and what to do (L2). The
     /// addresses stay in brackets while they fit, else how many.
+    /// The catalog reaches a command-line build, plural forms included.
+    func testTheDevicesLineIsReadFromTheCatalogInAnotherLanguage() throws {
+        let german = try XCTUnwrap(Copy.bundle.url(forResource: "de", withExtension: "lproj").flatMap(Bundle.init(url:)))
+        XCTAssertEqual(Format.notUsingTether(["172.20.10.2"], bundle: german),
+                       "1 Gerät im Hotspot nutzt Tether nicht (172.20.10.2). Richte es ein.")
+        XCTAssertEqual(Format.notUsingTether(["a", "b", "c"], bundle: german),
+                       "3 Geräte im Hotspot nutzen Tether nicht. Richte sie ein.")
+    }
+
     func testNotUsingTetherNamesUpToTwoAddresses() {
         XCTAssertEqual(Format.notUsingTether(["172.20.10.2"]), "1 device on the hotspot isn't using Tether (172.20.10.2). Set it up.")
         XCTAssertEqual(Format.notUsingTether(["172.20.10.2", "172.20.10.14"]),
@@ -35,18 +44,18 @@ final class FormatTests: XCTestCase {
     }
 
     func testUsedSaysNotUsedRatherThanZero() {
-        XCTAssertEqual(Format.used(0, "this month"), "Not used this month")
-        XCTAssertEqual(Format.used(3_120_000_000, "this month"), "3.12 GB this month")
-        XCTAssertEqual(Format.used(0, "since Nov 15"), "Nothing used since Nov 15")
-        XCTAssertEqual(Format.used(3_120_000_000, "since Nov 15"), "3.12 GB since Nov 15")
+        XCTAssertEqual(Format.used(0, .thisMonth), "Not used this month")
+        XCTAssertEqual(Format.used(3_120_000_000, .thisMonth), "3.12 GB this month")
+        XCTAssertEqual(Format.used(0, .since("Nov 15")), "Nothing used since Nov 15")
+        XCTAssertEqual(Format.used(3_120_000_000, .since("Nov 15")), "3.12 GB since Nov 15")
     }
 
     /// With a limit, a row says it too (M2), so "near its limit" has a number to go with it.
     func testUsedSaysTheLimitWithIt() {
-        XCTAssertEqual(Format.used(3_120_000_000, "this month", limit: 10_000_000_000), "3.12 GB of 10 GB this month")
-        XCTAssertEqual(Format.used(3_120_000_000, "since Nov 15", limit: 10_000_000_000), "3.12 GB of 10 GB since Nov 15")
-        XCTAssertEqual(Format.used(0, "this month", limit: 10_000_000_000), "Not used this month")
-        XCTAssertEqual(Format.used(3_120_000_000, "this month", limit: nil), "3.12 GB this month")
+        XCTAssertEqual(Format.used(3_120_000_000, .thisMonth, limit: 10_000_000_000), "3.12 GB of 10 GB this month")
+        XCTAssertEqual(Format.used(3_120_000_000, .since("Nov 15"), limit: 10_000_000_000), "3.12 GB of 10 GB since Nov 15")
+        XCTAssertEqual(Format.used(0, .thisMonth, limit: 10_000_000_000), "Not used this month")
+        XCTAssertEqual(Format.used(3_120_000_000, .thisMonth, limit: nil), "3.12 GB this month")
     }
 
     /// How the screens and notices name the running count (#187): "this month" when it runs from
@@ -61,7 +70,7 @@ final class FormatTests: XCTestCase {
         }
         func said(_ day: ResetDay, at date: Date, locale: Locale = us) -> String {
             let usage = MonthlyUsage(resetDay: day)
-            return Format.period(usage.period(at: date, calendar: calendar), calendar: calendar, locale: locale)
+            return Format.period(usage.period(at: date, calendar: calendar), calendar: calendar, locale: locale).label
         }
         XCTAssertEqual(said(.first, at: day(2026, 11, 20)), "this month")
         XCTAssertEqual(said(.first, at: day(2026, 11, 1)), "this month", "on the day itself")
@@ -112,14 +121,14 @@ final class FormatTests: XCTestCase {
         let nov20 = calendar.date(from: DateComponents(year: 2026, month: 11, day: 20))!
         var toThe15th = MonthlyUsage(resetDay: .first)
         toThe15th.setResetDay(ResetDay(15)!, at: nov20, calendar: calendar)
-        XCTAssertEqual(Format.period(toThe15th.period(at: nov20, calendar: calendar), calendar: calendar, locale: us), "since Nov 1",
+        XCTAssertEqual(Format.period(toThe15th.period(at: nov20, calendar: calendar), calendar: calendar, locale: us).label, "since Nov 1",
                        "November 1 to December 15")
         var toThe1st = MonthlyUsage(resetDay: ResetDay(15)!)
         toThe1st.setResetDay(.first, at: nov20, calendar: calendar)
-        XCTAssertEqual(Format.period(toThe1st.period(at: nov20, calendar: calendar), calendar: calendar, locale: us), "since Nov 15",
+        XCTAssertEqual(Format.period(toThe1st.period(at: nov20, calendar: calendar), calendar: calendar, locale: us).label, "since Nov 15",
                        "November 15 to December 1")
         let dec2 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 2))!
-        XCTAssertEqual(Format.period(toThe1st.period(at: dec2, calendar: calendar), calendar: calendar, locale: us), "this month",
+        XCTAssertEqual(Format.period(toThe1st.period(at: dec2, calendar: calendar), calendar: calendar, locale: us).label, "this month",
                        "then a month from each 1st")
     }
 

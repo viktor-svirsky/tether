@@ -29,17 +29,25 @@ struct ResetDay: Hashable, Codable {
     /// Settings' menu: the 1st to the 28th, which every month has, then the last day.
     static let choices = (1...28).compactMap(ResetDay.init) + [lastDay]
 
-    /// The menu's words: "1st", "2nd", "3rd", "4th", "11th", "21st", or "Last day" for 31.
+    /// The menu's words: "1st", "2nd", "3rd", "4th", "11th", "21st", or "Last day" for 31. The ordinal
+    /// is the words' language's, not the region's: "1." among German words. The catalog names that
+    /// language itself, so a day in a sentence not yet translated stays English.
     var label: String {
-        if self == .lastDay { return "Last day" }
-        let suffix = switch (day % 10, day % 100) {
-        case (_, 11...13): "th"
-        case (1, _): "st"
-        case (2, _): "nd"
-        case (3, _): "rd"
-        default: "th"
+        if self == .lastDay { return String(localized: "Last day", bundle: Copy.bundle) }
+        let language = String(localized: "ordinal.language", defaultValue: "en", bundle: Copy.bundle,
+                              comment: "Not shown. This translation's language code, such as de, so that days read 1. rather than 1st.")
+        let locale = Locale(identifier: language)
+        // These write a day of the month with a counter or bare, not as a rank: "1日", not "第1".
+        if ["ja", "zh", "ko", "id", "vi", "bn"].contains(locale.language.languageCode?.identifier) {
+            var january = Calendar(identifier: .gregorian)
+            january.timeZone = .gmt
+            let date = january.date(from: DateComponents(year: 2026, month: 1, day: day)) ?? .distantPast
+            return date.formatted(Date.FormatStyle(locale: locale, calendar: january, timeZone: .gmt).day())
         }
-        return "\(day)\(suffix)"
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .ordinal
+        formatter.locale = locale
+        return formatter.string(from: day as NSNumber) ?? String(day)
     }
 
     /// Saved as the plain number, like the setting.

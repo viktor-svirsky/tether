@@ -130,7 +130,7 @@ struct TetherLiveActivity: Widget {
                     .font(.title2)
                     .foregroundStyle(context.state.blockedWithoutVPN ? .orange : .green)
                 VStack(alignment: .leading) {
-                    Text(context.isStale ? "Open Tether to check" : headline(context.state)).font(.headline)
+                    Text(context.isStale ? WidgetProblem.unknown.text : headline(context.state)).font(.headline)
                     if !context.isStale {
                         Text(names(context.state)).font(.caption).foregroundStyle(.secondary).privacySensitive()
                     }
@@ -148,7 +148,7 @@ struct TetherLiveActivity: Widget {
                     if !context.isStale, context.state.vpn { Text("VPN").font(.caption.bold()) }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.isStale ? "Open Tether to check" : "\(headline(context.state)) · \(names(context.state))")
+                    Text(context.isStale ? WidgetProblem.unknown.text : "\(headline(context.state)) · \(names(context.state))")
                         .font(.caption).privacySensitive()
                 }
             } compactLeading: {

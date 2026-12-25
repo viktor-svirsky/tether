@@ -109,10 +109,10 @@ struct TetherBackup: Codable, Equatable {
             /// Under its name in the warning.
             var text: String {
                 switch self {
-                case .notInBackup: "Not in the backup. Stops connecting after the restore."
-                case .otherServerKey: "Set up with this iPhone's current keys, which the backup replaces. Give it a new config after the restore."
-                case .otherAddress: "The backup gives it another address. Give it a new config after the restore."
-                case .proxyOff: "The backup turns it off."
+                case .notInBackup: String(localized: "Not in the backup. Stops connecting after the restore.", bundle: Copy.bundle)
+                case .otherServerKey: String(localized: "Set up with this iPhone's current keys, which the backup replaces. Give it a new config after the restore.", bundle: Copy.bundle)
+                case .otherAddress: String(localized: "The backup gives it another address. Give it a new config after the restore.", bundle: Copy.bundle)
+                case .proxyOff: String(localized: "The backup turns it off.", bundle: Copy.bundle)
                 }
             }
         }
@@ -180,12 +180,22 @@ extension TetherBackup.Settings {
         var old: String
         var new: String
         /// A notification switch, listed under Notify me when.
-        var notice = false
+        var notice: Bool
+        /// The row's name in its accessibility identifier: its title in English, in any language.
+        var id: String
+
+        init(title: String, old: String, new: String, notice: Bool = false, id: String? = nil) {
+            self.title = title
+            self.old = old
+            self.new = new
+            self.notice = notice
+            self.id = id ?? title
+        }
 
         /// Under its title on the row.
-        var shown: String { "\(old) → \(new)" }
+        var shown: String { String(localized: "\(old) → \(new)", bundle: Copy.bundle) }
         /// What VoiceOver reads for the row, which would say "right arrow" for the arrow.
-        var spoken: String { "\(title), \(old), changes to \(new)" }
+        var spoken: String { String(localized: "\(title), \(old), changes to \(new)", bundle: Copy.bundle) }
     }
 
     /// The settings here that `apply` changes, in Settings' order, then the notification switches.
@@ -197,15 +207,16 @@ extension TetherBackup.Settings {
         let here = TetherBackup.Settings(from: defaults)
         let next = saved
         var changes: [Change] = []
-        func add<Value: Equatable>(_ title: String, _ old: Value, _ new: Value?, notice: Bool = false, _ text: (Value) -> String) {
+        // Sendable: Xcode 26 won't pass another closure's into `inEnglish`.
+        func add<Value: Equatable>(_ title: @autoclosure @Sendable () -> String, _ old: Value, _ new: Value?, notice: Bool = false, _ text: (Value) -> String) {
             guard let new, new != old else { return }
-            changes.append(Change(title: title, old: text(old), new: text(new), notice: notice))
+            changes.append(Change(title: title(), old: text(old), new: text(new), notice: notice, id: Copy.inEnglish { title() }))
         }
-        let onOff = { (on: Bool) in on ? "On" : "Off" }
+        let onOff = { (on: Bool) in on ? String(localized: "On", bundle: Copy.bundle) : String(localized: "Off", bundle: Copy.bundle) }
         add(Copy.idleStopSetting, here.idleStopAfter ?? 0, next.idleStopAfter) { (IdleStop.After(rawValue: $0) ?? .default).label }
         add(Copy.lowBatterySetting, here.lowBatteryStop ?? 0, next.lowBatteryStop) { (LowBatteryStop.Level(rawValue: $0) ?? .default).label }
         add(Copy.resetDaySetting, here.resetDay ?? 0, next.resetDay) { (ResetDay($0) ?? .default).label }
-        add(Copy.onlyThroughVPNSetting, here.onlyThroughVPN ?? false, next.onlyThroughVPN) { $0 ? (vpn ? "On" : "On. \(Copy.keptOut)") : "Off" }
+        add(Copy.onlyThroughVPNSetting, here.onlyThroughVPN ?? false, next.onlyThroughVPN) { $0 ? (vpn ? String(localized: "On", bundle: Copy.bundle) : String(localized: "On. \(Copy.keptOut)", bundle: Copy.bundle)) : String(localized: "Off", bundle: Copy.bundle) }
         let dnsHere = DNS(choice: here.dns, other: here.dnsOther, controlD: here.dnsControlD)
         let dnsNext = next.dns != nil || next.dnsOther != nil || next.dnsControlD != nil
             ? DNS(choice: next.dns ?? here.dns, other: next.dnsOther ?? here.dnsOther, controlD: next.dnsControlD ?? here.dnsControlD) : nil
@@ -231,7 +242,7 @@ extension TetherBackup.Settings {
             }
         }
 
-        var text: String { typed.isEmpty ? choice.label : "\(choice.label), \(typed)" }
+        var text: String { typed.isEmpty ? choice.label : Copy.listed(choice.label, typed) }
     }
 
     /// Saves each one the file has, as `saved` gives it.
@@ -290,20 +301,20 @@ enum Backup {
         /// One line, shown where it happened.
         var text: String {
             switch self {
-            case .notABackup: "This isn't a Tether backup."
+            case .notABackup: String(localized: "This isn't a Tether backup.", bundle: Copy.bundle)
             // AES-GCM can't tell a wrong passphrase from a changed byte, so this doesn't pretend to.
-            case .cannotOpen: "Tether can't open this backup. Check the passphrase. If it's right, the file is damaged."
-            case .newer: "This backup is from a newer Tether. Update Tether, then restore it."
+            case .cannotOpen: String(localized: "Tether can't open this backup. Check the passphrase. If it's right, the file is damaged.", bundle: Copy.bundle)
+            case .newer: String(localized: "This backup is from a newer Tether. Update Tether, then restore it.", bundle: Copy.bundle)
             // It opened, so the passphrase was right.
-            case .unreadable: "Tether can't read this backup. It may come from another app or a broken Tether."
-            case .tooBig: "The backup is too big to be a Tether backup."
+            case .unreadable: String(localized: "Tether can't read this backup. It may come from another app or a broken Tether.", bundle: Copy.bundle)
+            case .tooBig: String(localized: "The backup is too big to be a Tether backup.", bundle: Copy.bundle)
             // A name is cut to 40 characters, but one character can carry any number of accents, and a
             // DNS address typed in Settings has no limit.
-            case .tooBigToRestore: "This backup would be too big to restore. Shorten long device names or DNS addresses, then try again."
+            case .tooBigToRestore: String(localized: "This backup would be too big to restore. Shorten long device names or DNS addresses, then try again.", bundle: Copy.bundle)
             // Files couldn't hand it over: not downloaded from iCloud yet, say.
-            case .couldNotRead: "Tether couldn't read the file. Try again."
-            case .couldNotMake: "The backup couldn't be made. Try again."
-            case .couldNotSave: "The backup couldn't be saved. Nothing changed."
+            case .couldNotRead: String(localized: "Tether couldn't read the file. Try again.", bundle: Copy.bundle)
+            case .couldNotMake: String(localized: "The backup couldn't be made. Try again.", bundle: Copy.bundle)
+            case .couldNotSave: String(localized: "The backup couldn't be saved. Nothing changed.", bundle: Copy.bundle)
             }
         }
     }
@@ -457,7 +468,7 @@ enum Backup {
         case tooShort, notAgain, different
     }
 
-    static let mismatch = "The two don't match."
+    static var mismatch: String { String(localized: "The two don't match.", bundle: Copy.bundle) }
 
     /// Why a backup can't be made with what's typed yet, nil when it can. Characters, not bytes.
     static func passphraseProblem(_ passphrase: String, again: String) -> PassphraseProblem? {
@@ -477,11 +488,7 @@ enum Backup {
 
     /// What the file holds, under Backup ready.
     static func contents(devices: Int) -> String {
-        switch devices {
-        case 0: "Your settings, and no devices."
-        case 1: "1 device and your settings."
-        default: "\(devices) devices and your settings."
-        }
+        devices == 0 ? String(localized: "Your settings, and no devices.", bundle: Copy.bundle) : String(localized: "\(devices) devices and your settings.", bundle: Copy.bundle)
     }
 
     /// The restore's confirmation, naming what stops working here: the devices, then the proxy, then
@@ -489,18 +496,22 @@ enum Backup {
     /// can't be seen, so it can't be listed.
     static func confirmation(cutOff: [TetherBackup.CutOff], codeWorks: Bool = false) -> String {
         let names = cutOff.filter { $0.reason != .proxyOff }.map(\.name)
-        var lines = ["Tether uses the backup's keys and settings."]
-        if let last = names.last {
-            let list = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
-            lines.append("\(list) \(names.count == 1 ? "stops" : "stop") connecting.")
+        var lines = [String(localized: "Tether uses the backup's keys and settings.", bundle: Copy.bundle)]
+        if let last = names.last, let first = names.first {
+            var list = last
+            if names.count > 1 {
+                let others = names.dropLast().dropFirst().reduce(first, Copy.listed)
+                list = String(localized: "\(others) and \(last)", bundle: Copy.bundle)
+            }
+            lines.append(names.count == 1 ? String(localized: "\(list) stops connecting.", bundle: Copy.bundle) : String(localized: "\(list) stop connecting.", bundle: Copy.bundle))
         }
-        if cutOff.contains(where: { $0.reason == .proxyOff }) { lines.append("The proxy turns off.") }
+        if cutOff.contains(where: { $0.reason == .proxyOff }) { lines.append(String(localized: "The proxy turns off.", bundle: Copy.bundle)) }
         if codeWorks {
-            lines.append("Add a device's code stops working too. Tether can't see a device that scanned it but hasn't connected yet, so that device needs a new code.")
+            lines.append(String(localized: "Add a device's code stops working too. Tether can't see a device that scanned it but hasn't connected yet, so that device needs a new code.", bundle: Copy.bundle))
         }
-        lines.append("\(names.isEmpty ? "Connected devices" : "The rest") drop and connect again by themselves.")
-        lines.append("A device set up with an address this iPhone doesn't have needs a new config, and its row says so.")
-        return lines.joined(separator: " ")
+        lines.append(names.isEmpty ? String(localized: "Connected devices drop and connect again by themselves.", bundle: Copy.bundle) : String(localized: "The rest drop and connect again by themselves.", bundle: Copy.bundle))
+        lines.append(String(localized: "A device set up with an address this iPhone doesn't have needs a new config, and its row says so.", bundle: Copy.bundle))
+        return lines.dropFirst().reduce(lines[0], Copy.sentences)
     }
 }
 

@@ -458,7 +458,7 @@ final class StatsTests: XCTestCase {
     func testEachRowSaysWhatItIsAndWhen() {
         XCTAssertEqual(Self.crash().title(now: Self.now), "Crash, today")
         XCTAssertEqual(Self.exits(day: "2026-10-16").title(now: Self.now), "Day's exits, yesterday")
-        XCTAssertEqual(Self.crash(day: "2026-10-03").title(now: Self.now), "Crash, October 3")
+        XCTAssertEqual(Self.crash(day: "2026-10-03").title(now: Self.now, locale: Locale(identifier: "en_US")), "Crash, October 3")
         XCTAssertEqual(Self.crash().summary, "Tether 1.15 · iOS 26 · iPhone17")
         XCTAssertEqual(StatsRow.diagnostic(StatsDiagnostic(Self.input(.hang, hang: 4))!).summary, "Tether 1.15 · iOS 26 · iPhone17 · 3 to 10 s")
         XCTAssertEqual(Self.exits().summary, "Tether 1.15 · iOS 26 · iPhone17 · 8 exits, 4 unexpected")

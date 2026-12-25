@@ -129,7 +129,7 @@ private struct UsageDaysChart: View {
         let large = textSize.isAccessibilitySize
         let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         return layout {
-            Text(large ? "From \(days.start(calendar: .current))" : days.start(calendar: .current))
+            Text(large ? String(localized: "From \(days.start(calendar: .current))", bundle: Copy.bundle) : days.start(calendar: .current))
             if !large { Spacer(minLength: 0) }
             Text("Peak \(Format.bytes(days.peak))")
             if !large {
@@ -139,7 +139,7 @@ private struct UsageDaysChart: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
-        .tracking(large ? 0 : 1)
+        .tracking(large ? 0 : Copy.letterSpacing(1))
         .monoCaps()
     }
 }
@@ -152,8 +152,8 @@ private struct UsageDaysDescriptor: AXChartDescriptorRepresentable {
         let names = days.days.indices.map { days.title($0, calendar: .current) }
         let points = zip(names, days.days).map { AXDataPoint(x: $0, y: Double($1.used.total)) }
         return AXChartDescriptor(title: UsageDays.label, summary: days.summary(calendar: .current),
-                                 xAxis: AXCategoricalDataAxisDescriptor(title: "Day", categoryOrder: names),
-                                 yAxis: AXNumericDataAxisDescriptor(title: "Data", range: 0...Double(max(days.peak, 1)), gridlinePositions: []) {
+                                 xAxis: AXCategoricalDataAxisDescriptor(title: String(localized: "Day", bundle: Copy.bundle), categoryOrder: names),
+                                 yAxis: AXNumericDataAxisDescriptor(title: String(localized: "Data", bundle: Copy.bundle), range: 0...Double(max(days.peak, 1)), gridlinePositions: []) {
                                      Format.bytes(UInt64(min(max($0, 0), 1e18)))
                                  },
                                  additionalAxes: [], series: [AXDataSeriesDescriptor(name: UsageDays.title, isContinuous: false, dataPoints: points)])

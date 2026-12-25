@@ -34,14 +34,14 @@ final class WidgetStateTests: XCTestCase {
         XCTAssertEqual(WidgetState(awake: true, vpn: true).detail, "Through a VPN")
         XCTAssertEqual(WidgetState(awake: true).detail, "")
         XCTAssertEqual(WidgetState(vpn: true).detail, "", "stopped: the VPN was last looked at who knows when")
-        XCTAssertEqual(WidgetState(problem: WireGuardProblem.keysLocked.title).detail, "Tether can't read its keys yet")
+        XCTAssertEqual(WidgetState(problem: .keysLocked).detail, "Tether can't read its keys yet")
     }
 
     /// Signed without the app group, a widget says so, not Stopped.
     func testAnInstallWithoutTheAppGroupSaysSo() {
-        let state = WidgetState(problem: WidgetState.noGroup)
+        let state = WidgetState(problem: .noGroup)
         XCTAssertEqual(state.title, "No data")
-        XCTAssertEqual(state.detail, WidgetState.noGroup)
+        XCTAssertEqual(state.detail, "This install was signed without Tether's app group, so widgets can't see it.")
     }
 
     /// ActivityKit drops an update whose state is over 4 KB, so the Live Activity carries the names
@@ -84,14 +84,14 @@ final class WidgetStateTests: XCTestCase {
         XCTAssertEqual(WidgetState.activityHeadline(sharing: true, count: 3, blockedWithoutVPN: false, problem: nil), "Sharing with 3 devices")
         XCTAssertEqual(WidgetState.activityHeadline(sharing: true, count: 2, blockedWithoutVPN: true, problem: nil), "No VPN, devices kept out")
         // WireGuard couldn't start: not a wait.
-        XCTAssertEqual(WidgetState.activityHeadline(sharing: false, count: 0, blockedWithoutVPN: false, problem: "Port 51820 is taken."), "Not running")
+        XCTAssertEqual(WidgetState.activityHeadline(sharing: false, count: 0, blockedWithoutVPN: false, problem: .words("Port 51820 is taken.")), "Not running")
     }
 
     /// The line under it: the problem when there is one, else the names and the count of the rest.
     func testTheLiveActivityLineSaysTheProblemFirst() {
-        XCTAssertEqual(WidgetState.activityLine(sharing: false, count: 0, names: [], problem: "Port 51820 is taken."), "Port 51820 is taken.")
-        let cantStay = "Tether couldn't keep running in the background. Open it once."
-        XCTAssertEqual(WidgetState.activityLine(sharing: true, count: 2, names: ["iPad", "Pixel"], problem: cantStay), cantStay)
+        XCTAssertEqual(WidgetState.activityLine(sharing: false, count: 0, names: [], problem: .words("Port 51820 is taken.")), "Port 51820 is taken.")
+        XCTAssertEqual(WidgetState.activityLine(sharing: true, count: 2, names: ["iPad", "Pixel"], problem: .cantStay),
+                       "Tether couldn't keep running in the background. Open it once.")
         XCTAssertEqual(WidgetState.activityLine(sharing: true, count: 2, names: ["iPad", "Pixel"], problem: nil), "iPad, Pixel")
         XCTAssertEqual(WidgetState.activityLine(sharing: true, count: 3, names: ["iPad"], problem: nil), "iPad, 2 more")
         XCTAssertEqual(WidgetState.activityLine(sharing: true, count: 0, names: [], problem: nil), "No device connected")
@@ -100,7 +100,7 @@ final class WidgetStateTests: XCTestCase {
 
     /// Stopped is the app's own last word, so it needs no standing by.
     func testAStoppedStateStaysAsItIs() {
-        let stopped = WidgetState(problem: "Its keys can't be read yet. Unlock this iPhone once.")
+        let stopped = WidgetState(problem: .words("Its keys can't be read yet. Unlock this iPhone once."))
         XCTAssertEqual(stopped.fresh(alive: nil, now: now), stopped)
         XCTAssertEqual(stopped.title, "Not running")
     }

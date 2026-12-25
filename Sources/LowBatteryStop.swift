@@ -29,9 +29,9 @@ enum LowBatteryStop {
         /// In the menu.
         var label: String {
             switch self {
-            case .never: "Never"
-            case .unplugged: "When unplugged"
-            default: "At \(rawValue)%"
+            case .never: String(localized: "Never", bundle: Copy.bundle)
+            case .unplugged: String(localized: "When unplugged", bundle: Copy.bundle)
+            default: String(localized: "At \(rawValue)%", bundle: Copy.bundle)
             }
         }
     }
@@ -67,7 +67,7 @@ struct BelowBatteryStop: Equatable {
 
     /// The main screen's line while Tether is open.
     var text: String {
-        if level == .unplugged { return "The iPhone isn't charging. Sharing stops when you leave Tether." }
-        return "Battery is at \(percent)%, at or below your \(level.rawValue)% stop level. Sharing stops when you leave Tether."
+        if level == .unplugged { return String(localized: "The iPhone isn't charging. Sharing stops when you leave Tether.", bundle: Copy.bundle) }
+        return String(localized: "Battery is at \(percent)%, at or below your \(level.rawValue)% stop level. Sharing stops when you leave Tether.", bundle: Copy.bundle)
     }
 }

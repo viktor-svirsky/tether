@@ -44,7 +44,7 @@ extension WireGuardServer: WireGuardServing {}
 /// The config page as `HotspotSession` uses it. `ConfigPageServer` is the real one, the tests have a fake.
 @MainActor
 protocol ConfigPageServing: AnyObject {
-    var respond: @MainActor (ConfigPage.Request, _ client: String) -> ConfigPage.Response { get set }
+    var respond: @MainActor (ConfigPage.Request, _ client: String, _ language: String) -> ConfigPage.Response { get set }
     /// Called when `readyHosts` changes.
     var onChange: @MainActor () -> Void { get set }
     var onFailure: @MainActor (Error) -> Void { get set }
@@ -387,7 +387,7 @@ final class HotspotSession {
         checkPendingRestore() // before anything reads the settings or the marks
         publishSetup()
         showSetupProblem() // from launch, before any device joins the hotspot
-        page.respond = { [weak self] request, client in self?.pageResponse(request, from: client) ?? ConfigPage.notFound }
+        page.respond = { [weak self] request, client, language in self?.pageResponse(request, from: client, language: language) ?? ConfigPage.notFound }
         page.onChange = { [weak self] in self?.pageChanged() }
         page.onFailure = { [weak self] error in self?.pageFailed(error) }
         page.onRefused = { [weak self] client in self?.pageRefused(client) }
@@ -545,7 +545,7 @@ final class HotspotSession {
         guard idleStop.check(sharing: sharing, connected: connected, onScreen: !inBackground, after: after, now: now) else {
             return
         }
-        log("no device connected for \(after.spelledOut), stopping until Tether is opened")
+        log("no device connected for \(Copy.inEnglish { after.spelledOut }), stopping until Tether is opened")
         stop(IdleStopped(at: now, after: after))
     }
 
@@ -906,7 +906,7 @@ final class HotspotSession {
         guard devices.loaded else { return ShortcutReply.unreadable }
         guard let peer = devices.setup.peers.first(where: { $0.id == id }) else { return ShortcutReply.gone(name) }
         let pause = length.pause(from: now(), calendar: calendar)
-        guard self.pause(id, pause, problem: "The device couldn't be paused.") else { return ShortcutReply.notSaved }
+        guard self.pause(id, pause, problem: String(localized: "The device couldn't be paused.", bundle: Copy.bundle)) else { return ShortcutReply.notSaved }
         let until = pause.until.map { Format.until($0, now: now(), calendar: calendar) }
         return ShortcutReply.paused(peer.name, until: until, wasPaused: peer.paused != nil)
     }
@@ -1181,7 +1181,7 @@ final class HotspotSession {
     func renameWireGuardDevice(_ id: WireGuardSetup.Peer.ID, to name: String) {
         let renamed = devices.rename(id, to: name)
         if !renamed { log("WireGuard: the new name couldn't be saved") }
-        showDeviceProblem(renamed ? nil : DeviceProblem(device: id, text: "The new name couldn't be saved."))
+        showDeviceProblem(renamed ? nil : DeviceProblem(device: id, text: String(localized: "The new name couldn't be saved.", bundle: Copy.bundle)))
         publishSetup()
     }
 
@@ -1191,7 +1191,7 @@ final class HotspotSession {
         let removed = devices.remove(id)
         if removed { pageHandler.forget() } // its config mustn't be handed out again
         if !removed { log("WireGuard: the removal couldn't be saved, the device stays") }
-        showDeviceProblem(removed ? nil : DeviceProblem(device: id, text: "The device couldn't be removed."))
+        showDeviceProblem(removed ? nil : DeviceProblem(device: id, text: String(localized: "The device couldn't be removed.", bundle: Copy.bundle)))
         wireGuardPeersChanged()
         return removed
     }
@@ -1204,7 +1204,7 @@ final class HotspotSession {
     /// and the first round at or after its end resumes it, see `checkLimits`.
     func pauseWireGuardDevice(_ id: WireGuardSetup.Peer.ID, for length: WireGuardSetup.PauseLength = .untilResumed) {
         guard devices.setup.pause(of: id) == nil else { return }
-        pause(id, length.pause(from: now(), calendar: calendar), problem: "The device couldn't be paused.")
+        pause(id, length.pause(from: now(), calendar: calendar), problem: String(localized: "The device couldn't be paused.", bundle: Copy.bundle))
     }
 
     /// A device paused at its limit, resumed by hand while it's still at it, goes over it until the
@@ -1212,7 +1212,7 @@ final class HotspotSession {
     /// up) doesn't.
     func resumeWireGuardDevice(_ id: WireGuardSetup.Peer.ID) {
         let atLimit = devices.setup.pause(of: id) == .atLimit && devices.setup.limit(of: id).map { usage(of: id).thisMonth.total >= $0 } == true
-        guard pause(id, nil, problem: "The device couldn't be resumed."), atLimit else { return }
+        guard pause(id, nil, problem: String(localized: "The device couldn't be resumed.", bundle: Copy.bundle)), atLimit else { return }
         monthlyUsage.markResumedOver(id, at: now(), calendar: calendar)
         usageUnsaved = true
     }
@@ -1227,7 +1227,7 @@ final class HotspotSession {
         if devices.setup.limit(of: id) == limit { return true }
         guard devices.limit(id, limit) else {
             log("WireGuard: the new limit couldn't be saved")
-            showDeviceProblem(DeviceProblem(device: id, text: "The new limit couldn't be saved."))
+            showDeviceProblem(DeviceProblem(device: id, text: String(localized: "The new limit couldn't be saved.", bundle: Copy.bundle)))
             publishSetup()
             return false
         }
@@ -1252,7 +1252,7 @@ final class HotspotSession {
         }
         guard devices.proxy(on: on) else {
             log("Proxy: turning it \(on ? "on" : "off") couldn't be saved")
-            proxyProblem = on ? "The proxy couldn't be turned on." : "The proxy couldn't be turned off."
+            proxyProblem = on ? String(localized: "The proxy couldn't be turned on.", bundle: Copy.bundle) : String(localized: "The proxy couldn't be turned off.", bundle: Copy.bundle)
             return false
         }
         if proxyProblem != nil { proxyProblem = nil }
@@ -1532,7 +1532,7 @@ final class HotspotSession {
     /// The config page's answer, see `ConfigPageHandler`. A download adds the device: it's listed,
     /// and the next device gets a new key, so two devices that download never share one. A device
     /// that never connects shows as Not connected, and can be removed like any other.
-    func pageResponse(_ request: ConfigPage.Request, from client: String) -> ConfigPage.Response {
+    func pageResponse(_ request: ConfigPage.Request, from client: String, language: String = "en") -> ConfigPage.Response {
         followAddWindow() // by the clock, not only at the watcher's last round
         let ready = wireGuardReady
         let now = self.now()
@@ -1545,14 +1545,14 @@ final class HotspotSession {
                                               config: ready.flatMap { wireGuardConfig(for: $0, host: host) },
                                               stale: snap.recentStale, hosts: boundHosts, now: now, nonce: ConfigPage.newNonce(),
                                               live: live.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) },
-                                              localNetworks: !blockLocal())
+                                              localNetworks: !blockLocal(), language: language)
         switch pageHandler.answer(request, from: client, inputs) {
         case let .answer(response):
             return response
         case let .download(ready, host, config):
             guard devices.claimReady(address: ready.address, host: host, replacing: replacing) else {
                 log("WireGuard: \(client) asked for the config, but the new device couldn't be saved")
-                return ConfigPage.page(.noConfig, status: .unavailable)
+                return ConfigPage.page(.noConfig, status: .unavailable, language: language)
             }
             log("WireGuard: \(client) downloaded the config from the page")
             if let id = replacing { monthlyUsage.newCounters(id) }
@@ -1603,7 +1603,7 @@ final class HotspotSession {
             if let reason { log("WireGuard: the code for the next device can't be saved: \(reason)") }
         }
         // Each screen adds where to share the log from: Home has the button (#408).
-        let readyProblem = reason.map { _ in "The code for the next device can't be saved. Tether tries again by itself." }
+        let readyProblem = reason.map { _ in String(localized: "The code for the next device can't be saved. Tether tries again by itself.", bundle: Copy.bundle) }
         if readyProblem != wireGuardReadyProblem { wireGuardReadyProblem = readyProblem }
     }
 
@@ -2085,30 +2085,33 @@ enum WireGuardProblem: Equatable {
         /// The button's words.
         var title: String {
             switch self {
-            case .startOver: "Start over with new keys"
-            case .shareLog: "Share the log"
+            case .startOver: String(localized: "Start over with new keys", bundle: Copy.bundle)
+            case .shareLog: String(localized: "Share the log", bundle: Copy.bundle)
             }
         }
     }
 
-    var title: String {
+    /// As the app stores it for the widgets and the Live Activity.
+    var widget: WidgetProblem {
         switch self {
-        case .keysLocked: "Tether can't read its keys yet"
-        case .keysUnreadable: "Tether can't read its saved keys"
-        case .keysUnsaved: "Tether can't save its keys"
-        case .portTaken: "Port \(WireGuardSetup.port) is taken"
-        case .couldNotStart: "Tether couldn't start"
+        case .keysLocked: .keysLocked
+        case .keysUnreadable: .keysUnreadable
+        case .keysUnsaved: .keysUnsaved
+        case .portTaken: .portTaken(port: "\(WireGuardSetup.port)")
+        case .couldNotStart: .couldNotStart
         }
     }
+
+    var title: String { widget.text }
 
     var line: String {
         switch self {
         case .keysLocked:
-            "iOS opens them after the first unlock since a restart. Tether tries again by itself. If this stays for a minute, restart the iPhone."
-        case .keysUnreadable: "Start over with new keys. Every device has to be added again."
-        case .keysUnsaved, .couldNotStart: "It tries again by itself. If this stays, share the log in a GitHub issue."
+            String(localized: "iOS opens them after the first unlock since a restart. Tether tries again by itself. If this stays for a minute, restart the iPhone.", bundle: Copy.bundle)
+        case .keysUnreadable: String(localized: "Start over with new keys. Every device has to be added again.", bundle: Copy.bundle)
+        case .keysUnsaved, .couldNotStart: String(localized: "It tries again by itself. If this stays, share the log in a GitHub issue.", bundle: Copy.bundle)
         case .portTaken:
-            "Something else on this iPhone uses it. Turn off other VPN or WireGuard tunnels here, or restart the iPhone. Tether tries again by itself."
+            String(localized: "Something else on this iPhone uses it. Turn off other VPN or WireGuard tunnels here, or restart the iPhone. Tether tries again by itself.", bundle: Copy.bundle)
         }
     }
 
@@ -2121,5 +2124,5 @@ enum WireGuardProblem: Equatable {
     }
 
     /// The title and the line as one text, for the Shortcuts replies.
-    var text: String { "\(title). \(line)" }
+    var text: String { String(localized: "\(title). \(line)", bundle: Copy.bundle) }
 }

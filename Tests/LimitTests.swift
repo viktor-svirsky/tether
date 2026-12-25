@@ -84,8 +84,8 @@ final class LimitTests: XCTestCase {
         let status = DeviceStatus(peer, connected: ["10.7.0.2"], keptOut: false)
         XCTAssertEqual(status.label, "Paused at its limit", "the row says why too (M2)")
         XCTAssertEqual(status.title, "Paused at its limit")
-        XCTAssertEqual(status.detail(resets: "December 1", period: "this month"), "It used its data this month. It connects again on December 1, or when you resume it.")
-        XCTAssertEqual(status.detail(resets: "December 15", period: "since Nov 15"), "It used its data since Nov 15. It connects again on December 15, or when you resume it.")
+        XCTAssertEqual(status.detail(resets: "December 1", period: .thisMonth), "It used its data this month. It connects again on December 1, or when you resume it.")
+        XCTAssertEqual(status.detail(resets: "December 15", period: .since("Nov 15")), "It used its data since Nov 15. It connects again on December 15, or when you resume it.")
     }
 
     func testTheLimitChoices() {
@@ -99,6 +99,20 @@ final class LimitTests: XCTestCase {
         // Hex and exponents aren't GB anyone types, and an amount that rounds to almost nothing would
         // pause the device at once (#165).
         for bad in ["", "0", "-1", "ten", "100001", "0.0000000001", "0.0009", "0x10", "1e3", "7.5.1", ".", "+5", "inf", "nan"] {
+            XCTAssertNil(DataLimit.bytes(typedGB: bad), bad)
+        }
+    }
+
+    /// The decimal pad types the region's own digits and separator: Arabic and Bengali ones count too,
+    /// as strictly as ASCII ones.
+    func testAnAmountInTheRegionsOwnDigitsCounts() {
+        XCTAssertEqual(DataLimit.bytes(typedGB: "٧"), 7_000_000_000, "Arabic-Indic")
+        XCTAssertEqual(DataLimit.bytes(typedGB: "٧٫٥"), 7_500_000_000, "with the Arabic decimal separator")
+        XCTAssertEqual(DataLimit.bytes(typedGB: "۷٫۵"), 7_500_000_000, "Persian and Urdu digits")
+        XCTAssertEqual(DataLimit.bytes(typedGB: "৭.৫"), 7_500_000_000, "Bengali")
+        XCTAssertEqual(DataLimit.bytes(typedGB: " ১০,৫ "), 10_500_000_000, "Bengali with a comma")
+        // The Arabic thousands separator isn't a decimal one, and the other rules stay.
+        for bad in ["١٬٠٠٠", "٧٫٥٫١", "٠", "-١", "١٠٠٠٠١", "١e٣", "٫", "½", "²", "Ⅻ", "十"] {
             XCTAssertNil(DataLimit.bytes(typedGB: bad), bad)
         }
     }

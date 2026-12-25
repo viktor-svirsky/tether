@@ -29,10 +29,10 @@ enum HomeStatus: Equatable {
 
     var title: String {
         switch self {
-        case .localNetworkOff: "Devices can't connect"
+        case .localNetworkOff: String(localized: "Devices can't connect", bundle: Copy.bundle)
         case let .problem(problem): problem.title
         case .keptOut: Copy.keptOut
-        case .sharing: "Sharing"
+        case .sharing: String(localized: "Sharing", bundle: Copy.bundle)
         case .waiting: Copy.waitingForDevice
         }
     }
@@ -41,7 +41,7 @@ enum HomeStatus: Equatable {
     /// and while waiting, where the hint says what to do.
     var line: String? {
         switch self {
-        case .localNetworkOff: "Local Network is off for Tether"
+        case .localNetworkOff: String(localized: "Local Network is off for Tether", bundle: Copy.bundle)
         case let .problem(problem): problem.line
         case let .keptOut(family): VPNText.keptOutLine(onlyFamily: family)
         case .sharing, .waiting: nil
@@ -61,8 +61,7 @@ enum HomeStatus: Equatable {
     /// The waiting hint on Home (H2), after the way to turn on the hotspot: Tether sleeps once it's
     /// left for `KeepAlivePolicy.grace` with no device, which nothing said.
     static var sleepHint: String {
-        "Open Tether before you turn the hotspot on. It waits \(WakeHelp.minutes) minutes after you leave it, then sleeps. "
-            + "To wake it without opening it, see Settings > Help."
+        String(localized: "Open Tether before you turn the hotspot on. It waits \(WakeHelp.minutes) minutes after you leave it, then sleeps. To wake it without opening it, see Settings > Help.", bundle: Copy.bundle)
     }
 }
 
@@ -71,14 +70,14 @@ enum WakeHelp {
     /// How long each way keeps Tether awake for the hotspot, `KeepAlivePolicy.grace`.
     static var minutes: Int { Int(KeepAlivePolicy.grace / 60) }
 
-    static let title = "Start without opening Tether"
+    static var title: String { String(localized: "Start without opening Tether", bundle: Copy.bundle) }
 
     static var lines: [String] {
         [
-            "Shortcuts: put Start Tether after Set Personal Hotspot, and run that shortcut.",
-            "Widget: add the Tether widget and tap Start.",
-            "Control Center: add the Tether button and turn it on.",
-            "Each one wakes Tether for \(minutes) minutes, the same as opening it.",
+            String(localized: "Shortcuts: put Start Tether after Set Personal Hotspot, and run that shortcut.", bundle: Copy.bundle),
+            String(localized: "Widget: add the Tether widget and tap Start.", bundle: Copy.bundle),
+            String(localized: "Control Center: add the Tether button and turn it on.", bundle: Copy.bundle),
+            String(localized: "Each one wakes Tether for \(minutes) minutes, the same as opening it.", bundle: Copy.bundle),
         ]
     }
 }
@@ -134,7 +133,7 @@ enum HomeNote: Equatable, Identifiable {
         switch self {
         case let .lowBattery(text), let .expiry(text): text
         case .staleConfig:
-            "A device is trying to connect with a config that no longer works. Delete its tunnel in WireGuard, then add the device again."
+            String(localized: "A device is trying to connect with a config that no longer works. Delete its tunnel in WireGuard, then add the device again.", bundle: Copy.bundle)
         case let .lastStop(stop): stop.text(now: now, calendar: calendar, locale: locale)
         case .stopIgnored: Copy.stopIgnored
         case .offerNotifications: Copy.offerNotifications
@@ -147,6 +146,6 @@ enum HomeNote: Equatable, Identifiable {
     static func fold(_ notes: [HomeNote], expanded: Bool) -> (shown: [HomeNote], more: String?) {
         let sorted = notes.sorted { $0.rank < $1.rank }
         guard sorted.count >= 3, !expanded else { return (sorted, nil) }
-        return (Array(sorted.prefix(1)), "\(sorted.count - 1) more")
+        return (Array(sorted.prefix(1)), String(localized: "\(sorted.count - 1) more", bundle: Copy.bundle))
     }
 }

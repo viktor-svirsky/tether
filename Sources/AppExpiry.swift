@@ -53,33 +53,37 @@ enum AppExpiry {
     /// so 9 am the day after tomorrow is "in 2 days" at any hour today.
     static func warning(expires: Date, created: Date?, now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String? {
         when(expires: expires, now: now, calendar: calendar).map {
-            "Tether stops opening \($0) \(unless(created, calendar: calendar, locale: locale)). \(refresh)"
+            String(localized: "Tether stops opening \($0) \(unless(created, calendar: calendar, locale: locale)). \(refresh)", bundle: Copy.bundle,
+                   comment: "When, like “tomorrow”; unless what, “if it hasn't been refreshed since Dec 7”; then what to do.")
         }
     }
 
     /// The notification's title and body, also once a day within `warnBefore`.
     static func notice(when: String, created: Date?, calendar: Calendar = .current, locale: Locale = .current) -> (title: String, body: String) {
-        ("Tether may stop opening \(when)", "It will \(unless(created, calendar: calendar, locale: locale)). \(refresh)")
+        (String(localized: "Tether may stop opening \(when)", bundle: Copy.bundle), String(localized: "It will \(unless(created, calendar: calendar, locale: locale)). \(refresh)", bundle: Copy.bundle))
     }
 
     /// "if it hasn't been refreshed since Dec 7": a refresh since then moved the date, out of Tether's sight.
     static func unless(_ created: Date?, calendar: Calendar = .current, locale: Locale = .current) -> String {
-        "if it hasn't been refreshed since \(signedDay(created, calendar: calendar, locale: locale))"
+        guard created != nil else { return String(localized: "if it hasn't been refreshed since this copy was signed", bundle: Copy.bundle) }
+        return String(localized: "if it hasn't been refreshed since \(signedDay(created, calendar: calendar, locale: locale))", bundle: Copy.bundle)
     }
 
     /// "Dec 7" in the US, "7 Dec" in the UK, or "this copy was signed" for a profile without the day.
     static func signedDay(_ created: Date?, calendar: Calendar = .current, locale: Locale = .current) -> String {
         created.map { $0.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated).day()) }
-            ?? "this copy was signed"
+            ?? String(localized: "this copy was signed", bundle: Copy.bundle)
     }
 
     /// What to do before it stops opening, the same on Home, in the notification and in Settings (L8).
-    static let refresh = "Refresh it in SideStore or AltStore, or reinstall it, before then."
+    static var refresh: String { String(localized: "Refresh it in SideStore or AltStore, or reinstall it, before then.", bundle: Copy.bundle) }
 
     /// Settings > About, under when it stops opening.
     static func about(created: Date?, calendar: Calendar = .current, locale: Locale = .current) -> String {
-        let from = created.map { "from \(signedDay($0, calendar: calendar, locale: locale)), when this copy of Tether was signed" } ?? "from when this copy of Tether was signed"
-        return "With a free Apple ID, Tether stops opening after 7 days. \(refresh) That date counts \(from). A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date."
+        guard let created else {
+            return String(localized: "With a free Apple ID, Tether stops opening after 7 days. \(refresh) That date counts from when this copy of Tether was signed. A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date.", bundle: Copy.bundle)
+        }
+        return String(localized: "With a free Apple ID, Tether stops opening after 7 days. \(refresh) That date counts from \(signedDay(created, calendar: calendar, locale: locale)), when this copy of Tether was signed. A refresh in SideStore or AltStore since then moves it later, and Tether can't see the new date.", bundle: Copy.bundle)
     }
 
     /// "today", "tomorrow" or "in 2 days", for the warning and the notification. Nil while more
@@ -87,6 +91,6 @@ enum AppExpiry {
     static func when(expires: Date, now: Date, calendar: Calendar = .current) -> String? {
         guard expires.timeIntervalSince(now) <= warnBefore else { return nil }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: expires)).day ?? 0
-        return days <= 0 ? "today" : days == 1 ? "tomorrow" : "in \(days) days"
+        return days <= 0 ? String(localized: "today", bundle: Copy.bundle) : days == 1 ? String(localized: "tomorrow", bundle: Copy.bundle) : String(localized: "in \(days) days", bundle: Copy.bundle)
     }
 }

@@ -7,8 +7,9 @@ import Network
 /// small requests from a laptop or two are no work, and HotspotSession, which answers, is there.
 @MainActor
 final class ConfigPageServer {
-    /// The answer to a request, and who asked: the device's address on the hotspot.
-    var respond: @MainActor (ConfigPage.Request, _ client: String) -> ConfigPage.Response = { _, _ in ConfigPage.notFound }
+    /// The answer to a request, who asked (the device's address on the hotspot), and the language to
+    /// answer in, see `ConfigPage.language`.
+    var respond: @MainActor (ConfigPage.Request, _ client: String, _ language: String) -> ConfigPage.Response = { _, _, _ in ConfigPage.notFound }
     /// Called when `readyHosts` changes.
     var onChange: @MainActor () -> Void = {}
     /// Called when a listener fails, after all of them have stopped.
@@ -155,9 +156,9 @@ final class ConfigPageServer {
                 var head = head
                 if let data { head.append(data) }
                 if ConfigPage.headComplete(head) {
-                    self.answer(connection, ConfigPage.Request(head, hosts: self.hosts))
+                    self.answer(connection, ConfigPage.Request(head, hosts: self.hosts), language: ConfigPage.language(for: head))
                 } else if head.count >= Self.maxHead || (isComplete && !head.isEmpty) {
-                    self.answer(connection, .malformed)
+                    self.answer(connection, .malformed, language: "en")
                 } else if isComplete {
                     connection.cancel()
                 } else {
@@ -167,8 +168,8 @@ final class ConfigPageServer {
         }
     }
 
-    private func answer(_ connection: NWConnection, _ request: ConfigPage.Request) {
-        let response = respond(request, Self.client(of: connection))
+    private func answer(_ connection: NWConnection, _ request: ConfigPage.Request, language: String) {
+        let response = respond(request, Self.client(of: connection), language)
         // The final message ends the stream, so the client reads the whole body before the close.
         connection.send(content: response.bytes, contentContext: .finalMessage, isComplete: true,
                         completion: .contentProcessed { _ in Self.drain(connection) })

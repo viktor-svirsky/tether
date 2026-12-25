@@ -14,7 +14,7 @@ struct DeviceScreenTitle: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(name)
                 .font(.system(size: size, weight: .light))
-                .tracking(-1.2)
+                .tracking(Copy.letterSpacing(-1.2))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -95,8 +95,8 @@ extension View {
 struct UsageCard: View {
     let month: TrafficTotals
     let limit: UInt64?
-    /// "this month", see `Model.usagePeriod`.
-    let period: String
+    /// See `Model.usagePeriod`.
+    let period: Format.Period
     /// "November 1", see `Model.nextResetDay`.
     let resets: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -106,8 +106,8 @@ struct UsageCard: View {
         Group {
             if let limit {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(period).monoCaps()
-                    bigNumber(Format.bytes(used), of: " of \(Format.bytes(limit))")
+                    Text(period.label).monoCaps()
+                    bigNumber(Format.bytes(used), of: String(localized: " of \(Format.bytes(limit))", bundle: Copy.bundle))
                     if used > 0 { downAndUp }
                     let fraction = limit == 0 ? 1 : min(1, Double(used) / Double(limit))
                     // Keyed on whole percents, so a traffic sample that doesn't move the line doesn't animate.
@@ -118,20 +118,20 @@ struct UsageCard: View {
                         .foregroundStyle(Theme.secondary)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(spoken(["\(Format.bytes(used)) of \(Format.bytes(limit)) \(period)",
-                                            used > 0 ? downAndUpSpoken : nil, "Resets on \(resets)"]))
+                .accessibilityLabel(spoken([Format.amount(used, of: limit, period),
+                                            used > 0 ? downAndUpSpoken : nil, String(localized: "Resets on \(resets)", bundle: Copy.bundle)]))
             } else if used == 0 {
                 Text(Format.used(0, period))
                     .font(.headline)
                     .foregroundStyle(Theme.ink)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(period).monoCaps()
+                    Text(period.label).monoCaps()
                     bigNumber(Format.bytes(used), of: nil)
                     downAndUp
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(spoken(["\(Format.bytes(used)) \(period)", downAndUpSpoken]))
+                .accessibilityLabel(spoken([Format.amount(used, period), downAndUpSpoken]))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -157,7 +157,7 @@ struct UsageCard: View {
     }
 
     private var downAndUpSpoken: String {
-        "\(Format.bytes(month.bytesDown)) down, \(Format.bytes(month.bytesUp)) up"
+        String(localized: "\(Format.bytes(month.bytesDown)) down, \(Format.bytes(month.bytesUp)) up", bundle: Copy.bundle)
     }
 
     /// The card's lines as VoiceOver reads them, the way a combined element joins its texts.
@@ -221,7 +221,7 @@ struct PauseSection: View {
                     }
                 } label: {
                     // The whole row opens it, as the button it replaced did.
-                    InkOutline(title: "Pause")
+                    InkOutline(title: String(localized: "Pause", bundle: Copy.bundle))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }
