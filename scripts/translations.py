@@ -27,7 +27,7 @@ PLURALS = {
 # "one" also covers 21, and French's, Hindi's, Bengali's and Portuguese's also 0.
 EXACT = {"ar": ["zero", "one", "two"], **{language: ["one"] for language in ["de", "es", "it", "tr", "pl"]}}
 CATEGORIES = ["zero", "one", "two", "few", "many", "other"]
-SPECIFIER = re.compile(r"%(?:(\d+)\$)?(lld|llu|ld|lu|d|u|@|%|arg)|%#@(\w+)@|\$\{applicationName\}")
+SPECIFIER = re.compile(r"%(?:(\d+)\$)?(lld|llu|ld|lu|d|u|@|%|arg)|%#@(\w+)@|\$\{(\w+)\}")
 
 
 def _unit(value):
@@ -62,11 +62,11 @@ def _specifiers(text):
     """The placeholders, each with its position: a translation may move them, not change them."""
     found, position = [], 0
     for match in SPECIFIER.finditer(text):
-        number, kind, substitution = match.groups()
+        number, kind, substitution, variable = match.groups()
         if match.group(0) in ("%%",):
             continue
         if kind is None:
-            found.append(("", substitution or "app"))
+            found.append(("", substitution or "${" + variable + "}"))
         elif kind == "arg":
             found.append(("", "arg"))
         else:

@@ -4,6 +4,33 @@
     "Is ${applicationName} sharing" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "هل ${applicationName} يشارك",
+              "حالة ${applicationName}"
+            ]
+          }
+        },
+        "bn" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} কি শেয়ার করছে",
+              "${applicationName}-এর স্টেটাস"
+            ]
+          }
+        },
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Teilt ${applicationName}",
+              "Status von ${applicationName}"
+            ]
+          }
+        },
         "en" : {
           "stringSet" : {
             "state" : "new",
@@ -12,17 +39,298 @@
               "${applicationName} status"
             ]
           }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Está compartiendo ${applicationName}",
+              "Estado de ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Est-ce que ${applicationName} partage",
+              "État de ${applicationName}"
+            ]
+          }
+        },
+        "hi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "क्या ${applicationName} शेयर कर रहा है",
+              "${applicationName} का स्टेटस"
+            ]
+          }
+        },
+        "id" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Apakah ${applicationName} sedang berbagi",
+              "Status ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} sta condividendo",
+              "Stato di ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}は共有中",
+              "${applicationName}のステータス"
+            ]
+          }
+        },
+        "ko" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} 공유 중이야",
+              "${applicationName} 상태"
+            ]
+          }
+        },
+        "pl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Czy ${applicationName} udostępnia internet",
+              "Status ${applicationName}"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "O ${applicationName} está compartilhando",
+              "Status do ${applicationName}"
+            ]
+          }
+        },
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} раздает интернет?",
+              "Статус ${applicationName}"
+            ]
+          }
+        },
+        "tr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} paylaşıyor mu",
+              "${applicationName} durumu"
+            ]
+          }
+        },
+        "uk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Чи роздає інтернет ${applicationName}",
+              "Стан ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} có đang chia sẻ không",
+              "Trạng thái ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} 正在共享吗",
+              "${applicationName} 状态"
+            ]
+          }
+        },
+        "zh-Hant" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} 正在分享嗎",
+              "${applicationName} 狀態"
+            ]
+          }
         }
       }
     },
     "List ${applicationName} devices" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "اعرض أجهزة ${applicationName}"
+            ]
+          }
+        },
+        "bn" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}-এর ডিভাইসগুলো দেখাও"
+            ]
+          }
+        },
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Geräte in ${applicationName} auflisten"
+            ]
+          }
+        },
         "en" : {
           "stringSet" : {
             "state" : "new",
             "values" : [
               "List ${applicationName} devices"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Lista los dispositivos de ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Liste les appareils ${applicationName}"
+            ]
+          }
+        },
+        "hi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} के डिवाइस दिखाओ"
+            ]
+          }
+        },
+        "id" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Tampilkan daftar perangkat ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Elenca i dispositivi di ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}のデバイスを一覧表示"
+            ]
+          }
+        },
+        "ko" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} 기기 목록 보여줘"
+            ]
+          }
+        },
+        "pl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Pokaż urządzenia ${applicationName}"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Listar dispositivos do ${applicationName}"
+            ]
+          }
+        },
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Покажи устройства ${applicationName}",
+              "Список устройств ${applicationName}"
+            ]
+          }
+        },
+        "tr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} aygıtlarını listele"
+            ]
+          }
+        },
+        "uk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Покажи пристрої ${applicationName}",
+              "Список пристроїв ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Liệt kê thiết bị ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "列出 ${applicationName} 设备"
+            ]
+          }
+        },
+        "zh-Hant" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "列出 ${applicationName} 裝置"
             ]
           }
         }
@@ -31,6 +339,33 @@
     "Start ${applicationName}" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "ابدأ ${applicationName}",
+              "شارك الإنترنت باستخدام ${applicationName}"
+            ]
+          }
+        },
+        "bn" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} চালু করো",
+              "${applicationName} দিয়ে ইন্টারনেট শেয়ার করো"
+            ]
+          }
+        },
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} starten",
+              "Internet mit ${applicationName} teilen"
+            ]
+          }
+        },
         "en" : {
           "stringSet" : {
             "state" : "new",
@@ -39,18 +374,315 @@
               "Share internet with ${applicationName}"
             ]
           }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Inicia ${applicationName}",
+              "Comparte internet con ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Démarre ${applicationName}",
+              "Partage la connexion Internet avec ${applicationName}"
+            ]
+          }
+        },
+        "hi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} शुरू करो",
+              "${applicationName} से इंटरनेट शेयर करो"
+            ]
+          }
+        },
+        "id" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Mulai ${applicationName}",
+              "Bagikan internet dengan ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Avvia ${applicationName}",
+              "Condividi internet con ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}を開始",
+              "${applicationName}でインターネットを共有"
+            ]
+          }
+        },
+        "ko" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} 시작해",
+              "${applicationName}로 인터넷 공유해"
+            ]
+          }
+        },
+        "pl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Uruchom ${applicationName}",
+              "Udostępnij internet przez ${applicationName}"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Iniciar o ${applicationName}",
+              "Compartilhar internet com o ${applicationName}"
+            ]
+          }
+        },
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Запусти ${applicationName}",
+              "Раздай интернет через ${applicationName}"
+            ]
+          }
+        },
+        "tr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} uygulamasını başlat",
+              "${applicationName} ile internet paylaş"
+            ]
+          }
+        },
+        "uk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Запусти ${applicationName}",
+              "Роздай інтернет через ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Bật ${applicationName}",
+              "Chia sẻ internet bằng ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "启动 ${applicationName}",
+              "用 ${applicationName} 共享网络"
+            ]
+          }
+        },
+        "zh-Hant" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "啟動 ${applicationName}",
+              "用 ${applicationName} 分享網路"
+            ]
+          }
         }
       }
     },
     "Stop ${applicationName}" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "أوقف ${applicationName}",
+              "أوقف المشاركة باستخدام ${applicationName}"
+            ]
+          }
+        },
+        "bn" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} বন্ধ করো",
+              "${applicationName} দিয়ে শেয়ার করা বন্ধ করো"
+            ]
+          }
+        },
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} stoppen",
+              "Teilen mit ${applicationName} beenden"
+            ]
+          }
+        },
         "en" : {
           "stringSet" : {
             "state" : "new",
             "values" : [
               "Stop ${applicationName}",
               "Stop sharing with ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Detén ${applicationName}",
+              "Deja de compartir con ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Arrête ${applicationName}",
+              "Arrête le partage avec ${applicationName}"
+            ]
+          }
+        },
+        "hi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} बंद करो",
+              "${applicationName} से शेयरिंग बंद करो"
+            ]
+          }
+        },
+        "id" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Hentikan ${applicationName}",
+              "Berhenti berbagi dengan ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ferma ${applicationName}",
+              "Smetti di condividere con ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}を停止",
+              "${applicationName}の共有を停止"
+            ]
+          }
+        },
+        "ko" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} 중지해",
+              "${applicationName} 공유 중지해"
+            ]
+          }
+        },
+        "pl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Zatrzymaj ${applicationName}",
+              "Zatrzymaj udostępnianie przez ${applicationName}"
+            ]
+          }
+        },
+        "pt-BR" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Parar o ${applicationName}",
+              "Parar de compartilhar com o ${applicationName}"
+            ]
+          }
+        },
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Останови ${applicationName}",
+              "Останови раздачу в ${applicationName}"
+            ]
+          }
+        },
+        "tr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} uygulamasını durdur",
+              "${applicationName} ile paylaşımı durdur"
+            ]
+          }
+        },
+        "uk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Зупини ${applicationName}",
+              "Зупини роздачу в ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Dừng ${applicationName}",
+              "Ngừng chia sẻ bằng ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "停止 ${applicationName}",
+              "停止用 ${applicationName} 共享"
+            ]
+          }
+        },
+        "zh-Hant" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "停止 ${applicationName}",
+              "停止用 ${applicationName} 分享"
             ]
           }
         }

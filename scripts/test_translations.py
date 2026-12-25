@@ -72,6 +72,11 @@ class Translations(unittest.TestCase):
         self.assertTrue(self.problems(**{"Stop ${applicationName}": {"set": ["Стоп"]}}))
         self.assertTrue(self.problems(**{"%@ lost %lld": {"value": "%1$@", "substitutions": RUSSIAN["%@ lost %lld"]["substitutions"]}}))
 
+    def test_a_lost_shortcut_parameter_is_reported(self):
+        english = "Pause ${device} for ${length}"
+        self.assertEqual(t.check_form(english, english, "${length}: ${device}", "de"), [])
+        self.assertTrue(t.check_form(english, english, "${device}", "de"))
+
     def test_merging_writes_the_catalog_form_and_keeps_what_is_there(self):
         catalog = {"strings": {"Stop": {"localizations": {"ru": unit("Хватит")}}, "%lld pings": CATALOG["strings"]["%lld pings"]}}
         t.merge(catalog, "ru", {k: RUSSIAN[k] for k in ("Stop", "%lld pings")})

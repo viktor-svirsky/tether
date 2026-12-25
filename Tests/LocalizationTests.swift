@@ -164,6 +164,15 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    /// Where a day of the month takes a counter or nothing, it isn't numbered as a rank.
+    func testTheResetDayIsWrittenAsADayWhereTheLanguageDoesntRankIt() throws {
+        for (language, first) in [("ja", "1日"), ("zh-Hans", "1日"), ("zh-Hant", "1日"), ("ko", "1일"), ("id", "1"), ("vi", "1")] {
+            try withTranslation(["ordinal.language": language]) {
+                XCTAssertEqual(ResetDay(1)!.label, first, language)
+            }
+        }
+    }
+
     /// The Stats screen writes its dates as the region does.
     func testTheStatsDaysAreWrittenAsTheRegionWritesThem() {
         XCTAssertEqual(StatsRow.when("2026-10-03", now: now, locale: Locale(identifier: "de_DE")), "3. Oktober")

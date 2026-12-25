@@ -34,11 +34,19 @@ struct ResetDay: Hashable, Codable {
     /// language itself, so a day in a sentence not yet translated stays English.
     var label: String {
         if self == .lastDay { return String(localized: "Last day", bundle: Copy.bundle) }
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .ordinal
         let language = String(localized: "ordinal.language", defaultValue: "en", bundle: Copy.bundle,
                               comment: "Not shown. This translation's language code, such as de, so that days read 1. rather than 1st.")
-        formatter.locale = Locale(identifier: language)
+        let locale = Locale(identifier: language)
+        // These write a day of the month with a counter or bare, not as a rank: "1日", not "第1".
+        if ["ja", "zh", "ko", "id", "vi"].contains(locale.language.languageCode?.identifier) {
+            var january = Calendar(identifier: .gregorian)
+            january.timeZone = .gmt
+            let date = january.date(from: DateComponents(year: 2026, month: 1, day: day)) ?? .distantPast
+            return date.formatted(Date.FormatStyle(locale: locale, calendar: january, timeZone: .gmt).day())
+        }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .ordinal
+        formatter.locale = locale
         return formatter.string(from: day as NSNumber) ?? String(day)
     }
 
