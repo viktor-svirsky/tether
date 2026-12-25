@@ -69,7 +69,7 @@ enum Format {
     }
 
     /// "Nov 15" in the US, "15 Nov" in the UK.
-    private static func short(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+    static func short(_ date: Date, calendar: Calendar, locale: Locale) -> String {
         date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated).day())
     }
 

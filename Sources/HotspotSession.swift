@@ -394,7 +394,10 @@ final class HotspotSession {
         stopWhenIdle()
         stopAtLowBattery()
         clearFinishedRestore()
+        let unreadable = usageHistory.unreadable
         usageHistory.saveIfDue(at: now(), in: calendar.timeZone) // also with nothing new, for a save that failed
+        // It was read at last: a device's screen that's open still says it can't be.
+        if unreadable && !usageHistory.unreadable { willChange() }
     }
 
     /// The hotspot interface exists only while Personal Hotspot is on. This starts WireGuard when
@@ -1754,6 +1757,12 @@ final class HotspotSession {
     func usage(of id: WireGuardSetup.Peer.ID) -> MonthlyUsage.Usage {
         followResetDay()
         return monthlyUsage.of(id, at: now(), calendar: calendar)
+    }
+
+    /// What the device used each day, for its chart (#348), saved or not. Nil while the history can't
+    /// be read, which isn't an empty one.
+    func usageDays(of id: WireGuardSetup.Peer.ID) -> UsageDays? {
+        usageHistory.history.map { UsageDays($0, of: id, at: now(), in: calendar.timeZone) }
     }
 
     /// The device's last handshake, kept through restarts and relaunches (#73). Nil for never, and for

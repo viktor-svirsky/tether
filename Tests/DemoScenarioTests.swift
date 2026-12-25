@@ -13,7 +13,7 @@ final class DemoScenarioTests: XCTestCase {
                                                     .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig,
                                                     .notUsingTether, .vpnIPv4Only, .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
-                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats]
+                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable]
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
                                               .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceConnects]
 
@@ -302,6 +302,25 @@ final class DemoScenarioTests: XCTestCase {
         XCTAssertEqual(now.map(\.name), ["iPad", "Windows PC", "Device"])
         XCTAssertEqual(session.restore(backup, cutOff: now), .restored)
         XCTAssertFalse(DemoState(.restoreBackup).makeSession().addWindowOpen)
+    }
+
+    /// The iPad's days this month (#348) add up to its month, today's 620 MB the most, and there are none
+    /// before it, so last month stays empty. Also with the largest speed a demo takes, whose 30 seconds
+    /// come out of today's.
+    func testTheIPadsDaysAddUpToItsMonth() throws {
+        _ = DemoState(.sharing).settingsDefaults() // empty, as at a launch: another test's restore moves the reset day
+        let session = DemoState(.sharing).makeSession()
+        let ipad = try XCTUnwrap(session.wireGuardPeers.first { $0.name == "iPad" })
+        XCTAssertEqual(session.usage(of: ipad.id), MonthlyUsage.Usage(thisMonth: TrafficTotals(bytesUp: 120_000_000, bytesDown: 3_000_000_000)))
+        let days = try XCTUnwrap(session.usageDays(of: ipad.id)).days
+        XCTAssertEqual(days.map(\.used.total).reduce(0, +), 3_120_000_000)
+        XCTAssertEqual(days.map(\.used.total).max(), 620_000_000)
+        XCTAssertEqual(days.first { $0.used.total > 0 }?.day, "2026-10-01")
+        XCTAssertEqual(days.filter { $0.used.total > 0 }.count, 14, "3 days with nothing")
+        UserDefaults.standard.set(5e9, forKey: "demoDownSpeed")
+        defer { UserDefaults.standard.removeObject(forKey: "demoDownSpeed") }
+        let fast = DemoState(.sharing).makeSession()
+        XCTAssertEqual(fast.usage(of: try XCTUnwrap(fast.wireGuardPeers.first).id).thisMonth.total, 3_120_000_000)
     }
 
     /// Only `stats` shows Home's note on anonymous stats, with a crash and a day's exits waiting (#431).

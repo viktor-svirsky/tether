@@ -454,6 +454,33 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertEqual(names(), ["Pixel", "iPad"])
     }
 
+    /// A screen drawn while the file can't be read is drawn again once it can, also with the hotspot off
+    /// and nothing else new.
+    func testAHistoryThatCanBeReadAgainIsAnnouncedOnce() throws {
+        try XCTSkipIf(getuid() == 0, "root reads anything")
+        let ipad = try sharing("iPad")[0]
+        read(ipad.address, 1, 10)
+        session.saveUsage()
+        try setPermissions(0o000, url)
+        address = nil
+        launch()
+        session.watch()
+        XCTAssertNil(session.usageDays(of: ipad.id))
+        var changes = 0
+        session.willChange = { changes += 1 }
+        now += 60
+        session.watch()
+        XCTAssertEqual(changes, 0, "still can't be read")
+        try setPermissions(0o644, url)
+        now += 60
+        session.watch()
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(session.usageDays(of: ipad.id)?.days.last?.used, t(1, 10))
+        now += 60
+        session.watch()
+        XCTAssertEqual(changes, 1, "once")
+    }
+
     /// While the Keychain is locked the setup lists no devices, which drops no days and no names.
     func testALockedStartKeepsTheDays() throws {
         try XCTSkipIf(getuid() == 0, "root reads anything")

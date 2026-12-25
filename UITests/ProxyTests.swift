@@ -372,7 +372,7 @@ final class ProxyTests: TetherUITestCase {
         XCTAssertTrue(row.label.contains("2 connections open"), row.label)
         try audit(types: [.textClipped], only: "proxy.")
         openProxy(maxSwipes: 30)
-        for id in ["proxy.status", "proxy.pause", "proxy.thisMonth", "proxy.lastMonth", "proxy.server", "proxy.serverIPv6", "proxy.port", "proxy.note", "proxy.off"] {
+        for id in ["proxy.status", "proxy.pause", "proxy.thisMonth", "proxy.lastMonth", "proxy.days", "proxy.server", "proxy.serverIPv6", "proxy.port", "proxy.note", "proxy.off"] {
             XCTAssertTrue(reveal(element(id), maxSwipes: 30).exists, id)
         }
         let window = app.windows.firstMatch.frame
