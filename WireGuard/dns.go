@@ -432,7 +432,7 @@ func (s *Server) askUDP(ctx context.Context, server netip.AddrPort, query []byte
 		return nil, err
 	}
 	defer release()
-	err = s.sendTo(conn, query, s.toNet(server))
+	err = s.sendWhileLive(conn, query, s.toNet(server))
 	if noRoute(err) {
 		nat64Wait(true)
 		// On s.ctx, as dialTCP's: a lookup of the prefix cut short would leave the well-known
@@ -455,7 +455,7 @@ func (s *Server) askUDP(ctx context.Context, server netip.AddrPort, query []byte
 				return nil, err
 			}
 			defer release64()
-			err = s.sendTo(conn, query, s.toNet(via))
+			err = s.sendWhileLive(conn, query, s.toNet(via))
 		}
 	}
 	defer conn.Close()

@@ -110,6 +110,15 @@ func (s *Server) barred(dst netip.Addr) bool {
 	return !s.wifi.live() || s.wifi.prefix.Contains(s.behindNAT64(dst))
 }
 
+// sendWhileLive sends a device's or a lookup's datagram, unless the permission has run out: the
+// NAT64 fallback may have waited past it since the destination was checked.
+func (s *Server) sendWhileLive(conn *net.UDPConn, payload []byte, to netip.AddrPort) error {
+	if !s.wifi.live() {
+		return errWiFiExpired
+	}
+	return s.sendTo(conn, payload, to)
+}
+
 // endExpired closes what the devices have open once the permission has run out, so nothing waits
 // on a connection that moves no more.
 func (s *Server) endExpired() {

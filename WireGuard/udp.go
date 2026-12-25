@@ -230,11 +230,11 @@ func (s *Server) send(c *cone) {
 		if s.wifi != nil {
 			c.hearFrom(o.dst) // before the send, so a quick reply isn't dropped
 		}
-		err := s.sendTo(c.conn, o.payload, s.toNet(o.dst))
+		err := s.sendWhileLive(c.conn, o.payload, s.toNet(o.dst))
 		if noRoute(err) {
 			if via, ok := s.viaNAT64(s.ctx, o.dst); ok {
 				if conn64 := s.openNAT64(c); conn64 != nil {
-					err = s.sendTo(conn64, o.payload, s.toNet(via))
+					err = s.sendWhileLive(conn64, o.payload, s.toNet(via))
 				}
 			}
 		}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net"
 	"net/netip"
@@ -574,6 +575,38 @@ func TestPastItsPermissionAWiFiServerEndsItsFlows(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("%d UDP ports are still open", cones)
+		}
+	}
+}
+
+// The NAT64 fallback waits for the carrier's prefix, and iOS can suspend Tether meanwhile: neither a
+// device's datagram nor a lookup goes out after that if the permission ran out.
+func TestPastItsPermissionNoNAT64FallbackIsSent(t *testing.T) {
+	for what, ask := range map[string]func(*Server, *client){
+		"a device's datagram": func(_ *Server, c *client) {
+			echoOnce(c, net.JoinHostPort(remote, "9"), "late", time.Second)
+		},
+		"a lookup": func(s *Server, _ *client) {
+			viaPlain(s, &plainServer{addr: netip.AddrPortFrom(netip.MustParseAddr(remote), 53)})
+			q := lookupFor(t, 1, "example.com.", 0)
+			serverFailure(t, q, s.resolve(s.ctx, q, false))
+		},
+	} {
+		s, c, k := startOnWiFi(t, "192.168.8.0/24")
+		var sends atomic.Int32
+		s.mu.Lock()
+		s.nat64.lookup = func(context.Context) (netip.Prefix, error) {
+			k.advance(wifiLasts + time.Second)
+			return carrierNAT64, nil
+		}
+		s.sendTo = func(*net.UDPConn, []byte, netip.AddrPort) error {
+			sends.Add(1)
+			return unreachable("sendto")
+		}
+		s.mu.Unlock()
+		ask(s, c)
+		if n := sends.Load(); n != 1 {
+			t.Errorf("%s: %d sends, want only the one made while permitted", what, n)
 		}
 	}
 }
