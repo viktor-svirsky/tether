@@ -78,6 +78,18 @@ final class StatsTests: XCTestCase {
         }
     }
 
+    /// Run inside another app, such as LiveContainer, MetricKit reports on that app (#431).
+    func testOnlyTethersOwnReportsAreKept() {
+        let app = "com.vsvirskyi.phoneshare.AB12CD34EF"
+        XCTAssertTrue(Stats.reportsOn(app, app: app))
+        XCTAssertTrue(Stats.reportsOn(app + ".widgets", app: app))
+        XCTAssertFalse(Stats.reportsOn("com.kdt.livecontainer.AB12CD34EF", app: app))
+        XCTAssertFalse(Stats.reportsOn(app + "2", app: app))
+        // Nothing to compare: kept, as before.
+        XCTAssertTrue(Stats.reportsOn("", app: app))
+        XCTAssertTrue(Stats.reportsOn(app, app: nil))
+    }
+
     func testARowFromAVersionOrIOSTheServerDoesntTakeIsntMade() {
         XCTAssertNil(StatsDiagnostic(Self.input(version: "1.15 (66)")))
         XCTAssertNil(StatsDiagnostic(Self.input(os: "iPhone OS 17.0")))

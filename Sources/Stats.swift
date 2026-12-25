@@ -55,6 +55,14 @@ enum Stats {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
+    /// Whether a MetricKit report from the process `bundle` is about the app `app`: its own process
+    /// or one of its extensions'. Run inside another app, such as LiveContainer, MetricKit reports
+    /// on that app, and its call stacks aren't Tether's to send. With either unknown, kept.
+    static func reportsOn(_ bundle: String, app: String?) -> Bool {
+        guard let app, !app.isEmpty, !bundle.isEmpty else { return true }
+        return bundle == app || bundle.hasPrefix(app + ".")
+    }
+
     static func isDay(_ text: String) -> Bool {
         text.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
     }
