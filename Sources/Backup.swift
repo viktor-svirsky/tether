@@ -28,6 +28,7 @@ struct TetherBackup: Codable, Equatable {
         var publicKey: Data
         var address: String
         var host: String?
+        var hotspotHost: String?
         var pause: WireGuardSetup.Pause?
         var limit: UInt64?
         var schedule: WireGuardSetup.Schedule?
@@ -61,7 +62,7 @@ struct TetherBackup: Codable, Equatable {
         serverPrivateKey = setup.serverPrivateKey
         devices = setup.peers.map {
             Device(id: $0.id, name: $0.name, publicKey: $0.publicKey, address: $0.address, host: $0.host,
-                   pause: $0.pauseWithoutSchedule(at: made), limit: $0.limit, schedule: $0.schedule)
+                   hotspotHost: $0.hotspotHost, pause: $0.pauseWithoutSchedule(at: made), limit: $0.limit, schedule: $0.schedule)
         }
         proxy = setup.proxy.map { Proxy(id: $0.id, on: $0.on, pause: $0.pauseWithoutSchedule(at: made), limit: $0.limit, schedule: $0.schedule) }
         self.settings = settings
@@ -88,13 +89,13 @@ struct TetherBackup: Codable, Equatable {
         let peers = try devices.map { device in
             guard device.publicKey.count == 32, device.publicKey != serverPublicKey,
                   addresses.contains(device.address),
-                  (device.host?.count ?? 0) <= 255,
+                  (device.host?.count ?? 0) <= 255, (device.hotspotHost?.count ?? 0) <= 255,
                   ids.insert(device.id).inserted, used.insert(device.address).inserted, keys.insert(device.publicKey).inserted
             else { throw Backup.Failure.unreadable }
             let printable = String(String.UnicodeScalarView(device.name.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
             let name = DeviceName.saved(printable)
             return WireGuardSetup.Peer(id: device.id, name: name.isEmpty ? "Device" : name, publicKey: device.publicKey,
-                                       address: device.address, host: device.host, paused: device.pause, limit: device.limit,
+                                       address: device.address, host: device.host, hotspotHost: device.hotspotHost, paused: device.pause, limit: device.limit,
                                        schedule: try checked(device.schedule))
         }
         return WireGuardSetup(serverPrivateKey: serverPrivateKey, peers: peers,

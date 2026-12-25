@@ -87,6 +87,13 @@ final class WiFiModeTests: XCTestCase {
             .split(separator: "\n").first { $0.hasPrefix("Endpoint") }.map(String.init)
     }
 
+    /// These devices connect from `client`, and the sampler reads it.
+    private func connect(_ peers: [WireGuardSetup.Peer], from client: String) {
+        server.connected = Set(peers.map(\.address))
+        server.endpoints = Dictionary(uniqueKeysWithValues: peers.map { ($0.address, client) })
+        session.sampleTraffic()
+    }
+
     private func request(_ path: String) -> ConfigPage.Request {
         ConfigPage.Request(Data("GET \(path) HTTP/1.1\r\nHost: 192.168.8.2\r\n\r\n".utf8), hosts: ["192.168.8.2"])
     }
@@ -638,6 +645,85 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertEqual(session.wireGuardPeers.map(\.host), ["192.168.8.2", name, "192.168.8.2"])
         XCTAssertEqual(session.wireGuardPeers.map { session.hotspotEndpoint(of: $0) },
                        ["172.20.10.1:51820", "\(name):51820", "172.20.10.1:51820"])
+    }
+
+    /// Connecting over Wi-Fi saves the Wi-Fi address as where the config points. What it had for the
+    /// hotspot is still what to put back: an Android phone on an IPv6-only carrier can't resolve the
+    /// name a new config would have there.
+    func testADevicesHotspotHostSurvivesConnectingOverWiFi() throws {
+        ipv6Only = true
+        names = FakeHostName()
+        var saved = WireGuardSetup.new()
+        let name = HostName.name(for: saved.serverPublicKey)
+        _ = saved.addPeer(name: "PC", host: hotspot)
+        _ = saved.addPeer(name: "Pixel", host: "2001:db8::1")
+        _ = saved.addPeer(name: "Added", host: "192.168.8.2") // over Wi-Fi
+        makeSession(saved: saved)
+        try share()
+        let before = ["172.20.10.1:51820", "[2001:db8::1]:51820", "\(name):51820"]
+        func endpoints(_ peers: [WireGuardSetup.Peer]? = nil) -> [String] {
+            (peers ?? session.wireGuardPeers).map { session.hotspotEndpoint(of: $0) }
+        }
+        XCTAssertEqual(endpoints(), before)
+        connect(session.wireGuardPeers, from: "192.168.8.7:5000")
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), ["192.168.8.2", "192.168.8.2", "192.168.8.2"])
+        XCTAssertEqual(endpoints(), before)
+        connect(session.wireGuardPeers, from: "192.168.8.7:5000")
+        XCTAssertEqual(endpoints(), before, "the next read keeps it too")
+
+        let setup = try XCTUnwrap(session.backupSetup)
+        XCTAssertEqual(endpoints(try TetherBackup(setup: setup, settings: nil, made: now, app: "1").setup().peers), before)
+        makeSession(saved: setup) // Tether opened again
+        XCTAssertEqual(endpoints(), before)
+
+        // On the hotspot their configs still point at the Wi-Fi, until they're put back.
+        address = hotspot
+        session.watch()
+        XCTAssertEqual(session.mode, .hotspot)
+        XCTAssertEqual(session.wireGuardPeers.map { session.newConfig($0) }, [.oldAddress, .oldAddress, .oldAddress])
+        XCTAssertEqual(endpoints(), before)
+        connect([session.wireGuardPeers[0]], from: "172.20.10.2:5000")
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot, "192.168.8.2", "192.168.8.2"])
+        XCTAssertEqual(endpoints(), before)
+    }
+
+    /// Where it connected on the hotspot last is what goes back, not an address from before that.
+    func testALaterHotspotConnectionIsWhatGoesBack() throws {
+        var saved = WireGuardSetup.new()
+        _ = saved.addPeer(name: "PC", host: "2001:db8::1")
+        makeSession(saved: saved)
+        try share()
+        connect(session.wireGuardPeers, from: "192.168.8.7:5000")
+        leave()
+        address = hotspot
+        session.watch()
+        connect(session.wireGuardPeers, from: "172.20.10.2:5000")
+        XCTAssertEqual(session.wireGuardPeers.map { session.hotspotEndpoint(of: $0) }, ["172.20.10.1:51820"])
+        address = nil
+        session.watch()
+        try share()
+        connect(session.wireGuardPeers, from: "192.168.8.7:5000")
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), ["192.168.8.2"])
+        XCTAssertEqual(session.wireGuardPeers.map { session.hotspotEndpoint(of: $0) }, ["172.20.10.1:51820"])
+    }
+
+    /// A new config given over Wi-Fi takes the device's place in the list, what it used on the hotspot
+    /// with it.
+    func testANewConfigOverWiFiKeepsTheHotspotHost() throws {
+        ipv6Only = true
+        names = FakeHostName()
+        var saved = WireGuardSetup.new()
+        _ = saved.addPeer(name: "Pixel", host: "2001:db8::1")
+        makeSession(saved: saved)
+        try share()
+        session.openAddWindow(replacing: session.wireGuardPeers[0].id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        server.connected = [ready.address]
+        server.endpoints[ready.address] = "192.168.8.7:5000"
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.map(\.publicKey), [ready.publicKey])
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), ["192.168.8.2"])
+        XCTAssertEqual(session.wireGuardPeers.map { session.hotspotEndpoint(of: $0) }, ["[2001:db8::1]:51820"])
     }
 
     /// 172.20.10.1 isn't every device's: a Mac gets no IPv4 on an IPv6-only hotspot. What's saved for
