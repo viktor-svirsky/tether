@@ -110,6 +110,7 @@ func (s *Server) blocks(dst netip.Addr) bool {
 // so they follow by themselves. It's set under s.mu, which track reads it under, so a connection
 // dialed while it turns on is either refused there or closed here.
 func (s *Server) SetBlockLocal(block bool) {
+	block = block || s.wifi != nil // a Wi-Fi network isn't the iPhone's: never open
 	s.mu.Lock()
 	was := s.blockLocal.Swap(block)
 	s.mu.Unlock()
@@ -167,6 +168,9 @@ func (s *Server) leaves(dst netip.Addr) bool {
 // or stops. Opening them from WireGuard's addresses alone would let the devices reach another app
 // that holds the page's port where Tether's page failed (#27). A new server opens none.
 func (s *Server) SetPage(page []netip.AddrPort) {
+	if s.wifi != nil {
+		return // there's no page on a Wi-Fi network
+	}
 	page = slices.Clone(page)
 	s.page.Store(&page)
 }

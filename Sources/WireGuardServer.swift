@@ -32,7 +32,7 @@ final class WireGuardServer {
         let error = setup.serverPrivateKey.withUnsafeBytes { key in
             hosts.joined(separator: ",").withCString { h in
                 TetherWGStart(UnsafeMutablePointer(mutating: h), Int32(port),
-                              UnsafeMutablePointer(mutating: key.bindMemory(to: UInt8.self).baseAddress))
+                              UnsafeMutablePointer(mutating: key.bindMemory(to: UInt8.self).baseAddress), nil)
             }
         }
         if let message = take(error) { throw Failure(message: message) }

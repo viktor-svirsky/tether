@@ -257,6 +257,8 @@ type Server struct {
 	forwarding sync.WaitGroup
 	// proxy is the HTTP proxy for devices without WireGuard, see proxy.go.
 	proxy *proxy
+	// wifi is the permission for a Wi-Fi network, nil on the hotspot, see wifi.go. Set by start.
+	wifi *wifiPolicy
 }
 
 // arrival is a TCP connection a device asked for, from its SYN until its dial ends.
@@ -271,12 +273,12 @@ type arrival struct {
 // that can't be listened on fails it, and so does a failed first read of the iPhone's own
 // addresses. Peers come from SetPeers.
 func Start(hosts []netip.Addr, port int, privateKey [32]byte) (*Server, error) {
-	return start(hosts, port, privateKey, net.InterfaceAddrs, time.Now, afterFunc)
+	return start(hosts, port, privateKey, net.InterfaceAddrs, time.Now, afterFunc, nil)
 }
 
 // start is Start with the iPhone's own addresses read by listAddrs, and the clock now and after.
 // Tests give a listAddrs that fails, and a clock they move.
-func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() ([]net.Addr, error), now func() time.Time, after func(time.Duration, func()) func() bool) (*Server, error) {
+func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() ([]net.Addr, error), now func() time.Time, after func(time.Duration, func()) func() bool, wifi *wifiPolicy) (*Server, error) {
 	// Go's default keepalive probes every idle connection every 15 s, which keeps the cellular
 	// radio awake. Probing is still needed: when the device closes first, forwardTCP half-closes
 	// and waits for the remote, so a remote that silently went away would hold it forever.
@@ -317,6 +319,7 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 		dead:      make(chan struct{}, 1),
 		listAddrs: listAddrs,
 	}
+	s.wifi = wifi
 	s.proxy = newProxy()
 	s.ownPing, s.carrierWait = s.sendOwnPing, carrierWait
 	s.listenPing = listenPing
@@ -374,7 +377,8 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 	s.stack.SetTransportProtocolHandler(icmp.ProtocolNumber4, s.handlePing)
 
 	logger := &device.Logger{Verbosef: s.notice, Errorf: s.noticeError}
-	s.bind = &hostBind{hosts: hosts, died: s.socketDied}
+	s.bind = &hostBind{hosts: hosts, died: s.socketDied, wifi: wifi}
+	s.blockLocal.Store(wifi != nil)
 	s.dev = device.NewDevice(countingTun{s.tun, &s.diag.packetsIn}, s.bind, logger)
 	if err := s.dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\n", hex.EncodeToString(privateKey[:]), port)); err != nil {
 		s.dev.Close()

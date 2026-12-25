@@ -10,6 +10,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"sort"
@@ -311,4 +312,41 @@ func (s *Server) addresses() []string {
 // recovered is the error a recovered panic becomes, see survive.
 func recovered(r any) string {
 	return fmt.Sprint("wireguard: ", r)
+}
+
+// configWiFi is Swift's permission to serve a Wi-Fi network, see TetherWGStart and wifi.go.
+type configWiFi struct {
+	V         int    `json:"v"`
+	Interface int    `json:"interface"` // its index
+	Prefix    string `json:"prefix"`    // the network, like "192.168.8.0/24"
+	ForMs     int64  `json:"forMs"`     // how long it holds without a renewal
+}
+
+// parseWiFi reads a configWiFi, "" for the hotspot, which is nil.
+func parseWiFi(js string) (*wifiPolicy, error) {
+	if js == "" {
+		return nil, nil
+	}
+	var m configWiFi
+	if err := json.Unmarshal([]byte(js), &m); err != nil {
+		return nil, fmt.Errorf("Wi-Fi network: %w", err)
+	}
+	if m.V != messageVersion {
+		return nil, fmt.Errorf("Wi-Fi network version %d, this server reads %d", m.V, messageVersion)
+	}
+	prefix, err := netip.ParsePrefix(m.Prefix)
+	if err != nil {
+		return nil, fmt.Errorf("Wi-Fi network: %w", err)
+	}
+	return newWiFiPolicy(m.Interface, prefix, time.Duration(m.ForMs)*time.Millisecond, continuous)
+}
+
+// renewWiFi gives the running server's Wi-Fi permission forMs more.
+func renewWiFi(forMs int) error {
+	mu.Lock()
+	defer mu.Unlock()
+	if server == nil || server.wifi == nil {
+		return errors.New("not running on a Wi-Fi network")
+	}
+	return server.wifi.renew(time.Duration(forMs) * time.Millisecond)
 }

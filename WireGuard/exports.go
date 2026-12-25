@@ -39,10 +39,12 @@ func survive(result **C.char) {
 	}
 }
 
-// TetherWGStart listens on port at each of hosts, a comma-separated list. Returns nil, or an error message.
+// TetherWGStart listens on port at each of hosts, a comma-separated list. wifi is nil on the
+// hotspot, and a configWiFi on a Wi-Fi network, where hosts is the iPhone's one address there.
+// Returns nil, or an error message.
 //
 //export TetherWGStart
-func TetherWGStart(hosts *C.char, port C.int, privateKey *C.uint8_t) (result *C.char) {
+func TetherWGStart(hosts *C.char, port C.int, privateKey *C.uint8_t, wifi *C.char) (result *C.char) {
 	defer survive(&result)
 	mu.Lock()
 	defer mu.Unlock()
@@ -63,7 +65,14 @@ func TetherWGStart(hosts *C.char, port C.int, privateKey *C.uint8_t) (result *C.
 	}
 	var key [32]byte
 	copy(key[:], unsafe.Slice((*byte)(privateKey), 32))
-	s, err := Start(addrs, int(port), key)
+	var policy *wifiPolicy
+	if wifi != nil {
+		var err error
+		if policy, err = parseWiFi(C.GoString(wifi)); err != nil {
+			return cerr(err)
+		}
+	}
+	s, err := StartWiFi(addrs, int(port), key, policy)
 	if err != nil {
 		return cerr(err)
 	}
@@ -108,6 +117,15 @@ func TetherWGListenOn(hosts *C.char) (result *C.char) {
 		addrs = append(addrs, addr)
 	}
 	return cerr(server.ListenOn(addrs))
+}
+
+// TetherWGRenewWiFi gives the Wi-Fi permission forMs more. Returns nil, or an error message: one
+// that ran out can't be renewed, and the server takes and sends nothing from then on.
+//
+//export TetherWGRenewWiFi
+func TetherWGRenewWiFi(forMs C.int) (result *C.char) {
+	defer survive(&result)
+	return cerr(renewWiFi(int(forMs)))
 }
 
 // TetherWGConfigure lets in exactly the devices in a JSON configMessage. Returns nil, or an error
