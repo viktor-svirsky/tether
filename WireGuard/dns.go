@@ -417,6 +417,9 @@ func (s *Server) askUDP(ctx context.Context, server netip.AddrPort, query []byte
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if s.barred(server.Addr()) {
+		return nil, errOnWiFi
+	}
 	// IPv4 only, as a cone's socket, see cone.conn.
 	conn, err := net.ListenUDP("udp4", nil)
 	if err != nil {

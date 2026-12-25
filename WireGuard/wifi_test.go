@@ -310,3 +310,103 @@ func TestOnWiFiAPortTakesRepliesOnlyFromWhereItSent(t *testing.T) {
 		}
 	}
 }
+
+// insideWiFi is an address on the tests' Wi-Fi network, which viaWiFi has lead to loopback like remote.
+var insideWiFi = netip.MustParseAddr("203.0.113.9")
+
+// viaWiFi has lookups and dials to insideWiFi reach loopback, so a test sees one that got out.
+func viaWiFi(s *Server) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	to := s.toNet
+	s.toNet = func(a netip.AddrPort) netip.AddrPort {
+		if a.Addr() == insideWiFi {
+			return netip.AddrPortFrom(loopback, a.Port())
+		}
+		return to(a)
+	}
+}
+
+// A DNS server on the Wi-Fi network is never asked, over UDP or TCP: the next one is, and with
+// none the lookup fails.
+func TestADNSServerOnTheWiFiNetworkIsNotAsked(t *testing.T) {
+	s, c, _ := startOnWiFi(t, "203.0.113.0/24")
+	viaWiFi(s)
+	inside, outside := newPlain(t, 1), newPlain(t, 2)
+	inside.addr = netip.AddrPortFrom(insideWiFi, inside.addr.Port())
+	for _, overTCP := range []bool{false, true} {
+		ask := func(id uint16) ([]byte, []byte) {
+			q := lookupFor(t, id, "example.com.", 0)
+			var a []byte
+			var err error
+			if overTCP {
+				var all [][]byte
+				if all, err = lookupsTCP(c, answerWait, q); err == nil {
+					a = all[0]
+				}
+			} else {
+				a, err = lookupUDP(c, q, answerWait)
+			}
+			if err != nil {
+				t.Fatalf("over TCP %v: %v", overTCP, err)
+			}
+			return q, a
+		}
+		viaPlain(s, inside, outside)
+		if _, a := ask(1); func() int { _, n := read(t, a); return n }() != 2 {
+			t.Errorf("over TCP %v: not the backup's answer", overTCP)
+		}
+		viaPlain(s, inside)
+		q, a := ask(2)
+		serverFailure(t, q, a)
+		inside.noneAsked(t)
+	}
+}
+
+// A DoH server whose address turns out to be on the Wi-Fi network isn't connected to.
+func TestADoHServerOnTheWiFiNetworkIsNotDialed(t *testing.T) {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	var reached atomic.Int32
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			reached.Add(1)
+			c.Close()
+		}
+	}()
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	ask := func(wifi *wifiPolicy) {
+		priv, _ := keyPair(t)
+		s, err := start([]netip.Addr{loopback}, 0, priv, net.InterfaceAddrs, time.Now, afterFunc, wifi)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		s.lookupTimeout = scaled(time.Second)
+		for _, host := range []string{"127.0.0.1", "localhost"} {
+			s.SetDNS(&dnsUpstream{doh: "https://" + net.JoinHostPort(host, port) + "/abc123"})
+			q := lookupFor(t, 1, "example.com.", 0)
+			serverFailure(t, q, s.resolve(s.ctx, q, false))
+		}
+	}
+	ask(nil)
+	if reached.Load() == 0 {
+		t.Fatal("the test's server isn't reached even on the hotspot")
+	}
+	reached.Store(0)
+	wifi, err := newWiFiPolicy(interfaceIndex(t, "lo0"), netip.MustParsePrefix("127.0.0.0/8"), time.Minute, continuous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask(wifi)
+	if n := reached.Load(); n != 0 {
+		t.Fatalf("%d connections into the Wi-Fi network", n)
+	}
+}

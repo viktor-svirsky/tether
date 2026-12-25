@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"golang.zx2c4.com/wireguard/device"
@@ -320,6 +321,16 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 		listAddrs: listAddrs,
 	}
 	s.wifi = wifi
+	if wifi != nil {
+		// Checked again on the address a name turned out to have, a DoH server's say.
+		dialer.Control = func(_, address string, _ syscall.RawConn) error {
+			to, err := netip.ParseAddrPort(address)
+			if err != nil || s.barred(to.Addr()) {
+				return errOnWiFi
+			}
+			return nil
+		}
+	}
 	s.proxy = newProxy()
 	s.ownPing, s.carrierWait = s.sendOwnPing, carrierWait
 	s.listenPing = listenPing

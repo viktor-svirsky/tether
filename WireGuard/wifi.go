@@ -34,7 +34,10 @@ type wifiPolicy struct {
 // the iPhone and a device next to the network's own addresses.
 const widestWiFi, narrowestWiFi = 8, 30
 
-var errWiFiExpired = errors.New("the permission for this Wi-Fi network ran out")
+var (
+	errWiFiExpired = errors.New("the permission for this Wi-Fi network ran out")
+	errOnWiFi      = errors.New("that address is on the Wi-Fi network")
+)
 
 // newWiFiPolicy permits the network prefix on the interface index for lasts, on awake's clock.
 func newWiFiPolicy(index int, prefix netip.Prefix, lasts time.Duration, awake func() time.Duration) (*wifiPolicy, error) {
