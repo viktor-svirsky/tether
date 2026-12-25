@@ -20,6 +20,7 @@ final class ConfigPageLanguageTests: XCTestCase {
             ("de-AT,de;q=0.9,en;q=0.8", "de", #line),
             ("en;q=0.5, fr;q=0.9", "fr", #line), // by weight, not by order
             ("fr;q=0, de;q=0.1", "de", #line), // q=0 is refused
+            ("de;Q=0, fr;q=0.9", "fr", #line), // the weight's name in either case
             ("zh-CN", "zh-hans", #line),
             ("zh-TW,zh;q=0.9", "zh-hant", #line),
             ("pt-PT", "pt-br", #line),
@@ -32,6 +33,12 @@ final class ConfigPageLanguageTests: XCTestCase {
         for c in cases {
             XCTAssertEqual(language(c.accept), c.language, c.accept ?? "none", line: c.line)
         }
+    }
+
+    /// One list may arrive as several lines, weighed together.
+    func testSeveralHeaderLinesAreOneList() {
+        XCTAssertEqual(language("de;q=0.5\r\naccept-language: ja"), "ja")
+        XCTAssertEqual(language("xx\r\nAccept-Language: it"), "it")
     }
 
     /// Anything a client can put in the header is read safely, and only so much of it.

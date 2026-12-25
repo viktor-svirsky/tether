@@ -42,13 +42,14 @@ enum ConfigPage {
 
     /// The language to answer in: the browser's first that Tether is translated into, else English.
     static func language(for head: Data) -> String {
+        let name = "accept-language:" // a list, which may come as several lines
         let header = String(decoding: head, as: UTF8.self).components(separatedBy: "\r\n")
-            .first { $0.lowercased().hasPrefix("accept-language:") }?.dropFirst("accept-language:".count) ?? ""
+            .filter { $0.lowercased().hasPrefix(name) }.map { $0.dropFirst(name.count) }.joined(separator: ",")
         // A browser sends a handful: what a client sends past that isn't read.
         let weighted: [(tag: String, weight: Double)] = header.split(separator: ",").prefix(16).compactMap { item in
             let parts = item.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
             guard let tag = parts.first, tag.count <= 35, tag.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
-            let weight = parts.dropFirst().first { $0.hasPrefix("q=") }.map { Double($0.dropFirst(2)) ?? 0 } ?? 1
+            let weight = parts.dropFirst().first { $0.lowercased().hasPrefix("q=") }.map { Double($0.dropFirst(2)) ?? 0 } ?? 1
             return weight > 0 && weight <= 1 ? (tag, weight) : nil
         }
         // Sorting is stable: at one weight the browser's order stands.
