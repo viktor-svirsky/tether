@@ -182,7 +182,7 @@ jobs:
           xcodebuild -version
           scripts/build-wireguard.sh
           go -C WireGuard test ./...
-          swift test
+          swift test --build-system swiftbuild # compiles the String Catalogs, see ci.yml
           python3 scripts/test_make_source.py
           python3 scripts/test_check_privacy_manifest.py
           scripts/test-next-version.sh
