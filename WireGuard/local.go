@@ -100,9 +100,10 @@ func (s *Server) isLocal(dst netip.Addr) bool {
 	return false
 }
 
-// blocks says whether Block keeps the devices from dst.
+// blocks says whether the devices are kept from dst: by Block, or as part of the Wi-Fi network
+// the server is on.
 func (s *Server) blocks(dst netip.Addr) bool {
-	return s.blockLocal.Load() && s.isLocal(dst)
+	return s.barred(dst) || s.blockLocal.Load() && s.isLocal(dst)
 }
 
 // SetBlockLocal keeps the devices out of the local networks, or lets them in again (#230). Turning

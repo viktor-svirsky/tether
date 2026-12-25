@@ -96,4 +96,16 @@ func StartWiFi(hosts []netip.Addr, port int, privateKey [32]byte, wifi *wifiPoli
 	return start(hosts, port, privateKey, net.InterfaceAddrs, time.Now, afterFunc, wifi)
 }
 
-func (s *Server) barred(dst netip.Addr) bool { return false }
+// barred says dst is on the Wi-Fi network, which nothing reaches, whatever Block would make of its
+// range or width. Also written as IPv4 in IPv6, or behind a NAT64 prefix.
+func (s *Server) barred(dst netip.Addr) bool {
+	if s.wifi == nil {
+		return false
+	}
+	a := dst.Unmap()
+	if p := s.nat64.found.Load(); a.Is6() && (wellKnownNAT64.Contains(a) || p != nil && p.Contains(a)) {
+		b := a.As16()
+		a = netip.AddrFrom4([4]byte(b[12:]))
+	}
+	return s.wifi.prefix.Contains(a)
+}

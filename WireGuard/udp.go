@@ -44,6 +44,9 @@ type cone struct {
 	// it, and with a full cone anyone may send to the port, so a host that kept sending could hold
 	// one of the device's cones forever. A call or a game sends both ways, so it stays open.
 	last atomic.Int64
+	// heard is where the device has sent, kept on a Wi-Fi network only, under lock: replies are
+	// taken from there alone.
+	heard map[netip.AddrPort]struct{}
 	// dnsOnly holds while every packet has gone to port 53. Such a cone idles out after dnsIdle.
 	dnsOnly atomic.Bool
 	once    sync.Once
@@ -61,6 +64,26 @@ type cone struct {
 type outgoing struct {
 	dst     netip.AddrPort
 	payload []byte
+}
+
+// maxHeard caps a cone's heard, which starts over when full: each packet sent puts its
+// destination back.
+const maxHeard = 1024
+
+func (c *cone) hearFrom(dst netip.AddrPort) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	if c.heard == nil || len(c.heard) >= maxHeard {
+		c.heard = map[netip.AddrPort]struct{}{}
+	}
+	c.heard[dst] = struct{}{}
+}
+
+func (c *cone) hears(src netip.AddrPort) bool {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	_, ok := c.heard[src]
+	return ok
 }
 
 // sentTo notes a packet's destination: anything but a DNS lookup gives the cone the full udpIdle.
@@ -201,6 +224,9 @@ func (s *Server) send(c *cone) {
 		if s.blocks(o.dst.Addr()) {
 			continue // queued before Block turned on
 		}
+		if s.wifi != nil {
+			c.hearFrom(o.dst) // before the send, so a quick reply isn't dropped
+		}
 		err := s.sendTo(c.conn, o.payload, s.toNet(o.dst))
 		if noRoute(err) {
 			if via, ok := s.viaNAT64(s.ctx, o.dst); ok {
@@ -286,6 +312,9 @@ func (s *Server) reply(c *cone, conn *net.UDPConn, buf []byte) error {
 	src := s.fromNAT64(s.fromNet(netip.AddrPortFrom(from.Addr().Unmap(), from.Port())))
 	if !src.Addr().Is4() || s.blocks(src.Addr()) { // the cone takes replies from anyone, see SetBlockLocal
 		return nil
+	}
+	if s.wifi != nil && !c.hears(src) {
+		return nil // a full cone would let anyone on to the device
 	}
 	s.count(c.traffic, false, n)
 	if c.deliver != nil {

@@ -217,3 +217,96 @@ func TestTheAwakeClockRuns(t *testing.T) {
 		t.Fatalf("%v passed", d)
 	}
 }
+
+// Nothing of the Wi-Fi network is reachable, however wide it is and whatever range it's in, also
+// written as IPv4 in IPv6 or behind the NAT64 prefix.
+func TestNothingOfTheWiFiNetworkIsReachable(t *testing.T) {
+	for prefix, inside := range map[string][]string{
+		"192.168.8.0/24": {"192.168.8.1", "192.168.8.255", "::ffff:192.168.8.1", "64:ff9b::192.168.8.1"},
+		"198.18.0.0/15":  {"198.18.0.5", "198.19.255.254"}, // Block leaves this range open
+		"11.0.0.0/8":     {"11.200.3.4"},                   // wider than the on-link rule takes
+	} {
+		s, _, _ := startOnWiFi(t, prefix)
+		for _, a := range inside {
+			if s.leaves(netip.MustParseAddr(a)) {
+				t.Errorf("%s: %s went out", prefix, a)
+			}
+		}
+		if !s.leaves(netip.MustParseAddr("1.1.1.1")) {
+			t.Errorf("%s: the internet is closed", prefix)
+		}
+	}
+}
+
+func TestADeviceCannotOpenAnythingOnTheWiFiNetwork(t *testing.T) {
+	s, c, _ := startOnWiFi(t, "198.51.100.0/24") // where the tests' far ends are
+	tcp := viaRemote(tcpServer(t, 1000))
+	if n, err := fetchBy(c, tcp, time.Now().Add(3*time.Second)); err == nil {
+		t.Errorf("TCP got %d bytes", n)
+	}
+	if err := echoOnce(c, udpEcho(t), "hello", time.Second); err == nil {
+		t.Error("UDP got an echo")
+	}
+	if _, err := s.ProbeCarrier(netip.MustParseAddr(remote), 1, time.Second); err == nil {
+		t.Error("the server pinged it")
+	}
+}
+
+// A device port takes replies only from where it has sent, so nobody on the Wi-Fi network, or
+// anywhere, reaches a device that didn't ask. On the hotspot it's a full cone, see
+// TestUDPIsFullCone.
+func TestOnWiFiAPortTakesRepliesOnlyFromWhereItSent(t *testing.T) {
+	_, c, _ := startOnWiFi(t, "192.168.8.0/24")
+	a, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	b, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	go func() {
+		buf := make([]byte, 100)
+		for {
+			_, from, err := a.ReadFromUDPAddrPort(buf)
+			if err != nil {
+				return
+			}
+			b.WriteToUDPAddrPort([]byte("from b"), from) // first, so it would arrive first
+			a.WriteToUDPAddrPort([]byte("from a"), from)
+		}
+	}()
+	conn, err := c.net.ListenUDP(&net.UDPAddr{IP: net.IPv4(10, 7, 0, 2), Port: 40000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for {
+			conn.WriteTo([]byte("hello"), &net.UDPAddr{IP: net.ParseIP(remote), Port: a.LocalAddr().(*net.UDPAddr).Port})
+			select {
+			case <-stop:
+				return
+			case <-time.After(time.Second):
+			}
+		}
+	}()
+	buf := make([]byte, 100)
+	for deadline := 15 * time.Second; ; deadline = 500 * time.Millisecond {
+		conn.SetReadDeadline(time.Now().Add(deadline))
+		n, _, err := conn.ReadFrom(buf)
+		if err != nil {
+			if deadline == 15*time.Second {
+				t.Fatalf("no reply from where it sent: %v", err)
+			}
+			return
+		}
+		if got := string(buf[:n]); got != "from a" {
+			t.Fatalf("got %q", got)
+		}
+	}
+}
