@@ -2038,7 +2038,10 @@ final class HotspotSession {
         }
         let scheduled = next.applySchedules(at: now, calendar: calendar)
         guard next != devices.setup else { return true }
-        guard devices.update(next) else { return false }
+        guard devices.update(next) else {
+            applyPeers() // a window that just started still keeps it out, see `serverSetup`
+            return false
+        }
         for device in reached {
             guard let limit = device.limit else { continue }
             log("WireGuard: a device reached its limit and is paused until the count resets")

@@ -335,6 +335,36 @@ final class ScheduleTests: XCTestCase {
         XCTAssertNil(pause(of: ipad))
     }
 
+    func testALimitLiftedInsideTheWindowLeavesItPausedByTheSchedule() throws {
+        let ipad = try iPad()
+        XCTAssertTrue(session.setSchedule(ipad.id, night))
+        XCTAssertTrue(session.setLimit(ipad.id, 1_000))
+        server.peerTraffic = [ipad.address: TrafficTotals(bytesUp: 0, bytesDown: 2_000)]
+        pass(to: at(15, 16))
+        pass(to: at(22, 0))
+        XCTAssertEqual(pause(of: ipad), .atLimit)
+        let before = server.setups.count
+        XCTAssertTrue(session.setLimit(ipad.id, nil))
+        session.sampleTraffic()
+        XCTAssertEqual(pause(of: ipad), .until(tonightEnd))
+        XCTAssertTrue(server.setups.dropFirst(before).allSatisfy { sent(ipad, in: $0) != nil }, "never let through")
+        pass(to: tonightEnd)
+        XCTAssertNil(pause(of: ipad))
+    }
+
+    func testAResumeAtTheLimitInsideTheWindowHoldsOnceTheLimitLifts() throws {
+        let ipad = try iPad()
+        XCTAssertTrue(session.setSchedule(ipad.id, night))
+        XCTAssertTrue(session.setLimit(ipad.id, 1_000))
+        server.peerTraffic = [ipad.address: TrafficTotals(bytesUp: 0, bytesDown: 2_000)]
+        pass(to: at(15, 16))
+        pass(to: at(22, 0))
+        session.resumeWireGuardDevice(ipad.id)
+        XCTAssertTrue(session.setLimit(ipad.id, nil))
+        session.sampleTraffic()
+        XCTAssertNil(pause(of: ipad))
+    }
+
     func testRemovingItOverTheLimitGoesStraightToTheLimit() throws {
         let ipad = try iPad()
         XCTAssertTrue(session.setSchedule(ipad.id, night))
@@ -387,6 +417,14 @@ final class ScheduleTests: XCTestCase {
         secrets.savesFail = false
         pass(to: at(22, 0).addingTimeInterval(1))
         XCTAssertEqual(pause(of: ipad), .until(tonightEnd))
+    }
+
+    func testAWindowStartingWhileItCantBeSavedStillKeepsItOut() throws {
+        let ipad = try iPad()
+        XCTAssertTrue(session.setSchedule(ipad.id, night))
+        secrets.savesFail = true
+        pass(to: at(22, 0))
+        XCTAssertEqual(sent(ipad), .until(tonightEnd))
     }
 
     func testAScheduleThatCantBeSavedChangesNothing() throws {

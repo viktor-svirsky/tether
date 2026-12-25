@@ -171,6 +171,9 @@ struct WireGuardSetup: Codable, Equatable {
         var owns: Bool
         /// The end of the person's own timed pause that the window made longer.
         var manual: Date?
+        /// The person paused or resumed it in this window, so it isn't paused by the schedule again.
+        /// Without that, a window pauses it once whatever else held it is gone, like its limit.
+        var overridden = false
 
         init(end: Date, owns: Bool, manual: Date? = nil) {
             self.end = end
@@ -184,6 +187,7 @@ struct WireGuardSetup: Codable, Equatable {
             end = (try? container?.decode(Date.self, forKey: .end)) ?? .distantPast
             owns = (try? container?.decode(Bool.self, forKey: .owns)) ?? false
             manual = try? container?.decode(Date.self, forKey: .manual)
+            overridden = (try? container?.decode(Bool.self, forKey: .overridden)) ?? false
         }
     }
 
@@ -377,8 +381,8 @@ struct WireGuardSetup: Codable, Equatable {
     /// its schedule no longer has a pause of its own to lift, see `Applied.owns`.
     mutating func pausePeer(_ id: Peer.ID, _ pause: Pause?) {
         setPause(id, pause)
-        if proxy?.id == id { proxy?.applied?.owns = false }
-        if let i = peers.firstIndex(where: { $0.id == id }) { peers[i].applied?.owns = false }
+        if proxy?.id == id { proxy?.applied?.override() }
+        if let i = peers.firstIndex(where: { $0.id == id }) { peers[i].applied?.override() }
     }
 
     /// The pause alone, for what comes and goes by itself, see `HotspotSession.checkLimits`.
@@ -447,7 +451,7 @@ struct WireGuardSetup: Codable, Equatable {
         next.on = true
         if next.paused?.byPerson == true {
             next.paused = nil
-            next.applied?.owns = false
+            next.applied?.override()
         }
         proxy = next
     }
@@ -521,6 +525,14 @@ struct WireGuardSetup: Codable, Equatable {
     }
 }
 
+extension WireGuardSetup.Applied {
+    /// The person paused or resumed it: the pause is theirs now.
+    mutating func override() {
+        owns = false
+        overridden = true
+    }
+}
+
 /// A device or the proxy, as its schedule pauses it (#347).
 protocol Scheduled {
     var paused: WireGuardSetup.Pause? { get set }
@@ -542,11 +554,17 @@ extension Scheduled {
         self.applied = nil
     }
 
-    /// Pauses it for the window that holds at `now`, once: a resume in it holds until the next one.
-    /// A pause until resumed, at the limit, or to the window's end or later stays as it is. True when
-    /// it paused.
+    /// Pauses it for the window that holds at `now`. A pause until resumed, at the limit, or to the
+    /// window's end or later stays as it is, and once that goes the window pauses it, unless the
+    /// person's own pause or resume in it says otherwise, until the next one. True when it paused.
     mutating func applySchedule(at now: Date, calendar: Calendar) -> Bool {
-        guard applied == nil, let end = schedule?.window(at: now, calendar: calendar)?.end else { return false }
+        guard let end = schedule?.window(at: now, calendar: calendar)?.end else { return false }
+        if let applied { // this window's: `dropSchedule` let go of any other
+            guard paused == nil, !applied.overridden else { return false }
+            paused = .until(end)
+            self.applied?.owns = true
+            return true
+        }
         var new = WireGuardSetup.Applied(end: end, owns: false)
         switch paused {
         case nil: new.owns = true
@@ -560,7 +578,8 @@ extension Scheduled {
 
     /// See `WireGuardSetup.holdSchedules`.
     mutating func holdSchedule(at now: Date, calendar: Calendar) {
-        guard paused == nil, let end = schedule?.window(at: now, calendar: calendar)?.end, end != applied?.end else { return }
+        guard paused == nil, let end = schedule?.window(at: now, calendar: calendar)?.end,
+              end != applied?.end || applied?.overridden == false else { return }
         paused = .until(end)
     }
 }
