@@ -658,3 +658,51 @@ func TestADoHServerOnALocalNetworkIsNotDialed(t *testing.T) {
 		t.Error("a DNS server on another local network isn't dialed")
 	}
 }
+
+// A dial can wait past the permission, for the carrier's NAT64 prefix or while iOS has Tether
+// suspended: nothing is written on the connection it then gets, not even DoH's TLS hello.
+func TestADialThatOutlastsThePermissionWritesNothing(t *testing.T) {
+	for what, upstream := range map[string]func(server string) *dnsUpstream{
+		"DNS over TCP": func(server string) *dnsUpstream {
+			return &dnsUpstream{udp: []netip.AddrPort{netip.MustParseAddrPort(server)}}
+		},
+		"DoH": func(server string) *dnsUpstream { return &dnsUpstream{doh: "https://" + server + "/abc123"} },
+	} {
+		s, _, k := startOnWiFi(t, "192.168.8.0/24")
+		received := make(chan int64, 10)
+		far := farEnd(t, func(conn *net.TCPConn) {
+			n, _ := io.Copy(io.Discard, conn)
+			received <- n
+		})
+		s.mu.Lock()
+		dial := s.dial
+		s.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+			conn, err := dial(ctx, network, address)
+			k.advance(wifiLasts + time.Second)
+			return conn, err
+		}
+		s.mu.Unlock()
+		s.SetDNS(upstream(far))
+		q := lookupFor(t, 1, "example.com.", 0)
+		serverFailure(t, q, s.resolve(s.ctx, q, true))
+		select {
+		case n := <-received:
+			if n != 0 {
+				t.Errorf("%s: %d bytes written past the permission", what, n)
+			}
+		case <-time.After(fetchTimeout()):
+			t.Errorf("%s: the connection is still open", what)
+		}
+	}
+}
+
+// A ping can wait for the ping socket between the check of where it goes and the send.
+func TestPastItsPermissionNoPingIsWritten(t *testing.T) {
+	s, _, k := startOnWiFi(t, "192.168.8.0/24")
+	s.pings.once.Do(s.startPinging)
+	k.advance(wifiLasts + time.Second)
+	echo := []byte{8, 0, 0xf7, 0xff, 0, 0, 0, 0}
+	if err := s.writePing(echo, loopback); !errors.Is(err, errWiFiExpired) {
+		t.Errorf("the ping was written: %v", err)
+	}
+}

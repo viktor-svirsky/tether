@@ -488,6 +488,7 @@ func (s *Server) askTCP(ctx context.Context, server netip.AddrPort, query []byte
 	if err != nil {
 		return nil, err
 	}
+	conn = s.whileLive(conn)
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()

@@ -252,6 +252,9 @@ func (s *Server) writePing(b []byte, to netip.Addr) error {
 
 // writePingLocked is writePing with pings.writing held.
 func (s *Server) writePingLocked(b []byte, to netip.Addr) error {
+	if !s.wifi.live() { // the wait for the socket came after the check of where this goes
+		return errWiFiExpired
+	}
 	conn := s.pings.conn.Load()
 	err := conn.SetWriteDeadline(time.Now().Add(pingWriteWait))
 	if err == nil {

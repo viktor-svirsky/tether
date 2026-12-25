@@ -119,6 +119,27 @@ func (s *Server) sendWhileLive(conn *net.UDPConn, payload []byte, to netip.AddrP
 	return s.sendTo(conn, payload, to)
 }
 
+// whileLive is conn taking no more writes once the permission has run out, for what goes out some
+// time after its dial was allowed: a DNS query, DoH's TLS handshake and requests.
+func (s *Server) whileLive(conn net.Conn) net.Conn {
+	if s.wifi == nil {
+		return conn
+	}
+	return liveConn{conn, s.wifi}
+}
+
+type liveConn struct {
+	net.Conn
+	wifi *wifiPolicy
+}
+
+func (c liveConn) Write(b []byte) (int, error) {
+	if !c.wifi.live() {
+		return 0, errWiFiExpired
+	}
+	return c.Conn.Write(b)
+}
+
 // endExpired closes what the devices have open once the permission has run out, so nothing waits
 // on a connection that moves no more.
 func (s *Server) endExpired() {

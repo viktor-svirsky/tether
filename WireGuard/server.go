@@ -353,7 +353,11 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 	// Through s.dial, which is dialer.DialContext but for tests.
 	dohDial := func(ctx context.Context, network, address string) (net.Conn, error) {
 		ctx = context.WithValue(ctx, dohDialKey{}, true)
-		return holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dial(ctx, network, address) })
+		conn, err := holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dial(ctx, network, address) })
+		if err != nil {
+			return nil, err
+		}
+		return s.whileLive(conn), nil
 	}
 	s.dohClient, s.dohSpare, s.lookupTimeout = newDoHClient(dohDial), newDoHSpare(dohDial), lookupTimeout
 	s.plainTimeout = plainTimeout
