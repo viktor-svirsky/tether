@@ -103,6 +103,20 @@ final class LimitTests: XCTestCase {
         }
     }
 
+    /// The decimal pad types the region's own digits and separator: Arabic and Bengali ones count too,
+    /// as strictly as ASCII ones.
+    func testAnAmountInTheRegionsOwnDigitsCounts() {
+        XCTAssertEqual(DataLimit.bytes(typedGB: "٧"), 7_000_000_000, "Arabic-Indic")
+        XCTAssertEqual(DataLimit.bytes(typedGB: "٧٫٥"), 7_500_000_000, "with the Arabic decimal separator")
+        XCTAssertEqual(DataLimit.bytes(typedGB: "۷٫۵"), 7_500_000_000, "Persian and Urdu digits")
+        XCTAssertEqual(DataLimit.bytes(typedGB: "৭.৫"), 7_500_000_000, "Bengali")
+        XCTAssertEqual(DataLimit.bytes(typedGB: " ১০,৫ "), 10_500_000_000, "Bengali with a comma")
+        // The Arabic thousands separator isn't a decimal one, and the other rules stay.
+        for bad in ["١٬٠٠٠", "٧٫٥٫١", "٠", "-١", "١٠٠٠٠١", "١e٣", "٫", "½", "²", "Ⅻ", "十"] {
+            XCTAssertNil(DataLimit.bytes(typedGB: bad), bad)
+        }
+    }
+
     // MARK: Pause at the limit
 
     func testAtItsLimitADeviceIsPausedAndToldOnce() throws {
