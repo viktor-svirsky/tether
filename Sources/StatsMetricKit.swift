@@ -37,6 +37,7 @@ final class StatsMetricKit: NSObject, MXMetricManagerSubscriber {
             func add(_ kind: StatsDiagnostic.Kind, _ diagnostics: [MXDiagnostic]?) {
                 for diagnostic in diagnostics ?? [] {
                     counts[kind, default: 0] += 1
+                    guard Self.reportsOnTether(diagnostic.metaData) else { continue }
                     if let row = StatsDiagnostic(Self.input(kind, diagnostic, end: end)) { rows.append(.diagnostic(row)) }
                 }
             }
@@ -57,7 +58,7 @@ final class StatsMetricKit: NSObject, MXMetricManagerSubscriber {
     func didReceive(_ payloads: [MXMetricPayload]) {
         var deliveries: [StatsDelivery] = []
         for payload in payloads {
-            guard let exits = payload.applicationExitMetrics, let meta = payload.metaData else { continue }
+            guard let exits = payload.applicationExitMetrics, let meta = payload.metaData, Self.reportsOnTether(meta) else { continue }
             let background = exits.backgroundExitData, foreground = exits.foregroundExitData
             let row = StatsDailyExits(
                 end: payload.timeStampEnd, appVersion: payload.latestApplicationVersion,
@@ -86,6 +87,10 @@ final class StatsMetricKit: NSObject, MXMetricManagerSubscriber {
         let line = "stats: MetricKit sent \(payloads.count) daily reports, \(kept) kept"
         let deliver = deliver
         Task { @MainActor in deliver(deliveries, line) }
+    }
+
+    private static func reportsOnTether(_ meta: MXMetaData) -> Bool {
+        Stats.isInstalled(at: Bundle.main.bundlePath) && Stats.reportsOn(meta.bundleIdentifier, app: Bundle.main.bundleIdentifier)
     }
 
     /// The typed parts of one diagnostic. The call stack as MetricKit writes it, cut down later.
