@@ -64,5 +64,9 @@ final class WiFiNetworkTests: XCTestCase {
             XCTAssertTrue(network.contains(network.address), network.name)
         }
         XCTAssertFalse(Interfaces.ipv4Networks().isEmpty, "this Mac has no IPv4 address")
+        XCTAssertTrue(Interfaces.ipv4Networks().contains { !$0.linkLocal.isEmpty }, "no interface's link-local address was read")
+        for network in Interfaces.ipv4Networks() {
+            for address in network.linkLocal { XCTAssertTrue(address.hasPrefix("fe80:") && address.hasSuffix("%\(network.name)"), address) }
+        }
     }
 }

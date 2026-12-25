@@ -359,12 +359,13 @@ enum Interfaces {
             && host != 0 && host != ~network.mask && address & tunnelMask != tunnel & tunnelMask
     }
 
-    /// Every IPv4 address but loopback's, with its interface and mask.
+    /// Every IPv4 address but loopback's, with its interface and mask, and that one's link-local addresses.
     static func ipv4Networks() -> [WiFiNetwork] {
         var out: [WiFiNetwork] = []
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return out }
         defer { freeifaddrs(ifaddr) }
+        let linkLocal = parse(addresses()).filter { $0.address.hasPrefix("fe80:") }
         for p in sequence(first: first, next: { $0.pointee.ifa_next }) {
             guard let sa = p.pointee.ifa_addr, sa.pointee.sa_family == UInt8(AF_INET), let netmask = p.pointee.ifa_netmask else { continue }
             // The four bytes after the port. Darwin cuts a netmask's trailing zero bytes off its length.
@@ -378,7 +379,8 @@ enum Interfaces {
             guard mask.nonzeroBitCount + mask.trailingZeroBitCount == 32 else { continue } // no gaps in it
             out.append(WiFiNetwork(name: name, index: if_nametoindex(p.pointee.ifa_name),
                                    address: "\(address >> 24).\(address >> 16 & 255).\(address >> 8 & 255).\(address & 255)",
-                                   prefixLength: mask.nonzeroBitCount))
+                                   prefixLength: mask.nonzeroBitCount,
+                                   linkLocal: linkLocal.filter { $0.name == name }.map(\.address).sorted()))
         }
         return out
     }

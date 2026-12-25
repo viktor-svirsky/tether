@@ -573,11 +573,12 @@ final class HotspotSession {
     /// The Wi-Fi network as the path monitor sees it, nil without one, see `Model`. Any change ends
     /// an approval, for good.
     func wifiPathChanged(_ path: WiFiPath?) {
-        guard path != wifiPath else { return }
-        wifiPath = path
-        wifiObservation += 1
-        endWiFi(.networkChanged)
-        checkWiFi()
+        if path != wifiPath {
+            wifiPath = path
+            wifiObservation += 1
+            endWiFi(.networkChanged)
+        }
+        checkWiFi() // an equal report can be for another network, see `WiFiNetwork.linkLocal`
     }
 
     /// "Share over this Wi-Fi", confirmed for `offer`. Refused, false, when what was offered isn't
@@ -649,9 +650,10 @@ final class HotspotSession {
         if hotspot != nil {
             endWiFi(.hotspot)
         } else if let wifiApproval, network != wifiApproval {
-            // The path is the same here, so it's the same network: with another address, the devices
-            // only need that one.
-            endWiFi(network.map { $0.address != wifiApproval.address } == true ? .addressChanged : .networkChanged)
+            // With the same path and link-local address it's the same network: with another address,
+            // the devices only need that one.
+            let moved = network.map { $0.address != wifiApproval.address && $0.linkLocal == wifiApproval.linkLocal } == true
+            endWiFi(moved ? .addressChanged : .networkChanged)
         } else if wifiApproval != nil, onWiFi, server.running {
             do {
                 try server.renewWiFi(for: Self.wifiGap)

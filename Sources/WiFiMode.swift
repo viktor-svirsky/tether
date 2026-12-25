@@ -13,6 +13,9 @@ struct WiFiNetwork: Equatable, Sendable {
     /// The iPhone's address there, where the devices reach Tether.
     var address: String
     var prefixLength: Int
+    /// The interface's IPv6 link-local addresses. iOS makes another one for each Wi-Fi network, by its
+    /// name, so it tells apart two networks that give the iPhone the same addresses.
+    var linkLocal: [String] = []
 
     /// The network itself, like "192.168.8.0/24".
     var cidr: String {

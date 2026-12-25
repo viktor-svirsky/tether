@@ -179,12 +179,16 @@ final class WiFiModeTests: XCTestCase {
 
     func testAnyChangeOfTheNetworkEndsTheApproval() throws {
         let moved = WiFiNetwork(name: "en0", index: 14, address: "192.168.8.3", prefixLength: 24)
+        var twin = network, movedTwin = moved
+        (twin.linkLocal, movedTwin.linkLocal) = (["fe80::2%en0"], ["fe80::2%en0"])
         let changes: [(String, WiFiEnd, () -> Void)] = [
             ("gateway", .networkChanged, { [unowned self] in join(nil, WiFiPath(name: "en0", index: 14, gateways: ["192.168.8.254"])) }),
             ("another network", .networkChanged, { [unowned self] in join(moved, WiFiPath(name: "en0", index: 14, gateways: ["192.168.8.254"])) }),
             ("address", .addressChanged, { [unowned self] in networks = [moved]; session.watch() }),
             ("mask", .networkChanged, { [unowned self] in networks = [WiFiNetwork(name: "en0", index: 14, address: "192.168.8.2", prefixLength: 16)]; session.watch() }),
             ("no address", .networkChanged, { [unowned self] in networks = []; session.watch() }),
+            ("link-local address", .networkChanged, { [unowned self] in networks = [twin]; session.watch() }),
+            ("both addresses", .networkChanged, { [unowned self] in networks = [movedTwin]; session.watch() }),
         ]
         for (what, why, change) in changes {
             makeSession()
@@ -225,6 +229,18 @@ final class WiFiModeTests: XCTestCase {
         try share()
         session.wifiPathChanged(path)
         XCTAssertTrue(session.sharing)
+    }
+
+    /// Two routers can hand out the same addresses, and iOS can switch between their networks with
+    /// no report of a loss. It makes another link-local address for each network.
+    func testTheSameReportForAnotherNetworkEndsSharingAtOnce() throws {
+        makeSession()
+        try share()
+        var twin = network
+        twin.linkLocal = ["fe80::2%en0"]
+        join(twin)
+        assertEnded(.networkChanged)
+        XCTAssertEqual(session.wifiOffer?.network, twin)
     }
 
     func testAShortGapInTheWatcherKeepsTheApproval() throws {
