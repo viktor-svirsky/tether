@@ -106,7 +106,9 @@ jobs:
     if: >-
       !cancelled() && needs.passed-before.outputs.passed != 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
-    runs-on: macos-26
+    # The repository variable MAC_RUNNER names a self-hosted Mac, for when GitHub has no macOS runner
+    # to give. A fork's pull request never runs there. Delete the variable to go back.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MAC_RUNNER || 'macos-26' }}
     permissions:
       contents: read
       id-token: write # Codecov's upload signs in with OIDC on a push, so no token is stored
@@ -160,7 +162,9 @@ jobs:
     if: >-
       !cancelled() && needs.passed-before.outputs.passed != 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
-    runs-on: macos-26
+    # The repository variable MAC_RUNNER names a self-hosted Mac, for when GitHub has no macOS runner
+    # to give. A fork's pull request never runs there. Delete the variable to go back.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MAC_RUNNER || 'macos-26' }}
     permissions:
       contents: read
       id-token: write # Codecov's upload, as in the Go job
