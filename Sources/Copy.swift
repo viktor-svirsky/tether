@@ -5,6 +5,8 @@ import Foundation
 /// these, not their own spelling. Foundation only, and compiled into the UI tests and the widget
 /// extension as well (project.yml), so nothing here can use another of Tether's types.
 enum Copy {
+    /// Where the translations are: the app's or the widgets' bundle, and in `swift test` the package's.
+    static let bundle = #bundle
     static let waitingForDevice = "Waiting for a device on the hotspot"
     /// The status card's line while sharing with no device added yet.
     static let noDeviceYet = "No device is using Tether yet"

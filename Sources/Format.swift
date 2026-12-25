@@ -4,12 +4,13 @@ import Foundation
 enum Format {
     /// The Devices section's line for the devices on the hotspot not using Tether (#109), with what to
     /// do (L2): their addresses in brackets, or only how many once there are more than two, so it stays short.
-    static func notUsingTether(_ addresses: [String]) -> String {
-        switch addresses.count {
-        case 1: "1 device on the hotspot isn't using Tether (\(addresses[0])). Set it up."
-        case 2: "2 devices on the hotspot aren't using Tether (\(addresses.joined(separator: ", "))). Set them up."
-        case let n: "\(n) devices on the hotspot aren't using Tether. Set them up."
+    static func notUsingTether(_ addresses: [String], bundle: Bundle = Copy.bundle) -> String {
+        let count = addresses.count
+        guard count <= 2 else {
+            return String(localized: "\(count) devices on the hotspot aren't using Tether. Set them up.", bundle: bundle)
         }
+        let list = addresses.joined(separator: ", ")
+        return String(localized: "\(count) devices on the hotspot aren't using Tether (\(list)). Set them up.", bundle: bundle)
     }
 
     /// "0 bytes" for nothing, not "Zero KB", so a column of numbers stays numbers.

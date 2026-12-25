@@ -118,6 +118,7 @@ targets:
       - Sources/TetherShared.swift
       - Sources/WidgetState.swift
       - Sources/Copy.swift
+      - Sources/Localizable.xcstrings
     entitlements:
       path: Widgets/TetherWidgets.entitlements
       properties:

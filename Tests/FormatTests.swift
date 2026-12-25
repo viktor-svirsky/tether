@@ -4,6 +4,15 @@ import XCTest
 final class FormatTests: XCTestCase {
     /// The Devices section's line (#109): a device first, not an address, and what to do (L2). The
     /// addresses stay in brackets while they fit, else how many.
+    /// The catalog reaches a command-line build, plural forms included.
+    func testTheDevicesLineIsReadFromTheCatalogInAnotherLanguage() throws {
+        let german = try XCTUnwrap(Copy.bundle.url(forResource: "de", withExtension: "lproj").flatMap(Bundle.init(url:)))
+        XCTAssertEqual(Format.notUsingTether(["172.20.10.2"], bundle: german),
+                       "1 Gerät im Hotspot nutzt Tether nicht (172.20.10.2). Richte es ein.")
+        XCTAssertEqual(Format.notUsingTether(["a", "b", "c"], bundle: german),
+                       "3 Geräte im Hotspot nutzen Tether nicht. Richte sie ein.")
+    }
+
     func testNotUsingTetherNamesUpToTwoAddresses() {
         XCTAssertEqual(Format.notUsingTether(["172.20.10.2"]), "1 device on the hotspot isn't using Tether (172.20.10.2). Set it up.")
         XCTAssertEqual(Format.notUsingTether(["172.20.10.2", "172.20.10.14"]),
