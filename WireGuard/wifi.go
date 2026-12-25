@@ -80,7 +80,8 @@ func continuous() time.Duration {
 	return time.Duration(t.Nano())
 }
 
-// boundTo binds a socket to the interface index, so it hears and sends nothing on another.
+// boundTo binds a socket to the interface index (IP_BOUND_IF), so what it sends goes out there. Don't
+// count on it for what arrives: that it takes nothing from another interface isn't verified.
 func boundTo(c syscall.RawConn, index int) error {
 	var err error
 	if e := c.Control(func(fd uintptr) {
