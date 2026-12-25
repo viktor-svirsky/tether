@@ -508,7 +508,9 @@ struct AddDeviceSheet: View {
                     // are full-width buttons, one under the other (#176).
                     kindButton(String(localized: "iPhone or iPad", bundle: Copy.bundle), .phone, id: "add.kind.phone")
                     kindButton(String(localized: "Android", bundle: Copy.bundle), .android, id: "add.kind.android")
-                    kindButton(String(localized: "Computer or router", bundle: Copy.bundle), .computer, id: "add.kind.computer")
+                    // No router on Wi-Fi: its own VPN client may not connect over that network.
+                    kindButton(model.onWiFi ? String(localized: "Computer", bundle: Copy.bundle) : String(localized: "Computer or router", bundle: Copy.bundle),
+                               .computer, id: "add.kind.computer")
                 } else {
                     // Short labels: the three segments share the width.
                     Picker("Kind of device", selection: $kind) {

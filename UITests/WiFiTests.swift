@@ -52,7 +52,14 @@ final class WiFiTests: TetherUITestCase {
         XCTAssertEqual(reveal(element("wifi.stop")).label, "Stop sharing")
         XCTAssertEqual(reveal(element("wifi.cantConnect")).label,
                        "Can't connect? Some public Wi-Fi keeps devices apart. Use the hotspot there.")
-        assertNowhere(element("carrier.ping"), element("proxy.row"), element("status.stopHint"), element("status.hotspotPath"))
+        assertNowhere(element("wifi.internet"), element("carrier.ping"), element("proxy.row"), element("status.stopHint"), element("status.hotspotPath"))
+    }
+
+    func testItSaysWhenTheInternetGoesOutOverTheWiFi() throws {
+        launch(.wifiInternet)
+        XCTAssertEqual(label(of: "wifi.internet"), "Internet is going out over this Wi-Fi, not cellular.")
+        XCTAssertEqual(value(of: element("wifi.address")), endpoint, "a notice only: it shares all the same")
+        try audit()
     }
 
     func testStopSharingGoesBackToTheOffer() {
@@ -61,6 +68,13 @@ final class WiFiTests: TetherUITestCase {
         XCTAssertEqual(label(of: "status.title"), Copy.waitingForDevice)
         XCTAssertTrue(reveal(element("wifi.share")).exists)
         assertNowhere(element("wifi.address"), element("wifi.stopped.title"))
+    }
+
+    /// A travel router's own VPN client may not connect on its own Wi-Fi, so no router is named there.
+    func testAtTheLargestTextSizeAComputerIsOfferedWithoutARouter() {
+        launch(.wifiSharing, arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        reveal(element("add.open"), maxSwipes: 30).tap()
+        XCTAssertEqual(reveal(element("add.kind.computer"), maxSwipes: 30).label, "Computer")
     }
 
     func testADevicesScreenSaysWhatGoesInEndpoint() {
