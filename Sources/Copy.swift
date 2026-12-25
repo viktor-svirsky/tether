@@ -29,6 +29,10 @@ enum Copy {
     static func inEnglish<T>(_ body: () throws -> T) rethrows -> T {
         try $bundle.withValue(english, operation: body)
     }
+    /// The words in `language`, one the app is translated into, for what another device reads.
+    static func words(in language: String) -> Bundle {
+        language == "en" ? english : bundle.url(forResource: language, withExtension: "lproj").flatMap(Bundle.init(url:)) ?? english
+    }
     private static let english = #bundle.url(forResource: "en", withExtension: "lproj").flatMap(Bundle.init(url:)) ?? Bundle()
     static var waitingForDevice: String { String(localized: "Waiting for a device on the hotspot", bundle: bundle) }
     /// The status card's line while sharing with no device added yet.

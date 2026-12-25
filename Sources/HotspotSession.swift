@@ -44,7 +44,7 @@ extension WireGuardServer: WireGuardServing {}
 /// The config page as `HotspotSession` uses it. `ConfigPageServer` is the real one, the tests have a fake.
 @MainActor
 protocol ConfigPageServing: AnyObject {
-    var respond: @MainActor (ConfigPage.Request, _ client: String) -> ConfigPage.Response { get set }
+    var respond: @MainActor (ConfigPage.Request, _ client: String, _ language: String) -> ConfigPage.Response { get set }
     /// Called when `readyHosts` changes.
     var onChange: @MainActor () -> Void { get set }
     var onFailure: @MainActor (Error) -> Void { get set }
@@ -387,7 +387,7 @@ final class HotspotSession {
         checkPendingRestore() // before anything reads the settings or the marks
         publishSetup()
         showSetupProblem() // from launch, before any device joins the hotspot
-        page.respond = { [weak self] request, client in self?.pageResponse(request, from: client) ?? ConfigPage.notFound }
+        page.respond = { [weak self] request, client, language in self?.pageResponse(request, from: client, language: language) ?? ConfigPage.notFound }
         page.onChange = { [weak self] in self?.pageChanged() }
         page.onFailure = { [weak self] error in self?.pageFailed(error) }
         page.onRefused = { [weak self] client in self?.pageRefused(client) }
@@ -1532,7 +1532,7 @@ final class HotspotSession {
     /// The config page's answer, see `ConfigPageHandler`. A download adds the device: it's listed,
     /// and the next device gets a new key, so two devices that download never share one. A device
     /// that never connects shows as Not connected, and can be removed like any other.
-    func pageResponse(_ request: ConfigPage.Request, from client: String) -> ConfigPage.Response {
+    func pageResponse(_ request: ConfigPage.Request, from client: String, language: String = "en") -> ConfigPage.Response {
         followAddWindow() // by the clock, not only at the watcher's last round
         let ready = wireGuardReady
         let now = self.now()
@@ -1545,14 +1545,14 @@ final class HotspotSession {
                                               config: ready.flatMap { wireGuardConfig(for: $0, host: host) },
                                               stale: snap.recentStale, hosts: boundHosts, now: now, nonce: ConfigPage.newNonce(),
                                               live: live.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) },
-                                              localNetworks: !blockLocal())
+                                              localNetworks: !blockLocal(), language: language)
         switch pageHandler.answer(request, from: client, inputs) {
         case let .answer(response):
             return response
         case let .download(ready, host, config):
             guard devices.claimReady(address: ready.address, host: host, replacing: replacing) else {
                 log("WireGuard: \(client) asked for the config, but the new device couldn't be saved")
-                return ConfigPage.page(.noConfig, status: .unavailable)
+                return ConfigPage.page(.noConfig, status: .unavailable, language: language)
             }
             log("WireGuard: \(client) downloaded the config from the page")
             if let id = replacing { monthlyUsage.newCounters(id) }
