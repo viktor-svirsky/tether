@@ -201,6 +201,7 @@ jobs:
         run: |
           python3 scripts/test_make_source.py
           python3 scripts/test_check_privacy_manifest.py
+          python3 scripts/test_check_strings.py
           scripts/test-next-version.sh
           scripts/test-which-release.sh
           scripts/test-release-notes.sh
@@ -221,6 +222,9 @@ jobs:
               exit 1
           fi
           tail -3 "$log"
+      # The compiler's own list of looked-up strings against the catalogs: none missing, none left over.
+      - name: Check the string catalogs
+        run: python3 scripts/check_strings.py --built "$RUNNER_TEMP/dd"
       # The same unsigned Release build a tag publishes, so a release can't be the first to find it broken.
       - name: Build Tether.ipa
         run: scripts/build-ipa.sh 0.0.0 "$RUNNER_TEMP/ipa"

@@ -7,6 +7,8 @@ options:
   preGenCommand: scripts/build-wireguard.sh
 settings:
   base:
+    # The compiler lists the strings it looks up, for the catalogs and scripts/check_strings.py.
+    SWIFT_EMIT_LOC_STRINGS: YES
     DEVELOPMENT_TEAM: 33TVZ53MZ2 # your team ID, see Xcode > Settings > Accounts
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "6.0"
