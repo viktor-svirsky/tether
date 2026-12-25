@@ -89,7 +89,7 @@ final class HomeStatusTests: XCTestCase {
         XCTAssertEqual(text(.lastStop(stop)), stop.text(now: now, calendar: calendar, locale: Locale(identifier: "en_US")))
         XCTAssertEqual(text(.stopIgnored), "Stop does nothing while Tether is open. To stop, turn off Personal Hotspot.")
         XCTAssertEqual(text(.offerNotifications), "Tether can tell you when a device connects or sharing stops.")
-        XCTAssertEqual(text(.statsOn), "Tether sends anonymous stats, like crashes and how sharing went, to get more stable. Never addresses, sites or device names.")
+        XCTAssertEqual(text(.statsOn), "Tether sends anonymous stats, like crashes, how sharing went and a daily “Tether ran” row, to get more stable. Never addresses, sites or device names.")
     }
 
     /// The warnings keep the identifiers the UI tests know them by.

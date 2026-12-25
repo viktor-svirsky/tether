@@ -92,6 +92,14 @@ struct StatsQueue {
         return kept
     }
 
+    /// Takes every row `gone` picks off the file. Returns what's kept.
+    @discardableResult
+    func drop(where gone: (StatsRow) -> Bool) throws -> [StatsRow] {
+        let kept = try snapshot().filter { !gone($0) }
+        try save(kept)
+        return kept
+    }
+
     /// Takes away what was sent, then trims what waited behind it. It went out as the oldest rows, and
     /// nothing was trimmed while it was on its way, so it's still the front of the queue. Only as many
     /// rows at the front as are the sent ones, in order, go: a row that came in meanwhile, even one
@@ -114,9 +122,13 @@ struct StatsQueue {
     /// can't be removed throws, so the caller doesn't take it as gone. Removed straight away rather
     /// than looked for first, since a folder that can't be looked into hides a file that's there.
     func delete() throws {
+        try Self.delete(url)
+    }
+
+    static func delete(_ url: URL) throws {
         do {
             try FileManager.default.removeItem(at: url)
-        } catch let error where Self.isMissing(error) {
+        } catch let error where isMissing(error) {
             return
         }
     }
@@ -130,7 +142,7 @@ struct StatsQueue {
         try Self.write(Stats.body(rows), to: url)
     }
 
-    /// Writes the file whole, readable after the first unlock. `UsageHistoryStore` writes its own with it.
+    /// Writes the file whole, readable after the first unlock. `StatsRecorder` and `UsageHistoryStore` write theirs with it.
     static func write(_ data: Data, to url: URL) throws {
         // Not in the iPhone's backups: it stays on this iPhone, and is gone once it's deleted here, as
         // the queue is when it's sent or turned off. The folder is left out first, which leaves out
@@ -156,10 +168,15 @@ struct StatsQueue {
         kept(rows, now: now).map { rows[$0] }
     }
 
+    /// The first day a row can still be from.
+    static func oldestDay(now: Date) -> String {
+        Stats.day(now.addingTimeInterval(-Double(maxAgeDays) * 86_400))
+    }
+
     /// The positions in `rows` that `trim` keeps, in order: by position, so two equal rows are told
     /// apart.
     static func kept(_ rows: [StatsRow], now: Date) -> [Int] {
-        let oldest = Stats.day(now.addingTimeInterval(-Double(maxAgeDays) * 86_400))
+        let oldest = oldestDay(now: now)
         // "yyyy-MM-dd" sorts as the dates do.
         let kept = Array(rows.indices.filter { rows[$0].day >= oldest }.suffix(maxRows))
         // Each row encoded once, the oldest taken off until the rest fit.

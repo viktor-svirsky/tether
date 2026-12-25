@@ -323,14 +323,14 @@ final class DemoScenarioTests: XCTestCase {
         XCTAssertEqual(fast.usage(of: try XCTUnwrap(fast.wireGuardPeers.first).id).thisMonth.total, 3_120_000_000)
     }
 
-    /// Only `stats` shows Home's note on anonymous stats, with a crash and a day's exits waiting (#431).
+    /// Only `stats` shows Home's note on anonymous stats, with a row of each kind waiting (#430, #431).
     func testOnlyTheStatsDemoHasRowsWaiting() {
         for scenario in DemoScenario.allCases {
             let state = DemoState(scenario)
             XCTAssertEqual(state.showsStatsNote, scenario == .stats, "\(scenario)")
             let rows = state.statsQueue().load()
             XCTAssertEqual(rows.map { $0.title(now: DemoScenario.now).components(separatedBy: ",").first },
-                           scenario == .stats ? ["Crash", "Day's exits"] : [], "\(scenario)")
+                           scenario == .stats ? ["Sharing session", "Day row", "Crash", "Day's exits"] : [], "\(scenario)")
         }
     }
 }

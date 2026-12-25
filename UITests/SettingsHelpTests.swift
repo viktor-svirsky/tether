@@ -4,7 +4,7 @@ import XCTest
 /// share for a bug report, and the source link.
 /// What the log holds and leaves out is covered by the unit tests (DebugLogTests, LogRedactionTests).
 final class SettingsHelpTests: TetherUITestCase {
-    static let footer = "The log is a text file of what Tether did lately, for a bug report. Keys and full addresses are left out. Anonymous stats help make Tether more stable. What's sent shows each one."
+    static let footer = "The log is a text file of what Tether did lately, for a bug report. Keys and full addresses are left out. Anonymous stats help make Tether more stable. What's sent shows what's waiting to go."
 
     func testHelpOffersTheLogAboveTheSourceLink() {
         launch(.sharing)

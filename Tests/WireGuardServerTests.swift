@@ -291,7 +291,11 @@ final class WireGuardServerTests: XCTestCase {
         XCTAssertEqual(d.udpIn, 2)
         XCTAssertEqual(d.rejected, 2)
         XCTAssertTrue(d.udpFrom.hasPrefix("127.0.0.1:"), d.udpFrom)
+        var ended: [StatsServerCounts] = []
+        server.onRunEnd = { ended.append($0) }
         server.stop()
+        server.stop() // already stopped: no run ended
+        XCTAssertEqual(ended, [StatsServerCounts(rejected: 2)], "the run's counts, as it ended (#430)")
         XCTAssertEqual(server.snapshot().diagnostics, ServerDiagnostics())
     }
 

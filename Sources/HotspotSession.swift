@@ -5,6 +5,8 @@ import Network
 @MainActor
 protocol WireGuardServing: AnyObject {
     var running: Bool { get }
+    /// Told as a run of the server ends, with its counters: the next run's start from zero.
+    var onRunEnd: (@MainActor (StatsServerCounts) -> Void)? { get set }
     /// Listens on each of `hosts`. Applies the setup's devices as `setPeers` does, and is left
     /// stopped when they're refused.
     func start(hosts: [String], setup: WireGuardSetup, dns: DNSChoice.Upstream, blockLocal: Bool, port: UInt16) throws
@@ -69,6 +71,10 @@ protocol KeepAliveSound: AnyObject {
     /// Whether a call, Siri or an alarm holds the audio now, or did since the last time this was
     /// asked. The second part counts a call that ended between two watcher rounds.
     func takeInterruption() -> Bool
+    /// The calls that took the audio and the times the sound couldn't be played again, for
+    /// `StatsRecorder`, which `onGaveUp` tells of the latter at once.
+    var counts: SoundCounts { get }
+    var onGaveUp: (@MainActor () -> Void)? { get set }
     func start()
     func stop()
 }
@@ -190,6 +196,14 @@ final class HotspotSession {
     /// False until Continue on the Local Network screen: a knock, or answering the iPhone's name, could
     /// make iOS ask before it.
     var localNetworkIntroduced: () -> Bool = { true }
+    /// What happens to sharing, for `StatsRecorder`.
+    var onStats: ((StatsEvent, StatsRound) -> Void)?
+    /// Settings > Devices' choice, for `onStats`: which one, not its address, which `dns` has.
+    var dnsChoice: () -> DNSChoice = { .default }
+    /// The server's last read, kept for `onStats` whether or not anything on screen shows it.
+    private var lastRead = ServerSnapshot()
+    /// Who's connected was last read from a run that has ended since, so it says nothing of this one.
+    private var connectedFromAnEndedRun = false
 
     private let devices: WireGuardDevices
     private let server: WireGuardServing
@@ -375,6 +389,28 @@ final class HotspotSession {
         page.onChange = { [weak self] in self?.pageChanged() }
         page.onFailure = { [weak self] error in self?.pageFailed(error) }
         page.onRefused = { [weak self] client in self?.pageRefused(client) }
+        server.onRunEnd = { [weak self] counts in
+            guard let self else { return }
+            // Stopped, it reports what it carried to the last byte, and no diagnostics.
+            lastRead = self.server.snapshot()
+            connectedFromAnEndedRun = true
+            tell(.runEnded(counts))
+        }
+        keepAlive.onGaveUp = { [weak self] in self?.tell(.round) }
+    }
+
+    private func tell(_ event: StatsEvent) {
+        guard let onStats else { return }
+        let peers = notifiedPeers
+        var connected: Set<WireGuardSetup.Peer.ID> = []
+        if event == .round, sharing, !connectedFromAnEndedRun {
+            let now = connectedNow
+            connected = Set(peers.filter { now.contains($0.address) }.map(\.id))
+        }
+        onStats(event, StatsRound(now: now(), devices: Set(peers.map(\.id)), connected: connected, inBackground: inBackground,
+                                  onCall: callOn(), keptOut: blockedWithoutVPN, ipv6Only: onIPv6OnlyCarrier, vpnRule: onlyThroughVPN(),
+                                  dns: .init(dnsChoice()), sound: keepAlive.counts, server: .init(lastRead.diagnostics),
+                                  traffic: lastRead.totals.total, proxyTraffic: lastRead.proxy.traffic.total))
     }
 
     /// The first few, so a Mac outside the expected /64 shows in the log (#159), and a scan from the
@@ -391,6 +427,7 @@ final class HotspotSession {
         if !sceneActive { readInBackground() }
         // Also with the hotspot off, so a device paused at its limit connects again when the count resets.
         checkLimits()
+        tell(.round) // before a stop below, which forgets who was connected
         stopWhenIdle()
         stopAtLowBattery()
         clearFinishedRestore()
@@ -416,6 +453,7 @@ final class HotspotSession {
             let cellular = cellular()
             log("hotspot address gone or changed, stopping" + (cellular.isEmpty ? "" : " (\(cellular))"))
             stopSharing()
+            tell(.hotspotLost)
         }
         // A WireGuard start that failed (keys locked after a restart, say) is tried again here.
         if running, !server.running, let boundHost { startWireGuard(on: boundHost) }
@@ -471,7 +509,8 @@ final class HotspotSession {
         // and publish who is connected, and before a pause or resume ahead of the next read does.
         tunnelsUp = []
         // What the devices used since the last read: a stopped server still reports what it carried.
-        countUsage(server.snapshot())
+        lastRead = server.snapshot()
+        countUsage(lastRead)
         saveUsage()
         running = false
         startProblem = nil // the next hotspot gets a new try
@@ -607,10 +646,12 @@ final class HotspotSession {
             startProblem = nil
             showProblem()
             log("WireGuard on \(hosts.joined(separator: " and ")) port \(WireGuardSetup.port), \(wireGuardPeers.count) devices")
+            tell(.started)
         } catch {
             // The error goes to the log, see `showProblem`: on screen it says what to do.
             startProblem = Self.problem(starting: error)
             showProblem(because: error)
+            tell(.serverFailed)
         }
     }
 
@@ -669,10 +710,16 @@ final class HotspotSession {
     }
 
     /// iOS moved Tether to the background, see `inBackground`.
-    func enteredBackground() { inBackground = true }
+    func enteredBackground() {
+        inBackground = true
+        tell(.round) // now: iOS may suspend Tether before the next round
+    }
 
     /// Tether is coming back, before it's active again.
-    func enteringForeground() { inBackground = false }
+    func enteringForeground() {
+        inBackground = false
+        tell(.round)
+    }
 
     func leftScreen() {
         sceneActive = false
@@ -944,6 +991,12 @@ final class HotspotSession {
         if !wireGuardConnected.isEmpty { wireGuardConnected = [] }
         waitingSince = .distantPast // so the next rounds don't start the sound again, see keepAliveWhileSharing
         keepAlive.stop()
+        let reason: StatsSession.EndReason = switch stopped.lowBattery {
+        case .unplugged: .unplugged
+        case .some: .lowBattery
+        case nil: stopped.byYou ? .byYou : .idle
+        }
+        tell(.stopped(reason))
     }
 
     /// Gives up on saved keys this version can't read: a new server key and no devices.
@@ -1505,11 +1558,14 @@ final class HotspotSession {
     }
 
     private func publishSetup() {
+        let notified = Set(notifiedPeers.map(\.id))
         if devices.setup.peers != wireGuardPeers { wireGuardPeers = devices.setup.peers }
         if devices.setup.proxy != proxy { proxy = devices.setup.proxy }
         keepUsageOfSetup()
         if devices.setup.ready != wireGuardReady { wireGuardReady = devices.setup.ready }
         publishReadyProblem()
+        // Paused or removed, it's no drop to come: told now, as iOS may end Tether before the next round.
+        if !notified.isSubset(of: notifiedPeers.map(\.id)) { tell(.devicesChanged) }
     }
 
     /// Drops the usage of devices the setup no longer has, and of `dropped`. Only from a setup that was
@@ -1556,7 +1612,11 @@ final class HotspotSession {
         } catch {
             log("WireGuard devices: \(error), restarting")
             // Never left running with the list from before: it may let in what this one keeps out.
-            guard running, let boundHost, devices.loaded else { return server.stop() }
+            guard running, let boundHost, devices.loaded else {
+                server.stop()
+                tell(.serverFailed) // with the hotspot on, until a later round can start it
+                return
+            }
             startWireGuard(on: boundHost)
         }
     }
@@ -1686,6 +1746,8 @@ final class HotspotSession {
     @discardableResult
     private func readServer(onScreen: Bool) -> ServerSnapshot {
         let snap = server.snapshot()
+        lastRead = snap
+        connectedFromAnEndedRun = false
         tunnelsUp = snap.connected
         if onScreen {
             publishConnected()

@@ -284,8 +284,8 @@ struct DemoState {
     /// Home shows the note on anonymous stats (#431). A demo has nowhere to send, so only this one does.
     var showsStatsNote: Bool { scenario == .stats }
 
-    /// The stats queue, in its own folder, emptied at each launch. `stats` starts with a crash and a
-    /// day's exits from the demo's day. Never the app's.
+    /// The stats queue, in its own folder, emptied at each launch. `stats` starts with a row of each
+    /// kind from the demo's day. Never the app's.
     func statsQueue() -> StatsQueue {
         let queue = StatsQueue(url: FileManager.default.temporaryDirectory.appendingPathComponent("TetherDemoStats/stats-queue.json"))
         try? queue.delete()
@@ -295,7 +295,16 @@ struct DemoState {
                                                           exceptionType: 1, exceptionCode: 0, signal: 11))
         let exits = StatsDailyExits(end: DemoScenario.now, appVersion: "1.15", osVersion: "iPhone OS 26.1 (23B85)", deviceType: "iPhone17,1",
                                     background: .init(normal: 4, memoryPressure: 1), foreground: .init(normal: 2))
-        _ = try? queue.append([crash.map(StatsRow.diagnostic), exits.map(StatsRow.dailyExits)].compactMap { $0 }, now: DemoScenario.now)
+        let session = StatsSession(day: Stats.day(DemoScenario.now), appVersion: "1.15", iosMajor: 26, iphoneFamily: "iPhone17",
+                                   length: .thirtyMinutesTo2Hours, endReason: .hotspotOff, devicesPeak: .two, drops: 1, dropsInCall: 0,
+                                   dropsInBackground: 1, audioInterruptions: 0, keepaliveFailed: false, serverRestarts: 0,
+                                   handshakesRejected: false, tcpFailedShare: .under1, udpSendFailed: false, proxyUsed: false,
+                                   ipv6Only: false, vpnRule: false, dns: .cloudflare, data: .from1To10GB)
+        let day = StatsDay(day: Stats.day(DemoScenario.now), appVersion: "1.15", iosMajor: 26, iphoneFamily: "iPhone17",
+                           devicesSetUp: .two, daysUntilExpiry: .over7)
+        // The newest of a day shows first, so the last two here are the Stats screen's first rows.
+        _ = try? queue.append([.session(session), .day(day)]
+            + [crash.map(StatsRow.diagnostic), exits.map(StatsRow.dailyExits)].compactMap { $0 }, now: DemoScenario.now)
         return queue
     }
 

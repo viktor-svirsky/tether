@@ -1177,14 +1177,20 @@ class ManifestTests(unittest.TestCase):
         m = self.load("Sources/PrivacyInfo.xcprivacy")
         self.assertIs(m["NSPrivacyTracking"], False)
         self.assertNotIn("NSPrivacyTrackingDomains", m, "only for tracking, which is off")
-        # The anonymous stats (#431): crash reports and exit counts, not linked to the user, not for
-        # tracking, for analytics. Anything else collected would be new data leaving the iPhone.
+        # The anonymous stats (#430, #431): crash reports, exit counts, sharing summaries and the daily
+        # row, not linked to the user, not for tracking. All for analytics, and the diagnostic ones for
+        # the app's working too: they're there to cut crashes and failures. Anything else collected would
+        # be new data leaving the iPhone.
         collected = {e["NSPrivacyCollectedDataType"]: (e["NSPrivacyCollectedDataTypeLinked"], e["NSPrivacyCollectedDataTypeTracking"],
                                                        e["NSPrivacyCollectedDataTypePurposes"]) for e in m["NSPrivacyCollectedDataTypes"]}
         analytics = (False, False, ["NSPrivacyCollectedDataTypePurposeAnalytics"])
-        self.assertEqual(collected, {"NSPrivacyCollectedDataTypeCrashData": analytics,
-                                     "NSPrivacyCollectedDataTypePerformanceData": analytics})
-        self.assertEqual(len(m["NSPrivacyCollectedDataTypes"]), 2)
+        diagnostic = (False, False, ["NSPrivacyCollectedDataTypePurposeAnalytics",
+                                     "NSPrivacyCollectedDataTypePurposeAppFunctionality"])
+        self.assertEqual(collected, {"NSPrivacyCollectedDataTypeCrashData": diagnostic,
+                                     "NSPrivacyCollectedDataTypePerformanceData": diagnostic,
+                                     "NSPrivacyCollectedDataTypeOtherDiagnosticData": diagnostic,
+                                     "NSPrivacyCollectedDataTypeProductInteraction": analytics})
+        self.assertEqual(len(m["NSPrivacyCollectedDataTypes"]), 4)
         types = {e["NSPrivacyAccessedAPIType"]: set(e["NSPrivacyAccessedAPITypeReasons"]) for e in m["NSPrivacyAccessedAPITypes"]}
         self.assertEqual(types, self.REASONS)
         self.assertEqual(check.problems([], m, app_group=True), [])

@@ -11,6 +11,7 @@ import {
   validateBatch,
   validateRow,
 } from "./validate.ts";
+import fixture from "./testdata/rows.json" with { type: "json" };
 
 const today = new Date("2026-10-17T12:00:00Z");
 
@@ -184,4 +185,94 @@ Deno.test("keys come from Supabase's JSON of named keys", () => {
   assert.deepEqual(keysIn(undefined), []);
   assert.deepEqual(keysIn("sb_publishable_abc"), []);
   assert.deepEqual(keysIn('["a"]'), []);
+});
+
+// The session and day rows the app's tests encode and these check: testdata/rows.json.
+const later = new Date("2026-12-24T12:00:00Z");
+const [sessionRow, dayRow] = fixture.rows as Record<string, unknown>[];
+const session = (extra: Record<string, unknown> = {}) => ({ ...sessionRow, ...extra });
+const daily = (extra: Record<string, unknown> = {}) => ({ ...dayRow, ...extra });
+const buckets = ["0", "1", "2", "3-5", "6+"];
+const countKeys = ["drops", "drops_in_call", "drops_in_background", "audio_interruptions", "server_restarts"];
+const flagKeys = ["keepalive_failed", "handshakes_rejected", "udp_send_failed", "proxy_used", "ipv6_only", "vpn_rule"];
+
+Deno.test("the app's session and day rows go through unchanged", () => {
+  assert.deepEqual(validateBatch(fixture, later), { rows: fixture.rows, refused: 0 });
+});
+
+Deno.test("a session's and a day's words are only the known ones", () => {
+  const cases: [(extra: Record<string, unknown>) => Record<string, unknown>, string, string[]][] = [
+    [session, "length", ["lt5m", "5-30m", "30m-2h", "2-6h", "gt6h"]],
+    [session, "end_reason", ["hotspot_off", "idle", "low_battery", "unplugged", "by_you", "ios_ended", "crash", "unknown"]],
+    [session, "devices_peak", buckets],
+    [session, "tcp_failed_share", ["none", "lt1", "1-10", "gt10"]],
+    [session, "dns", ["cloudflare", "cloudflare_malware", "quad9", "adguard", "controld", "other"]],
+    [session, "data", ["lt1g", "1-10g", "10-50g", "gt50g"]],
+    [daily, "devices_set_up", buckets],
+    [daily, "days_until_expiry", ["0-1", "2-3", "4-7", "gt7", "unknown"]],
+  ];
+  for (const [row, key, words] of cases) {
+    for (const word of words) assert.deepEqual(validateRow(row({ [key]: word }), later), row({ [key]: word }), `${key} ${word}`);
+    for (const bad of ["", "nope", "1.1.1.1", words[0] + " ", 2, null, true, [words[0]]]) {
+      assert.equal(validateRow(row({ [key]: bad }), later), null, `${key} ${JSON.stringify(bad)}`);
+    }
+  }
+});
+
+Deno.test("a session's counts are whole numbers from 0 to 50", () => {
+  const base = { drops: 50, drops_in_call: 0, drops_in_background: 0 };
+  for (const key of countKeys) {
+    for (const good of [0, 50]) {
+      const row = session({ ...base, ...(key === "drops" && good === 0 ? { drops_in_call: 0 } : {}), [key]: good });
+      assert.deepEqual(validateRow(row, later), row, `${key} ${good}`);
+    }
+    for (const bad of [-1, 51, 1.5, "1", null, true]) {
+      assert.equal(validateRow(session({ ...base, [key]: bad }), later), null, `${key} ${JSON.stringify(bad)}`);
+    }
+  }
+});
+
+Deno.test("drops in a call or in the background are no more than the drops", () => {
+  assert.notEqual(validateRow(session({ drops: 3, drops_in_call: 3, drops_in_background: 3 }), later), null);
+  assert.equal(validateRow(session({ drops: 3, drops_in_call: 4, drops_in_background: 0 }), later), null);
+  assert.equal(validateRow(session({ drops: 3, drops_in_call: 0, drops_in_background: 4 }), later), null);
+});
+
+Deno.test("a session's yes-or-noes are booleans", () => {
+  for (const key of flagKeys) {
+    for (const good of [true, false]) assert.deepEqual(validateRow(session({ [key]: good }), later), session({ [key]: good }), key);
+    for (const bad of ["true", "false", 0, 1, null]) {
+      assert.equal(validateRow(session({ [key]: bad }), later), null, `${key} ${JSON.stringify(bad)}`);
+    }
+  }
+});
+
+Deno.test("a session or day row has exactly its keys: none missing, none more", () => {
+  for (const full of [session(), daily()]) {
+    for (const key of Object.keys(full)) {
+      const row: Record<string, unknown> = { ...full };
+      delete row[key];
+      assert.equal(validateRow(row, later), null, `without ${key}`);
+      // As many keys as it should have, one of them another.
+      assert.equal(validateRow({ ...row, device_name: "x" }, later), null, `with device_name for ${key}`);
+    }
+    for (const extra of ["id", "ip", "install_id", "call_stack", "__proto__x"]) {
+      assert.equal(validateRow({ ...full, [extra]: 1 }, later), null, `with ${extra}`);
+    }
+  }
+  assert.equal(validateRow(session({ devices_set_up: "1" }), later), null, "a day's key on a session");
+  assert.equal(validateRow(daily({ dns: "quad9" }), later), null, "a session's key on a day");
+});
+
+Deno.test("a session and a day row come from the same sources and days as the other rows", () => {
+  for (const row of [session, daily]) {
+    for (
+      const change of [{ app_version: "1.17 (3)" }, { ios_major: 25 }, { iphone_family: "iPhone17,1" }, { day: "2026-12-01" }, {
+        day: "2026-12-26",
+      }]
+    ) {
+      assert.equal(validateRow(row(change), later), null, JSON.stringify(change));
+    }
+    assert.notEqual(validateRow(row({ iphone_family: "other", day: "2026-12-09" }), later), null);
+  }
 });

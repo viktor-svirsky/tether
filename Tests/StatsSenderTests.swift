@@ -1,3 +1,4 @@
+import Network
 import XCTest
 @testable import TetherCore
 
@@ -240,6 +241,121 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(queue.load(), [])
     }
 
+    /// The note says more now, so it has flags of its own: whatever an earlier version saved, the new
+    /// note shows again, nothing about sharing is recorded until it has, and an opt-out stays.
+    func testEveryUpdateShowsTheNewNoteAgainAndKeepsTheSwitch() {
+        for shown in [false, true] {
+            for dismissed in [false, true] {
+                for on: Bool? in [nil, true, false] {
+                    defaults.removePersistentDomain(forName: "StatsSenderTests")
+                    if shown { defaults.set(true, forKey: "stats.noteShown") }
+                    if dismissed { defaults.set(true, forKey: "stats.noteDismissed") }
+                    if let on { defaults.set(on, forKey: "stats.on") }
+                    let stats = center()
+                    let was = "shown \(shown), dismissed \(dismissed), on \(String(describing: on))"
+                    XCTAssertEqual(stats.isOn, on ?? true, was)
+                    XCTAssertEqual(stats.noteShown, shown, "rows of the first kinds keep their gate, \(was)")
+                    XCTAssertFalse(stats.sharingNoteShown, was)
+                    XCTAssertFalse(stats.noteDismissed, was)
+                }
+            }
+        }
+    }
+
+    func testTheNewNoteSeenOrAnsweredIsKept() {
+        let stats = center()
+        stats.markNoteShown()
+        XCTAssertTrue(stats.noteShown)
+        XCTAssertTrue(stats.sharingNoteShown)
+        XCTAssertFalse(stats.noteDismissed, "seen isn't answered")
+        stats.dismissNote()
+        XCTAssertTrue(center().noteDismissed)
+
+        defaults.removePersistentDomain(forName: "StatsSenderTests")
+        center().dismissNote()
+        XCTAssertTrue(center().sharingNoteShown, "answered is seen, however quickly")
+        XCTAssertTrue(center().noteShown)
+    }
+
+    func testAddSaysWhatBecameOfTheRows() {
+        let stats = center()
+        XCTAssertEqual(stats.add([StatsTests.crash()], now: now), .stored)
+        XCTAssertEqual(stats.add([StatsTests.crash()], from: now.addingTimeInterval(-60), now: now), .discarded, "before stats were on")
+        XCTAssertEqual(stats.add([StatsTests.crash(day: "2026-10-02")], now: now), .discarded, "older than 14 days")
+        XCTAssertEqual(stats.add([StatsTests.crash(day: "x")], now: now), .discarded, "not a row the server takes")
+        XCTAssertEqual(stats.rows.count, 1)
+        stats.setOn(false, now: now)
+        XCTAssertEqual(stats.add([StatsTests.crash()], now: now), .discarded, "off")
+    }
+
+    func testRowsTheFileCantTakeAreToBeTriedAgain() throws {
+        let stats = center()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try readOnlyFolder()
+        XCTAssertEqual(stats.add([StatsTests.crash()], now: now), .retryLater)
+        try writable()
+        XCTAssertEqual(stats.add([StatsTests.crash()], now: now), .stored)
+    }
+
+    /// Whatever put them on the file, rows about sharing and days don't go before the note that tells
+    /// of them was seen, and the rows of the first kinds go as before.
+    func testRowsAboutSharingWaitForTheirNoteWhateverTheQueueHolds() async throws {
+        try queue.append([.session(StatsTests.session()), StatsTests.crash(), .day(StatsTests.dayRow()), StatsTests.exits()], now: now)
+        defaults.set(true, forKey: "stats.noteShown")
+        let transport = FakeStatsTransport(statuses: [200])
+        let stats = center(transport)
+        let result = await stats.send(now: now)
+        XCTAssertEqual(result, .sent(rows: 2))
+        XCTAssertEqual(transport.bodies, [try Stats.body([StatsTests.crash(), StatsTests.exits()])])
+        XCTAssertEqual(stats.rows, [])
+        XCTAssertEqual(queue.load(), [])
+    }
+
+    func testARetryLeavesOutRowsAboutSharingOnceTheirNoteIsntSeen() async throws {
+        let transport = FakeStatsTransport(statuses: [500, 200])
+        let stats = center(transport)
+        stats.markNoteShown()
+        stats.add([StatsTests.crash(), .session(StatsTests.session())], now: now)
+        _ = await stats.send(now: now)
+        defaults.removeObject(forKey: "stats.sharingNoteShown")
+        let result = await stats.send(now: now.addingTimeInterval(3_600))
+        XCTAssertEqual(result, .sent(rows: 1))
+        XCTAssertEqual(transport.bodies.last, try Stats.body([StatsTests.crash()]))
+        // The same token: the server may have taken the batch and lost only its answer.
+        XCTAssertEqual(transport.tokens.count, 2)
+        XCTAssertEqual(transport.tokens.first, transport.tokens.last)
+    }
+
+    func testRowsAboutSharingArentKeptBeforeTheirNote() {
+        defaults.set(true, forKey: "stats.noteShown")
+        let stats = center()
+        XCTAssertEqual(stats.add([.session(StatsTests.session()), .day(StatsTests.dayRow())], now: now), .discarded)
+        XCTAssertEqual(stats.add([StatsTests.crash()], now: now), .stored)
+        XCTAssertEqual(stats.rows, [StatsTests.crash()])
+    }
+
+    /// A row that would never be kept isn't one to try again, however the file is.
+    func testARowNeverKeptIsDiscardedWhenTheFileCantBeWrittenToo() throws {
+        let stats = center()
+        stats.add([StatsTests.exits()], now: now)
+        try readOnlyFolder()
+        XCTAssertEqual(stats.add([StatsTests.crash(day: "x")], now: now), .discarded)
+        XCTAssertEqual(stats.add([StatsTests.crash(day: "2026-10-02")], now: now), .discarded)
+        try writable()
+    }
+
+    /// The headers as they reach a server, the ones URLSession adds too: nothing of the iPhone's
+    /// languages is among them.
+    func testTheRequestAsSentNamesNoLanguageOfTheIPhones() async throws {
+        let server = try HeaderServer()
+        defer { server.stop() }
+        var local = config
+        local.url = try await server.url()
+        _ = try await URLSessionStatsTransport().post(Data("{}".utf8), token: Self.token, config: local, userAgent: "Tether/1.15")
+        let headers = server.request.components(separatedBy: "\r\n")
+        XCTAssertEqual(headers.filter { $0.lowercased().hasPrefix("accept-language:") }, ["Accept-Language: en"], server.request)
+    }
+
     // MARK: Sending
 
     func testNothingIsSentBeforeTheNoteWasSeen() async {
@@ -255,12 +371,13 @@ final class StatsSenderTests: XCTestCase {
         XCTAssertEqual(transport.bodies.count, 1)
     }
 
-    func testABuildWithNowhereToSendKeepsRowsAndSendsNothing() async {
+    func testABuildWithNowhereToSendKeepsNothingAndSendsNothing() async throws {
+        try queue.append([StatsTests.exits()], now: now) // a release's, installed before this build
         let transport = FakeStatsTransport(statuses: [200])
         let stats = center(transport, nowhereToSend: true)
         stats.markNoteShown()
-        stats.add([StatsTests.crash()], now: now)
-        XCTAssertEqual(stats.rows.count, 1, "the Stats screen still shows it")
+        XCTAssertEqual(stats.add([StatsTests.crash()], now: now), .discarded)
+        XCTAssertEqual(stats.rows, [StatsTests.exits()], "the release's row stays for it, and the screen shows it")
         let result = await stats.send(now: now)
         XCTAssertEqual(result, .notDue)
         XCTAssertEqual(transport.bodies.count, 0)
@@ -1240,11 +1357,11 @@ extension StatsSenderTests {
         XCTAssertEqual(stats.lastSentRows, 1)
     }
 
-    func testAWatcherRoundInABuildWithNowhereToSendSendsNothing() async {
+    func testAWatcherRoundInABuildWithNowhereToSendSendsNothing() async throws {
         let transport = FakeStatsTransport(statuses: [200])
+        try queue.append([StatsTests.crash()], now: now)
         let stats = center(transport, nowhereToSend: true)
         stats.markNoteShown()
-        stats.add([StatsTests.crash()], now: now)
         stats.sendIfDue(now: now)
         try? await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(transport.bodies.count, 0)
@@ -1454,4 +1571,52 @@ extension StatsSenderTests {
 @MainActor
 final class LogLines {
     var lines: [String] = []
+}
+
+/// One plain HTTP server on the loopback, which keeps the request's head and answers 200.
+private final class HeaderServer: @unchecked Sendable {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "HeaderServer")
+    private var head = Data()
+    var request: String { queue.sync { String(decoding: head, as: UTF8.self) } }
+
+    init() throws {
+        listener = try NWListener(using: .tcp, on: .any)
+        listener.newConnectionHandler = { [weak self] connection in
+            guard let self else { return }
+            connection.start(queue: queue)
+            read(connection)
+        }
+    }
+
+    private func read(_ connection: NWConnection) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, done, error in
+            guard let self else { return }
+            head.append(data ?? Data())
+            // The head, then the body's two bytes.
+            if let end = head.range(of: Data("\r\n\r\n".utf8)), head.count >= end.upperBound + 2 {
+                connection.send(content: Data("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8),
+                                completion: .contentProcessed { _ in connection.cancel() })
+            } else if !done, error == nil {
+                read(connection)
+            }
+        }
+    }
+
+    func url() async throws -> URL {
+        let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
+            listener.stateUpdateHandler = { [listener] state in
+                switch state {
+                case .ready: continuation.resume(returning: listener.port?.rawValue ?? 0)
+                case let .failed(error): continuation.resume(throwing: error)
+                default: return
+                }
+                listener.stateUpdateHandler = nil
+            }
+            listener.start(queue: queue)
+        }
+        return URL(string: "http://127.0.0.1:\(port)/ingest")!
+    }
+
+    func stop() { listener.cancel() }
 }

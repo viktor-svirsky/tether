@@ -5,6 +5,7 @@ import TetherWG
 @MainActor
 final class WireGuardServer {
     private(set) var running = false
+    var onRunEnd: (@MainActor (StatsServerCounts) -> Void)?
     private var carried = CarriedTotals()
     private var carriedDevices = CarriedDevices()
     /// The proxy's bytes from earlier runs, like a device's.
@@ -58,6 +59,7 @@ final class WireGuardServer {
         lastRun = ServerSnapshot() // the next run counts from zero
         TetherWGStop()
         running = false
+        onRunEnd?(.init(last.diagnostics))
     }
 
     /// Lets in exactly the devices in `setup`. A removed device's open connections finish on their own,

@@ -38,7 +38,8 @@
 //   LogRedaction.swift  what each line of that log leaves out, Foundation only
 //   Stats.swift         the anonymous stats' rows, as sent, and their words on screen, Foundation only;
 //     StatsQueue.swift keeps the rows waiting, StatsSender.swift sends them once a day (both Foundation only),
-//     StatsMetricKit.swift turns MetricKit's reports into rows, and StatsView.swift is the Stats screen
+//     StatsMetricKit.swift turns MetricKit's reports into rows, and StatsView.swift is the Stats screen.
+//     StatsSession.swift has the session summary and daily rows, StatsRecorder.swift makes them (both Foundation only)
 //   MonthlyUsage.swift  each device's data this month and last; UsageHistory.swift has it by day, in a file,
 //     and UsageDays.swift the chart of those days (all Foundation only); UsageDaysView.swift draws it
 //   UsageCSV.swift      those days as a CSV file (Foundation only); UsageFile.swift, what Settings shares
@@ -147,8 +148,7 @@ final class Model: ObservableObject {
         case .statsOn:
             // Only UserDefaults changes, so Home is told by hand. Answered is seen, however quickly.
             objectWillChange.send()
-            stats.markNoteShown()
-            settingsDefaults.set(true, forKey: Self.statsNoteDismissedKey)
+            stats.dismissNote()
         case .lowBattery, .staleConfig, .expiry: break // they go once they're no longer true
         }
     }
@@ -158,15 +158,13 @@ final class Model: ObservableObject {
     /// The queue, the switch and the daily send. MetricKit fills it, see `StatsMetricKit`.
     let stats: StatsCenter
     private var metricKit: StatsMetricKit?
-    /// Home's note on stats was answered: Got it, or Turn off.
-    static let statsNoteDismissedKey = "stats.noteDismissed"
     /// Home's note shows in a demo that asks for it, see `DemoState.showsStatsNote`.
     private var demoShowsStatsNote = false
 
     /// The note on Home, once: stats on, a build that sends them, and after the Local Network screen.
     var showsStatsNote: Bool {
         stats.isOn && (stats.config != nil || demoShowsStatsNote) && !showsLocalNetworkIntro
-            && !settingsDefaults.bool(forKey: Self.statsNoteDismissedKey)
+            && !stats.noteDismissed
     }
 
     /// The switch in Settings and on the Stats screen.
@@ -181,8 +179,7 @@ final class Model: ObservableObject {
     /// Turn off on Home's note: the switch goes off, and so does the note.
     func turnStatsOffFromNote() {
         // Answered is seen: turned on again later, stats can be sent without the note, which is gone.
-        stats.markNoteShown()
-        settingsDefaults.set(true, forKey: Self.statsNoteDismissedKey)
+        stats.dismissNote()
         setStatsOn(false)
     }
 
@@ -206,7 +203,7 @@ final class Model: ObservableObject {
     private func statsNoteSightChanged() {
         let inSight = statsNoteOnScreen && !homeCovered && homeActive
         stats.noteInSight(inSight)
-        guard inSight, !stats.noteShown else { return }
+        guard inSight, !stats.sharingNoteShown else { return }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(StatsCenter.noteSeenAfter))
             self?.stats.checkNoteSeen()
@@ -300,10 +297,14 @@ final class Model: ObservableObject {
     /// The log's first line, also on top of Diagnostics' Copy all: this build, iOS and the iPhone's model.
     nonisolated static var logHeader: String {
         let os = ProcessInfo.processInfo.operatingSystemVersion
+        return "Tether \(version), iOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), \(hardware)"
+    }
+
+    /// The iPhone's model, "iPhone17,1".
+    nonisolated static var hardware: String {
         var system = utsname()
         uname(&system)
-        let model = withUnsafeBytes(of: system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-        return "Tether \(version), iOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), \(model)"
+        return withUnsafeBytes(of: system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
     }
 
     #if DEBUG
@@ -397,9 +398,16 @@ final class Model: ObservableObject {
         #endif
         refreshExpiryWarning()
         ConfigFile.removeAll() // a config left by a crash while Add a device was open (#426)
-        let metricKit = StatsMetricKit { [weak self] deliveries, line in self?.statsDelivered(deliveries, line: line) }
-        self.metricKit = metricKit
-        if stats.isOn { metricKit.start() }
+        // With nowhere to send, MetricKit isn't asked at all: not even its counts reach the log.
+        if stats.config != nil {
+            metricKit = StatsMetricKit { [weak self] deliveries, line in self?.statsDelivered(deliveries, line: line) }
+            if stats.isOn { metricKit?.start() }
+        }
+        let source = StatsSource(appVersion: Self.shortVersion, osVersion: "\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)",
+                                 deviceType: Self.hardware)
+        let recorder = StatsRecorder(center: stats, source: source, log: Self.append)
+        session.onStats = { recorder.record($0, $1) }
+        session.dnsChoice = { [settingsDefaults] in DNSChoice.saved(in: settingsDefaults) }
         let calls = SystemCalls()
         callWatch = CallWatch(calls: calls, cellular: Self.cellular, log: Self.append)
         session.callOn = { calls.calls.contains { !$0.ended } }
@@ -430,6 +438,7 @@ final class Model: ObservableObject {
                 self?.checkLocalNetworkWhenTheHotspotComesUp()
                 self?.publishWidgets()
                 self?.notify()
+                if let self { recorder.day(devices: self.session.backupSetup?.peers.count, expires: self.expiry?.expires, now: Date()) }
                 self?.stats.sendIfDue()
                 // The slack lets iOS wake the app for this together with other timers.
                 let interval = KeepAlivePolicy.watchInterval(sceneActive: self?.session.sceneActive ?? false)
