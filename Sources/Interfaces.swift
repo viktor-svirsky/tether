@@ -339,6 +339,50 @@ enum Interfaces {
         String(decoding: chars.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
+    /// The network Tether can share on, on the Wi-Fi interface `index` of `ipv4Networks()`. Nil
+    /// without a usable IPv4 address and mask there (a link-local or CLAT address isn't one), with
+    /// two of them, or with one that holds addresses of the tunnel: the server keeps the whole
+    /// network out of the devices' reach, see wifi.go.
+    static func wifi(at index: UInt32, in networks: [WiFiNetwork]) -> WiFiNetwork? {
+        let usable = networks.filter { $0.index == index && usable($0) }
+        return usable.count == 1 ? usable[0] : nil
+    }
+
+    private static func usable(_ network: WiFiNetwork) -> Bool {
+        // The same widths as widestWiFi and narrowestWiFi in wifi.go.
+        guard (8...30).contains(network.prefixLength), !network.address.contains(":"), !isCLAT(network.address),
+              let address = WiFiNetwork.bits(network.address), let tunnel = WiFiNetwork.bits(WireGuardSetup.subnet + "0") else { return false }
+        let first = address >> 24
+        let host = address & ~network.mask
+        let tunnelMask = network.mask & 0xFFFF_FF00 // the shorter of the two prefixes decides an overlap
+        return first != 0 && first != 127 && first < 224 && address >> 16 != 0xA9FE // 169.254: link-local
+            && host != 0 && host != ~network.mask && address & tunnelMask != tunnel & tunnelMask
+    }
+
+    /// Every IPv4 address but loopback's, with its interface and mask.
+    static func ipv4Networks() -> [WiFiNetwork] {
+        var out: [WiFiNetwork] = []
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return out }
+        defer { freeifaddrs(ifaddr) }
+        for p in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            guard let sa = p.pointee.ifa_addr, sa.pointee.sa_family == UInt8(AF_INET), let netmask = p.pointee.ifa_netmask else { continue }
+            // The four bytes after the port. Darwin cuts a netmask's trailing zero bytes off its length.
+            func bits(_ address: UnsafeMutablePointer<sockaddr>) -> UInt32 {
+                let length = Int(address.pointee.sa_len)
+                return (4..<8).reduce(0) { $0 << 8 | ($1 < length ? UInt32(UnsafeRawPointer(address).load(fromByteOffset: $1, as: UInt8.self)) : 0) }
+            }
+            let name = String(cString: p.pointee.ifa_name)
+            guard name != "lo0" else { continue }
+            let address = bits(sa), mask = bits(netmask)
+            guard mask.nonzeroBitCount + mask.trailingZeroBitCount == 32 else { continue } // no gaps in it
+            out.append(WiFiNetwork(name: name, index: if_nametoindex(p.pointee.ifa_name),
+                                   address: "\(address >> 24).\(address >> 16 & 255).\(address >> 8 & 255).\(address & 255)",
+                                   prefixLength: mask.nonzeroBitCount))
+        }
+        return out
+    }
+
     /// Every address but loopback's, IPv4 and IPv6, as "name: address".
     static func addresses() -> [String] {
         var out: [String] = []
