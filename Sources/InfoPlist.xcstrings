@@ -1,0 +1,30 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "comment" : "iOS asks for Local Network access with this under its question.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your devices connect to Tether over the hotspot. Without this, Tether can't answer them."
+          }
+        }
+      }
+    },
+    "Tether backup" : {
+      "comment" : "What Files calls a backup file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether backup"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
