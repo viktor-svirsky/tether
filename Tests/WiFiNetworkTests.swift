@@ -1,3 +1,4 @@
+import Network
 import XCTest
 @testable import TetherCore
 
@@ -44,6 +45,13 @@ final class WiFiNetworkTests: XCTestCase {
         XCTAssertEqual(wifi.cidr, "192.168.8.0/23")
         for inside in ["192.168.8.0", "192.168.9.255", "192.168.8.1", "::ffff:192.168.9.1"] { XCTAssertTrue(wifi.contains(inside), inside) }
         for outside in ["192.168.10.1", "1.1.1.1", "fd00::1", "dns.controld.com", ""] { XCTAssertFalse(wifi.contains(outside), outside) }
+    }
+
+    /// The path's IPv4 gateways tell one network from the next. Its IPv6 ones come and go on one.
+    func testOnlyTheIPv4GatewaysOfAPathCount() {
+        let gateways: [NWEndpoint] = [.hostPort(host: "fe80::1", port: 0), .hostPort(host: "192.168.8.1", port: 0),
+                                      .hostPort(host: "192.168.8.254", port: 0), .service(name: "x", type: "_x._tcp", domain: "local", interface: nil)]
+        XCTAssertEqual(WiFiPath.ipv4(gateways.reversed()), ["192.168.8.1", "192.168.8.254"])
     }
 
     /// The iPhone's own, read the way the app reads them. No mask reads as a wrong one.

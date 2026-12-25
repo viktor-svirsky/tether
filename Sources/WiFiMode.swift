@@ -40,6 +40,22 @@ struct WiFiPath: Equatable, Sendable {
     var name: String
     var index: UInt32
     var gateways: [String] = []
+
+
+    static func ipv4(_ gateways: [NWEndpoint]) -> [String] {
+        gateways.compactMap {
+            if case .hostPort(.ipv4(let address), _) = $0 { "\(address)" } else { nil }
+        }.sorted()
+    }
+}
+
+extension WiFiPath {
+    /// Nil without a Wi-Fi interface. By its type, not the name en0, and whatever `status` says: a
+    /// network with no internet of its own counts.
+    init?(_ path: NWPath) {
+        guard let wifi = path.availableInterfaces.first(where: { $0.type == .wifi }) else { return nil }
+        self.init(name: wifi.name, index: UInt32(wifi.index), gateways: Self.ipv4(path.gateways))
+    }
 }
 
 /// What "Share over this Wi-Fi" is confirmed for: the network as it was seen then. One that went or

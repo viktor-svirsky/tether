@@ -112,6 +112,14 @@ final class Model: ObservableObject {
     var lastStop: LastStop? { session.lastStop }
     /// Stop was pressed while Tether was open, until "Got it", see `HotspotSession.stopIgnored`.
     var stopIgnored: Bool { session.stopIgnored }
+    /// Wi-Fi mode, see `HotspotSession`. The address for Endpoint is `deviceHost`.
+    var mode: SharingMode { session.mode }
+    var wifiOffer: WiFiOffer? { session.wifiOffer }
+    var wifiEnded: WiFiEnd? { session.wifiEnded }
+    var wifiSkipsDNS: Bool { session.wifiSkipsDNS }
+    @discardableResult func approveWiFi(_ offer: WiFiOffer) -> Bool { session.approveWiFi(offer) }
+    func stopWiFi() { session.stopWiFi() }
+    func dismissWiFiEnded() { session.dismissWiFiEnded() }
 
     /// What the status card says (H1, M9), see `HomeStatus`.
     var homeStatus: HomeStatus {
@@ -439,6 +447,11 @@ final class Model: ObservableObject {
             }
         }
         pathMonitor.start(queue: .main)
+        wifiMonitor.pathUpdateHandler = { [weak self] path in
+            // On the main queue, in the order iOS says it: a loss must not overtake the network before it.
+            MainActor.assumeIsolated { self?.session.wifiPathChanged(WiFiPath(path)) }
+        }
+        wifiMonitor.start(queue: .main)
         watcher = Task { [weak self] in
             while !Task.isCancelled {
                 self?.session.watch()
@@ -513,6 +526,7 @@ final class Model: ObservableObject {
                        radio: { radio.dataRadio },
                        internetVPN: { [noIPv6Route = Interfaces.IPv6NoRouteWatch()] in Interfaces.reading(nat64: WireGuardServer.nat64Prefix, noIPv6Route: noIPv6Route) }, vpnToward: { Interfaces.vpn(toward: $0) },
                        onlyThroughVPN: { choices.onlyThroughVPN },
+                       wifiNetworks: Interfaces.ipv4Networks,
                        log: Self.append)
     }
 
@@ -569,6 +583,8 @@ final class Model: ObservableObject {
     /// Tells the session at once when the network changes, so Only share through a VPN pauses the
     /// devices as the VPN goes, not at the next round.
     private let pathMonitor = NWPathMonitor()
+    /// The Wi-Fi network alone, for Wi-Fi mode: the general path follows the default route instead.
+    private let wifiMonitor = NWPathMonitor(requiredInterfaceType: .wifi)
     private var sampler: Task<Void, Never>?
     private var knocking: Task<Void, Never>?
 
@@ -689,13 +705,14 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.stopNow`. Only from the background: with Control Center over the open app
     /// Tether is inactive, not gone, and closing Control Center would start it again. Home says so
-    /// then (M11), see `HotspotSession.ignoreStop`.
+    /// then (M11), see `HotspotSession.ignoreStop`. On a Wi-Fi network a Stop ends the approval, so
+    /// it works on screen too.
     @discardableResult
     func stopNow() -> Bool {
         #if DEBUG
         if demo != nil { return false }
         #endif
-        guard UIApplication.shared.applicationState == .background else {
+        guard UIApplication.shared.applicationState == .background || session.stopsOnScreen else {
             session.ignoreStop()
             return false
         }
