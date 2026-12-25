@@ -616,9 +616,17 @@ final class HotspotSession {
         if case let .wifi(network) = mode { Hotspot.withPort(network.address, WireGuardSetup.port) } else { nil }
     }
 
-    /// And what goes back there for the hotspot: the iPhone's name where the device's config had it.
+    /// And what goes back there for the hotspot: where the device's config pointed there. A device added
+    /// or last connected over Wi-Fi has a Wi-Fi address saved instead, so it gets the usual one.
     func hotspotEndpoint(of peer: WireGuardSetup.Peer) -> String {
-        Hotspot.withPort(peer.host.flatMap { HostName.isName($0) ? $0 : nil } ?? Hotspot.host, WireGuardSetup.port)
+        let saved = peer.host.flatMap { HostName.isName($0) || $0.contains(":") || $0 == Hotspot.host ? $0 : nil }
+        return saved.map { Hotspot.withPort($0, WireGuardSetup.port) } ?? usualHotspotEndpoint
+    }
+
+    /// What a new config would name on the hotspot: the iPhone's name on a carrier that gives it IPv6
+    /// only, where a Mac, an iPhone or an iPad gets no IPv4, see `deviceHost`.
+    var usualHotspotEndpoint: String {
+        Hotspot.withPort((onIPv6OnlyCarrier ? name : nil) ?? Hotspot.host, WireGuardSetup.port)
     }
 
     func dismissWiFiEnded() {

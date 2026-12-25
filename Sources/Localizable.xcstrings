@@ -29241,114 +29241,114 @@
         }
       }
     },
-    "For the hotspot, turn it on and join it from the other device. Any device set to the Wi-Fi address needs Endpoint set back to %@." : {
+    "For the hotspot, turn it on and join it from the other device. Any device set to the Wi-Fi address needs its Endpoint in WireGuard put back to what it was on the hotspot (usually %@)." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لاستخدام نقطة الاتصال، شغّلها وانضم إليها من الجهاز الآخر. أي جهاز مضبوط على عنوان Wi-Fi يجب إعادة Endpoint فيه إلى %@."
+            "value" : "لاستخدام نقطة الاتصال، شغّلها وانضم إليها من الجهاز الآخر. أي جهاز مضبوط على عنوان Wi-Fi يجب أن يعود Endpoint في WireGuard عليه إلى ما كان عليه مع نقطة الاتصال (عادةً %@)."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "হটস্পটের জন্য সেটি চালু করে অন্য ডিভাইস থেকে যোগ দিন। Wi-Fi ঠিকানা দেওয়া যেকোনো ডিভাইসে Endpoint আবার %@ করতে হবে।"
+            "value" : "হটস্পটের জন্য সেটি চালু করে অন্য ডিভাইস থেকে যোগ দিন। Wi-Fi ঠিকানা দেওয়া যেকোনো ডিভাইসের WireGuard-এ Endpoint হটস্পটে যা ছিল তাতে ফিরিয়ে দিতে হবে (সাধারণত %@)।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Für den Hotspot schalte ihn ein und verbinde das andere Gerät damit. Bei Geräten mit der WLAN-Adresse muss Endpoint wieder auf %@ stehen."
+            "value" : "Für den Hotspot schalte ihn ein und verbinde das andere Gerät damit. Bei Geräten mit der WLAN-Adresse muss Endpoint in WireGuard wieder wie beim Hotspot lauten (meist %@)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para el punto de acceso, actívalo y conéctate desde el otro dispositivo. Los dispositivos con la dirección Wi-Fi necesitan volver a poner Endpoint en %@."
+            "value" : "Para el punto de acceso, actívalo y conéctate desde el otro dispositivo. En los dispositivos con la dirección Wi-Fi, el Endpoint en WireGuard tiene que volver a ser el que tenían con el punto de acceso (normalmente %@)."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pour le partage de connexion, activez-le et rejoignez-le depuis l’autre appareil. Tout appareil réglé sur l’adresse Wi-Fi doit remettre Endpoint sur %@."
+            "value" : "Pour le partage de connexion, activez-le et rejoignez-le depuis l’autre appareil. Sur tout appareil réglé sur l’adresse Wi-Fi, l’Endpoint dans WireGuard doit redevenir celui du partage de connexion (en général %@)."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "हॉटस्पॉट के लिए उसे चालू करें और दूसरे डिवाइस से जुड़ें। जिस डिवाइस में वाई-फ़ाई वाला पता लगा है, उसमें Endpoint वापस %@ करें।"
+            "value" : "हॉटस्पॉट के लिए उसे चालू करें और दूसरे डिवाइस से जुड़ें। जिस डिवाइस में वाई-फ़ाई वाला पता लगा है, उसके WireGuard में Endpoint वही करना होगा जो हॉटस्पॉट पर था (आम तौर पर %@)।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Untuk hotspot, nyalakan lalu sambungkan dari perangkat lain. Perangkat yang memakai alamat Wi-Fi perlu mengembalikan Endpoint ke %@."
+            "value" : "Untuk hotspot, nyalakan lalu sambungkan dari perangkat lain. Perangkat yang memakai alamat Wi-Fi perlu mengembalikan Endpoint di WireGuard seperti saat di hotspot (biasanya %@)."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Per l’hotspot, attivalo e collegati dall’altro dispositivo. I dispositivi impostati sull’indirizzo Wi-Fi devono rimettere Endpoint a %@."
+            "value" : "Per l’hotspot, attivalo e collegati dall’altro dispositivo. Sui dispositivi impostati sull’indirizzo Wi-Fi, l’Endpoint in WireGuard deve tornare quello usato con l’hotspot (di solito %@)."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "インターネット共有を使うには、オンにしてもう一方のデバイスから接続してください。Wi-Fiのアドレスを設定したデバイスは、Endpointを%@に戻す必要があります。"
+            "value" : "インターネット共有を使うには、オンにしてもう一方のデバイスから接続してください。Wi-Fiのアドレスを設定したデバイスは、WireGuardのEndpointをインターネット共有で使っていた値に戻す必要があります（通常は%@）。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "핫스팟을 쓰려면 켠 다음 다른 기기에서 연결하세요. Wi-Fi 주소로 설정한 기기는 Endpoint를 %@(으)로 되돌려야 합니다."
+            "value" : "핫스팟을 쓰려면 켠 다음 다른 기기에서 연결하세요. Wi-Fi 주소로 설정한 기기는 WireGuard의 Endpoint를 핫스팟에서 쓰던 값으로 되돌려야 합니다(보통 %@)."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aby użyć hotspotu, włącz go i dołącz z drugiego urządzenia. Na urządzeniach z adresem Wi‑Fi ustaw Endpoint z powrotem na %@."
+            "value" : "Aby użyć hotspotu, włącz go i dołącz z drugiego urządzenia. Na urządzeniach z adresem Wi‑Fi przywróć w WireGuard Endpoint używany z hotspotem (zwykle %@)."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para o Acesso Pessoal, ative-o e conecte o outro dispositivo a ele. Qualquer dispositivo com o endereço do Wi-Fi precisa ter o Endpoint de volta em %@."
+            "value" : "Para o Acesso Pessoal, ative-o e conecte o outro dispositivo a ele. Em qualquer dispositivo com o endereço do Wi-Fi, o Endpoint no WireGuard precisa voltar a ser o que era no Acesso Pessoal (normalmente %@)."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для режима модема включите его и подключитесь с другого устройства. Если на устройстве задан адрес Wi-Fi, верните Endpoint на %@."
+            "value" : "Для режима модема включите его и подключитесь с другого устройства. Если на устройстве задан адрес Wi-Fi, верните в его WireGuard тот Endpoint, что был для режима модема (обычно %@)."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erişim noktası için onu açın ve diğer aygıttan katılın. Wi-Fi adresine ayarlanmış aygıtlarda Endpoint’i yeniden %@ yapın."
+            "value" : "Erişim noktası için onu açın ve diğer aygıttan katılın. Wi-Fi adresine ayarlanmış aygıtlarda WireGuard’daki Endpoint’i erişim noktasındaki haline geri getirmeniz gerekir (genellikle %@)."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для точки доступу ввімкніть її й підключіться з іншого пристрою. На пристроях з адресою Wi-Fi поверніть Endpoint на %@."
+            "value" : "Для точки доступу ввімкніть її й підключіться з іншого пристрою. На пристроях з адресою Wi-Fi поверніть у WireGuard той Endpoint, що був для точки доступу (зазвичай %@)."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Để dùng điểm truy cập, hãy bật nó rồi kết nối từ thiết bị kia. Thiết bị nào đang đặt địa chỉ Wi-Fi cần đặt lại Endpoint thành %@."
+            "value" : "Để dùng điểm truy cập, hãy bật nó rồi kết nối từ thiết bị kia. Thiết bị nào đang đặt địa chỉ Wi-Fi cần đặt Endpoint trong WireGuard về như khi dùng điểm truy cập (thường là %@)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要改用热点，请开启热点并在另一台设备上加入。设为无线局域网地址的设备需要把 Endpoint 改回 %@。"
+            "value" : "要改用热点，请开启热点并在另一台设备上加入。设为无线局域网地址的设备需要把 WireGuard 中的 Endpoint 改回使用热点时的值（通常是 %@）。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "若要用熱點，請開啟它並在另一部裝置上加入。設成 Wi-Fi 位址的裝置需要把 Endpoint 改回 %@。"
+            "value" : "若要用熱點，請開啟它並在另一部裝置上加入。設成 Wi-Fi 位址的裝置需要把 WireGuard 中的 Endpoint 改回使用熱點時的值（通常是 %@）。"
           }
         }
       }
@@ -49568,114 +49568,114 @@
         }
       }
     },
-    "Or turn on Personal Hotspot and join it from the other device. If you changed a device's Endpoint for Wi-Fi, set it back to %@." : {
+    "Or turn on Personal Hotspot and join it from the other device. If you changed a device's Endpoint for Wi-Fi, it needs its Endpoint in WireGuard put back to what it was on the hotspot (usually %@)." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "أو شغّل نقطة الاتصال الشخصية وانضم إليها من الجهاز الآخر. إذا غيّرت Endpoint لجهاز من أجل Wi-Fi، فأعده إلى %@."
+            "value" : "أو شغّل نقطة الاتصال الشخصية وانضم إليها من الجهاز الآخر. إذا غيّرت Endpoint لجهاز من أجل Wi-Fi، فيجب أن يعود Endpoint في WireGuard عليه إلى ما كان عليه مع نقطة الاتصال (عادةً %@)."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "অথবা পার্সোনাল হটস্পট চালু করে অন্য ডিভাইস থেকে যোগ দিন। Wi-Fi-এর জন্য কোনো ডিভাইসের Endpoint বদলে থাকলে তা আবার %@ করুন।"
+            "value" : "অথবা পার্সোনাল হটস্পট চালু করে অন্য ডিভাইস থেকে যোগ দিন। Wi-Fi-এর জন্য কোনো ডিভাইসের Endpoint বদলে থাকলে, সেটির WireGuard-এ Endpoint হটস্পটে যা ছিল তাতে ফিরিয়ে দিতে হবে (সাধারণত %@)।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oder schalte den Persönlichen Hotspot ein und verbinde das andere Gerät damit. Hast du bei einem Gerät den Endpoint fürs WLAN geändert, stelle ihn wieder auf %@."
+            "value" : "Oder schalte den Persönlichen Hotspot ein und verbinde das andere Gerät damit. Hast du bei einem Gerät den Endpoint fürs WLAN geändert, muss Endpoint in WireGuard dort wieder wie beim Hotspot lauten (meist %@)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O activa Punto de acceso personal y conéctate desde el otro dispositivo. Si cambiaste el Endpoint de un dispositivo para la Wi-Fi, vuelve a ponerlo en %@."
+            "value" : "O activa Punto de acceso personal y conéctate desde el otro dispositivo. Si cambiaste el Endpoint de un dispositivo para la Wi-Fi, su Endpoint en WireGuard tiene que volver a ser el que tenía con el punto de acceso (normalmente %@)."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ou activez le partage de connexion et rejoignez-le depuis l’autre appareil. Si vous avez changé l’Endpoint d’un appareil pour le Wi-Fi, remettez %@."
+            "value" : "Ou activez le partage de connexion et rejoignez-le depuis l’autre appareil. Si vous avez changé l’Endpoint d’un appareil pour le Wi-Fi, son Endpoint dans WireGuard doit redevenir celui du partage de connexion (en général %@)."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "या निजी हॉटस्पॉट चालू करें और दूसरे डिवाइस से जुड़ें। अगर आपने वाई-फ़ाई के लिए किसी डिवाइस का Endpoint बदला था, तो उसे वापस %@ करें।"
+            "value" : "या निजी हॉटस्पॉट चालू करें और दूसरे डिवाइस से जुड़ें। अगर आपने वाई-फ़ाई के लिए किसी डिवाइस का Endpoint बदला था, तो उसके WireGuard में Endpoint वही करना होगा जो हॉटस्पॉट पर था (आम तौर पर %@)।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Atau nyalakan Hotspot Pribadi dan sambungkan dari perangkat lain. Jika Anda mengubah Endpoint perangkat untuk Wi-Fi, kembalikan ke %@."
+            "value" : "Atau nyalakan Hotspot Pribadi dan sambungkan dari perangkat lain. Jika Anda mengubah Endpoint perangkat untuk Wi-Fi, Endpoint di WireGuard perangkat itu perlu dikembalikan seperti saat di hotspot (biasanya %@)."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oppure attiva Hotspot personale e collegati dall’altro dispositivo. Se hai cambiato l’Endpoint di un dispositivo per il Wi-Fi, rimettilo a %@."
+            "value" : "Oppure attiva Hotspot personale e collegati dall’altro dispositivo. Se hai cambiato l’Endpoint di un dispositivo per il Wi-Fi, il suo Endpoint in WireGuard deve tornare quello usato con l’hotspot (di solito %@)."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "または、インターネット共有をオンにしてもう一方のデバイスから接続してください。Wi-Fi用にデバイスのEndpointを変更した場合は、%@に戻してください。"
+            "value" : "または、インターネット共有をオンにしてもう一方のデバイスから接続してください。Wi-Fi用にデバイスのEndpointを変更した場合は、WireGuardのEndpointをインターネット共有で使っていた値に戻す必要があります（通常は%@）。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "또는 개인용 핫스팟을 켜고 다른 기기에서 연결하세요. Wi-Fi 때문에 기기의 Endpoint를 바꿨다면 %@(으)로 되돌리세요."
+            "value" : "또는 개인용 핫스팟을 켜고 다른 기기에서 연결하세요. Wi-Fi 때문에 기기의 Endpoint를 바꿨다면, WireGuard의 Endpoint를 핫스팟에서 쓰던 값으로 되돌려야 합니다(보통 %@)."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Albo włącz hotspot osobisty i dołącz z drugiego urządzenia. Jeśli Endpoint urządzenia zmieniono dla Wi‑Fi, przywróć %@."
+            "value" : "Albo włącz hotspot osobisty i dołącz z drugiego urządzenia. Jeśli Endpoint urządzenia zmieniono dla Wi‑Fi, w jego WireGuard trzeba przywrócić Endpoint używany z hotspotem (zwykle %@)."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ou ative o Acesso Pessoal e conecte o outro dispositivo a ele. Se você mudou o Endpoint de um dispositivo para o Wi-Fi, volte para %@."
+            "value" : "Ou ative o Acesso Pessoal e conecte o outro dispositivo a ele. Se você mudou o Endpoint de um dispositivo para o Wi-Fi, o Endpoint dele no WireGuard precisa voltar a ser o que era no Acesso Pessoal (normalmente %@)."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Или включите режим модема и подключитесь к нему с другого устройства. Если вы меняли Endpoint устройства для Wi-Fi, верните %@."
+            "value" : "Или включите режим модема и подключитесь к нему с другого устройства. Если вы меняли Endpoint устройства для Wi-Fi, верните в его WireGuard тот Endpoint, что был для режима модема (обычно %@)."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ya da Kişisel Erişim Noktası’nı açıp diğer aygıttan katılın. Wi-Fi için bir aygıtın Endpoint’ini değiştirdiyseniz %@ olarak geri alın."
+            "value" : "Ya da Kişisel Erişim Noktası’nı açıp diğer aygıttan katılın. Wi-Fi için bir aygıtın Endpoint’ini değiştirdiyseniz, o aygıtta WireGuard’daki Endpoint’i erişim noktasındaki haline geri getirmeniz gerekir (genellikle %@)."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Або ввімкніть власну точку доступу й підключіться з іншого пристрою. Якщо ви змінювали Endpoint пристрою для Wi-Fi, поверніть %@."
+            "value" : "Або ввімкніть власну точку доступу й підключіться з іншого пристрою. Якщо ви змінювали Endpoint пристрою для Wi-Fi, поверніть у його WireGuard той Endpoint, що був для точки доступу (зазвичай %@)."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hoặc bật Điểm truy cập cá nhân rồi kết nối từ thiết bị kia. Nếu bạn đã đổi Endpoint của thiết bị cho Wi-Fi, hãy đặt lại thành %@."
+            "value" : "Hoặc bật Điểm truy cập cá nhân rồi kết nối từ thiết bị kia. Nếu bạn đã đổi Endpoint của thiết bị cho Wi-Fi, cần đặt Endpoint trong WireGuard của thiết bị đó về như khi dùng điểm truy cập (thường là %@)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "或开启个人热点并在另一台设备上加入。如果为无线局域网改过某台设备的 Endpoint，请改回 %@。"
+            "value" : "或开启个人热点并在另一台设备上加入。如果为无线局域网改过某台设备的 Endpoint，需要把该设备 WireGuard 中的 Endpoint 改回使用热点时的值（通常是 %@）。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "或開啟個人熱點並在另一部裝置上加入。如果曾為 Wi-Fi 改過裝置的 Endpoint，請改回 %@。"
+            "value" : "或開啟個人熱點並在另一部裝置上加入。如果曾為 Wi-Fi 改過裝置的 Endpoint，需要把該裝置 WireGuard 中的 Endpoint 改回使用熱點時的值（通常是 %@）。"
           }
         }
       }

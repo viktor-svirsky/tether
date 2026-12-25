@@ -262,10 +262,10 @@ struct WiFiStoppedView: View {
     }
 
     private var next: some View {
-        let endpoint = Copy.ltr(Hotspot.withPort(Hotspot.host, WireGuardSetup.port))
+        let endpoint = Copy.ltr(model.usualHotspotEndpoint)
         return Text(why == .addressChanged
-                    ? "Or turn on Personal Hotspot and join it from the other device. If you changed a device's Endpoint for Wi-Fi, set it back to \(endpoint)."
-                    : "For the hotspot, turn it on and join it from the other device. Any device set to the Wi-Fi address needs Endpoint set back to \(endpoint).")
+                    ? "Or turn on Personal Hotspot and join it from the other device. If you changed a device's Endpoint for Wi-Fi, it needs its Endpoint in WireGuard put back to what it was on the hotspot (usually \(endpoint))."
+                    : "For the hotspot, turn it on and join it from the other device. Any device set to the Wi-Fi address needs its Endpoint in WireGuard put back to what it was on the hotspot (usually \(endpoint)).")
             .font(.subheadline)
             .foregroundStyle(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)

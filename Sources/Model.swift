@@ -121,6 +121,7 @@ final class Model: ObservableObject {
     var wifiSkipsDNS: Bool { session.wifiSkipsDNS }
     var wifiEndpoint: String? { session.wifiEndpoint }
     func hotspotEndpoint(of peer: WireGuardSetup.Peer) -> String { session.hotspotEndpoint(of: peer) }
+    var usualHotspotEndpoint: String { session.usualHotspotEndpoint }
     var onWiFi: Bool { if case .wifi = mode { true } else { false } }
     /// How Wi-Fi sharing ended, for the card in the waiting hint's place. None once the hotspot takes over.
     var wifiStopped: WiFiEnd? { homeStatus == .waiting && wifiEnded != .hotspot ? wifiEnded : nil }

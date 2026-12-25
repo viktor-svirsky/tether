@@ -105,7 +105,7 @@ final class WiFiTests: TetherUITestCase {
                        "This iPhone left the Wi-Fi or joined another. Your devices are disconnected.")
         try audit()
         XCTAssertEqual(reveal(element("wifi.stopped.hotspot")).label,
-                       "For the hotspot, turn it on and join it from the other device. Any device set to the Wi-Fi address needs Endpoint set back to \(hotspotEndpoint).")
+                       "For the hotspot, turn it on and join it from the other device. Any device set to the Wi-Fi address needs its Endpoint in WireGuard put back to what it was on the hotspot (usually \(hotspotEndpoint)).")
         XCTAssertLessThan(reveal(element("add.open")).frame.minY, element("wifi.share").frame.minY)
     }
 
@@ -115,7 +115,7 @@ final class WiFiTests: TetherUITestCase {
         XCTAssertEqual(label(of: "wifi.stopped.detail"),
                        "Sharing stopped. Tap Share over Wi-Fi. Then, on each device, change Endpoint in WireGuard to the new address shown. No need to add them again.")
         XCTAssertEqual(reveal(element("wifi.stopped.hotspot")).label,
-                       "Or turn on Personal Hotspot and join it from the other device. If you changed a device's Endpoint for Wi-Fi, set it back to \(hotspotEndpoint).")
+                       "Or turn on Personal Hotspot and join it from the other device. If you changed a device's Endpoint for Wi-Fi, it needs its Endpoint in WireGuard put back to what it was on the hotspot (usually \(hotspotEndpoint)).")
         XCTAssertLessThan(reveal(element("wifi.share")).frame.minY, reveal(element("add.open")).frame.minY)
         reveal(element("wifi.share")).tap()
         XCTAssertEqual(label(of: "wifi.confirm.title"), "Share over the Wi-Fi you're on?")

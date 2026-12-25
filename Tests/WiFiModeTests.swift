@@ -640,6 +640,24 @@ final class WiFiModeTests: XCTestCase {
                        ["172.20.10.1:51820", "\(name):51820", "172.20.10.1:51820"])
     }
 
+    /// 172.20.10.1 isn't every device's: a Mac gets no IPv4 on an IPv6-only hotspot. What's saved for
+    /// a device there comes first, and else what a new config would name there.
+    func testTheEndpointToPutBackIsOneTheDeviceCanUse() throws {
+        ipv6Only = true
+        names = FakeHostName()
+        var saved = WireGuardSetup.new()
+        let name = HostName.name(for: saved.serverPublicKey)
+        _ = saved.addPeer(name: "PC", host: hotspot)
+        _ = saved.addPeer(name: "Mac", host: "2001:db8::1")
+        _ = saved.addPeer(name: "iPad", host: "192.168.8.2") // added over Wi-Fi
+        _ = saved.addPeer(name: "Old") // saved before Tether kept where it points
+        makeSession(saved: saved)
+        try share()
+        XCTAssertEqual(session.wireGuardPeers.map { session.hotspotEndpoint(of: $0) },
+                       ["172.20.10.1:51820", "[2001:db8::1]:51820", "\(name):51820", "\(name):51820"])
+        XCTAssertEqual(session.usualHotspotEndpoint, "\(name):51820")
+    }
+
     func testTheEndpointForWiFiIsTheNetworksAddress() throws {
         makeSession()
         XCTAssertNil(session.wifiEndpoint)
