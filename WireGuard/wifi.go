@@ -61,11 +61,12 @@ func (w *wifiPolicy) live() bool { return w == nil || w.awake() < time.Duration(
 
 // renew gives the permission lasts more from now. One that ran out stays so.
 func (w *wifiPolicy) renew(lasts time.Duration) error {
-	until := w.until.Load()
-	if lasts <= 0 || w.awake() >= time.Duration(until) {
+	// One reading: iOS can suspend Tether between two, which would revive what had run out.
+	now := w.awake()
+	if lasts <= 0 || now >= time.Duration(w.until.Load()) {
 		return errWiFiExpired
 	}
-	w.until.Store(int64(w.awake() + lasts))
+	w.until.Store(int64(now + lasts))
 	return nil
 }
 
@@ -105,10 +106,5 @@ func (s *Server) barred(dst netip.Addr) bool {
 	if s.wifi == nil {
 		return false
 	}
-	a := dst.Unmap()
-	if p := s.nat64.found.Load(); a.Is6() && (wellKnownNAT64.Contains(a) || p != nil && p.Contains(a)) {
-		b := a.As16()
-		a = netip.AddrFrom4([4]byte(b[12:]))
-	}
-	return s.wifi.prefix.Contains(a)
+	return s.wifi.prefix.Contains(s.behindNAT64(dst))
 }

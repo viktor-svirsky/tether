@@ -73,6 +73,9 @@ const maxHeard = 1024
 func (c *cone) hearFrom(dst netip.AddrPort) {
 	c.lock.Lock()
 	defer c.lock.Unlock()
+	if _, ok := c.heard[dst]; ok {
+		return
+	}
 	if c.heard == nil || len(c.heard) >= maxHeard {
 		c.heard = map[netip.AddrPort]struct{}{}
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"net"
 	"net/netip"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -408,5 +409,44 @@ func TestADoHServerOnTheWiFiNetworkIsNotDialed(t *testing.T) {
 	ask(wifi)
 	if n := reached.Load(); n != 0 {
 		t.Fatalf("%d connections into the Wi-Fi network", n)
+	}
+}
+
+// iOS can suspend Tether in the middle of a renewal. What was live when asked gets its time from
+// then, not from whenever Tether woke.
+func TestARenewalThatSleepsDoesNotReviveThePermission(t *testing.T) {
+	var at time.Duration
+	var sleeps bool
+	w, err := newWiFiPolicy(1, netip.MustParsePrefix("192.168.8.0/24"), wifiLasts, func() time.Duration {
+		now := at
+		if sleeps {
+			at, sleeps = at+10*time.Minute, false // asleep right after the clock is read
+		}
+		return now
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, sleeps = wifiLasts-time.Second, true
+	w.renew(wifiLasts)
+	if w.live() {
+		t.Error("live again ten minutes after it ran out")
+	}
+}
+
+// A port's list of where it sent is full: sending to one of them again forgets none.
+func TestAFullListOfWhereAPortSentKeepsItsOwn(t *testing.T) {
+	c := &cone{lock: new(sync.Mutex)}
+	at := func(port int) netip.AddrPort { return netip.AddrPortFrom(netip.MustParseAddr(remote), uint16(port)) }
+	for port := 1; port <= maxHeard; port++ {
+		c.hearFrom(at(port))
+	}
+	c.hearFrom(at(1))
+	if !c.hears(at(2)) {
+		t.Error("sending again to one of them forgot another")
+	}
+	c.hearFrom(at(maxHeard + 1))
+	if !c.hears(at(maxHeard + 1)) {
+		t.Error("a new one isn't heard once the list is full")
 	}
 }
