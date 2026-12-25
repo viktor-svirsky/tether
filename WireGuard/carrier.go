@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"math"
-	"net"
 	"net/netip"
 	"sync"
 	"time"
@@ -168,9 +167,13 @@ func (s *Server) runCarrier(run *carrierRun, every time.Duration) {
 // a carrier's round trip.
 func (s *Server) sendCarrierPing(run *carrierRun, seq int) bool {
 	c := &s.carrier
+	// First, and only then the carrier's lock and the time: a device's ping being written holds this
+	// one up, which is no part of its round trip, and the replies to earlier ones need that lock.
+	s.pings.writing.Lock()
 	c.mu.Lock()
 	if c.running != run {
 		c.mu.Unlock()
+		s.pings.writing.Unlock()
 		return false
 	}
 	run.series.send(seq, time.Now())
@@ -186,6 +189,7 @@ func (s *Server) sendCarrierPing(run *carrierRun, seq int) bool {
 		run.told = true
 	}
 	c.mu.Unlock()
+	s.pings.writing.Unlock()
 	if tell {
 		s.notice("ping to the carrier's side: %v", err) // after the lock: notice can take s.mu
 	}
@@ -193,10 +197,9 @@ func (s *Server) sendCarrierPing(run *carrierRun, seq int) bool {
 }
 
 // sendOwnPing writes ping seq of the carrier's series to the ping socket, under an identifier of its
-// own, see receivePings. Called with carrier.mu held, so it never takes s.mu.
+// own, see receivePings. Called with pings.writing and carrier.mu held, so it never takes s.mu.
 func (s *Server) sendOwnPing(run *carrierRun, seq int) error {
-	conn := s.pings.conn.Load()
-	if conn == nil {
+	if s.pings.conn.Load() == nil {
 		return errors.New("no ping socket")
 	}
 	// A series is 50 pings at most, see probeCarrier, so it needs no cap of its own.
@@ -206,8 +209,7 @@ func (s *Server) sendOwnPing(run *carrierRun, seq int) error {
 	}
 	b, err := (&icmp.Message{Type: ipv4.ICMPTypeEcho, Body: &icmp.Echo{ID: int(id), Seq: seq, Data: make([]byte, probeData)}}).Marshal(nil)
 	if err == nil {
-		to := s.toNet(netip.AddrPortFrom(run.target, 0)).Addr()
-		_, err = conn.WriteTo(b, &net.UDPAddr{IP: to.AsSlice()})
+		err = s.writePingLocked(b, s.toNet(netip.AddrPortFrom(run.target, 0)).Addr())
 	}
 	if err != nil {
 		s.pings.take(id, run.target, s.now())

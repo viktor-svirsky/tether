@@ -1116,6 +1116,126 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertFalse(off.contains("# Where .local"), off)
     }
 
+    /// Android's code and file have 172.20.10.1, also on an IPv6 hotspot where the others name the
+    /// iPhone, with the same key and tunnel address and no comment to leave out of the code.
+    func testAndroidsConfigHas172WhereTheOthersNameTheIPhone() throws {
+        names = FakeHostName()
+        ipv6Only = true
+        makeSession()
+        address = "2607:fb91:88a2:e822::a"
+        session.syncWithHotspot()
+        session.openAddWindow()
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        let others = try XCTUnwrap(session.wireGuardConfig(for: ready))
+        let android = session.androidConfig(for: ready)
+        XCTAssertTrue(others.contains("Endpoint = \(name()):51820\n"), others)
+        XCTAssertEqual(android, devices.setup.clientConfig(for: ready, host: hotspot))
+        XCTAssertTrue(android.contains("PrivateKey = \(ready.privateKey.base64EncodedString())\n"), android)
+        XCTAssertEqual(WireGuardSetup.qrText(android), android, "the code and the file are the same")
+    }
+
+    /// An Android phone that scans its code reaches Tether over IPv4, so it's saved on 172.20.10.1,
+    /// even after the sheet showed the code that names the iPhone, and never needs a new config.
+    func testAnAndroidPhoneIsSavedOn172AndNeverNeedsANewConfig() throws {
+        names = FakeHostName()
+        ipv6Only = true
+        makeSession()
+        address = "2607:fb91:88a2:e822::a"
+        session.syncWithHotspot()
+        session.openAddWindow()
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        _ = session.wireGuardConfig(for: ready)
+        _ = session.androidConfig(for: ready)
+        server.connected = [ready.address]
+        server.endpoints = [ready.address: "172.20.10.4:41234"]
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot])
+        server.connected = []
+        address = "2607:fb91:88a3:1234::b" // a new cellular session
+        session.syncWithHotspot()
+        session.sampleTraffic()
+        XCTAssertFalse(session.needsNewConfig(try XCTUnwrap(session.wireGuardPeers.first)))
+    }
+
+    /// Only looking at the Android choice leaves the record of the other code alone: an iPad that
+    /// scanned that one is still saved on the name.
+    func testLookingAtTheAndroidCodeKeepsTheIPhonesNameForTheOthers() throws {
+        names = FakeHostName()
+        ipv6Only = true
+        makeSession()
+        address = "2607:fb91:88a2:e822::a"
+        session.syncWithHotspot()
+        session.openAddWindow()
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        _ = session.wireGuardConfig(for: ready)
+        _ = session.androidConfig(for: ready)
+        _ = session.wireGuardConfig(for: ready)
+        server.connected = [ready.address]
+        server.endpoints = [ready.address: "[2607:fb91:88a2:e822::99]:51820"]
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), [name()])
+    }
+
+    /// Android's code is there where the others aren't: with the hotspot off on an IPv6-only carrier
+    /// and no name to give. It has 172.20.10.1 while the name is refused too, and a new code after a
+    /// device connects or the window runs out has the new key.
+    func testAndroidsCodeNeedsNeitherTheNameNorAnAddressForTheOthers() throws {
+        ipv6Only = true // no mDNS: no name
+        makeSession()
+        session.openAddWindow()
+        let first = try XCTUnwrap(session.wireGuardReady)
+        XCTAssertNil(session.wireGuardConfig(for: first))
+        XCTAssertTrue(session.androidConfig(for: first).contains("Endpoint = \(hotspot):51820\n"))
+        address = hotspot
+        session.syncWithHotspot()
+        server.connected = [first.address]
+        server.endpoints = [first.address: "172.20.10.4:41234"]
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot])
+
+        let next = try XCTUnwrap(session.wireGuardReady)
+        XCTAssertNotEqual(next.privateKey, first.privateKey)
+        XCTAssertTrue(session.androidConfig(for: next).contains(next.privateKey.base64EncodedString()))
+        session.closeAddWindow()
+        now += 11 * 60
+        session.syncWithHotspot() // the watcher's round ends the window
+        session.openAddWindow()
+        let later = try XCTUnwrap(session.wireGuardReady)
+        XCTAssertNotEqual(later.privateKey, next.privateKey)
+        XCTAssertTrue(session.androidConfig(for: later).contains(later.privateKey.base64EncodedString()))
+
+        let refused = FakeHostName()
+        refused.refuses = "taken by another device on the hotspot"
+        names = refused
+        address = "2607:fb91:88a2:e822::a"
+        makeSession()
+        session.syncWithHotspot()
+        session.openAddWindow()
+        let third = try XCTUnwrap(session.wireGuardReady)
+        XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: third)).contains("Endpoint = [2607:fb91:88a2:e822::a]:51820\n"), "the name fails")
+        XCTAssertTrue(session.androidConfig(for: third).contains("Endpoint = \(hotspot):51820\n"))
+    }
+
+    /// Give it a new config works with Android's code too: the device keeps its place and is saved on
+    /// 172.20.10.1.
+    func testAReplacementFromTheAndroidCodeIsSavedOn172() throws {
+        names = FakeHostName()
+        ipv6Only = true
+        var saved = WireGuardSetup.new()
+        let phone = try XCTUnwrap(saved.addPeer(name: "Pixel", host: "2001:db8::1"))
+        makeSession(saved: saved)
+        address = "2607:fb91:88a2:e822::a"
+        session.syncWithHotspot()
+        session.openAddWindow(replacing: phone.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        _ = session.androidConfig(for: ready)
+        server.connected = [ready.address]
+        server.endpoints = [ready.address: "172.20.10.4:41234"]
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.map(\.id), [phone.id])
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot])
+    }
+
     /// A device that connects with a code this launch never showed is saved on the address it reached:
     /// with no record of where the code pointed, a guess of the name would leave a device on the address
     /// unflagged once the address changes. A device that has the name is told it needs a new config
@@ -1205,6 +1325,7 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("Endpoint = [\(a)]:51820\n"), "the name fails")
         host.refuses = nil
         XCTAssertTrue(try XCTUnwrap(session.wireGuardConfig(for: ready)).contains("Endpoint = \(name()):51820\n"), "answered again")
+        _ = session.androidConfig(for: ready) // doesn't clear it
         server.connected = [ready.address]
         server.endpoints = [ready.address: "[2607:fb91:88a2:e822::99]:51820"]
         session.sampleTraffic()

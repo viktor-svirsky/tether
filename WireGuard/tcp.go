@@ -406,7 +406,8 @@ func (s *Server) awaitProgress(done <-chan struct{}, moved *atomic.Int64) {
 
 // copy moves one direction of a TCP connection and counts it, until an error. A clean end
 // returns io.EOF. writing says the error was dst's, not src's. moved, when given, adds up what
-// was written.
+// was written. An upload counts what dst took, which after an error can be a part or nothing. A
+// download counts what was read: the iPhone's data paid for it, whether or not the device takes it.
 func (s *Server) copy(dst io.Writer, src io.Reader, counts *traffic, up bool, moved *atomic.Int64) (err error, writing bool) {
 	b := copyBufs.Get().(*[16 << 10]byte)
 	defer copyBufs.Put(b)
@@ -414,8 +415,14 @@ func (s *Server) copy(dst io.Writer, src io.Reader, counts *traffic, up bool, mo
 	for {
 		n, err := src.Read(buf)
 		if n > 0 {
-			s.count(counts, up, n)
-			if _, werr := dst.Write(buf[:n]); werr != nil {
+			if !up {
+				s.count(counts, false, n)
+			}
+			wrote, werr := dst.Write(buf[:n])
+			if up {
+				s.count(counts, true, wrote)
+			}
+			if werr != nil {
 				return werr, true
 			}
 			if moved != nil {
