@@ -91,6 +91,19 @@ final class StatsTests: XCTestCase {
         XCTAssertFalse(Stats.reportsOn(".widgets", app: ""))
     }
 
+    /// A host such as LiveContainer loads Tether from its own folders, and may pass its own identifier
+    /// off as Tether's: only an app iOS installed sends reports.
+    func testAnAppRunFromAHostsFoldersSendsNoReports() {
+        let installed = "/private/var/containers/Bundle/Application/E63EEE1D-D380-4EB6-8C51-DE6BEC0EDF2A/Tether.app"
+        let simulator = "/Users/a/Library/Developer/CoreSimulator/Devices/1/data/Containers/Bundle/Application/2/Tether.app"
+        XCTAssertTrue(Stats.isInstalled(at: installed))
+        XCTAssertTrue(Stats.isInstalled(at: simulator))
+        for hosted in ["/private/var/mobile/Containers/Data/Application/1/Documents/Applications/Tether.app",
+                       "/private/var/mobile/Containers/Shared/AppGroup/1/LiveContainer/Applications/Tether.app", ""] {
+            XCTAssertFalse(Stats.isInstalled(at: hosted), hosted)
+        }
+    }
+
     /// What an earlier version queued may be another app's report, and a row doesn't say whose: none of it is read.
     func testAQueueFromBeforeTheFilterIsDeletedNotSent() throws {
         let support = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

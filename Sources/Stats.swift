@@ -63,6 +63,12 @@ enum Stats {
         return bundle == app || bundle.hasPrefix(app + ".")
     }
 
+    /// Whether the app at `path` is one iOS installed. Run inside another app, such as LiveContainer,
+    /// Tether is loaded from that app's own folders, and what MetricKit reports is about the host.
+    static func isInstalled(at path: String) -> Bool {
+        path.range(of: "/containers/bundle/application/", options: .caseInsensitive) != nil
+    }
+
     static func isDay(_ text: String) -> Bool {
         text.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
     }

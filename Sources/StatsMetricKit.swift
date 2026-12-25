@@ -90,7 +90,7 @@ final class StatsMetricKit: NSObject, MXMetricManagerSubscriber {
     }
 
     private static func reportsOnTether(_ meta: MXMetaData) -> Bool {
-        Stats.reportsOn(meta.bundleIdentifier, app: Bundle.main.bundleIdentifier)
+        Stats.isInstalled(at: Bundle.main.bundlePath) && Stats.reportsOn(meta.bundleIdentifier, app: Bundle.main.bundleIdentifier)
     }
 
     /// The typed parts of one diagnostic. The call stack as MetricKit writes it, cut down later.
