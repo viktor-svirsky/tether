@@ -118,8 +118,9 @@ done
 # only this build's dSYMs have those UUIDs, so a rebuild of the same version can't stand in for them.
 dsyms=$work/Tether.xcarchive/dSYMs
 [[ -d $dsyms/Tether.app.dSYM ]] || { echo "the archive has no Tether.app.dSYM" >&2; exit 1; }
-uuid=$(dwarfdump --uuid "$app/Tether" | awk '{print $2}')
-dwarfdump --uuid "$dsyms/Tether.app.dSYM" | grep -qF "$uuid" || { echo "Tether.app.dSYM isn't the app's ($uuid)" >&2; exit 1; }
+# Apple's, through xcrun: Homebrew's dwarfdump, ahead of it on PATH, has no --uuid.
+uuid=$(xcrun dwarfdump --uuid "$app/Tether" | awk '{print $2}')
+xcrun dwarfdump --uuid "$dsyms/Tether.app.dSYM" | grep -qF "$uuid" || { echo "Tether.app.dSYM isn't the app's ($uuid)" >&2; exit 1; }
 rm -f "$out/Tether-dSYMs.zip"
 (cd "$dsyms" && zip -qry "$out/Tether-dSYMs.zip" .)
 # Each bundle carries a privacy manifest that declares what its executable links (#429). plutil

@@ -12,7 +12,9 @@ inputs:
 runs:
   using: composite
   steps:
+    # A self-hosted Mac builds with the Xcode it has selected.
     - name: Pick Xcode
+      if: runner.environment == 'github-hosted'
       shell: bash
       env:
         XCODE: ${{ inputs.xcode }}

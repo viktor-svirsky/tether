@@ -44,9 +44,10 @@ final class RegionAndOrientationTests: TetherUITestCase {
         XCTAssertEqual(result, .completed, "still portrait: \(window.frame)")
         XCTAssertEqual(label(of: "status.title"), "Sharing")
         XCTAssertTrue(element("traffic.download").exists)
-        // `reveal` drags by the list's portrait frame, so plain swipes here.
+        // `reveal` drags by the list's portrait frame, so plain swipes here. Slow ones: a fling on a
+        // small screen jumps right past the row.
         let ipad = element("device.iPad")
-        for _ in 0..<6 where !ipad.isHittable { app.swipeUp() }
+        for _ in 0..<6 where !ipad.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(ipad.isHittable, "the device rows can be reached sideways")
     }
 }
