@@ -676,6 +676,10 @@ func (s *Server) doh(ctx context.Context, doh string, query []byte) ([]byte, err
 }
 
 func (s *Server) dohOnce(ctx context.Context, c *http.Client, doh string, query []byte) ([]byte, error) {
+	// A connection made while permitted takes requests without another dial to refuse.
+	if !s.wifi.live() {
+		return nil, errWiFiExpired
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, doh, bytes.NewReader(query))
 	if err != nil {
 		return nil, err

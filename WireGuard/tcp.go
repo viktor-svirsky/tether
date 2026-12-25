@@ -418,6 +418,9 @@ func (s *Server) copy(dst io.Writer, src io.Reader, counts *traffic, up bool, mo
 	for {
 		n, err := src.Read(buf)
 		if n > 0 {
+			if !s.wifi.live() {
+				return errWiFiExpired, false
+			}
 			if !up {
 				s.count(counts, false, n)
 			}

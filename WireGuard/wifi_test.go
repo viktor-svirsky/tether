@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"io"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -448,5 +451,129 @@ func TestAFullListOfWhereAPortSentKeepsItsOwn(t *testing.T) {
 	c.hearFrom(at(maxHeard + 1))
 	if !c.hears(at(maxHeard + 1)) {
 		t.Error("a new one isn't heard once the list is full")
+	}
+}
+
+// A datagram still queued when the permission ran out doesn't go out: Swift may not have looked at
+// the network yet.
+func TestPastItsPermissionNothingQueuedGoesOut(t *testing.T) {
+	s, c, k := startOnWiFi(t, "192.168.8.0/24")
+	far, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer far.Close()
+	port := far.LocalAddr().(*net.UDPAddr).Port
+	conn, err := c.net.ListenUDP(&net.UDPAddr{IP: net.IPv4(10, 7, 0, 2), Port: 40001})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.WriteTo([]byte("before"), &net.UDPAddr{IP: net.ParseIP(remote), Port: port}); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 100)
+	far.SetReadDeadline(time.Now().Add(fetchTimeout()))
+	if n, err := far.Read(buf); err != nil || string(buf[:n]) != "before" {
+		t.Fatalf("got %q, %v", buf[:n], err)
+	}
+	s.mu.Lock()
+	open := s.cones[netip.MustParseAddrPort("10.7.0.2:40001")]
+	s.mu.Unlock()
+	k.advance(wifiLasts + time.Second)
+	open.out <- outgoing{netip.AddrPortFrom(netip.MustParseAddr(remote), uint16(port)), []byte("late")}
+	far.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+	if n, err := far.Read(buf); err == nil {
+		t.Errorf("%q went out past the permission", buf[:n])
+	}
+}
+
+// What a TCP connection still holds, either way, isn't passed on.
+func TestPastItsPermissionNothingIsCopied(t *testing.T) {
+	s, _, k := startOnWiFi(t, "192.168.8.0/24")
+	k.advance(wifiLasts + time.Second)
+	for _, up := range []bool{true, false} {
+		var got bytes.Buffer
+		if err, _ := s.copy(&got, strings.NewReader("data"), nil, up, nil); got.Len() != 0 || err == io.EOF {
+			t.Errorf("up %v: %q copied, %v", up, got.String(), err)
+		}
+	}
+}
+
+func TestPastItsPermissionNoLookupIsSent(t *testing.T) {
+	s, _, k := startOnWiFi(t, "192.168.8.0/24")
+	plain := newPlain(t, 1)
+	viaPlain(s, plain)
+	q := lookupFor(t, 1, "example.com.", 0)
+	if _, n := read(t, s.resolve(s.ctx, q, false)); n != 1 {
+		t.Fatalf("%d records while permitted", n)
+	}
+	plain.askedOver(t, "udp")
+	k.advance(wifiLasts + time.Second)
+	for _, overTCP := range []bool{false, true} {
+		serverFailure(t, q, s.resolve(s.ctx, q, overTCP))
+		plain.noneAsked(t)
+	}
+}
+
+// Nor over a connection to the DoH server made while it was permitted.
+func TestPastItsPermissionNoDoHRequestIsSent(t *testing.T) {
+	s, _, k := startOnWiFi(t, "192.168.8.0/24")
+	d := newDoH(t, 1)
+	viaDoH(s, d)
+	q := lookupFor(t, 1, "example.com.", 0)
+	if _, n := read(t, s.resolve(s.ctx, q, false)); n != 1 {
+		t.Fatalf("%d records while permitted", n)
+	}
+	k.advance(wifiLasts + time.Second)
+	serverFailure(t, q, s.resolve(s.ctx, q, false))
+	if n := d.requests.Load(); n != 1 {
+		t.Errorf("%d requests, want the one from before", n)
+	}
+}
+
+// What a device has open ends with the permission, without a word from Swift.
+func TestPastItsPermissionAWiFiServerEndsItsFlows(t *testing.T) {
+	s, c, k := startOnWiFi(t, "192.168.8.0/24")
+	got, ended := make(chan struct{}), make(chan struct{})
+	far := farEnd(t, func(conn *net.TCPConn) {
+		defer close(ended)
+		if _, err := io.ReadFull(conn, make([]byte, 5)); err == nil {
+			close(got)
+			io.Copy(io.Discard, conn)
+		}
+	})
+	conn, err := c.net.Dial("tcp", far)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.Write([]byte("hello")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-got:
+	case <-time.After(fetchTimeout()):
+		t.Fatal("the far end got nothing")
+	}
+	if err := echoOnce(c, udpEcho(t), "hello", fetchTimeout()); err != nil {
+		t.Fatal(err)
+	}
+	k.advance(wifiLasts + time.Second)
+	select {
+	case <-ended:
+	case <-time.After(localEvery + 5*time.Second):
+		t.Fatal("the connection is still open")
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		s.mu.Lock()
+		cones := len(s.cones)
+		s.mu.Unlock()
+		if cones == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d UDP ports are still open", cones)
+		}
 	}
 }

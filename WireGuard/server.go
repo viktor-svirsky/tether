@@ -416,6 +416,19 @@ func (s *Server) Close() { s.closeOnce.Do(s.close) }
 // afterFunc is the real clock's after.
 func afterFunc(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop }
 
+// openFlows is what the devices have open, for closing without s.mu held.
+func (s *Server) openFlows() []io.Closer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var open []io.Closer
+	for _, set := range s.flows {
+		for c := range set {
+			open = append(open, c)
+		}
+	}
+	return open
+}
+
 func (s *Server) close() {
 	close(s.stop)
 	s.stopped.Wait()
@@ -436,15 +449,7 @@ func (s *Server) close() {
 	done := make(chan struct{})
 	go func() { s.forwarding.Wait(); close(done) }()
 	for {
-		s.mu.Lock()
-		var open []io.Closer
-		for _, set := range s.flows {
-			for c := range set {
-				open = append(open, c)
-			}
-		}
-		s.mu.Unlock()
-		for _, c := range open {
+		for _, c := range s.openFlows() {
 			c.Close()
 		}
 		select {
@@ -517,6 +522,7 @@ func (s *Server) refresh() {
 	for {
 		select {
 		case <-local.C:
+			s.endExpired()
 			s.refreshLocal()
 			continue // not a reason to read the handshakes
 		case <-t.C:

@@ -101,10 +101,22 @@ func StartWiFi(hosts []netip.Addr, port int, privateKey [32]byte, wifi *wifiPoli
 }
 
 // barred says dst is on the Wi-Fi network, which nothing reaches, whatever Block would make of its
-// range or width. Also written as IPv4 in IPv6, or behind a NAT64 prefix.
+// range or width. Also written as IPv4 in IPv6, or behind a NAT64 prefix. Past the permission
+// that's everywhere: Swift may not have looked at the network since iOS woke Tether.
 func (s *Server) barred(dst netip.Addr) bool {
 	if s.wifi == nil {
 		return false
 	}
-	return s.wifi.prefix.Contains(s.behindNAT64(dst))
+	return !s.wifi.live() || s.wifi.prefix.Contains(s.behindNAT64(dst))
+}
+
+// endExpired closes what the devices have open once the permission has run out, so nothing waits
+// on a connection that moves no more.
+func (s *Server) endExpired() {
+	if s.wifi.live() {
+		return
+	}
+	for _, c := range s.openFlows() {
+		c.Close()
+	}
 }
