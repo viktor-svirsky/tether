@@ -366,7 +366,7 @@ final class Model: ObservableObject {
         choices = KeptChoices(defaults: settingsDefaults, store: choiceSecrets, log: Self.append)
         notifier = Notifier(defaults: settingsDefaults)
         // Only a release build has somewhere to send, from release.yml (#431).
-        try? FileManager.default.removeItem(at: StatsQueue.oldURL)
+        StatsQueue.deleteEarlier()
         #if DEBUG
         stats = StatsCenter(defaults: settingsDefaults, queue: demo?.statsQueue() ?? StatsQueue(url: StatsQueue.defaultURL),
                             config: nil, appVersion: Self.shortVersion, choiceKnown: choices.statsKnown, now: demo != nil ? DemoScenario.now : Date(), log: Self.append)

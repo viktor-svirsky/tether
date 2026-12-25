@@ -91,6 +91,21 @@ final class StatsTests: XCTestCase {
         XCTAssertFalse(Stats.reportsOn(".widgets", app: ""))
     }
 
+    /// What an earlier version queued may be another app's report, and a row doesn't say whose: none of it is read.
+    func testAQueueFromBeforeTheFilterIsDeletedNotSent() throws {
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: support) }
+        try FileManager.default.createDirectory(at: support.appendingPathComponent("Stats"), withIntermediateDirectories: true)
+        let earlier = ["stats-queue.json", "Stats/stats-queue.json"].map { support.appendingPathComponent($0) }
+        let current = StatsQueue.fileURL(in: support)
+        for url in earlier + [current] { try Data("{}".utf8).write(to: url) }
+
+        StatsQueue.deleteEarlier(in: support)
+
+        XCTAssertEqual(earlier.map { FileManager.default.fileExists(atPath: $0.path) }, [false, false])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: current.path))
+    }
+
     func testARowFromAVersionOrIOSTheServerDoesntTakeIsntMade() {
         XCTAssertNil(StatsDiagnostic(Self.input(version: "1.15 (66)")))
         XCTAssertNil(StatsDiagnostic(Self.input(os: "iPhone OS 17.0")))
