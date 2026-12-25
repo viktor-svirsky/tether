@@ -530,6 +530,13 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(session.deviceHost, hotspot, "the usual address while there's no hotspot")
     }
 
+    /// The session's page answers in the visitor's language, whatever the iPhone's is.
+    func testThePageAnswersInTheVisitorsLanguage() {
+        makeSession()
+        XCTAssertTrue(body(page.ask(.page, language: "de")).contains(#"<html lang="de" dir="ltr">"#))
+        XCTAssertTrue(body(page.ask(.page)).contains(#"<html lang="en" dir="ltr">"#))
+    }
+
     /// A Mac takes no IPv4 on an IPv6-only hotspot, but a Windows PC does, and reaches 172.20.10.1
     /// (#98). So Tether listens there too, and a computer that downloads over IPv4 gets a config for
     /// 172.20.10.1, which never changes. The page shows that address first.

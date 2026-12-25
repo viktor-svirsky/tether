@@ -15620,6 +15620,119 @@
         }
       }
     },
+    "A device here has an old config. If it's this one, delete its tunnel in WireGuard and add it again." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يوجد هنا جهاز بتكوين قديم. إذا كان هو هذا الجهاز، فاحذف نفقه في WireGuard ثم أضفه مجددًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এখানে একটি ডিভাইসে পুরোনো কনফিগ আছে। যদি সেটি এই ডিভাইস হয়, তাহলে WireGuard-এ এর টানেলটি মুছে আবার যোগ করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Gerät hier hat eine alte Konfiguration. Falls es dieses ist, lösche seinen Tunnel in WireGuard und füge es neu hinzu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un dispositivo aquí tiene una configuración antigua. Si es este, elimina su túnel en WireGuard y vuelve a añadirlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un appareil ici a une ancienne configuration. S’il s’agit de celui-ci, supprimez son tunnel dans WireGuard, puis ajoutez-le de nouveau."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यहाँ किसी डिवाइस की कॉन्फ़िग पुरानी है। अगर वह यही डिवाइस है, तो WireGuard में इसका टनल मिटाएँ और इसे दोबारा जोड़ें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ada perangkat di sini yang memakai konfigurasi lama. Jika itu perangkat ini, hapus tunnel-nya di WireGuard, lalu tambahkan lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un dispositivo qui ha una vecchia configurazione. Se è questo, elimina il suo tunnel in WireGuard e aggiungilo di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "古い構成を使っているデバイスがあります。このデバイスの場合は、WireGuardでトンネルを削除してから、もう一度追加してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이곳의 한 기기에 이전 구성이 있습니다. 이 기기라면 WireGuard에서 해당 터널을 삭제한 다음 다시 추가하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jedno z urządzeń tutaj ma starą konfigurację. Jeśli to właśnie to, usuń jego tunel w WireGuard i dodaj je ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um dispositivo aqui está com uma configuração antiga. Se for este, apague o túnel dele no WireGuard e adicione-o de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У одного из устройств здесь старая конфигурация. Если это оно, удалите его туннель в WireGuard и добавьте устройство заново."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buradaki bir aygıtta eski bir yapılandırma var. Bu aygıtsa WireGuard’da tünelini silin ve aygıtı yeniden ekleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В одного з пристроїв тут стара конфігурація. Якщо це він, видаліть його тунель у WireGuard і додайте пристрій знову."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Có một thiết bị ở đây đang dùng cấu hình cũ. Nếu là thiết bị này, hãy xóa tunnel của nó trong WireGuard rồi thêm lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这里有一台设备的配置是旧的。如果是这台设备，请在 WireGuard 中删除它的隧道，然后重新添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這裡有一部裝置使用舊的設定檔。如果是這部裝置，請在 WireGuard 中刪除其通道，然後重新加入。"
+          }
+        }
+      }
+    },
     "A device is trying to connect with a config that no longer works. Delete its tunnel in WireGuard, then add the device again." : {
       "localizations" : {
         "ar" : {
@@ -20584,6 +20697,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "電腦或路由器"
+          }
+        }
+      }
+    },
+    "Connect to Tether" : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الاتصال بـ Tether"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether-এ কানেক্ট করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Tether verbinden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conéctate a Tether"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se connecter à Tether"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether से कनेक्ट करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hubungkan ke Tether"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connettiti a Tether"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tetherに接続"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether에 연결"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Połącz z Tether"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar ao Tether"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключение к Tether"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether’e Bağlanın"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключення до Tether"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kết nối với Tether"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接到 Tether"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連線到 Tether"
           }
         }
       }
@@ -26474,6 +26700,119 @@
         }
       }
     },
+    "Download the config" : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تنزيل التكوين"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "কনফিগ ডাউনলোড করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konfiguration laden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargar la configuración"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Télécharger la configuration"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कॉन्फ़िग डाउनलोड करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unduh konfigurasi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scarica la configurazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "構成をダウンロード"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "구성 다운로드"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pobierz konfigurację"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baixar a configuração"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать конфигурацию"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yapılandırmayı indir"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантажити конфігурацію"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tải cấu hình"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载配置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下載設定檔"
+          }
+        }
+      }
+    },
     "Dropped for their source address" : {
       "localizations" : {
         "ar" : {
@@ -26582,6 +26921,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "因來源位址而丟棄"
+          }
+        }
+      }
+    },
+    "Each config is for one device. For another device, open this page on it." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كل تكوين مخصص لجهاز واحد. لإضافة جهاز آخر، افتح هذه الصفحة عليه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "প্রতিটি কনফিগ একটি ডিভাইসের জন্য। অন্য ডিভাইসের জন্য সেই ডিভাইসে এই পেজটি খুলুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Konfiguration gilt für ein Gerät. Öffne diese Seite für ein weiteres Gerät direkt darauf."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada configuración es para un solo dispositivo. Para otro dispositivo, abre esta página en él."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque configuration est destinée à un seul appareil. Pour un autre appareil, ouvrez cette page dessus."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "हर कॉन्फ़िग एक ही डिवाइस के लिए है। किसी और डिवाइस के लिए, यह पेज उसी पर खोलें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setiap konfigurasi untuk satu perangkat. Untuk perangkat lain, buka halaman ini di perangkat tersebut."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni configurazione vale per un solo dispositivo. Per un altro dispositivo, apri questa pagina su di esso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "構成はそれぞれ1台のデバイス専用です。別のデバイスの場合は、そのデバイスでこのページを開いてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "구성 하나는 기기 한 대용입니다. 다른 기기에는 해당 기기에서 이 페이지를 여세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Każda konfiguracja jest dla jednego urządzenia. Dla innego urządzenia otwórz tę stronę właśnie na nim."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada configuração é para um só dispositivo. Para outro dispositivo, abra esta página nele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каждая конфигурация — для одного устройства. Для другого устройства откройте эту страницу на нем."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her yapılandırma tek bir aygıt içindir. Başka bir aygıt için bu sayfayı o aygıtta açın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кожна конфігурація — для одного пристрою. Для іншого пристрою відкрийте цю сторінку на ньому."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mỗi cấu hình chỉ dành cho một thiết bị. Với thiết bị khác, hãy mở trang này trên thiết bị đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个配置只供一台设备使用。要添加其他设备，请在那台设备上打开此页面。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每個設定檔僅供一部裝置使用。若要加入其他裝置，請在該裝置上打開此網頁。"
           }
         }
       }
@@ -28860,6 +29312,119 @@
         }
       }
     },
+    "How, on Mac, Windows, Linux or a phone" : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الطريقة على Mac أو Windows أو Linux أو هاتف"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac, Windows, Linux বা ফোনে যেভাবে করবেন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So geht’s auf Mac, Windows, Linux oder einem Telefon"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómo hacerlo en Mac, Windows, Linux o un teléfono"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment faire sur Mac, Windows, Linux ou un téléphone"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac, Windows, Linux या फ़ोन पर यह कैसे करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caranya, di Mac, Windows, Linux, atau ponsel"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Come fare su Mac, Windows, Linux o un telefono"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac、Windows、Linux、スマートフォンでの方法"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac, Windows, Linux 또는 휴대전화에서 하는 방법"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jak to zrobić na Macu, w Windows, w Linuksie lub na telefonie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Como fazer no Mac, Windows, Linux ou em um celular"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как это сделать на Mac, Windows, Linux или телефоне"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac, Windows, Linux veya telefonda nasıl yapılır"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Як це зробити на Mac, Windows, Linux або телефоні"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cách làm trên Mac, Windows, Linux hoặc điện thoại"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Mac、Windows、Linux 或手机上的操作方法"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Mac、Windows、Linux 或手機上的操作方式"
+          }
+        }
+      }
+    },
     "Idle means no device is connected and nothing goes through the proxy. Stopping saves battery, and at low battery only happens while the iPhone isn't charging. When unplugged stops as soon as the iPhone is unplugged. Open Tether to share again, or run Start Tether from a Shortcuts automation for When Charger Is Connected." : {
       "localizations" : {
         "ar" : {
@@ -29080,6 +29645,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "如果兩個都打不開，請開啟電腦 Wi-Fi 的 IPv6。"
+          }
+        }
+      }
+    },
+    "In Tether on the iPhone, open Add a device. This page reloads by itself." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "في Tether على الـ iPhone، افتح «إضافة جهاز». يُعاد تحميل هذه الصفحة تلقائيًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone-এর Tether-এ “ডিভাইস যোগ করুন” খুলুন। এই পেজ নিজে থেকেই রিলোড হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne in Tether auf dem iPhone „Gerät hinzufügen“. Diese Seite lädt sich selbst neu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Tether en el iPhone, abre “Añadir un dispositivo”. Esta página se recarga sola."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans Tether sur l’iPhone, ouvrez Ajouter un appareil. Cette page s’actualise toute seule."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone पर Tether में “डिवाइस जोड़ें” खोलें। यह पेज अपने-आप रीलोड होता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di Tether pada iPhone, buka Tambah perangkat. Halaman ini dimuat ulang sendiri."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Tether sull’iPhone, apri “Aggiungi un dispositivo”. Questa pagina si ricarica da sola."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhoneのTetherで「デバイスを追加」を開いてください。このページは自動的に再読み込みされます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone의 Tether에서 ‘기기 추가’를 여세요. 이 페이지는 자동으로 새로 고쳐집니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W Tether na iPhonie otwórz Dodaj urządzenie. Ta strona odświeża się sama."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Tether no iPhone, abra Adicionar dispositivo. Esta página recarrega sozinha."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В Tether на iPhone откройте «Добавить устройство». Эта страница обновляется сама."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone’daki Tether’de Aygıt Ekle’yi açın. Bu sayfa kendiliğinden yenilenir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У Tether на iPhone відкрийте «Додати пристрій». Ця сторінка оновлюється сама."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trong Tether trên iPhone, mở Thêm thiết bị. Trang này tự tải lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上的 Tether 中打开“添加设备”。此页面会自动刷新。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上的 Tether 中打開「新增裝置」。此網頁會自動重新載入。"
           }
         }
       }
@@ -35187,6 +35865,119 @@
         }
       }
     },
+    "Linux: %@ and the file's path." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‏Linux: %@ متبوعًا بمسار الملف."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ এবং তারপর ফাইলের পাথ।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ und dahinter der Pfad der Datei."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ seguido de la ruta del archivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux : %@ suivi du chemin du fichier."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ और उसके बाद फ़ाइल का पाथ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ diikuti lokasi file."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ seguito dal percorso del file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux：%@に続けてファイルのパスを指定して実行します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ 뒤에 파일 경로를 붙여 실행하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ i ścieżka do pliku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ seguido do caminho do arquivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ и путь к файлу."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ ve ardından dosyanın yolu."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ і шлях до файлу."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux: %@ kèm theo đường dẫn của tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux：运行 %@，后面加上该文件的路径。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux：執行 %@，後面加上該檔案的路徑。"
+          }
+        }
+      }
+    },
     "List Tether Devices" : {
       "localizations" : {
         "ar" : {
@@ -35631,6 +36422,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "遺失"
+          }
+        }
+      }
+    },
+    "Mac: get WireGuard from %@, then Import Tunnel(s) from File." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‏Mac: احصل على WireGuard من %@، ثم اختر «Import Tunnel(s) from File»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: %@ থেকে WireGuard নিন, তারপর “Import Tunnel(s) from File” বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: Lade WireGuard aus %@ und wähle dann „Tunnel aus Datei importieren“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: descarga WireGuard desde %@ y usa “Importar túnel(es) desde archivo”."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac : téléchargez WireGuard dans %@, puis choisissez « Importer le(s) tunnel(s) à partir du fichier »."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: %@ से WireGuard लें, फिर “Import Tunnel(s) from File” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: unduh WireGuard dari %@, lalu pilih “Import Tunnel(s) from File”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: scarica WireGuard dal %@, poi scegli “Importa tunnel da file”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac：%@からWireGuardを入手し、「ファイルからトンネルをインポート」を選びます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: %@에서 WireGuard를 받은 다음 ‘Import Tunnel(s) from File’을 선택하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: pobierz WireGuard z %@, a potem wybierz „Importuj tunel(e) z pliku”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: baixe o WireGuard pela %@ e use “Import Tunnel(s) from File”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: установите WireGuard из %@, затем выберите «Импорт туннелей из файла»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: WireGuard’ı %@ üzerinden yükleyin, ardından “Tünelleri Dosyadan İçe Aktar”ı seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: встановіть WireGuard з %@, потім виберіть «Import Tunnel(s) from File»."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac: tải WireGuard từ %@, rồi chọn “Import Tunnel(s) from File”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac：从 %@ 获取 WireGuard，然后选择“从文件导入隧道”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac：從 %@ 取得 WireGuard，然後選擇「Import Tunnel(s) from File」。"
           }
         }
       }
@@ -44664,6 +45568,119 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Open Tether on the iPhone and keep it on screen. This page reloads by itself." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح Tether على الـ iPhone وأبقِه على الشاشة. يُعاد تحميل هذه الصفحة تلقائيًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone-এ Tether খুলুন এবং স্ক্রিনে রাখুন। এই পেজ নিজে থেকেই রিলোড হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Tether auf dem iPhone und lass es auf dem Bildschirm. Diese Seite lädt sich selbst neu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre Tether en el iPhone y mantenlo en pantalla. Esta página se recarga sola."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez Tether sur l’iPhone et gardez-le à l’écran. Cette page s’actualise toute seule."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone पर Tether खोलें और उसे स्क्रीन पर रहने दें। यह पेज अपने-आप रीलोड होता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buka Tether di iPhone dan biarkan tetap tampil di layar. Halaman ini dimuat ulang sendiri."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri Tether sull’iPhone e tienilo sullo schermo. Questa pagina si ricarica da sola."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhoneでTetherを開き、画面に表示したままにしてください。このページは自動的に再読み込みされます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone에서 Tether를 열고 화면에 계속 표시해 두세요. 이 페이지는 자동으로 새로 고쳐집니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otwórz Tether na iPhonie i zostaw go na ekranie. Ta strona odświeża się sama."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abra o Tether no iPhone e mantenha-o na tela. Esta página recarrega sozinha."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откройте Tether на iPhone и не убирайте с экрана. Эта страница обновляется сама."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone’da Tether’i açın ve ekranda tutun. Bu sayfa kendiliğinden yenilenir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрийте Tether на iPhone і не прибирайте з екрана. Ця сторінка оновлюється сама."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở Tether trên iPhone và giữ trên màn hình. Trang này tự tải lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上打开 Tether，并让它保持在屏幕上。此页面会自动刷新。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上打開 Tether，並讓它保持在螢幕上。此網頁會自動重新載入。"
           }
         }
       }
@@ -59671,6 +60688,119 @@
         }
       }
     },
+    "Tether can't make a config for a new device right now. Tether's screen on the iPhone says why." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يستطيع Tether إنشاء تكوين لجهاز جديد الآن. تعرض شاشة Tether على الـ iPhone السبب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether এই মুহূর্তে নতুন ডিভাইসের জন্য কনফিগ তৈরি করতে পারছে না। iPhone-এ Tether-এর স্ক্রিনে কারণটি লেখা আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether kann gerade keine Konfiguration für ein neues Gerät erstellen. Warum, steht auf dem Tether-Bildschirm des iPhone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether no puede crear ahora una configuración para un dispositivo nuevo. La pantalla de Tether en el iPhone indica por qué."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether ne peut pas créer de configuration pour un nouvel appareil pour le moment. L’écran de Tether sur l’iPhone indique pourquoi."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether अभी नए डिवाइस के लिए कॉन्फ़िग नहीं बना सकता। iPhone पर Tether की स्क्रीन इसका कारण बताती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether saat ini tidak bisa membuat konfigurasi untuk perangkat baru. Layar Tether di iPhone menjelaskan alasannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al momento Tether non può creare una configurazione per un nuovo dispositivo. La schermata di Tether sull’iPhone spiega perché."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tetherは現在、新しいデバイス用の構成を作成できません。理由はiPhoneのTetherの画面に表示されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금은 Tether에서 새 기기용 구성을 만들 수 없습니다. iPhone의 Tether 화면에 이유가 표시됩니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether nie może teraz utworzyć konfiguracji dla nowego urządzenia. Powód widać na ekranie Tether na iPhonie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Tether não consegue criar uma configuração para um novo dispositivo agora. A tela do Tether no iPhone mostra o motivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас Tether не может создать конфигурацию для нового устройства. Причина указана на экране Tether на iPhone."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether şu anda yeni bir aygıt için yapılandırma oluşturamıyor. Nedeni iPhone’daki Tether ekranında yazıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз Tether не може створити конфігурацію для нового пристрою. Причину вказано на екрані Tether на iPhone."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện Tether không thể tạo cấu hình cho thiết bị mới. Màn hình Tether trên iPhone cho biết lý do."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether 目前无法为新设备生成配置。iPhone 上的 Tether 屏幕会说明原因。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether 目前無法為新裝置產生設定檔。iPhone 上的 Tether 畫面會說明原因。"
+          }
+        }
+      }
+    },
     "Tether can't open this backup. Check the passphrase. If it's right, the file is damaged." : {
       "localizations" : {
         "ar" : {
@@ -68516,6 +69646,119 @@
         }
       }
     },
+    "Then import it in the WireGuard app." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ثم استورده في تطبيق WireGuard."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "তারপর WireGuard অ্যাপে এটি ইমপোর্ট করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importiere sie dann in der WireGuard-App."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después, impórtala en la app WireGuard."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importez-la ensuite dans l’app WireGuard."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फिर इसे WireGuard ऐप में इंपोर्ट करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lalu impor di app WireGuard."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poi importala nell’app WireGuard."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次に、WireGuardアプリで読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "그런 다음 WireGuard 앱에서 가져오세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Następnie zaimportuj ją w aplikacji WireGuard."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depois, importe-a no app WireGuard."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Затем импортируйте ее в приложении WireGuard."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonra WireGuard uygulamasında içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потім імпортуйте її в програмі WireGuard."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sau đó nhập vào ứng dụng WireGuard."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "然后在 WireGuard App 中导入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "然後在 WireGuard App 中匯入。"
+          }
+        }
+      }
+    },
     "This backup is from a newer Tether. Update Tether, then restore it." : {
       "localizations" : {
         "ar" : {
@@ -68848,6 +70091,345 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此版本沒有可傳送的目的地，因此任何資料都不會離開 iPhone。"
+          }
+        }
+      }
+    },
+    "This device is connected to Tether." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذا الجهاز متصل بـ Tether."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই ডিভাইসটি Tether-এ কানেক্টেড।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät ist mit Tether verbunden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo está conectado a Tether."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil est connecté à Tether."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह डिवाइस Tether से कनेक्टेड है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perangkat ini terhubung ke Tether."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo dispositivo è connesso a Tether."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスはTetherに接続されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기기는 Tether에 연결되어 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To urządzenie jest połączone z Tether."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo está conectado ao Tether."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это устройство подключено к Tether."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu aygıt Tether’e bağlı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей пристрій підключено до Tether."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thiết bị này đã kết nối với Tether."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此设备已连接到 Tether。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此裝置已連線到 Tether。"
+          }
+        }
+      }
+    },
+    "This device isn't connected to Tether. If it has a config, turn its tunnel on in WireGuard." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذا الجهاز غير متصل بـ Tether. إذا كان لديه تكوين، فشغّل نفقه في WireGuard."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই ডিভাইসটি Tether-এ কানেক্টেড নয়। এতে কনফিগ থাকলে WireGuard-এ এর টানেলটি চালু করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät ist nicht mit Tether verbunden. Falls es eine Konfiguration hat, aktiviere ihren Tunnel in WireGuard."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo no está conectado a Tether. Si tiene una configuración, activa su túnel en WireGuard."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil n’est pas connecté à Tether. S’il a une configuration, activez son tunnel dans WireGuard."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह डिवाइस Tether से कनेक्टेड नहीं है। अगर इसमें कॉन्फ़िग है, तो WireGuard में इसका टनल चालू करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perangkat ini tidak terhubung ke Tether. Jika sudah punya konfigurasi, nyalakan tunnel-nya di WireGuard."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo dispositivo non è connesso a Tether. Se ha una configurazione, attiva il suo tunnel in WireGuard."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスはTetherに接続されていません。構成がある場合は、WireGuardでトンネルをオンにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기기는 Tether에 연결되어 있지 않습니다. 구성이 있다면 WireGuard에서 해당 터널을 켜세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To urządzenie nie jest połączone z Tether. Jeśli ma konfigurację, włącz jego tunel w WireGuard."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo não está conectado ao Tether. Se ele tiver uma configuração, ative o túnel dele no WireGuard."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это устройство не подключено к Tether. Если на нем есть конфигурация, включите ее туннель в WireGuard."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu aygıt Tether’e bağlı değil. Yapılandırması varsa WireGuard’da tünelini açın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей пристрій не підключено до Tether. Якщо на ньому є конфігурація, увімкніть її тунель у WireGuard."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thiết bị này chưa kết nối với Tether. Nếu thiết bị đã có cấu hình, hãy bật tunnel của nó trong WireGuard."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此设备未连接到 Tether。如果它已有配置，请在 WireGuard 中开启它的隧道。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此裝置未連線到 Tether。如果它已有設定檔，請在 WireGuard 中開啟其通道。"
+          }
+        }
+      }
+    },
+    "This device's config no longer works. Delete its tunnel in WireGuard and add it again." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يعد تكوين هذا الجهاز يعمل. احذف نفقه في WireGuard ثم أضفه مجددًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই ডিভাইসের কনফিগ আর কাজ করে না। WireGuard-এ এর টানেলটি মুছে আবার যোগ করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Konfiguration dieses Geräts funktioniert nicht mehr. Lösche seinen Tunnel in WireGuard und füge es neu hinzu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La configuración de este dispositivo ya no funciona. Elimina su túnel en WireGuard y vuelve a añadirlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La configuration de cet appareil ne fonctionne plus. Supprimez son tunnel dans WireGuard, puis ajoutez-le de nouveau."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस डिवाइस की कॉन्फ़िग अब काम नहीं करती। WireGuard में इसका टनल मिटाएँ और इसे दोबारा जोड़ें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konfigurasi perangkat ini tidak berlaku lagi. Hapus tunnel-nya di WireGuard, lalu tambahkan lagi perangkat ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La configurazione di questo dispositivo non funziona più. Elimina il suo tunnel in WireGuard e aggiungilo di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスの構成は無効になっています。WireGuardでそのトンネルを削除してから、もう一度追加してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기기의 구성은 더 이상 작동하지 않습니다. WireGuard에서 해당 터널을 삭제한 다음 다시 추가하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konfiguracja tego urządzenia już nie działa. Usuń jego tunel w WireGuard i dodaj je ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A configuração deste dispositivo não funciona mais. Apague o túnel dele no WireGuard e adicione-o de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфигурация этого устройства больше не работает. Удалите его туннель в WireGuard и добавьте устройство заново."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu aygıtın yapılandırması artık çalışmıyor. WireGuard’da tünelini silin ve aygıtı yeniden ekleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфігурація цього пристрою більше не працює. Видаліть його тунель у WireGuard і додайте пристрій знову."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cấu hình của thiết bị này không còn dùng được. Xóa tunnel của nó trong WireGuard rồi thêm lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此设备的配置已失效。请在 WireGuard 中删除它的隧道，然后重新添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此裝置的設定檔已失效。請在 WireGuard 中刪除其通道，然後重新加入。"
           }
         }
       }
@@ -71436,6 +73018,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開啟代理伺服器"
+          }
+        }
+      }
+    },
+    "Turn the tunnel on. Tether on the iPhone then shows this device as connected." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "شغّل النفق. بعدها يعرض Tether على الـ iPhone هذا الجهاز على أنه متصل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "টানেলটি চালু করুন। তখন iPhone-এর Tether এই ডিভাইসটিকে কানেক্টেড দেখাবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere den Tunnel. Tether auf dem iPhone zeigt dieses Gerät dann als verbunden an."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa el túnel. Tether en el iPhone mostrará entonces este dispositivo como conectado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez le tunnel. Tether sur l’iPhone indique alors que cet appareil est connecté."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टनल चालू करें। तब iPhone पर Tether इस डिवाइस को कनेक्टेड दिखाएगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nyalakan tunnel. Tether di iPhone kemudian menampilkan perangkat ini sebagai terhubung."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva il tunnel. Tether sull’iPhone mostrerà questo dispositivo come connesso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トンネルをオンにしてください。iPhoneのTetherで、このデバイスが接続済みと表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터널을 켜세요. 그러면 iPhone의 Tether에 이 기기가 연결됨으로 표시됩니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Włącz tunel. Tether na iPhonie pokaże wtedy to urządzenie jako połączone."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ative o túnel. O Tether no iPhone passa então a mostrar este dispositivo como conectado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите туннель. После этого Tether на iPhone покажет, что это устройство подключено."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tüneli açın. iPhone’daki Tether, bu aygıtı bağlı olarak gösterir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкніть тунель. Після цього Tether на iPhone покаже, що цей пристрій підключено."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bật tunnel. Khi đó Tether trên iPhone sẽ hiển thị thiết bị này là đã kết nối."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启隧道。随后 iPhone 上的 Tether 会将此设备显示为已连接。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開啟通道。接著 iPhone 上的 Tether 會將此裝置顯示為已連線。"
           }
         }
       }
@@ -75135,6 +76830,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "小工具：加入 Tether 小工具，然後點一下「啟動」。"
+          }
+        }
+      }
+    },
+    "Windows: get WireGuard from %@, then Import tunnel(s) from file." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‏Windows: احصل على WireGuard من %@، ثم اختر «استيراد نفق (أو أنفاق) من ملف»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: %@ থেকে WireGuard নিন, তারপর “Import tunnel(s) from file” বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: Lade WireGuard von %@ und wähle dann „Tunnel aus Datei importieren“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: descarga WireGuard desde %@ y usa “Importar túnel(es) desde archivo”."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows : téléchargez WireGuard sur %@, puis choisissez « Importer le(s) tunnel(s) à partir du fichier »."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: %@ से WireGuard लें, फिर “फ़ाइल से टनल आयात करें” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: unduh WireGuard dari %@, lalu pilih “Impor tunnel dari berkas”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: scarica WireGuard da %@, poi scegli “Importa tunnel da file”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows：%@からWireGuardを入手し、「トンネルをファイルからインポート」を選びます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: %@에서 WireGuard를 받은 다음 ‘파일에서 터널 가져오기’를 선택하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: pobierz WireGuard z %@, a potem wybierz „Importuj tunel(e) z pliku”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: baixe o WireGuard em %@ e use “Importar túneis de arquivo”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: установите WireGuard с %@, затем выберите «Импорт туннелей из файла»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: WireGuard’ı %@ adresinden yükleyin, ardından “Tünelleri dosyadan içe aktar”ı seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: встановіть WireGuard з %@, потім виберіть «Імпортувати тунель з файлу»."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows: tải WireGuard từ %@, rồi chọn “Nhập VPN từ tệp”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows：从 %@ 获取 WireGuard，然后选择“从文件导入隧道”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows：從 %@ 取得 WireGuard，然後選擇「從檔案匯入」。"
           }
         }
       }
@@ -81158,6 +82966,119 @@
         }
       }
     },
+    "iPhone, iPad or Android: in the WireGuard app, tap + and import the file." : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‏iPhone أو iPad أو Android: في تطبيق WireGuard، اضغط على + واستورد الملف."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad বা Android: WireGuard অ্যাপে + ট্যাপ করে ফাইলটি ইমপোর্ট করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad oder Android: Tippe in der WireGuard-App auf „+“ und importiere die Datei."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad o Android: en la app WireGuard, toca + e importa el archivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad ou Android : dans l’app WireGuard, touchez + et importez le fichier."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad या Android: WireGuard ऐप में + पर टैप करें और फ़ाइल इंपोर्ट करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad, atau Android: di app WireGuard, ketuk + lalu impor file tersebut."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad o Android: nell’app WireGuard, tocca + e importa il file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone、iPad、Android：WireGuardアプリで「+」をタップし、ファイルを読み込みます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad 또는 Android: WireGuard 앱에서 +를 탭하고 파일을 가져오세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad lub Android: w aplikacji WireGuard stuknij + i zaimportuj plik."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad ou Android: no app WireGuard, toque em + e importe o arquivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad или Android: в приложении WireGuard нажмите + и импортируйте файл."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad veya Android: WireGuard uygulamasında +’ya dokunun ve dosyayı içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad або Android: у програмі WireGuard натисніть + та імпортуйте файл."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone, iPad hoặc Android: trong ứng dụng WireGuard, chạm + và nhập tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone、iPad 或 Android：在 WireGuard App 中，轻点“+”并导入该文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone、iPad 或 Android：在 WireGuard App 中，點一下「+」並匯入該檔案。"
+          }
+        }
+      }
+    },
     "idle" : {
       "localizations" : {
         "ar" : {
@@ -83107,6 +85028,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止原因：%@"
+          }
+        }
+      }
+    },
+    "the Mac App Store" : {
+      "comment" : "On the web page another device opens to get its config.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dem Mac App Store"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "el Mac App Store"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le Mac App Store"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac App Store"
           }
         }
       }

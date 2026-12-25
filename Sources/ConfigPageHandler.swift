@@ -33,6 +33,8 @@ struct ConfigPageHandler {
         var live: [String] = []
         /// The devices reach the iPhone's local networks, see `LocalNetworks`.
         var localNetworks = false
+        /// The visitor's, see `ConfigPage.language`.
+        var language = "en"
     }
 
     enum Decision: Equatable {
@@ -73,20 +75,20 @@ struct ConfigPageHandler {
         }
         switch request {
         case .page:
-            return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce))
+            return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce, language: inputs.language))
         case .pageHead:
-            return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce).forHead)
+            return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce, language: inputs.language).forHead)
         case .configHead:
             if let repeated { return .answer(repeated.forHead) }
-            guard state == .ready, let config = inputs.config else { return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce, status: .notFound).forHead) }
+            guard state == .ready, let config = inputs.config else { return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce, status: .notFound, language: inputs.language).forHead) }
             return .answer(ConfigPage.config(config, fileName: WireGuardSetup.fileName(for: "")).forHead)
         case .config:
             if let repeated { return .answer(repeated) }
             guard state == .ready, let ready = inputs.ready, let host = inputs.host, let config = inputs.config else {
-                return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce, status: .notFound))
+                return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce, status: .notFound, language: inputs.language))
             }
             return .download(ready, host: host, config: config)
-        case .configWithoutToken: return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce, status: .notFound))
+        case .configWithoutToken: return .answer(ConfigPage.page(state, stale: stale, tunnel: tunnel, nonce: inputs.nonce, status: .notFound, language: inputs.language))
         case .pac, .pacHead:
             // Where the request came in: one listener for each family (`HotspotSession.boundHosts`). Named
             // with the proxy off too, see `ConfigPage.pac`.

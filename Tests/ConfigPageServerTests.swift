@@ -18,7 +18,7 @@ final class ConfigPageServerTests: XCTestCase {
     private func listen(on hosts: [String] = ["127.0.0.1"], port: UInt16? = nil, timeout: TimeInterval = 5) async throws -> UInt16 {
         let port = try port ?? freeTCPPort()
         server = ConfigPageServer(timeout: timeout)
-        server.respond = { [unowned self] request, client in
+        server.respond = { [unowned self] request, client, _ in
             asked.append((request, client))
             return switch request {
             case .page: ConfigPage.page(.ready)
@@ -68,6 +68,20 @@ final class ConfigPageServerTests: XCTestCase {
         XCTAssertTrue(config.hasSuffix("\r\n\r\n[Interface]\n"), config)
         XCTAssertEqual(asked.map(\.0), [.page, .config(nonce: "a1b2")])
         XCTAssertEqual(asked.map(\.1), ["127.0.0.1", "127.0.0.1"], "who asked, for the log")
+    }
+
+    /// Each request is answered in its own browser's language, however the header arrives.
+    func testEachVisitorIsAnsweredInTheirLanguage() async throws {
+        let port = try await listen()
+        var languages: [String] = []
+        server.respond = { _, _, language in
+            languages.append(language)
+            return ConfigPage.page(.ready, language: language)
+        }
+        for accept in ["de-DE,de;q=0.9", "ja", "xx"] {
+            _ = await exchange(Data("GET / HTTP/1.1\r\nAccept-Language: \(accept)\r\n\r\n".utf8), port: port)
+        }
+        XCTAssertEqual(languages, ["de", "ja", "en"])
     }
 
     /// The proxy's PAC over the wire (#346): a 200 with its own content type, the same bytes for a HEAD
@@ -225,7 +239,7 @@ final class ConfigPageServerTests: XCTestCase {
         defer { taken.stop() }
 
         server = ConfigPageServer()
-        server.respond = { _, _ in ConfigPage.page(.ready) }
+        server.respond = { _, _, _ in ConfigPage.page(.ready) }
         let failed = expectation(description: "the IPv6 one failed")
         server.onFailure = { _ in failed.fulfill() }
         server.start(hosts: ["127.0.0.1", "::1"], port: port)

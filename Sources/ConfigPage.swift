@@ -40,6 +40,26 @@ enum ConfigPage {
         head.range(of: Data("\r\n\r\n".utf8)) != nil
     }
 
+    /// The language to answer in: the browser's first that Tether is translated into, else English.
+    static func language(for head: Data) -> String {
+        let name = "accept-language:" // a list, which may come as several lines
+        let header = String(decoding: head, as: UTF8.self).components(separatedBy: "\r\n")
+            .filter { $0.lowercased().hasPrefix(name) }.map { $0.dropFirst(name.count) }.joined(separator: ",")
+        // A browser sends a handful: what a client sends past that isn't read.
+        let weighted: [(tag: String, weight: Double)] = header.split(separator: ",").prefix(16).compactMap { item in
+            let parts = item.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard let tag = parts.first, tag.count <= 35, tag.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
+            let weight = parts.dropFirst().first { $0.lowercased().hasPrefix("q=") }.map { Double($0.dropFirst(2)) ?? 0 } ?? 1
+            return weight > 0 && weight <= 1 ? (tag, weight) : nil
+        }
+        // Sorting is stable: at one weight the browser's order stands.
+        let asked = weighted.sorted { $0.weight > $1.weight }.map(\.tag)
+        guard !asked.isEmpty else { return "en" }
+        // English is listed first, so it's what nothing matching gets.
+        let have = ["en"] + Copy.bundle.localizations.filter { $0 != "en" && $0 != "Base" }
+        return Bundle.preferredLocalizations(from: have, forPreferences: asked).first ?? "en"
+    }
+
     /// What a browser asks for, from the request line. Of the headers only Host counts: one that isn't
     /// an address of Tether's is a page on another site that pointed its own name at the iPhone (DNS
     /// rebinding), and gets a 400, so its script can't read a config (#158). A HEAD asks for the same
@@ -332,10 +352,10 @@ enum ConfigPage {
         /// A config for other server keys, from somewhere: wireguard-go doesn't say where.
         case oldKeys
 
-        var line: String {
+        func line(_ words: Bundle) -> String {
             switch self {
-            case .thisDevice: "This device's config no longer works. Delete its tunnel in WireGuard and add it again."
-            case .oldKeys: "A device here has an old config. If it's this one, delete its tunnel in WireGuard and add it again."
+            case .thisDevice: String(localized: "This device's config no longer works. Delete its tunnel in WireGuard and add it again.", bundle: words)
+            case .oldKeys: String(localized: "A device here has an old config. If it's this one, delete its tunnel in WireGuard and add it again.", bundle: words)
             }
         }
     }
@@ -349,57 +369,72 @@ enum ConfigPage {
         /// From elsewhere on the hotspot.
         case notConnected
 
-        var line: String {
+        func line(_ words: Bundle) -> String {
             switch self {
-            case .connected: "This device is connected to Tether."
-            case .notConnected: "This device isn't connected to Tether. If it has a config, turn its tunnel on in WireGuard."
+            case .connected: String(localized: "This device is connected to Tether.", bundle: words)
+            case .notConnected: String(localized: "This device isn't connected to Tether. If it has a config, turn its tunnel on in WireGuard.", bundle: words)
             }
         }
     }
 
     /// `nonce`: the code for a ready page's download link, see `downloadPath`.
-    static func page(_ state: State, stale: Stale? = nil, tunnel: Tunnel? = nil, nonce: String? = nil, status: Status = .ok) -> Response {
-        Response(status: status, contentType: "text/html; charset=utf-8", body: Data(html(state, stale, tunnel, nonce).utf8))
+    static func page(_ state: State, stale: Stale? = nil, tunnel: Tunnel? = nil, nonce: String? = nil, status: Status = .ok,
+                     language: String = "en") -> Response {
+        Response(status: status, contentType: "text/html; charset=utf-8", body: Data(html(state, stale, tunnel, nonce, language).utf8))
     }
 
-    private static func html(_ state: State, _ stale: Stale?, _ tunnel: Tunnel?, _ nonce: String?) -> String {
+    private static func escaped(_ text: String) -> String {
+        [("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("\"", "&quot;")].reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+
+    /// Where a translation puts a link or a command: it's swapped for the markup after escaping.
+    private static let mark = "\u{1}"
+
+    private static func filled(_ text: String, _ markup: String) -> String {
+        escaped(text).replacingOccurrences(of: mark, with: markup)
+    }
+
+    private static func html(_ state: State, _ stale: Stale?, _ tunnel: Tunnel?, _ nonce: String?, _ language: String) -> String {
+        let words = Copy.words(in: language)
+        let mac = #"<a href="https://apps.apple.com/app/wireguard/id1451685025">"# + escaped(String(localized: "the Mac App Store", bundle: words)) + "</a>"
+        let windows = #"<a href="https://www.wireguard.com/install/">wireguard.com/install</a>"#
         let content = switch state {
         case .ready:
             """
-            <p><a class="button" href="\(downloadPath(nonce: nonce).replacingOccurrences(of: "&", with: "&amp;"))">Download the config</a></p>
-            <p>Then import it in the WireGuard app.</p>
-            <p>Turn the tunnel on. Tether on the iPhone then shows this device as connected.</p>
+            <p><a class="button" href="\(downloadPath(nonce: nonce).replacingOccurrences(of: "&", with: "&amp;"))">\(escaped(String(localized: "Download the config", bundle: words)))</a></p>
+            <p>\(escaped(String(localized: "Then import it in the WireGuard app.", bundle: words)))</p>
+            <p>\(escaped(String(localized: "Turn the tunnel on. Tether on the iPhone then shows this device as connected.", bundle: words)))</p>
             <details open>
-            <summary>How, on Mac, Windows, Linux or a phone</summary>
+            <summary>\(escaped(String(localized: "How, on Mac, Windows, Linux or a phone", bundle: words)))</summary>
             <ul>
-            <li>Mac: get WireGuard from <a href="https://apps.apple.com/app/wireguard/id1451685025">the Mac App Store</a>, then Import Tunnel(s) from File.</li>
-            <li>Windows: get WireGuard from <a href="https://www.wireguard.com/install/">wireguard.com/install</a>, then Import tunnel(s) from file.</li>
-            <li>iPhone, iPad or Android: in the WireGuard app, tap + and import the file.</li>
-            <li>Linux: <code>sudo wg-quick up</code> and the file's path.</li>
-            <li>Each config is for one device. For another device, open this page on it.</li>
+            <li>\(filled(String(localized: "Mac: get WireGuard from \(mark), then Import Tunnel(s) from File.", bundle: words), mac))</li>
+            <li>\(filled(String(localized: "Windows: get WireGuard from \(mark), then Import tunnel(s) from file.", bundle: words), windows))</li>
+            <li>\(escaped(String(localized: "iPhone, iPad or Android: in the WireGuard app, tap + and import the file.", bundle: words)))</li>
+            <li>\(filled(String(localized: "Linux: \(mark) and the file's path.", bundle: words), "<code>sudo wg-quick up</code>"))</li>
+            <li>\(escaped(String(localized: "Each config is for one device. For another device, open this page on it.", bundle: words)))</li>
             </ul>
             </details>
             """
         case .openTether:
             """
-            <p>Open Tether on the iPhone and keep it on screen. This page reloads by itself.</p>
+            <p>\(escaped(String(localized: "Open Tether on the iPhone and keep it on screen. This page reloads by itself.", bundle: words)))</p>
             """
         case .openAddDevice:
             """
-            <p>In Tether on the iPhone, open Add a device. This page reloads by itself.</p>
+            <p>\(escaped(String(localized: "In Tether on the iPhone, open Add a device. This page reloads by itself.", bundle: words)))</p>
             """
         case .noConfig:
             """
-            <p>Tether can't make a config for a new device right now. Tether's screen on the iPhone says why.</p>
+            <p>\(escaped(String(localized: "Tether can't make a config for a new device right now. Tether's screen on the iPhone says why.", bundle: words)))</p>
             """
         }
         // A waiting page reloads until the iPhone is ready. It goes to the page, not to the URL it was
         // served at: that can be the download link, and each download claims the ready device.
         let refresh = state == .ready ? "" : "<meta http-equiv=\"refresh\" content=\"5; url=/\">\n"
-        let notice = stale.map { "<p class=\"stale\">\($0.line)</p>\n" } ?? tunnel.map { "<p id=\"tunnel\">\($0.line)</p>\n" } ?? ""
+        let notice = stale.map { "<p class=\"stale\">\(escaped($0.line(words)))</p>\n" } ?? tunnel.map { "<p id=\"tunnel\">\(escaped($0.line(words)))</p>\n" } ?? ""
         return """
         <!doctype html>
-        <html lang="en">
+        <html lang="\(language)" dir="\(Locale.Language(identifier: language).characterDirection == .rightToLeft ? "rtl" : "ltr")">
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -413,7 +448,7 @@ enum ConfigPage {
         li, summary { color: var(--muted); }
         summary { cursor: pointer; }
         a { color: var(--accent); }
-        ul { padding-left: 20px; margin: 8px 0 0; }
+        ul { padding-inline-start: 20px; margin: 8px 0 0; }
         code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
         .stale { color: var(--text); font-weight: 600; }
         .button { display: block; text-align: center; text-decoration: none; font-weight: 600; padding: 14px; border-radius: 12px; background: var(--accent); color: var(--on-accent); }
@@ -421,7 +456,7 @@ enum ConfigPage {
         </head>
         <body>
         <main>
-        <h1>Connect to Tether</h1>
+        <h1>\(escaped(String(localized: "Connect to Tether", bundle: words)))</h1>
         \(notice)\(content)
         </main>
         </body>
