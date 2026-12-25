@@ -207,7 +207,8 @@ extension TetherBackup.Settings {
         let here = TetherBackup.Settings(from: defaults)
         let next = saved
         var changes: [Change] = []
-        func add<Value: Equatable>(_ title: @autoclosure () -> String, _ old: Value, _ new: Value?, notice: Bool = false, _ text: (Value) -> String) {
+        // Sendable: Xcode 26 won't pass another closure's into `inEnglish`.
+        func add<Value: Equatable>(_ title: @autoclosure @Sendable () -> String, _ old: Value, _ new: Value?, notice: Bool = false, _ text: (Value) -> String) {
             guard let new, new != old else { return }
             changes.append(Change(title: title(), old: text(old), new: text(new), notice: notice, id: Copy.inEnglish { title() }))
         }
