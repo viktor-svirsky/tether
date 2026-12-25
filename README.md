@@ -72,6 +72,18 @@ The code works while Add a device is open and for 10 minutes after. No WireGuard
 
 A game console, TV or streaming stick can't run WireGuard. A travel router with WireGuard covers it, and every device behind the router. A Windows laptop can too: turn its tunnel on, then share it in Network Connections (the WireGuard tunnel's adapter > Properties > Sharing, tick Allow other network users to connect) with the console's Ethernet port, or with Mobile hotspot while it's on. If the console gets no internet, edit the tunnel in WireGuard and untick Block untunneled traffic. The console's traffic goes through the laptop, so the laptop has to stay on.
 
+## Share over Wi-Fi
+
+No hotspot needed: Tether can also share on a Wi-Fi network the iPhone has joined, like a travel router with no internet of its own.
+
+1. Connect the iPhone to that Wi-Fi, with Personal Hotspot off, open Tether and tap **Share over Wi-Fi**. It asks first, every time.
+2. Join the same Wi-Fi on the other device, and add it as usual. Install WireGuard first, since this Wi-Fi may have no internet. A computer gets the config as a file, there's no web page here.
+3. A device added before needs the iPhone's address on that Wi-Fi as its WireGuard Endpoint. Its screen in Tether shows it, and what to put back for the hotspot.
+
+Your devices use the iPhone's cellular data. If the Wi-Fi has its own internet, they use that instead. There's no proxy, and your devices can't reach anything else on that Wi-Fi. Sharing stops when the iPhone leaves the network or its address changes. Some public Wi-Fi keeps devices apart: use the hotspot there.
+
+Other people on that Wi-Fi can see the iPhone, though only devices with your WireGuard codes get through, so share on a network you trust. With Only share through a VPN, it's best-effort here: if the VPN drops, your devices' traffic may go out unprotected. More in the [guide](docs/GUIDE.md#share-over-wi-fi).
+
 Working? A ⭐ on GitHub helps other people with capped hotspots find Tether.
 
 ## Good to know
@@ -102,7 +114,7 @@ Apple doesn't allow the silent audio trick, so you install it with SideStore or 
 
 ## Privacy
 
-- Tether only listens on the hotspot, never on other Wi-Fi networks. WireGuard only lets in devices you added. The proxy has no password, so while it's on, any device on the hotspot can use it.
+- Tether listens on the hotspot. It listens on another Wi-Fi network only while you [share over it](#share-over-wi-fi), and only for WireGuard there. WireGuard only lets in devices you added. The proxy has no password, so while it's on, any device on the hotspot can use it.
 - There's no account and no tracking. Release builds connect to Tether's stats server on Supabase about once a day and send anonymous stats, to make it more stable: crashes and how often iOS stopped it; a summary of each sharing session, with counts and ranges such as how long it ran, how much data it carried in all and how many connections failed; and, for each day Tether runs, even without sharing, one row with how many devices are set up and how near the build is to expiring. Each has the app's version, the iOS major version, the iPhone's model family and the day. Never what your traffic holds or where it goes, what any one device used, your devices' names, your addresses or anything that ties a row to your iPhone. They're on until you turn off Settings > Share anonymous stats, and What's sent under it shows what's waiting. A build you make yourself records and sends none. The server's code is in [server/](server/README.md).
 - Otherwise Tether itself talks only to the DNS server you pick (Cloudflare's 1.1.1.1 unless you change it).
 - The log you can share leaves out your keys and full addresses.
