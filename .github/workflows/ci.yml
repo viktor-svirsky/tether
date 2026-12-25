@@ -34,15 +34,24 @@ jobs:
       actions: read
     outputs:
       passed: ${{ steps.look.outputs.passed }}
+      go: ${{ steps.look.outputs.go }}
     steps:
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # A lookup that fails counts as none, so the macOS jobs run and decide CI's result.
-          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq .total_count) || count=0
-          echo "Push runs that passed on $GITHUB_SHA: $count"
-          echo "passed=$([[ $count != 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # A lookup that fails counts as none, so the macOS jobs run and decide CI's result. A run
+          # may pass with the Go job skipped (see go-changed), so that job is looked for by itself.
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success"
+          ids=$(gh api "$runs" --jq '.workflow_runs[].id') || ids=
+          passed=false go=false
+          for id in $ids; do
+            passed=true
+            ran=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '[.jobs[] | select(.name == "Go server" and .conclusion == "success")] | length') || ran=0
+            if [[ $ran != 0 ]]; then go=true; fi
+          done
+          echo "Passed on $GITHUB_SHA: $passed, with the Go server's tests: $go"
+          printf 'passed=%s\ngo=%s\n' "$passed" "$go" >> "$GITHUB_OUTPUT"
 
   # The stats server's ingest function (#431): its checks of what a row may hold, on Linux, where
   # it's quick. The database's own checks are in its migration and run when the project is set up.
@@ -129,7 +138,7 @@ jobs:
     # !cancelled(), so a pull request or the weekly run, which skip passed-before, still get here,
     # while a newer push still cancels it.
     if: >-
-      !cancelled() && needs.passed-before.outputs.passed != 'true' && needs.go-changed.outputs.run != 'false' &&
+      !cancelled() && needs.passed-before.outputs.go != 'true' && needs.go-changed.outputs.run != 'false' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: macos-26
     permissions:
