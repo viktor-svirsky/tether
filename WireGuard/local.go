@@ -85,8 +85,12 @@ func hotspotNet6(addrs []net.Addr, host netip.Addr) (netip.Prefix, bool) {
 }
 
 // isLocal says whether dst is on a local network: in localNets or on a network the iPhone is on.
+// An IPv4 address behind a NAT64 prefix is as local as it is by itself.
 func (s *Server) isLocal(dst netip.Addr) bool {
-	dst = dst.Unmap()
+	return s.onLocalNet(dst.Unmap()) || s.onLocalNet(s.behindNAT64(dst))
+}
+
+func (s *Server) onLocalNet(dst netip.Addr) bool {
 	for _, p := range localNets {
 		if p.Contains(dst) {
 			return true

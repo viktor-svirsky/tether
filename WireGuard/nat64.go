@@ -156,3 +156,14 @@ func (s *Server) fromNAT64(a netip.AddrPort) netip.AddrPort {
 	b := a.Addr().As16()
 	return netip.AddrPortFrom(netip.AddrFrom4([4]byte(b[12:])), a.Port())
 }
+
+// behindNAT64 is dst, or the IPv4 address it reaches through the well-known NAT64 prefix or the
+// carrier's.
+func (s *Server) behindNAT64(dst netip.Addr) netip.Addr {
+	a := dst.Unmap()
+	if p := s.nat64.found.Load(); a.Is6() && (wellKnownNAT64.Contains(a) || p != nil && p.Contains(a)) {
+		b := a.As16()
+		a = netip.AddrFrom4([4]byte(b[12:]))
+	}
+	return a
+}
