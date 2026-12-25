@@ -409,11 +409,17 @@ struct WireGuardSetup: Codable, Equatable {
         proxy?.dropSchedule(at: now, calendar: calendar)
     }
 
-    /// The schedules brought up to `now`, before a person's pause or resume: one in a window nothing
-    /// has read yet still counts for that window.
-    mutating func followSchedules(at now: Date, calendar: Calendar) {
-        dropSchedules(at: now, calendar: calendar)
-        _ = applySchedules(at: now, calendar: calendar)
+    /// The schedule of the device or the proxy brought up to `now`, before the person's pause or
+    /// resume of it: in a window nothing has read yet, that still counts for this window. Only its
+    /// own, since the others' wait for the round that also counts their limits.
+    mutating func followSchedule(of id: Peer.ID, at now: Date, calendar: Calendar) {
+        if proxy?.id == id {
+            proxy?.dropSchedule(at: now, calendar: calendar)
+            _ = proxy?.applySchedule(at: now, calendar: calendar)
+        }
+        guard let i = peers.firstIndex(where: { $0.id == id }) else { return }
+        peers[i].dropSchedule(at: now, calendar: calendar)
+        _ = peers[i].applySchedule(at: now, calendar: calendar)
     }
 
     /// Follows each window that holds at `now` and isn't followed yet. True when that paused any.
@@ -859,7 +865,7 @@ final class WireGuardDevices {
     @discardableResult
     func pause(_ id: WireGuardSetup.Peer.ID, _ pause: WireGuardSetup.Pause?, at now: Date = Date(), calendar: Calendar = .current) -> Bool {
         change {
-            $0.followSchedules(at: now, calendar: calendar)
+            $0.followSchedule(of: id, at: now, calendar: calendar)
             $0.pausePeer(id, pause)
         }
     }
@@ -874,8 +880,8 @@ final class WireGuardDevices {
     @discardableResult
     func proxy(on: Bool, at now: Date = Date(), calendar: Calendar = .current) -> Bool {
         change {
-            // Already on, this is a resume, see `followSchedules`.
-            if on, $0.proxy?.on == true { $0.followSchedules(at: now, calendar: calendar) }
+            // Already on, this is a resume, see `followSchedule`.
+            if on, let proxy = $0.proxy, proxy.on { $0.followSchedule(of: proxy.id, at: now, calendar: calendar) }
             $0.turnProxy(on: on)
         }
     }

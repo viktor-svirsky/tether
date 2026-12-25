@@ -448,6 +448,22 @@ final class ScheduleTests: XCTestCase {
         XCTAssertNil(sent(ipad))
     }
 
+    func testPausingOneDeviceAsAnothersWindowEndsDoesntLetThatOneThrough() throws {
+        let ipad = try iPad()
+        let other = try XCTUnwrap(devices.connectReady())
+        XCTAssertTrue(session.setSchedule(ipad.id, night))
+        pass(to: at(22, 0))
+        XCTAssertTrue(session.setLimit(ipad.id, 1_000))
+        server.peerTraffic = [ipad.address: TrafficTotals(bytesUp: 0, bytesDown: 2_000)]
+        session.sampleTraffic()
+        now = tonightEnd // the window is over, nothing has been read since
+        let before = server.setups.count
+        session.pauseWireGuardDevice(other.id)
+        XCTAssertTrue(server.setups.dropFirst(before).allSatisfy { sent(ipad, in: $0) != nil }, "never let through")
+        pass(to: tonightEnd)
+        XCTAssertEqual(pause(of: ipad), .atLimit)
+    }
+
     func testAScheduleThatCantBeSavedChangesNothing() throws {
         let ipad = try iPad()
         now = at(23, 0)
