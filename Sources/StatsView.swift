@@ -106,7 +106,7 @@ struct StatsView: View {
     /// The request's body, as sent: selectable, and Copy in its menu.
     private func data(_ json: String) -> some View {
         Text(json)
-            .font(.footnote.monospaced())
+            .font(Copy.monospaces() ? .footnote.monospaced() : .footnote)
             .foregroundStyle(Theme.ink)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)

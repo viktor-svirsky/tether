@@ -82,7 +82,7 @@ struct DeviceView: View {
                         DeviceScreenTitle(name: current.name, live: status == .connected)
                         Text(status.title(now: model.clockNow))
                             .font(.body)
-                            .tracking(0.4)
+                            .tracking(Copy.letterSpacing(0.4))
                             .foregroundStyle(Theme.ink)
                             .deviceScreenChange(status.title(now: model.clockNow), reduceMotion: reduceMotion)
                             .accessibilityIdentifier("device.status")

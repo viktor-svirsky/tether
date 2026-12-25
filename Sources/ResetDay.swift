@@ -38,7 +38,7 @@ struct ResetDay: Hashable, Codable {
                               comment: "Not shown. This translation's language code, such as de, so that days read 1. rather than 1st.")
         let locale = Locale(identifier: language)
         // These write a day of the month with a counter or bare, not as a rank: "1日", not "第1".
-        if ["ja", "zh", "ko", "id", "vi"].contains(locale.language.languageCode?.identifier) {
+        if ["ja", "zh", "ko", "id", "vi", "bn"].contains(locale.language.languageCode?.identifier) {
             var january = Calendar(identifier: .gregorian)
             january.timeZone = .gmt
             let date = january.date(from: DateComponents(year: 2026, month: 1, day: day)) ?? .distantPast

@@ -420,7 +420,7 @@ struct SpeedHistoryGraph: View {
             .animation(moving ? .easeOut(duration: Self.ease) : nil, value: SpeedLine.peak(samples))
             // Without monoCaps' spacing at the accessibility sizes, so less has to shrink. Before
             // monoCaps: the innermost tracking wins.
-            .tracking(textSize.isAccessibilitySize ? 0 : 2)
+            .tracking(textSize.isAccessibilitySize ? 0 : Copy.letterSpacing(2))
             .monoCaps()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -599,8 +599,10 @@ struct StatusCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(status.title)
                     .font(.system(size: min(titleSize, 80), weight: .light))
-                    .tracking(-1)
+                    .tracking(Copy.letterSpacing(-1))
                     .foregroundStyle(Theme.ink)
+                    .lineLimit(Copy.titleLines(status.title))
+                    .minimumScaleFactor(0.4)
                     .fixedSize(horizontal: false, vertical: true)
                     .contentTransition(.opacity)
                     .accessibilityIdentifier("status.title")

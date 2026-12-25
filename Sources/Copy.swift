@@ -8,6 +8,23 @@ enum Copy {
     /// Where the translations are: the app's or the widgets' bundle, and in `swift test` the package's.
     /// Task-local so a test can put a made-up translation in its place.
     @TaskLocal static var bundle: Bundle = #bundle
+
+    /// The language the words on screen are in: the bundle's, not the region's.
+    static var language: String { bundle.preferredLocalizations.first ?? "en" }
+
+    /// `points` of space between letters, or none where it pulls joined letters apart (Arabic, Hindi,
+    /// Bengali) or spreads text that has no words (Chinese, Japanese, Korean).
+    static func letterSpacing(_ points: Double, language: String = Copy.language) -> Double {
+        ["ar", "hi", "bn", "zh", "ja", "ko"].contains(String(language.prefix { $0 != "-" })) ? 0 : points
+    }
+
+    /// Whether captions can be monospaced: not in Arabic, whose letters that font cuts apart.
+    static func monospaces(language: String = Copy.language) -> Bool { !language.hasPrefix("ar") }
+
+    /// The most lines a large title takes: one a word, so a long word shrinks instead of breaking.
+    static func titleLines(_ title: String) -> Int {
+        max(1, title.split(separator: " ").count)
+    }
     /// `body` with its words in English, for the log and what's copied for a bug report.
     static func inEnglish<T>(_ body: () throws -> T) rethrows -> T {
         try $bundle.withValue(english, operation: body)

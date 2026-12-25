@@ -139,7 +139,7 @@ private struct UsageDaysChart: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
-        .tracking(large ? 0 : 1)
+        .tracking(large ? 0 : Copy.letterSpacing(1))
         .monoCaps()
     }
 }

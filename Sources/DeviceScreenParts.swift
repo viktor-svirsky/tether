@@ -14,7 +14,7 @@ struct DeviceScreenTitle: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(name)
                 .font(.system(size: size, weight: .light))
-                .tracking(-1.2)
+                .tracking(Copy.letterSpacing(-1.2))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)

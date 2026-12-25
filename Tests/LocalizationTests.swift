@@ -166,11 +166,35 @@ final class LocalizationTests: XCTestCase {
 
     /// Where a day of the month takes a counter or nothing, it isn't numbered as a rank.
     func testTheResetDayIsWrittenAsADayWhereTheLanguageDoesntRankIt() throws {
-        for (language, first) in [("ja", "1日"), ("zh-Hans", "1日"), ("zh-Hant", "1日"), ("ko", "1일"), ("id", "1"), ("vi", "1")] {
+        for (language, first) in [("ja", "1日"), ("zh-Hans", "1日"), ("zh-Hant", "1日"), ("ko", "1일"), ("id", "1"), ("vi", "1"), ("bn", "1")] {
             try withTranslation(["ordinal.language": language]) {
                 XCTAssertEqual(ResetDay(1)!.label, first, language)
             }
         }
+    }
+
+    /// Space between letters pulls apart scripts that join them, and spreads ones without words.
+    func testLettersAreSpacedOnlyInScriptsThatAllowIt() {
+        for language in ["ar", "hi", "bn", "zh-Hans", "zh-Hant", "ja", "ko"] {
+            XCTAssertEqual(Copy.letterSpacing(2, language: language), 0, language)
+        }
+        for language in ["en", "de", "ru", "pt-BR", "vi"] {
+            XCTAssertEqual(Copy.letterSpacing(2, language: language), 2, language)
+        }
+    }
+
+    /// A monospaced font cuts Arabic's joined letters apart, whatever their spacing.
+    func testArabicCaptionsAreNotMonospaced() {
+        XCTAssertFalse(Copy.monospaces(language: "ar"))
+        XCTAssertTrue(Copy.monospaces(language: "en"))
+        XCTAssertTrue(Copy.monospaces(language: "ru"))
+    }
+
+    /// The Home title shrinks before it breaks inside a word.
+    func testATitleHasNoMoreLinesThanWords() {
+        XCTAssertEqual(Copy.titleLines("Compartiendo"), 1)
+        XCTAssertEqual(Copy.titleLines("Идет раздача"), 2)
+        XCTAssertEqual(Copy.titleLines("共享中"), 1)
     }
 
     /// The Stats screen writes its dates as the region does.

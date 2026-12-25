@@ -106,8 +106,8 @@ extension View {
     /// reach the text's accessibility label too. A text VoiceOver should read as written needs an
     /// element of its own with the words as its label, like Home's TETHER.
     func monoCaps() -> some View {
-        font(.system(.caption, design: .monospaced))
-            .tracking(2)
+        font(.system(.caption, design: Copy.monospaces() ? .monospaced : .default))
+            .tracking(Copy.letterSpacing(2))
             .textCase(.uppercase)
             .foregroundStyle(Theme.secondary)
     }

@@ -62,7 +62,7 @@ struct ProxyView: View {
                     let title = status.title(now: model.clockNow)
                     Text(title)
                         .font(.body)
-                        .tracking(0.4)
+                        .tracking(Copy.letterSpacing(0.4))
                         .foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .deviceScreenChange(title, numbers: true, reduceMotion: reduceMotion)

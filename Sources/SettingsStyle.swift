@@ -66,7 +66,7 @@ struct PaperTitle: View {
     var body: some View {
         Text(title)
             .font(.system(size: size, weight: .light))
-            .tracking(-1.2)
+            .tracking(Copy.letterSpacing(-1.2))
             .foregroundStyle(Theme.ink)
             // One word: at the largest text sizes it shrinks to fit, rather than break inside the word.
             .lineLimit(1)
