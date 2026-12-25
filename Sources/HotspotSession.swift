@@ -279,6 +279,32 @@ final class HotspotSession {
     private var neighbors = HotspotNeighbors()
     /// Goes up with each `forgetNeighbors`, so a round that was still knocking then is dropped.
     private var knockRun = 0
+    /// The round knocking now, cancelled with the list.
+    private var knocking: Task<[HotspotKnock], Never>?
+
+    // MARK: Wi-Fi mode, see WiFiMode.swift
+
+    /// What Tether shares on: `.off` while `running` is false.
+    private(set) var mode = SharingMode.off { willSet { willChange() } }
+    /// What "Share over this Wi-Fi" can be offered for now, for `approveWiFi`. Nil without a usable
+    /// network, with the hotspot on, and while one is approved.
+    private(set) var wifiOffer: WiFiOffer? { willSet { willChange() } }
+    /// Why the last approval ended by itself, until the next one or `dismissWiFiEnded`.
+    private(set) var wifiEnded: WiFiEnd? { willSet { willChange() } }
+    /// The longest the network goes unlooked at before an approval ends, two rounds of the watcher off
+    /// screen. The server's permission lasts as long, see `checkWiFi`.
+    static let wifiGap: Duration = .seconds(40)
+    /// The network the person said yes to. Never saved, so a relaunch has none.
+    private var wifiApproval: WiFiNetwork?
+    private var wifiPath: WiFiPath?
+    /// The network at the last look, with the hotspot off, and a number that goes up with each change
+    /// of it and of the path, so a confirmation is for what was seen when it was asked.
+    private var wifiSeen: WiFiNetwork?
+    private var wifiObservation = 0
+    private var wifiLooked: ContinuousClock.Instant
+    private let wifiNetworks: () -> [WiFiNetwork]
+    /// Counts the time asleep too.
+    private let clock: () -> ContinuousClock.Instant
 
     /// When the hotspot went away, or Tether was last on screen since. Nil while the hotspot is on.
     /// A launch starts long past, so only opening Tether or Start Tether (`wake`) gives it the 10
@@ -352,6 +378,7 @@ final class HotspotSession {
          hadIPv6: @escaping () -> Bool = { false }, cellular: @escaping @MainActor () -> String = { "" },
          radio: @escaping @MainActor () -> String? = { nil }, knocker: HotspotKnocker = NetworkKnocker(),
          internetVPN: @escaping () -> Interfaces.Reading = { Interfaces.Reading() }, vpnToward: @escaping (String) -> String? = { _ in nil }, onlyThroughVPN: @escaping () -> Bool = { false },
+         wifiNetworks: @escaping () -> [WiFiNetwork] = { [] }, clock: @escaping () -> ContinuousClock.Instant = { .now },
          log: @escaping @MainActor (String) -> Void = { _ in }) {
         self.devices = devices
         self.server = server
@@ -376,6 +403,9 @@ final class HotspotSession {
         self.internetVPN = internetVPN
         self.vpnToward = vpnToward
         self.onlyThroughVPN = onlyThroughVPN
+        self.wifiNetworks = wifiNetworks
+        self.clock = clock
+        wifiLooked = clock()
         monthlyUsage = usageDefaults.map { MonthlyUsage.load(from: $0, resetDay: resetDay()) } ?? MonthlyUsage(resetDay: resetDay())
         onIPv6OnlyCarrier = carrierIPv6Only()
         self.now = now
@@ -446,6 +476,7 @@ final class HotspotSession {
     /// it appears and stops it when it goes away or changes, so it never listens anywhere else.
     func syncWithHotspot() {
         defer { followHostName() }
+        checkWiFi() // before anything here can reconfigure a server on a Wi-Fi network
         checkSetup()
         if !server.running { followSchedules() } // before a start
         // Before a start, which lets in what `serverSetup` says. Off screen with the switch off nothing
@@ -456,7 +487,8 @@ final class HotspotSession {
         let ipv6Only = carrierIPv6Only()
         if ipv6Only != onIPv6OnlyCarrier { onIPv6OnlyCarrier = ipv6Only }
         let hotspot = hotspotAddress()
-        if running, hotspot != boundHost, !listenToo(on: hotspot) {
+        if hotspot != nil { endWiFi(.hotspot) }
+        if running, mode == .hotspot, hotspot != boundHost, !listenToo(on: hotspot) {
             let cellular = cellular()
             log("hotspot address gone or changed, stopping" + (cellular.isEmpty ? "" : " (\(cellular))"))
             stopSharing()
@@ -466,13 +498,16 @@ final class HotspotSession {
         if running, !server.running, let boundHost { startWireGuard(on: boundHost) }
         followLocalNetworks()
         // And a page that failed: the address may not have been ready for it yet.
-        if running, server.running, !page.running { page.start(hosts: boundHosts, port: ConfigPage.port) }
-        // Stopped while idle, it waits to be opened, hotspot or not.
-        keepAliveWhileSharing(hotspot: hotspot != nil && idleStopped == nil)
-        guard !running, idleStopped == nil, let hotspot else { return }
-        log("binding to \(hotspot)")
-        boundHost = hotspot
-        startWireGuard(on: hotspot)
+        if running, mode == .hotspot, server.running, !page.running { page.start(hosts: boundHosts, port: ConfigPage.port) }
+        // Stopped while idle, it waits to be opened, hotspot or not. An approved Wi-Fi network keeps
+        // the sound on as the hotspot does.
+        keepAliveWhileSharing(hotspot: (hotspot != nil || wifiApproval != nil) && idleStopped == nil)
+        guard !running, idleStopped == nil, let host = hotspot ?? wifiApproval?.address else { return }
+        log("binding to \(host)")
+        mode = wifiApproval.map(SharingMode.wifi) ?? .hotspot
+        boundHost = host
+        startWireGuard(on: host)
+        guard mode != .off else { return }
         // A restart (hotspot address change) never passes through running == false in the
         // sampler, so start the session's counters afresh here.
         sampler.reset()
@@ -524,6 +559,138 @@ final class HotspotSession {
         startProblem = nil // the next hotspot gets a new try
         showProblem()
         followHostName() // now, not next round: after an idle stop iOS may suspend Tether first
+        mode = .off // last: what's counted above must still see a Wi-Fi network's setup, with no proxy
+    }
+
+    // MARK: Sharing on a Wi-Fi network
+
+    private var onWiFi: Bool { if case .wifi = mode { true } else { false } }
+
+    /// The Wi-Fi network as the path monitor sees it, nil without one, see `Model`. Any change ends
+    /// an approval, for good.
+    func wifiPathChanged(_ path: WiFiPath?) {
+        guard path != wifiPath else { return }
+        wifiPath = path
+        wifiObservation += 1
+        endWiFi(.networkChanged)
+        checkWiFi()
+    }
+
+    /// "Share over this Wi-Fi", confirmed for `offer`. Refused, false, when what was offered isn't
+    /// what's there now.
+    @discardableResult
+    func approveWiFi(_ offer: WiFiOffer) -> Bool {
+        checkWiFi()
+        guard offer == wifiOffer else { return false }
+        wifiApproval = offer.network
+        wifiOffer = nil
+        wifiEnded = nil
+        log("sharing on the Wi-Fi network turned on")
+        forgetAddWindow()
+        wake(byYou: true)
+        return true
+    }
+
+    /// Stop in Tether while sharing on a Wi-Fi network: there's no hotspot to turn off instead.
+    func stopWiFi() {
+        guard wifiApproval != nil else { return }
+        wifiApproval = nil
+        wifiEnded = nil
+        log("sharing on the Wi-Fi network stopped in Tether")
+        if running {
+            stopSharing()
+            tell(.stopped(.byYou))
+        }
+        forgetAddWindow()
+        syncWithHotspot()
+    }
+
+    func dismissWiFiEnded() {
+        if wifiEnded != nil { wifiEnded = nil }
+    }
+
+    /// A Stop from a widget, Control Center or Shortcuts works with Tether on screen too, see `stopNow`.
+    var stopsOnScreen: Bool { wifiApproval != nil }
+
+    /// The chosen DNS server is on the Wi-Fi network, approved or offered, so the default is used
+    /// there instead, see `serverDNS`.
+    var wifiSkipsDNS: Bool { (wifiApproval ?? wifiOffer?.network).map { Self.isOn($0, dns()) } ?? false }
+
+    /// Looks at the Wi-Fi network again: ends an approval that no longer holds, gives the server's
+    /// permission more time, and says what can be offered. Each round and sample, and before anything
+    /// that can reconfigure the server, so a server on a network left while Tether was suspended is
+    /// never told anything.
+    private func checkWiFi() {
+        let now = clock()
+        // Unwatched for this long, it can be another network that gives the iPhone the same address.
+        let unwatched = now - wifiLooked > Self.wifiGap
+        wifiLooked = now
+        if unwatched {
+            wifiObservation += 1
+            endWiFi(.interrupted)
+        }
+        let network = wifiPath.flatMap { Interfaces.wifi(at: $0.index, in: wifiNetworks()) }
+        let hotspot = network == nil && wifiApproval == nil ? nil : hotspotAddress()
+        if hotspot != nil {
+            endWiFi(.hotspot)
+        } else if let wifiApproval, network != wifiApproval {
+            endWiFi(.networkChanged)
+        } else if wifiApproval != nil, onWiFi, server.running {
+            do {
+                try server.renewWiFi(for: Self.wifiGap)
+            } catch {
+                log("Wi-Fi: \(error)")
+                endWiFi(.interrupted)
+            }
+        }
+        let seen = hotspot == nil ? network : nil
+        if seen != wifiSeen {
+            wifiSeen = seen
+            wifiObservation += 1
+        }
+        let offer = wifiApproval == nil ? seen.map { WiFiOffer(network: $0, observation: wifiObservation) } : nil
+        if offer != wifiOffer { wifiOffer = offer }
+    }
+
+    /// The approval goes by itself: only `approveWiFi` makes another one.
+    private func endWiFi(_ why: WiFiEnd) {
+        guard wifiApproval != nil else { return }
+        wifiApproval = nil // first: stopping comes back here, see `applyPeers`
+        wifiEnded = why
+        log("sharing on the Wi-Fi network ended: \(why)")
+        if onWiFi, running {
+            stopSharing()
+            tell(.hotspotLost)
+        } else if onWiFi {
+            mode = .off
+        }
+        forgetAddWindow()
+    }
+
+    /// A code made in one mode never works in the next, nor does a replacement carry over: an open
+    /// sheet gets a new code, a closed window stays closed. Devices already added keep theirs.
+    private func forgetAddWindow() {
+        replacing = nil
+        codeGiven = nil
+        readyLetIn = false
+        pageHandler.forget()
+        addWindow.forget()
+        followAddWindow()
+    }
+
+    /// The DNS choice as the server gets it: on a Wi-Fi network, the default when the chosen one is
+    /// on it. Go refuses a server there by any route too.
+    private var serverDNS: DNSChoice.Upstream {
+        let chosen = dns()
+        if case let .wifi(network) = mode, Self.isOn(network, chosen) { return DNSChoice.defaultUpstream }
+        return chosen
+    }
+
+    private static func isOn(_ network: WiFiNetwork, _ dns: DNSChoice.Upstream) -> Bool {
+        switch dns {
+        case .servers(let servers): servers.contains(where: network.contains)
+        case .doh(let url): url.host().map(network.contains) ?? false
+        }
     }
 
     /// Stops sharing once no device has been connected in the background for the set time, see
@@ -535,8 +702,8 @@ final class HotspotSession {
         // A device on the proxy is using Tether too, but not one a paused proxy answers with 403. Only
         // data through it since the last check counts, not a connection open now: a Mac can hold a
         // tunnel open for push with nothing through it for hours (#286).
-        // Nor one the proxy refuses for want of a VPN.
-        let proxyMoved = proxy?.paused == nil && !blockedWithoutVPN && (idleProxyTraffic.map { $0 != proxyStats.traffic } ?? false)
+        // Nor one the proxy refuses for want of a VPN. On a Wi-Fi network there's no proxy.
+        let proxyMoved = !onWiFi && proxy?.paused == nil && !blockedWithoutVPN && (idleProxyTraffic.map { $0 != proxyStats.traffic } ?? false)
         idleProxyTraffic = proxyStats.traffic
         // A device paused for a set time with its tunnel up comes back when the time is up (#312), so it
         // counts as a connected one, and so does the proxy, on and paused for a set time: a paused proxy
@@ -544,7 +711,7 @@ final class HotspotSession {
         // a pause past its end that couldn't be saved as ended, which would hold sharing on for ever.
         let pending = { (pause: WireGuardSetup.Pause?) in pause?.until.map { $0 > now } ?? false }
         let waiting = devices.setup.peers.contains { pending($0.paused) && tunnelsUp.contains($0.address) }
-            || devices.setup.proxy.map { $0.on && pending($0.paused) } ?? false
+            || !onWiFi && devices.setup.proxy.map { $0.on && pending($0.paused) } ?? false
         let connected = !connectedNow.isEmpty || proxyMoved || waiting
         guard idleStop.check(sharing: sharing, connected: connected, onScreen: !inBackground, after: after, now: now) else {
             return
@@ -642,15 +809,20 @@ final class HotspotSession {
 
     /// If WireGuard can't start, the problem shows on the main screen. The watcher tries again on
     /// its next round.
-    private func startWireGuard(on hotspot: String) {
+    private func startWireGuard(on host: String) {
         guard devices.loaded else { return } // the setup's problem shows already
-        let hosts = Self.hosts(for: hotspot)
+        checkWiFi()
+        guard mode != .off else { return } // the Wi-Fi approval ended just now
+        var wifi: WiFiPermission?
+        if case let .wifi(network) = mode { wifi = WiFiPermission(network: network, lasts: Self.wifiGap) }
+        let hosts = Self.hosts(for: host)
         do {
-            try server.start(hosts: hosts, setup: serverSetup, dns: dns(), blockLocal: applyBlockLocal(), port: WireGuardSetup.port, wifi: nil)
+            try server.start(hosts: hosts, setup: serverSetup, dns: serverDNS, blockLocal: applyBlockLocal(), port: WireGuardSetup.port, wifi: wifi)
             serverRuns += 1
             carrierAsked = false // a new server has measured nothing
             carrierKnew = [:] // and numbers its series from 1 again
-            page.start(hosts: hosts, port: ConfigPage.port)
+            // No page on a Wi-Fi network, nor what the card said of the carrier on the hotspot.
+            if wifi == nil { page.start(hosts: hosts, port: ConfigPage.port) } else { carrierNoAddress = nil }
             startProblem = nil
             showProblem()
             log("WireGuard on \(hosts.joined(separator: " and ")) port \(WireGuardSetup.port), \(wireGuardPeers.count) devices")
@@ -746,6 +918,7 @@ final class HotspotSession {
     /// `replacing`, it gives that device a new config (M1): the device that claims the code takes its
     /// place, with its id, name, limit and pause, so its data count stays.
     func openAddWindow(replacing: WireGuardSetup.Peer.ID? = nil) {
+        checkWiFi() // an approval that ends now mustn't take `replacing` with it
         self.replacing = replacing
         // A download from just before is another device's config (#370): the page mustn't hand it out as a
         // repeat for this one. Downloads after this one are still repeated, see ConfigPageHandler.
@@ -785,6 +958,7 @@ final class HotspotSession {
     /// saved there's none until the watcher saves one, never the old one. Checked on every watcher
     /// round, sample and page request, and when the sheet comes or goes.
     private func followAddWindow() {
+        checkWiFi()
         let open = addWindowOpen
         // A setup that isn't read yet would bring back the saved code, so the new one waits for it.
         guard open != readyLetIn, !open || devices.loaded else { return }
@@ -809,6 +983,7 @@ final class HotspotSession {
         var setup = devices.setup
         if !readyLetIn { setup.ready = nil }
         setup.holdSchedules(at: now(), calendar: calendar)
+        if onWiFi { setup.proxy = nil } // WireGuard is the only way in there
         // A paused device's new config is paused before it's claimed too. The claim copies the pause
         // into the saved setup, see `WireGuardSetup.claimReady`.
         if let replacing, setup.ready?.paused == nil, let pause = setup.pause(of: replacing) { setup.ready?.paused = pause }
@@ -829,6 +1004,7 @@ final class HotspotSession {
     /// Reads whether the internet goes out through a VPN, and with Only share through a VPN on, lets
     /// the devices through or not by it. Each watcher round, and when iOS says the network changed.
     func checkVPN() {
+        checkWiFi()
         vpnRead = true
         let reading = internetVPN()
         let vpn = reading.vpn
@@ -868,7 +1044,7 @@ final class HotspotSession {
     private func endConnectionsFromBeforeTheVPN() {
         log("only through a VPN: ending what was open before, so it opens again through the VPN")
         do {
-            try server.setPeers(Self.pausingAll(serverSetup), dns: dns(), blockLocal: applyBlockLocal())
+            try server.setPeers(Self.pausingAll(serverSetup), dns: serverDNS, blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error)")
         }
@@ -952,10 +1128,11 @@ final class HotspotSession {
     /// stopped with the hotspot on until Tether is opened or started again (`wake`). The sound stops,
     /// so iOS suspends Tether. Says whether it was sharing. Not while Tether is on screen, where
     /// nothing stops it but the hotspot, like the idle stop: opening it is what starts it again.
+    /// Except on a Wi-Fi network, which has no hotspot to turn off.
     @discardableResult
     func stopNow() -> Bool {
-        if sceneActive { ignoreStop() }
-        guard !sceneActive, idleStopped == nil else { return false }
+        if sceneActive, !stopsOnScreen { ignoreStop() }
+        guard !sceneActive || stopsOnScreen, idleStopped == nil else { return false }
         let was = running
         log("stopped by you (widget, Control Center or Shortcuts), until Tether is opened or started")
         stop(IdleStopped(at: now(), after: idleStopAfter(), byYou: true))
@@ -993,7 +1170,11 @@ final class HotspotSession {
             noteDefaults.map(last.save)
         }
         if stopIgnored { stopIgnored = false } // this Stop did something
+        let wasWiFi = wifiApproval != nil
+        wifiApproval = nil // a stop ends the approval: opening Tether doesn't bring it back
+        wifiEnded = nil
         if running { stopSharing() }
+        if wasWiFi { forgetAddWindow() }
         // Nobody is connected to a stopped server, and no later round may get to say so: iOS suspends
         // Tether once the sound stops, and the widgets are told right after this.
         watchedConnected = []
@@ -1102,7 +1283,7 @@ final class HotspotSession {
         watchedConnected = []
         if !wireGuardConnected.isEmpty { wireGuardConnected = [] }
         // Stopped, the server keeps what it carried only for the addresses it's given: none.
-        try? server.setPeers(WireGuardSetup(serverPrivateKey: Data(), peers: []), dns: dns(), blockLocal: applyBlockLocal())
+        try? server.setPeers(WireGuardSetup(serverPrivateKey: Data(), peers: []), dns: serverDNS, blockLocal: applyBlockLocal())
         for peer in devices.setup.peers { monthlyUsage.newCounters(peer.id) }
         finishRestore(pending)
         checkVPN() // before the start, so Only share through a VPN keeps everyone out without one
@@ -1402,7 +1583,7 @@ final class HotspotSession {
 
     /// Devices reach the iPhone over IPv6: the carrier gives it IPv6 only, or Tether listens on its
     /// IPv6 address.
-    private var ipv6Hotspot: Bool { onIPv6OnlyCarrier || (running && boundHost?.contains(":") == true) }
+    private var ipv6Hotspot: Bool { !onWiFi && (onIPv6OnlyCarrier || (running && boundHost?.contains(":") == true)) }
 
     /// Configs name the iPhone: on an IPv6 hotspot, while mDNS can answer the name. Not without mDNS,
     /// before the Local Network screen (nothing is answered yet), or while the name fails (taken by
@@ -1432,7 +1613,8 @@ final class HotspotSession {
     /// IPv4 there can't look it up. None with the hotspot off on a carrier that gives the iPhone IPv6
     /// only, though the file for a computer can be shared then.
     var pageHosts: [String] {
-        running ? boundHosts : addressHost.map { [$0] } ?? []
+        if onWiFi { return [] }
+        return running ? boundHosts : addressHost.map { [$0] } ?? []
     }
 
     /// The addresses of `pageHosts` whose listener is taking connections: where the PAC can be fetched.
@@ -1491,7 +1673,8 @@ final class HotspotSession {
     func newConfig(_ peer: WireGuardSetup.Peer) -> NewConfig? {
         guard running, let host = peer.host, !connectedNow.contains(peer.address) else { return nil }
         if HostName.isName(host) {
-            guard host == name else { return .oldAddress }
+            // The name leads to an IPv6 address, and a Wi-Fi network is shared on IPv4.
+            guard host == name, !onWiFi else { return .oldAddress }
             guard listeningIPv6 != nil else { return onIPv6OnlyCarrier ? nil : .nameNotAnswered }
             return hostName.map { $0.failure == nil } == true ? nil : .nameNotAnswered
         }
@@ -1522,7 +1705,8 @@ final class HotspotSession {
     /// device connects over IPv4, which saves 172.20.10.1 anyway, and showing this code must not mark
     /// the other one mixed.
     func androidConfig(for ready: WireGuardSetup.Ready) -> String {
-        devices.setup.clientConfig(for: ready, host: Hotspot.host)
+        if case let .wifi(network) = mode { return devices.setup.clientConfig(for: ready, host: network.address) }
+        return devices.setup.clientConfig(for: ready, host: Hotspot.host)
     }
 
     /// A config that names the iPhone carries the IPv6 address Tether listens on too, as a comment, for
@@ -1552,6 +1736,8 @@ final class HotspotSession {
     /// that never connects shows as Not connected, and can be removed like any other.
     func pageResponse(_ request: ConfigPage.Request, from client: String, language: String = "en") -> ConfigPage.Response {
         followAddWindow() // by the clock, not only at the watcher's last round
+        // No page on a Wi-Fi network: a connection accepted on the hotspot can outlive it.
+        guard !onWiFi else { return ConfigPage.notFound }
         let ready = wireGuardReady
         let now = self.now()
         let host = host(reachedFrom: client)
@@ -1641,11 +1827,12 @@ final class HotspotSession {
     }
 
     private func applyPeers() {
+        checkWiFi()
         publishSetup()
         let setup = serverSetup
         sentSetup = setup
         do {
-            try server.setPeers(setup, dns: dns(), blockLocal: applyBlockLocal())
+            try server.setPeers(setup, dns: serverDNS, blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error), restarting")
             // Never left running with the list from before: it may let in what this one keeps out.
@@ -1667,8 +1854,11 @@ final class HotspotSession {
         if CarrierQuality.target(for: dns()) != carrierTarget { carrierHidden() }
     }
 
+    /// Always on a Wi-Fi network: the devices there aren't the iPhone's own, see `LocalNetworks`.
+    private var blocksLocal: Bool { onWiFi || blockLocal() }
+
     private func applyBlockLocal() -> Bool {
-        let blocked = blockLocal()
+        let blocked = blocksLocal
         blockedLocal = blocked
         return blocked
     }
@@ -1676,7 +1866,7 @@ final class HotspotSession {
     /// The choice can also change with no one in Settings: it counts as blocked until the Keychain can
     /// be read, see `KeptChoices`.
     private func followLocalNetworks() {
-        if server.running, let blockedLocal, blockLocal() != blockedLocal { localNetworksChanged() }
+        if server.running, let blockedLocal, blocksLocal != blockedLocal { localNetworksChanged() }
     }
 
     /// Settings > local networks changed. Blocking them closes what the devices have open there (#230).
@@ -1830,11 +2020,15 @@ final class HotspotSession {
     /// Tether leaving the screen overtook is dropped, even if it's back on screen by then, and so is
     /// one a newer round overtook: coming on screen at launch starts the loop a second time.
     func knockNeighbors() async {
-        guard sharing, sceneActive, localNetworkIntroduced() else { return forgetNeighbors() }
+        guard sharing, !onWiFi, sceneActive, localNetworkIntroduced() else { return forgetNeighbors() }
         knockRun += 1
         let run = knockRun
-        let knocks = await knocker.knock(HotspotNeighbors.addresses, ports: HotspotNeighbors.ports,
-                                         timeout: HotspotNeighbors.timeout)
+        knocking?.cancel()
+        let round = Task { [knocker] in
+            await knocker.knock(HotspotNeighbors.addresses, ports: HotspotNeighbors.ports, timeout: HotspotNeighbors.timeout)
+        }
+        knocking = round
+        let knocks = await withTaskCancellationHandler { await round.value } onCancel: { round.cancel() }
         guard run == knockRun else { return }
         neighborsAnswered(knocks)
     }
@@ -1842,7 +2036,7 @@ final class HotspotSession {
     /// Adds a round of knocks and publishes who isn't using Tether, only when that changed: every
     /// round would redraw the screen otherwise (#166). The demos call it with their own knocks.
     func neighborsAnswered(_ knocks: [HotspotKnock]) {
-        guard sharing, sceneActive else { return forgetNeighbors() }
+        guard sharing, !onWiFi, sceneActive else { return forgetNeighbors() }
         let now = self.now()
         neighbors.record(knocks, at: now)
         // Go names the proxy's devices without a time, the ones it served in the last 2 minutes
@@ -1858,6 +2052,7 @@ final class HotspotSession {
     /// Sharing stopped or Tether left the screen: the list goes, and the next round starts from nothing.
     private func forgetNeighbors() {
         knockRun += 1
+        knocking?.cancel()
         neighbors = HotspotNeighbors()
         if !notUsingTether.isEmpty { notUsingTether = [] }
     }
@@ -1933,7 +2128,7 @@ final class HotspotSession {
 
     /// The carrier's card shows on Home: on screen and in front, where the status card says Sharing.
     private var carrierShown: Bool {
-        sceneActive && homeInFront
+        sceneActive && homeInFront && !onWiFi
             && HomeStatus(localNetworkDenied: localNetworkDenied(), problem: wireGuardProblem, sharing: sharing,
                           blockedWithoutVPN: blockedWithoutVPN, onlyFamily: vpnOnlyFamily) == .sharing
     }

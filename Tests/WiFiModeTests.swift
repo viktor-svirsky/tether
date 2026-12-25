@@ -1,0 +1,565 @@
+import XCTest
+@testable import TetherCore
+
+/// `HotspotSession` sharing on a Wi-Fi network: the offer, the approval and every way it ends, and
+/// what that mode leaves out. Fake server, page, sound, networks and clocks, see `HotspotSessionTests`.
+@MainActor
+final class WiFiModeTests: XCTestCase {
+    private let hotspot = "172.20.10.1"
+    private let carrier6 = "2600:1009:b1b2:c3d4::1"
+
+    private var server: FakeServer!
+    private var sound: FakeSound!
+    private var page: FakePage!
+    private var devices: WireGuardDevices!
+    private var session: HotspotSession!
+    private var knocker: FakeKnocker!
+    private var names: FakeHostName?
+    private var address: String?
+    private var networks: [WiFiNetwork] = []
+    private var ipv6Only = false
+    private var idleAfter = IdleStop.After.never
+    private var batteryLevel = LowBatteryStop.Level.never
+    private var battery = LowBatteryStop.Battery.unknown
+    private var dns = DNSChoice.Upstream.servers(["1.1.1.1", "1.0.0.1"])
+    private var blockLocal = false
+    private var vpn: String?
+    private var onlyThroughVPN = false
+    private var now = Date(timeIntervalSince1970: 1_800_000_000)
+    private var instant = ContinuousClock.now
+
+    private let network = WiFiNetwork(name: "en0", index: 14, address: "192.168.8.2", prefixLength: 24)
+    private let path = WiFiPath(name: "en0", index: 14, gateways: ["192.168.8.1"])
+
+    private func makeSession(sceneActive: Bool = true, saved: WireGuardSetup? = nil) {
+        server = FakeServer()
+        sound = FakeSound()
+        page = FakePage()
+        let secrets = FlakySecrets()
+        secrets.data = saved.flatMap { try? JSONEncoder().encode($0) }
+        devices = WireGuardDevices(secrets: secrets)
+        knocker = FakeKnocker()
+        session = HotspotSession(devices: devices, server: server, keepAlive: sound, page: page,
+                                 sceneActive: sceneActive, hotspotAddress: { [unowned self] in address },
+                                 carrierIPv6Only: { [unowned self] in ipv6Only }, idleStopAfter: { [unowned self] in idleAfter },
+                                 lowBatteryStop: { [unowned self] in batteryLevel }, battery: { [unowned self] _ in battery },
+                                 dns: { [unowned self] in dns }, blockLocal: { [unowned self] in blockLocal },
+                                 now: { [unowned self] in now }, hostName: names, hadIPv6: { true }, knocker: knocker,
+                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn) }, onlyThroughVPN: { [unowned self] in onlyThroughVPN },
+                                 wifiNetworks: { [unowned self] in networks }, clock: { [unowned self] in instant })
+    }
+
+    /// Time passes on both clocks, with no watcher round in it.
+    private func pass(_ seconds: Int) {
+        now += TimeInterval(seconds)
+        instant += .seconds(seconds)
+    }
+
+    /// The iPhone joins the Wi-Fi network.
+    private func join(_ network: WiFiNetwork? = nil, _ path: WiFiPath? = nil) {
+        networks = [network ?? self.network]
+        session.wifiPathChanged(path ?? self.path)
+    }
+
+    private func leave() {
+        networks = []
+        session.wifiPathChanged(nil)
+    }
+
+    /// Joined, asked and confirmed.
+    @discardableResult
+    private func share(file: StaticString = #filePath, line: UInt = #line) throws -> WiFiOffer {
+        join()
+        let offer = try XCTUnwrap(session.wifiOffer, file: file, line: line)
+        XCTAssertTrue(session.approveWiFi(offer), file: file, line: line)
+        return offer
+    }
+
+    private func assertEnded(_ why: WiFiEnd?, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(session.mode, .off, file: file, line: line)
+        XCTAssertFalse(session.running, file: file, line: line)
+        XCTAssertFalse(server.running, file: file, line: line)
+        XCTAssertEqual(session.wifiEnded, why, file: file, line: line)
+    }
+
+    private var endpoint: String? {
+        session.wireGuardReady.flatMap { session.wireGuardConfig(for: $0) }?
+            .split(separator: "\n").first { $0.hasPrefix("Endpoint") }.map(String.init)
+    }
+
+    private func request(_ path: String) -> ConfigPage.Request {
+        ConfigPage.Request(Data("GET \(path) HTTP/1.1\r\nHost: 192.168.8.2\r\n\r\n".utf8), hosts: ["192.168.8.2"])
+    }
+
+    // MARK: Offer and approval
+
+    func testJoiningAWiFiNetworkOffersItAndSharesNothing() {
+        makeSession()
+        XCTAssertNil(session.wifiOffer)
+        join()
+        session.watch()
+        session.wake(byYou: true)
+        XCTAssertEqual(session.wifiOffer?.network, network)
+        XCTAssertEqual(session.mode, .off)
+        XCTAssertEqual(server.starts, [])
+    }
+
+    func testNoOfferWithoutAUsableNetworkOrWithTheHotspotOn() {
+        makeSession()
+        session.wifiPathChanged(path) // no address yet
+        XCTAssertNil(session.wifiOffer)
+        networks = [WiFiNetwork(name: "en0", index: 14, address: "169.254.1.2", prefixLength: 16)]
+        session.watch()
+        XCTAssertNil(session.wifiOffer)
+        networks = [network] // the address arrives, with no word from the monitor
+        session.watch()
+        XCTAssertEqual(session.wifiOffer?.network, network)
+        address = hotspot
+        session.watch()
+        XCTAssertNil(session.wifiOffer)
+    }
+
+    func testApprovingSharesOnTheNetworksAddressByAPermission() throws {
+        makeSession()
+        try share()
+        XCTAssertEqual(session.mode, .wifi(network))
+        XCTAssertTrue(session.sharing)
+        XCTAssertNil(session.wifiOffer)
+        XCTAssertEqual(server.starts, ["192.168.8.2"])
+        XCTAssertEqual(server.lastWiFi, WiFiPermission(network: network, lasts: HotspotSession.wifiGap))
+        XCTAssertTrue(sound.playing)
+        XCTAssertEqual(endpoint, "Endpoint = 192.168.8.2:51820")
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        XCTAssertTrue(session.androidConfig(for: ready).contains("Endpoint = 192.168.8.2:51820"))
+    }
+
+    func testEachRoundRenewsThePermission() throws {
+        makeSession()
+        try share()
+        let before = server.renewals
+        pass(15)
+        session.watch()
+        XCTAssertGreaterThan(server.renewals, before)
+    }
+
+    func testAConfirmationMadeForSomethingElseNowIsRefused() throws {
+        makeSession()
+        func refused(_ change: () -> Void, _ why: String) throws {
+            address = nil
+            leave()
+            join()
+            let offer = try XCTUnwrap(session.wifiOffer, why)
+            change()
+            XCTAssertFalse(session.approveWiFi(offer), why)
+            XCTAssertEqual(server.starts, [], why)
+        }
+        try refused({ leave() }, "the network went")
+        try refused({ leave(); join() }, "it went and came back")
+        try refused({ join(nil, WiFiPath(name: "en0", index: 14, gateways: ["192.168.8.254"])) }, "another network")
+        try refused({ networks = [WiFiNetwork(name: "en0", index: 14, address: "192.168.8.3", prefixLength: 24)] }, "another address")
+        try refused({ networks = [WiFiNetwork(name: "en0", index: 14, address: "192.168.8.2", prefixLength: 16)] }, "another mask")
+        try refused({ pass(60) }, "a long time unwatched")
+        try refused({ address = hotspot }, "the hotspot came on")
+    }
+
+    // MARK: How an approval ends
+
+    func testLosingTheNetworkEndsTheApprovalForGood() throws {
+        makeSession()
+        try share()
+        leave()
+        assertEnded(.networkChanged)
+        join() // the same one again
+        session.watch()
+        session.wake(byYou: true)
+        assertEnded(.networkChanged)
+        XCTAssertEqual(session.wifiOffer?.network, network)
+        XCTAssertEqual(server.starts.count, 1)
+    }
+
+    func testAnyChangeOfTheNetworkEndsTheApproval() throws {
+        let changes: [(String, () -> Void)] = [
+            ("gateway", { [unowned self] in join(nil, WiFiPath(name: "en0", index: 14, gateways: ["192.168.8.254"])) }),
+            ("address", { [unowned self] in networks = [WiFiNetwork(name: "en0", index: 14, address: "192.168.8.3", prefixLength: 24)]; session.watch() }),
+            ("mask", { [unowned self] in networks = [WiFiNetwork(name: "en0", index: 14, address: "192.168.8.2", prefixLength: 16)]; session.watch() }),
+            ("no address", { [unowned self] in networks = []; session.watch() }),
+        ]
+        for (what, change) in changes {
+            makeSession()
+            try share()
+            change()
+            XCTAssertEqual(session.wifiEnded, .networkChanged, what)
+            XCTAssertFalse(server.running, what)
+            XCTAssertEqual(server.starts.count, 1, what)
+            leave()
+        }
+    }
+
+    func testTheSameReportAgainKeepsTheApproval() throws {
+        makeSession()
+        try share()
+        session.wifiPathChanged(path)
+        XCTAssertTrue(session.sharing)
+    }
+
+    func testAShortGapInTheWatcherKeepsTheApproval() throws {
+        makeSession(sceneActive: false)
+        try share()
+        pass(36) // two background rounds, late
+        session.watch()
+        XCTAssertTrue(session.sharing)
+    }
+
+    /// The same address after a suspension says nothing: it can be another network. Whatever comes
+    /// first after it ends the approval, before the server is told anything.
+    func testALongGapEndsTheApprovalBeforeAnythingTouchesTheServer() throws {
+        let firsts: [(String, (HotspotSession) -> Void)] = [
+            ("round", { $0.watch() }),
+            ("sample", { $0.sampleTraffic() }),
+            ("network change", { $0.checkVPN() }),
+            ("opened", { $0.cameOnScreen() }),
+            ("Add a device", { $0.openAddWindow() }),
+            ("DNS", { $0.dnsChanged() }),
+        ]
+        for (what, first) in firsts {
+            vpn = "utun4"
+            onlyThroughVPN = true
+            makeSession()
+            try share()
+            vpn = nil // checkVPN has something to reconfigure
+            let setups = server.setups.count
+            pass(41)
+            first(session)
+            XCTAssertEqual(session.wifiEnded, .interrupted, what)
+            XCTAssertFalse(server.running, what)
+            XCTAssertEqual(server.starts.count, 1, what)
+            XCTAssertEqual(server.setups.count, setups, what)
+            leave()
+        }
+    }
+
+    func testAPermissionThatRanOutEndsTheApproval() throws {
+        makeSession()
+        try share()
+        server.renewError = FakeServer.Failure()
+        session.watch()
+        assertEnded(.interrupted)
+    }
+
+    func testAStartThatFailedIsTriedAgainWithAPermission() throws {
+        makeSession()
+        join()
+        server.startError = FakeServer.Failure()
+        XCTAssertTrue(session.approveWiFi(try XCTUnwrap(session.wifiOffer)))
+        XCTAssertEqual(session.mode, .wifi(network))
+        XCTAssertFalse(session.sharing)
+        XCTAssertNotNil(session.wireGuardProblem)
+        server.startError = nil
+        pass(15)
+        session.watch()
+        XCTAssertTrue(session.sharing)
+        XCTAssertEqual(server.starts, ["192.168.8.2", "192.168.8.2"])
+        XCTAssertNotNil(server.lastWiFi)
+        XCTAssertEqual(page.starts, [])
+    }
+
+    func testTheHotspotAppearingStopsAndStartsOnIt() throws {
+        makeSession()
+        try share()
+        address = hotspot
+        session.watch()
+        XCTAssertEqual(session.mode, .hotspot)
+        XCTAssertEqual(session.wifiEnded, .hotspot)
+        XCTAssertEqual(server.stops, 1)
+        XCTAssertEqual(server.starts, ["192.168.8.2", hotspot])
+        XCTAssertNil(server.lastWiFi)
+        XCTAssertEqual(server.listens, [])
+        XCTAssertEqual(page.starts, ["\(hotspot):80"])
+        XCTAssertEqual(endpoint, "Endpoint = 172.20.10.1:51820")
+    }
+
+    /// Also when the hotspot's first start fails, and when it comes on IPv6: never `listenToo`.
+    func testTheIPv6HotspotAppearingStopsAndStartsOnItThroughAFailedStart() throws {
+        ipv6Only = true
+        makeSession()
+        try share()
+        address = carrier6
+        server.startError = FakeServer.Failure()
+        session.watch()
+        XCTAssertEqual(session.mode, .hotspot)
+        XCTAssertFalse(session.sharing)
+        XCTAssertEqual(page.starts, [])
+        server.startError = nil
+        session.watch()
+        XCTAssertTrue(session.sharing)
+        XCTAssertEqual(server.starts, ["192.168.8.2", "\(hotspot),\(carrier6)", "\(hotspot),\(carrier6)"])
+        XCTAssertNil(server.lastWiFi)
+        XCTAssertEqual(server.listens, [])
+    }
+
+    /// A Wi-Fi network can give the iPhone the hotspot's own address: still a full stop and start.
+    func testAModeChangeWithTheSameAddressStartsAnew() throws {
+        makeSession()
+        address = hotspot
+        session.watch()
+        XCTAssertEqual(session.mode, .hotspot)
+        address = nil // gone, before a round says so
+        join(WiFiNetwork(name: "en0", index: 14, address: hotspot, prefixLength: 28))
+        XCTAssertTrue(session.approveWiFi(try XCTUnwrap(session.wifiOffer)))
+        XCTAssertEqual(server.stops, 1)
+        XCTAssertEqual(server.starts, [hotspot, hotspot])
+        XCTAssertNotNil(server.lastWiFi)
+        XCTAssertFalse(page.running)
+    }
+
+    func testTheStopButtonEndsTheApproval() throws {
+        makeSession()
+        try share()
+        session.stopWiFi()
+        assertEnded(nil)
+        XCTAssertNil(session.idleStopped, "the hotspot still starts by itself")
+        session.watch()
+        XCTAssertEqual(server.starts.count, 1)
+        XCTAssertEqual(session.wifiOffer?.network, network)
+    }
+
+    /// A widget, Control Center or Shortcuts: on the hotspot nothing on screen stops it but the
+    /// hotspot, and here there's nothing to turn off.
+    func testAStopFromOutsideStopsOnScreenToo() throws {
+        makeSession()
+        try share()
+        XCTAssertTrue(session.stopNow())
+        XCTAssertEqual(session.mode, .off)
+        XCTAssertFalse(server.running)
+        XCTAssertFalse(sound.playing)
+        XCTAssertFalse(session.stopIgnored)
+        XCTAssertEqual(session.idleStopped?.byYou, true)
+        session.watch()
+        session.wake(byYou: true)
+        XCTAssertEqual(server.starts.count, 1, "starting again doesn't approve")
+    }
+
+    func testTheIdleStopEndsTheApprovalAndASavedProxyDoesNotHoldItOff() throws {
+        idleAfter = .tenMinutes
+        var saved = WireGuardSetup.new()
+        saved.proxy = WireGuardSetup.Proxy(on: true, paused: .until(now + 3600))
+        makeSession(sceneActive: false, saved: saved)
+        try share()
+        session.watch()
+        for _ in 0..<40 where session.idleStopped == nil {
+            pass(15)
+            session.watch()
+        }
+        XCTAssertNotNil(session.idleStopped)
+        XCTAssertEqual(session.mode, .off)
+        XCTAssertNil(session.wifiEnded)
+        session.cameOnScreen()
+        XCTAssertEqual(server.starts.count, 1)
+    }
+
+    func testALowBatteryStopEndsTheApproval() throws {
+        batteryLevel = .twenty
+        makeSession(sceneActive: false)
+        try share()
+        battery = LowBatteryStop.Battery(percent: 10, charging: false)
+        session.watch()
+        XCTAssertEqual(session.idleStopped?.lowBattery, .twenty)
+        XCTAssertEqual(session.mode, .off)
+        battery.charging = true
+        session.cameOnScreen()
+        XCTAssertEqual(server.starts.count, 1)
+    }
+
+    func testARelaunchHasNoApproval() throws {
+        makeSession()
+        try share()
+        let saved = try XCTUnwrap(session.backupSetup)
+        makeSession(saved: saved)
+        join()
+        session.wake(byYou: true)
+        XCTAssertEqual(session.mode, .off)
+        XCTAssertEqual(server.starts, [])
+    }
+
+    // MARK: What the mode leaves out
+
+    func testThereIsNoPageAndItAnswersNothing() throws {
+        makeSession()
+        try share()
+        session.openAddWindow()
+        for _ in 0..<3 { session.watch() }
+        XCTAssertEqual(page.starts, [])
+        XCTAssertEqual(session.pageHosts, [])
+        XCTAssertEqual(session.pageReadyHosts, [])
+        for path in ["/", ConfigPage.configPath, "/proxy.pac"] {
+            XCTAssertEqual(session.pageResponse(request(path), from: "192.168.8.7"), ConfigPage.notFound, path)
+        }
+        XCTAssertEqual(session.wireGuardPeers.count, 0, "nothing was downloaded")
+    }
+
+    func testASavedProxyNeverReachesTheServer() throws {
+        var saved = WireGuardSetup.new()
+        saved.proxy = WireGuardSetup.Proxy(on: true)
+        _ = saved.addPeer(name: "Mac")
+        makeSession(saved: saved)
+        try share()
+        let peer = try XCTUnwrap(session.wireGuardPeers.first)
+        session.pauseWireGuardDevice(peer.id)
+        session.resumeWireGuardDevice(peer.id)
+        session.setProxy(on: false)
+        session.setProxy(on: true)
+        session.dnsChanged()
+        session.openAddWindow()
+        XCTAssertTrue(session.restoreWireGuard(try XCTUnwrap(session.backupSetup)))
+        session.watch()
+        XCTAssertTrue(session.sharing)
+        XCTAssertGreaterThan(server.setups.count, 5)
+        XCTAssertTrue(server.setups.allSatisfy { $0.proxy == nil })
+        XCTAssertNotNil(server.lastWiFi, "restored, it starts with the permission")
+        XCTAssertEqual(session.proxy?.on, true, "saved as it was")
+        address = hotspot
+        session.watch()
+        XCTAssertEqual(server.lastSetup?.proxy?.on, true)
+    }
+
+    func testLocalNetworksAreBlockedWhateverTheSettingSays() throws {
+        blockLocal = false
+        makeSession()
+        try share()
+        XCTAssertEqual(server.lastBlockLocal, true)
+        session.watch() // the first round after a start sends the list once
+        let setups = server.setups.count
+        session.watch()
+        session.watch()
+        XCTAssertEqual(server.setups.count, setups, "and not sent again each round")
+        address = hotspot
+        session.watch()
+        XCTAssertEqual(server.lastBlockLocal, false)
+    }
+
+    func testADNSServerOnTheNetworkIsReplacedByTheDefault() throws {
+        for choice in [DNSChoice.Upstream.servers(["192.168.8.1", "1.1.1.1"]), .servers(["9.9.9.9", "192.168.8.1"]),
+                       .doh(URL(string: "https://192.168.8.1/dns-query")!)] {
+            dns = choice
+            makeSession()
+            join()
+            XCTAssertTrue(session.wifiSkipsDNS, "the confirmation can say so: \(choice)")
+            XCTAssertTrue(session.approveWiFi(try XCTUnwrap(session.wifiOffer)))
+            XCTAssertTrue(session.wifiSkipsDNS)
+            XCTAssertEqual(server.lastDNS, DNSChoice.defaultUpstream, "\(choice)")
+            session.dnsChanged()
+            XCTAssertEqual(server.lastDNS, DNSChoice.defaultUpstream, "\(choice)")
+            address = hotspot
+            session.watch()
+            XCTAssertEqual(server.lastDNS, choice, "the hotspot takes it")
+            XCTAssertFalse(session.wifiSkipsDNS)
+            address = nil
+            session.watch()
+            leave()
+        }
+        dns = .servers(["9.9.9.9"])
+        makeSession()
+        try share()
+        XCTAssertEqual(server.lastDNS, dns)
+        XCTAssertFalse(session.wifiSkipsDNS)
+    }
+
+    func testNoNeighborsAreKnocked() async throws {
+        makeSession()
+        try share()
+        await session.knockNeighbors()
+        XCTAssertEqual(knocker.rounds.count, 0)
+        session.neighborsAnswered([HotspotKnock(address: "172.20.10.3", answer: .open)])
+        XCTAssertEqual(session.notUsingTether, [])
+    }
+
+    func testAKnockUnderWayIsCancelledAndItsAnswersDropped() async throws {
+        makeSession()
+        address = hotspot
+        session.watch()
+        knocker.answers = [HotspotKnock(address: "172.20.10.3", answer: .open)]
+        var cancelled = false
+        knocker.meanwhile = { [unowned self] in
+            address = nil
+            join()
+            XCTAssertTrue(session.approveWiFi(session.wifiOffer!))
+            cancelled = Task.isCancelled
+        }
+        await session.knockNeighbors()
+        XCTAssertTrue(cancelled)
+        XCTAssertEqual(session.notUsingTether, [])
+    }
+
+    func testTheCarrierIsNeitherMeasuredNorPinged() throws {
+        makeSession()
+        try share()
+        session.sampleTraffic()
+        session.measureCarrier()
+        XCTAssertEqual(server.carrierCalls, [])
+    }
+
+    // MARK: Devices and Add a device
+
+    func testACodeShownForOneModeDoesNotWorkInTheNext() throws {
+        makeSession()
+        address = hotspot
+        session.watch()
+        session.openAddWindow()
+        let onHotspot = try XCTUnwrap(session.wireGuardReady)
+        address = nil
+        session.watch()
+        try share()
+        let onWiFi = try XCTUnwrap(session.wireGuardReady)
+        XCTAssertNotEqual(onWiFi.publicKey, onHotspot.publicKey)
+        XCTAssertEqual(server.lastSetup?.ready?.publicKey, onWiFi.publicKey, "the open sheet's new code works")
+        leave()
+        XCTAssertNotEqual(session.wireGuardReady?.publicKey, onWiFi.publicKey)
+        XCTAssertTrue(session.addWindowOpen)
+    }
+
+    func testAClosedWindowAndAReplacementDoNotOutliveAModeChange() throws {
+        var saved = WireGuardSetup.new()
+        _ = saved.addPeer(name: "Mac")
+        makeSession(saved: saved)
+        address = hotspot
+        session.watch()
+        session.openAddWindow(replacing: session.wireGuardPeers[0].id)
+        XCTAssertNotNil(session.replacing)
+        address = nil
+        session.watch()
+        try share()
+        XCTAssertNil(session.replacing)
+        session.closeAddWindow()
+        XCTAssertTrue(session.addWindowOpen, "10 minutes from closing")
+        session.stopWiFi()
+        XCTAssertFalse(session.addWindowOpen)
+        try share()
+        XCTAssertNil(server.lastSetup?.ready)
+    }
+
+    func testANewDeviceIsSavedOnTheWiFiAddressEvenOnAnIPv6OnlyCarrier() throws {
+        ipv6Only = true
+        names = FakeHostName()
+        makeSession()
+        try share()
+        session.openAddWindow()
+        XCTAssertEqual(endpoint, "Endpoint = 192.168.8.2:51820")
+        XCTAssertEqual(session.deviceHost, "192.168.8.2")
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        server.connected = [ready.address]
+        server.endpoints[ready.address] = "192.168.8.7:5000"
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), ["192.168.8.2"])
+    }
+
+    /// Its keys stay. Until it connects its screen shows the address to put in Endpoint.
+    func testADeviceAddedOnTheHotspotIsToldItsAddressIsAnother() throws {
+        names = FakeHostName()
+        var saved = WireGuardSetup.new()
+        _ = saved.addPeer(name: "Mac", host: hotspot)
+        _ = saved.addPeer(name: "iPad", host: HostName.name(for: saved.serverPublicKey))
+        makeSession(saved: saved)
+        try share()
+        XCTAssertEqual(session.wireGuardPeers.map { session.newConfig($0) }, [.oldAddress, .oldAddress])
+    }
+}
