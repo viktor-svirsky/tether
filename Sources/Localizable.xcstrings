@@ -638,7 +638,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@はすでに%2$@使用しています"
+            "value" : "%1$@はすでに%2$@を使用しています"
           }
         },
         "ko" : {
@@ -1674,7 +1674,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ 未回应 %3$@发出的 %#@pings@。有些设备不回应 ping，因此仅凭这一点不能说明连接已断。"
+            "value" : "%1$@ 在 %3$@时未回应 %#@pings@。有些设备不回应 ping，因此仅凭这一点不能说明连接已断。"
           },
           "substitutions" : {
             "pings" : {
@@ -7490,7 +7490,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld件の接続"
+                  "value" : "%lld件の接続が開いています"
                 }
               }
             }
@@ -12210,7 +12210,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "在 %3$@从此 iPhone 向你的 DNS 服务器（%2$@）发送了 %1$lld 次 ping。"
+                  "value" : "此 iPhone 于 %3$@向你的 DNS 服务器（%2$@）发送了 %1$lld 次 ping。"
                 }
               }
             }
@@ -12580,7 +12580,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "在 %2$@从此 iPhone 向你的 DNS 服务器发送了 %1$lld 次 ping。"
+                  "value" : "此 iPhone 于 %2$@向你的 DNS 服务器发送了 %1$lld 次 ping。"
                 }
               }
             }
@@ -21817,7 +21817,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Control D（你的設定檔案，透過 HTTPS）"
+            "value" : "Control D（你的設定檔，透過 HTTPS）"
           }
         }
       }
@@ -23497,7 +23497,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sự cố đóng đột ngột, tình hình chia sẻ và một hàng “Tether đã chạy” mỗi ngày. Không bao giờ có địa chỉ, trang web hay tên thiết bị."
+            "value" : "Sự cố đóng đột ngột, tình hình chia sẻ và một hàng “Tether đã chạy” mỗi ngày. Không bao giờ gửi địa chỉ, trang web hay tên thiết bị."
           }
         },
         "zh-Hans" : {
@@ -23993,7 +23993,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reiniciar contador el día"
+            "value" : "El contador se reinicia el"
           }
         },
         "fr" : {
@@ -28157,13 +28157,13 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Из %@"
+            "value" : "С %@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kaynak: %@"
+            "value" : "%@ itibarıyla"
           }
         },
         "uk" : {
@@ -28445,7 +28445,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les jeux, les appels et les apps qui ignorent le proxy sortent toujours en tant que données du partage de connexion. Pour ceux-là, utilisez WireGuard sur cet appareil."
+            "value" : "Les jeux, les appels et les apps qui ignorent le proxy utilisent quand même les données du partage de connexion. Pour ceux-là, utilisez WireGuard sur cet appareil."
           }
         },
         "hi" : {
@@ -33708,7 +33708,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seğirme"
+            "value" : "Jitter"
           }
         },
         "uk" : {
@@ -36107,7 +36107,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Empfang auf"
+            "value" : "Lauscht auf"
           }
         },
         "es" : {
@@ -40197,7 +40197,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether еще не использует ни одно устройство"
+            "value" : "Пока ни одно устройство не использует Tether"
           }
         },
         "tr" : {
@@ -41377,7 +41377,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kein Empfang"
+            "value" : "Lauscht nicht"
           }
         },
         "es" : {
@@ -50442,7 +50442,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Consigliato. L’app è gratuita. Tutto ciò che fa passa da Tether, anche giochi e chiamate."
+            "value" : "Consigliato. L’app è gratuita. Tutto il suo traffico passa da Tether, anche quello di giochi e chiamate."
           }
         },
         "ja" : {
@@ -76527,7 +76527,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wi-Fi > Détails > Proxys > web et web sécurisé"
+            "value" : "Wi-Fi > Détails > Proxys > Proxy web et Proxy web sécurisé"
           }
         },
         "hi" : {
@@ -79936,7 +79936,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的 DNS 服务器（%1$@）未回应 %3$@发出的 %#@pings@。有些服务器和运营商会拦截 ping，因此仅凭这一点不能说明互联网已断开。"
+            "value" : "你的 DNS 服务器（%1$@）在 %3$@时未回应 %#@pings@。有些服务器和运营商会拦截 ping，因此仅凭这一点不能说明互联网已断开。"
           },
           "substitutions" : {
             "pings" : {
@@ -81022,7 +81022,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的裝置向 Tether 查詢，Tether 再透過 HTTPS 向你的 Control D 設定檔案查詢。在 Control D 的「Redirect」下選擇網站看到的國家或地區（付費方案）。在 WireGuard 中 DNS 不是 10.7.0.1 的裝置會沿用自己的 DNS：請在那裡設為 10.7.0.1。Control D 可以看到你的裝置造訪哪些網站。"
+            "value" : "你的裝置向 Tether 查詢，Tether 再透過 HTTPS 向你的 Control D 設定檔查詢。在 Control D 的「Redirect」下選擇網站看到的國家或地區（付費方案）。在 WireGuard 中 DNS 不是 10.7.0.1 的裝置會沿用自己的 DNS：請在那裡設為 10.7.0.1。Control D 可以看到你的裝置造訪哪些網站。"
           }
         }
       }
@@ -81358,7 +81358,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的設定檔案的解析器 ID 或 DoH 連結，取自 Control D 的控制台。在此之前，Tether 會向 1.1.1.1 查詢。"
+            "value" : "你的設定檔的解析器 ID 或 DoH 連結，取自 Control D 的控制台。在此之前，Tether 會向 1.1.1.1 查詢。"
           }
         }
       }
@@ -84779,7 +84779,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "6 sa’ten fazla"
+            "value" : "6 saatten fazla"
           }
         },
         "uk" : {
