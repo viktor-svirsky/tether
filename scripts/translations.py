@@ -27,7 +27,8 @@ PLURALS = {
 # "one" also covers 21, and French's, Hindi's, Bengali's and Portuguese's also 0.
 EXACT = {"ar": ["zero", "one", "two"], **{language: ["one"] for language in ["de", "es", "it", "tr", "pl"]}}
 CATEGORIES = ["zero", "one", "two", "few", "many", "other"]
-SPECIFIER = re.compile(r"%(?:(\d+)\$)?(lld|llu|ld|lu|d|u|@|%|arg)|%#@(\w+)@|\$\{(\w+)\}")
+# Every printf conversion, so an added one is caught. No space flag: "50 % de" is words.
+SPECIFIER = re.compile(r"%#@(\w+)@|%(?:(\d+)\$)?(arg|[-+#0']*\d*(?:\.\d+)?(?:hh|h|ll|l|q|z|t|j|L)?[diouxXeEfFgGaAcCsSpn@%])|\$\{(\w+)\}")
 
 
 def _unit(value):
@@ -62,7 +63,7 @@ def _specifiers(text):
     """The placeholders, each with its position: a translation may move them, not change them."""
     found, position = [], 0
     for match in SPECIFIER.finditer(text):
-        number, kind, substitution, variable = match.groups()
+        substitution, number, kind, variable = match.groups()
         if match.group(0) in ("%%",):
             continue
         if kind is None:
@@ -77,7 +78,7 @@ def _specifiers(text):
 
 def _unnumbered(text):
     """True when two or more placeholders of a text don't say which argument each one is."""
-    plain = [m for m in SPECIFIER.finditer(text) if m.group(2) not in (None, "%", "arg") and m.group(1) is None]
+    plain = [m for m in SPECIFIER.finditer(text) if m.group(3) not in (None, "%", "arg") and m.group(2) is None]
     return len(plain) > 1
 
 
