@@ -24,7 +24,7 @@ struct StartTetherIntent: AppIntent {
 struct StopTetherIntent: AppIntent {
     static let title: LocalizedStringResource = "Stop Tether"
     static let description = IntentDescription(
-        "Stops sharing until you open Tether or run Start Tether, as Stop on a widget does. While Tether is open it does nothing: turn off Personal Hotspot then. True once Tether is stopped.")
+        "Stops sharing until you open Tether or run Start Tether, as Stop on a widget does. On Personal Hotspot it does nothing while Tether is open: turn off the hotspot then. Over Wi-Fi it stops either way. True once Tether is stopped.")
     /// Not from a locked iPhone, like Stop on a widget: whoever holds it could cut every device off.
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 

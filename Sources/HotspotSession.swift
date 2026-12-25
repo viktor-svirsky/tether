@@ -487,7 +487,11 @@ final class HotspotSession {
         let ipv6Only = carrierIPv6Only()
         if ipv6Only != onIPv6OnlyCarrier { onIPv6OnlyCarrier = ipv6Only }
         let hotspot = hotspotAddress()
-        if hotspot != nil { endWiFi(.hotspot) }
+        if hotspot != nil {
+            // The hotspot takes over, so how Wi-Fi sharing ended before is old news.
+            if wifiEnded != .hotspot { dismissWiFiEnded() }
+            endWiFi(.hotspot)
+        }
         if running, mode == .hotspot, hotspot != boundHost, !listenToo(on: hotspot) {
             let cellular = cellular()
             log("hotspot address gone or changed, stopping" + (cellular.isEmpty ? "" : " (\(cellular))"))
@@ -585,6 +589,7 @@ final class HotspotSession {
         wifiApproval = offer.network
         wifiOffer = nil
         wifiEnded = nil
+        dismissStopIgnored() // it says to turn off the hotspot
         log("sharing on the Wi-Fi network turned on")
         forgetAddWindow()
         wake(byYou: true)
@@ -603,6 +608,16 @@ final class HotspotSession {
         }
         forgetAddWindow()
         syncWithHotspot()
+    }
+
+    /// What goes in a device's Endpoint while sharing on a Wi-Fi network, nil otherwise.
+    var wifiEndpoint: String? {
+        if case let .wifi(network) = mode { Hotspot.withPort(network.address, WireGuardSetup.port) } else { nil }
+    }
+
+    /// And what goes back there for the hotspot: the iPhone's name where the device's config had it.
+    func hotspotEndpoint(of peer: WireGuardSetup.Peer) -> String {
+        Hotspot.withPort(peer.host.flatMap { HostName.isName($0) ? $0 : nil } ?? Hotspot.host, WireGuardSetup.port)
     }
 
     func dismissWiFiEnded() {
@@ -634,7 +649,9 @@ final class HotspotSession {
         if hotspot != nil {
             endWiFi(.hotspot)
         } else if let wifiApproval, network != wifiApproval {
-            endWiFi(.networkChanged)
+            // The path is the same here, so it's the same network: with another address, the devices
+            // only need that one.
+            endWiFi(network.map { $0.address != wifiApproval.address } == true ? .addressChanged : .networkChanged)
         } else if wifiApproval != nil, onWiFi, server.running {
             do {
                 try server.renewWiFi(for: Self.wifiGap)
@@ -1950,13 +1967,14 @@ final class HotspotSession {
     /// there, or at a name that leads there. Saved for a device saved before Tether kept where it
     /// points, and for one whose config was changed by hand to the new address. Not saved means the
     /// next read tries again. A device on the iPhone's name that reached the IPv6 address keeps the
-    /// name: that's where its config points.
+    /// name: that's where its config points. So does one reached over Wi-Fi, where its Endpoint was
+    /// changed by hand: the hotspot needs the name back.
     private func rememberHosts(_ peers: [String: PeerStats]) {
         guard running else { return }
         let onName = Set(devices.setup.peers.filter { $0.host.map(HostName.isName) == true }.map(\.address))
         var reached: [String: Set<String>] = [:]
         for (address, stats) in peers where stats.connected {
-            guard let host = self.address(reachedFrom: stats.endpoint), !(onName.contains(address) && host.contains(":")) else { continue }
+            guard let host = self.address(reachedFrom: stats.endpoint), !(onName.contains(address) && (host.contains(":") || onWiFi)) else { continue }
             reached[host, default: []].insert(address)
         }
         var changed = false

@@ -7,6 +7,10 @@ struct MainView: View {
 
     @State private var showSettings = false
     @State private var addingDevice = false
+    /// The Wi-Fi offer being confirmed, see `WiFiConfirmSheet`.
+    @State private var confirming: WiFiOffer?
+    /// The device whose screen "How to set it" opens.
+    @State private var howTo: WireGuardSetup.Peer?
     /// A device's screen or the proxy's is pushed on Home.
     @State private var pushedAway = false
     /// The Settings button grows with the text size, so the dots stay inside its tap area.
@@ -21,6 +25,7 @@ struct MainView: View {
         let others: [Bool]
         let devices: [Int]
         let proxy: Int?
+        let wifi: [Bool]
     }
 
     private var change: Change {
@@ -34,7 +39,8 @@ struct MainView: View {
                    hasher.combine(model.limitStanding(of: $0.id).hashValue)
                    return hasher.finalize()
                },
-               proxy: model.proxyOn ? model.proxy.map { ProxyStatus($0, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily).look.hashKey } : nil)
+               proxy: model.shownProxy.map { ProxyStatus($0, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily).look.hashKey },
+               wifi: [model.onWiFi, model.wifiOffer != nil, model.wifiStopped != nil])
     }
 
     /// Sharing, devices kept out or not: turning off the hotspot stops it either way.
@@ -46,7 +52,7 @@ struct MainView: View {
     }
 
     /// A sheet or the intro covers Home, so its chart needn't move.
-    private var covered: Bool { showSettings || addingDevice || model.showsStats || model.showsLocalNetworkIntro }
+    private var covered: Bool { showSettings || addingDevice || confirming != nil || model.showsStats || model.showsLocalNetworkIntro }
 
     /// A backup tapped in Files or Mail (#383), once the first launch's screen about Local Network is
     /// through: only its Continue closes that.
@@ -79,7 +85,9 @@ struct MainView: View {
                         .accessibilityIdentifier("settings.open")
                     }
                     // In the same section, so no section gap opens between TETHER and the title.
-                    StatusCard(model: model, covered: covered) { showSettings = true }
+                    StatusCard(model: model, covered: covered, addDevice: { addingDevice = true },
+                               shareWiFi: { confirming = model.wifiOffer }) { showSettings = true }
+                    WiFiAddressView(model: model) { howTo = $0 }
                 }
                 .paperRow()
                 .listRowInsets(.vertical, 0)
@@ -87,7 +95,7 @@ struct MainView: View {
                 // The status card says what keeps the devices out. The rest is here, in one order.
                 HomeNotesSection(model: model)
 
-                if !model.wireGuardPeers.isEmpty || model.proxyOn || !model.notUsingTether.isEmpty {
+                if !model.wireGuardPeers.isEmpty || model.shownProxy != nil || !model.notUsingTether.isEmpty {
                     Section {
                         ForEach(model.wireGuardPeers) { peer in
                             let status = DeviceStatus(peer, connected: model.wireGuardConnected, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily)
@@ -100,7 +108,7 @@ struct MainView: View {
                             .navigationLinkIndicatorVisibility(.hidden)
                             .accessibilityIdentifier("device.\(peer.name)")
                         }
-                        if model.proxyOn, let proxy = model.proxy {
+                        if let proxy = model.shownProxy {
                             proxyRow(proxy)
                         }
                         // Opens Add a device, to set that device up (#109).
@@ -125,17 +133,28 @@ struct MainView: View {
                     .paperRow()
                 }
 
-                AddDeviceSection(model: model, first: model.wireGuardPeers.isEmpty && !model.proxyOn) { addingDevice = true }
-                    .paperRow()
+                // The stopped card has its own button. Without a code, the section says why.
+                if model.wifiStopped == nil || model.wireGuardReady == nil {
+                    AddDeviceSection(model: model, first: model.wireGuardPeers.isEmpty && model.shownProxy == nil) { addingDevice = true }
+                        .paperRow()
+                }
+
+                // Where it waits for the hotspot and there's a Wi-Fi network too.
+                if model.homeStatus == .waiting, model.wifiStopped == nil, model.wifiOffer != nil {
+                    WiFiOfferSection { confirming = model.wifiOffer }
+                }
 
                 // Only where the status card says Sharing, the same as measuring, see `HotspotSession.measureCarrier`.
-                if model.homeStatus == .sharing {
+                // On Wi-Fi nothing is measured.
+                if model.homeStatus == .sharing, !model.onWiFi {
                     CarrierSection(model: model)
                 }
 
                 // At the foot of the screen, like the board: turning the hotspot off is the switch. Kept
                 // out is sharing too. A sentence, not the board's mono capitals: it's an instruction (M11).
-                if sharing {
+                if model.onWiFi {
+                    WiFiStopSection { model.stopWiFi() }
+                } else if sharing {
                     Section {
                         Text(Copy.stopHint)
                             .font(.subheadline)
@@ -164,6 +183,8 @@ struct MainView: View {
             }
             .sheet(isPresented: $showSettings) { SettingsView(model: model) }
             .sheet(isPresented: $addingDevice) { AddDeviceSheet(model: model) }
+            .sheet(item: $confirming) { WiFiConfirmSheet(model: model, offer: $0) }
+            .navigationDestination(item: $howTo) { DeviceView(model: model, peer: $0) }
             // Home's stats note: What's sent (#431).
             .sheet(isPresented: $model.showsStats) { StatsSheet(model: model) }
             // Only its Continue closes it, see `LocalNetworkIntro`.
@@ -179,6 +200,7 @@ struct MainView: View {
             .task(id: backupWaiting) {
                 guard backupWaiting != nil, !showSettings else { return }
                 addingDevice = false
+                confirming = nil
                 model.showsStats = false
                 try? await Task.sleep(for: .milliseconds(600))
                 if !Task.isCancelled { showSettings = true }
@@ -558,6 +580,9 @@ struct StatusCard: View {
     @ObservedObject var model: Model
     /// A sheet covers Home, see `SpeedHistoryGraph.covered`.
     var covered = false
+    /// The stopped card's buttons, see `WiFiStoppedView`.
+    var addDevice: () -> Void = {}
+    var shareWiFi: () -> Void = {}
     /// Opens Tether's Settings sheet, the way to Only share through a VPN while it keeps the devices out.
     var openSettings: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -576,10 +601,10 @@ struct StatusCard: View {
     /// The line under the title: who uses Tether while sharing, the state's own line otherwise.
     private var headline: String? {
         guard status == .sharing else { return status.line }
-        let proxy = model.proxy.map { ProxyStatus($0, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily).inUse } ?? false
+        let proxy = model.shownProxy.map { ProxyStatus($0, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily).inUse } ?? false
         return UsingTether.headline(devices: model.wireGuardConnected.count, proxy: proxy,
                                     paused: model.wireGuardPeers.filter { $0.paused != nil }.count,
-                                    added: !model.wireGuardPeers.isEmpty || model.proxyOn)
+                                    added: !model.wireGuardPeers.isEmpty || model.shownProxy != nil, wiFi: model.onWiFi)
     }
 
     /// A WireGuard problem's line keeps the identifier its text had under the card before (M9).
@@ -640,9 +665,13 @@ struct StatusCard: View {
                 case .keptOut:
                     keptOut
                 case .waiting:
-                    HotspotWaitingHint(id: "status", sleeps: true)
-                        .font(.callout)
-                        .foregroundStyle(Theme.ink)
+                    if let why = model.wifiStopped {
+                        WiFiStoppedView(model: model, why: why, add: addDevice, share: shareWiFi)
+                    } else {
+                        HotspotWaitingHint(id: "status", sleeps: true)
+                            .font(.callout)
+                            .foregroundStyle(Theme.ink)
+                    }
                 case let .problem(problem):
                     if let action = problem.action {
                         WireGuardProblemAction(model: model, action: action)

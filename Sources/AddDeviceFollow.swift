@@ -17,11 +17,11 @@ struct AddDeviceFollow {
         self.replacing = replacing
     }
 
-    func progress(peers: [WireGuardSetup.Peer], connected: Set<String>, hotspotOn: Bool) -> AddDeviceProgress {
-        guard let replacing else { return AddDeviceProgress(ready: ready, peers: peers, connected: connected, hotspotOn: hotspotOn) }
+    func progress(peers: [WireGuardSetup.Peer], connected: Set<String>, hotspotOn: Bool, wiFi: Bool = false) -> AddDeviceProgress {
+        guard let replacing else { return AddDeviceProgress(ready: ready, peers: peers, connected: connected, hotspotOn: hotspotOn, wiFi: wiFi) }
         // Until its key changes, the device the sheet follows isn't there yet.
         let claimed = peers.filter { $0.id != replacing.id || $0.publicKey != replacing.publicKey }
-        return AddDeviceProgress(ready: replacing.id, peers: claimed, connected: connected, hotspotOn: hotspotOn)
+        return AddDeviceProgress(ready: replacing.id, peers: claimed, connected: connected, hotspotOn: hotspotOn, wiFi: wiFi)
     }
 
     /// A new ready code takes the device's place while it isn't listed: not claimed yet, or removed.

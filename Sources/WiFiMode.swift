@@ -75,8 +75,10 @@ enum SharingMode: Equatable, Sendable {
 
 /// Why an approval ended by itself. A Stop, the idle stop and the battery say so as on the hotspot.
 enum WiFiEnd: Equatable, Sendable {
-    /// The network was lost, changed, or the iPhone's address on it did.
+    /// The network was lost, or another one joined.
     case networkChanged
+    /// The same network gave the iPhone another address.
+    case addressChanged
     /// Tether couldn't watch the network for a while, during a phone call, say.
     case interrupted
     /// Personal Hotspot came on.

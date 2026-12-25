@@ -47,11 +47,17 @@ struct LinkQuality: Equatable {
 
     /// Under the rows: how and when it was measured, and what a missing reply means. Nil before any
     /// series. `name` is the device's.
-    func footer(name: String, calendar: Calendar = .current, locale: Locale = .current) -> String? {
-        if measuring { return String(localized: "Measuring with \(Self.count) pings over the hotspot.", bundle: Copy.bundle) }
+    func footer(name: String, calendar: Calendar = .current, locale: Locale = .current, wiFi: Bool = false) -> String? {
+        if measuring {
+            return wiFi ? String(localized: "Measuring with \(Self.count) pings over Wi-Fi.", bundle: Copy.bundle)
+                        : String(localized: "Measuring with \(Self.count) pings over the hotspot.", bundle: Copy.bundle)
+        }
         guard let at else { return nil }
         let time = at.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
-        if got > 0 { return String(localized: "\(sent) pings over the hotspot at \(time).", bundle: Copy.bundle) }
+        if got > 0 {
+            return wiFi ? String(localized: "\(sent) pings over Wi-Fi at \(time).", bundle: Copy.bundle)
+                        : String(localized: "\(sent) pings over the hotspot at \(time).", bundle: Copy.bundle)
+        }
         if tcpPing > 0 { return String(localized: "\(name) didn't answer \(sent) pings, so these are from its connections at \(time). Loss isn't measured then.", bundle: Copy.bundle) }
         return String(localized: "\(name) didn't answer \(sent) pings at \(time). Some devices don't answer pings, so this alone doesn't mean the link is down.", bundle: Copy.bundle)
     }

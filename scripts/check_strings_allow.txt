@@ -74,3 +74,4 @@ Sources/CallWatch.swift	"line {}: {}"	the log
 Sources/HostName.swift	"{} isn't an IPv6 address"	the log
 Sources/Model.swift	"Tether {}, iOS {}.{}.{}, {}"	the log's first line
 Sources/Stats.swift	"iOS {}"	product name and version
+Sources/WireGuardServer.swift	"not running"	log only

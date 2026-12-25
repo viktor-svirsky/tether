@@ -178,21 +178,46 @@ final class WiFiModeTests: XCTestCase {
     }
 
     func testAnyChangeOfTheNetworkEndsTheApproval() throws {
-        let changes: [(String, () -> Void)] = [
-            ("gateway", { [unowned self] in join(nil, WiFiPath(name: "en0", index: 14, gateways: ["192.168.8.254"])) }),
-            ("address", { [unowned self] in networks = [WiFiNetwork(name: "en0", index: 14, address: "192.168.8.3", prefixLength: 24)]; session.watch() }),
-            ("mask", { [unowned self] in networks = [WiFiNetwork(name: "en0", index: 14, address: "192.168.8.2", prefixLength: 16)]; session.watch() }),
-            ("no address", { [unowned self] in networks = []; session.watch() }),
+        let moved = WiFiNetwork(name: "en0", index: 14, address: "192.168.8.3", prefixLength: 24)
+        let changes: [(String, WiFiEnd, () -> Void)] = [
+            ("gateway", .networkChanged, { [unowned self] in join(nil, WiFiPath(name: "en0", index: 14, gateways: ["192.168.8.254"])) }),
+            ("another network", .networkChanged, { [unowned self] in join(moved, WiFiPath(name: "en0", index: 14, gateways: ["192.168.8.254"])) }),
+            ("address", .addressChanged, { [unowned self] in networks = [moved]; session.watch() }),
+            ("mask", .networkChanged, { [unowned self] in networks = [WiFiNetwork(name: "en0", index: 14, address: "192.168.8.2", prefixLength: 16)]; session.watch() }),
+            ("no address", .networkChanged, { [unowned self] in networks = []; session.watch() }),
         ]
-        for (what, change) in changes {
+        for (what, why, change) in changes {
             makeSession()
             try share()
             change()
-            XCTAssertEqual(session.wifiEnded, .networkChanged, what)
+            XCTAssertEqual(session.wifiEnded, why, what)
             XCTAssertFalse(server.running, what)
             XCTAssertEqual(server.starts.count, 1, what)
             leave()
         }
+    }
+
+    /// Once the hotspot shares, what ended the Wi-Fi sharing before it is old news: no card for it
+    /// when the hotspot goes again.
+    func testSharingOnTheHotspotForgetsHowWiFiSharingEnded() throws {
+        makeSession()
+        try share()
+        leave()
+        address = hotspot
+        session.watch()
+        XCTAssertEqual(session.mode, .hotspot)
+        XCTAssertNil(session.wifiEnded)
+        address = nil
+        session.watch()
+        assertEnded(nil)
+    }
+
+    /// The note says to turn off Personal Hotspot, which isn't the way to stop on Wi-Fi.
+    func testSharingOnWiFiDropsTheNoteAboutAStopThatDidNothing() throws {
+        makeSession()
+        session.ignoreStop()
+        try share()
+        XCTAssertFalse(session.stopIgnored)
     }
 
     func testTheSameReportAgainKeepsTheApproval() throws {
@@ -498,6 +523,34 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertEqual(server.carrierCalls, [])
     }
 
+    // MARK: What the screens say
+
+    func testTheStatusCardSaysItsOverWiFi() {
+        XCTAssertEqual(UsingTether.headline(devices: 1, proxy: false, paused: 0, added: true, wiFi: true), "Over Wi-Fi · 1 device connected")
+        XCTAssertEqual(UsingTether.headline(devices: 2, proxy: false, paused: 0, added: true, wiFi: true), "Over Wi-Fi · 2 devices connected")
+        XCTAssertEqual(UsingTether.headline(devices: 0, proxy: false, paused: 0, added: true, wiFi: true), "Over Wi-Fi · No device connected")
+    }
+
+    /// Tether can't see a device join a Wi-Fi network, so that step ticks with the rest.
+    func testJoiningTheWiFiIsNotTickedUntilTheDeviceConnects() {
+        let device = WireGuardSetup.Peer(name: "Device", publicKey: Data(), address: "10.7.0.2")
+        let before = AddDeviceProgress(ready: device.id, peers: [], connected: [], hotspotOn: true, wiFi: true)
+        XCTAssertEqual(before.steps, [.toDo, .toDo, .toDo, .toDo])
+        XCTAssertEqual(before.current, 1)
+        let after = AddDeviceProgress(ready: device.id, peers: [device], connected: [device.address], hotspotOn: true, wiFi: true)
+        XCTAssertEqual(after.steps, [.done, .done, .done, .done])
+    }
+
+    func testALinkMeasuredOverWiFiSaysSo() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let at = calendar.date(from: DateComponents(year: 2026, month: 10, day: 17, hour: 18, minute: 1))!
+        let link = LinkQuality(sent: 20, got: 20, ping: 4, jitter: 1, at: at)
+        XCTAssertEqual(link.footer(name: "iPad", calendar: calendar, locale: Locale(identifier: "en_US"), wiFi: true)?
+            .replacingOccurrences(of: "\u{202F}", with: " "), "20 pings over Wi-Fi at 6:01 PM.")
+        XCTAssertEqual(LinkQuality(measuring: true).footer(name: "iPad", wiFi: true), "Measuring with 20 pings over Wi-Fi.")
+    }
+
     // MARK: Devices and Add a device
 
     func testACodeShownForOneModeDoesNotWorkInTheNext() throws {
@@ -550,6 +603,34 @@ final class WiFiModeTests: XCTestCase {
         server.endpoints[ready.address] = "192.168.8.7:5000"
         session.sampleTraffic()
         XCTAssertEqual(session.wireGuardPeers.map(\.host), ["192.168.8.2"])
+    }
+
+    /// The name is still what the hotspot needs, so a connection over Wi-Fi doesn't replace it.
+    func testADeviceOnTheNameKeepsItAfterConnectingOverWiFi() throws {
+        names = FakeHostName()
+        var saved = WireGuardSetup.new()
+        let name = HostName.name(for: saved.serverPublicKey)
+        _ = saved.addPeer(name: "Mac", host: hotspot)
+        _ = saved.addPeer(name: "iPad", host: name)
+        _ = saved.addPeer(name: "Pixel")
+        makeSession(saved: saved)
+        try share()
+        let peers = session.wireGuardPeers
+        server.connected = Set(peers.map(\.address))
+        server.endpoints = Dictionary(uniqueKeysWithValues: peers.map { ($0.address, "192.168.8.7:5000") })
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), ["192.168.8.2", name, "192.168.8.2"])
+        XCTAssertEqual(session.wireGuardPeers.map { session.hotspotEndpoint(of: $0) },
+                       ["172.20.10.1:51820", "\(name):51820", "172.20.10.1:51820"])
+    }
+
+    func testTheEndpointForWiFiIsTheNetworksAddress() throws {
+        makeSession()
+        XCTAssertNil(session.wifiEndpoint)
+        try share()
+        XCTAssertEqual(session.wifiEndpoint, "192.168.8.2:51820")
+        session.stopWiFi()
+        XCTAssertNil(session.wifiEndpoint)
     }
 
     /// Its keys stay. Until it connects its screen shows the address to put in Endpoint.

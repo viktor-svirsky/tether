@@ -123,6 +123,19 @@ enum DemoScenario: String, CaseIterable {
     case stats
     /// Like `sharing`, but the file with what each device used each day can't be read (#348).
     case historyUnreadable
+    /// Hotspot off, on a Wi-Fi network: Tether offers to share there.
+    case wifiWaiting
+    /// Like `sharing`, over that Wi-Fi network at 192.168.1.23.
+    case wifiSharing
+    /// Like `wifiSharing`, and then the iPhone joined another network, which ended it.
+    case wifiLeft
+    /// Like `wifiSharing`, and then the network gave the iPhone another address, which ended it.
+    case wifiAddressChanged
+    /// Like `wifiSharing`, and then Tether couldn't watch the network, which ended it.
+    case wifiInterrupted
+
+    /// The demos on a Wi-Fi network instead of the hotspot.
+    var onWiFi: Bool { [.wifiWaiting, .wifiSharing, .wifiLeft, .wifiAddressChanged, .wifiInterrupted].contains(self) }
 
     static let argument = "-TetherDemo"
 
@@ -185,7 +198,7 @@ struct DemoState {
 
     init(_ scenario: DemoScenario) {
         self.scenario = scenario
-        guard ![.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .addDeviceNoAddress].contains(scenario) else {
+        guard ![.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .addDeviceNoAddress, .wifiWaiting].contains(scenario) else {
             running = false
             return
         }
@@ -204,7 +217,8 @@ struct DemoState {
         case .sharing, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable:
+             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
+             .wifiWaiting, .wifiSharing, .wifiLeft, .wifiAddressChanged, .wifiInterrupted:
             var setup = WireGuardSetup.new()
             let ipad = setup.addPeer(name: "iPad")
             if scenario == .paused, let ipad { setup.pausePeer(ipad.id, .byYou) }
@@ -267,7 +281,8 @@ struct DemoState {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
         return ([.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
+                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
+                 .wifiSharing, .wifiLeft, .wifiAddressChanged, .wifiInterrupted] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
 
     /// The demos with the proxy on.
@@ -416,7 +431,10 @@ struct DemoState {
         let clock = DemoClock()
         // As long as a carrier's address gets, in the documentation range, so the screen is tried at full length.
         let ipv6 = "2001:db8:9e74:4eaa:459:5cd0:7ec7:f792"
-        let address = running ? (ipv6Only ? ipv6 : Hotspot.host) : nil
+        let address = running && !scenario.onWiFi ? (ipv6Only ? ipv6 : Hotspot.host) : nil
+        let wifi = DemoWiFi()
+        // Stopped, so a slow test never looks unwatched, see `HotspotSession.wifiGap`.
+        let instant = ContinuousClock.now
         let settings = UserDefaults(suiteName: Self.settingsSuite)!
         seedSettings(settings)
         // `manyWarnings`: 15%, not charging, under the 20% stop level.
@@ -437,8 +455,12 @@ struct DemoState {
                                      // A demo never has a VPN, so the switch in Settings keeps its devices out.
                                      internetVPN: { [scenario] in Interfaces.Reading(onlyFamily: scenario == .vpnIPv4Only ? .ipv4 : nil) },
                                      onlyThroughVPN: { UserDefaults(suiteName: Self.settingsSuite)!.bool(forKey: HotspotSession.onlyThroughVPNKey) },
-                                     log: log)
+                                     wifiNetworks: { wifi.networks }, clock: { instant }, log: log)
         session.syncWithHotspot()
+        if scenario.onWiFi {
+            wifi.join(session)
+            if scenario != .wifiWaiting, let offer = session.wifiOffer { session.approveWiFi(offer) }
+        }
         page.becomeReady() // listening, as the real page does by the time the sheet shows its PAC address
         server.connected = connected
         // What the iPad used today: with the days before, 3.12 GB this month, for its screen. The Windows
@@ -447,7 +469,7 @@ struct DemoState {
             server.peerTraffic = ["10.7.0.2": TrafficTotals(bytesUp: 120_000_000 - before.bytesUp, bytesDown: 3_000_000_000 - before.bytesDown)]
         }
         // Where the iPad's handshake comes from, an address on the hotspot, for its screen (#73).
-        if connected.contains("10.7.0.2") { server.endpoints = ["10.7.0.2": "172.20.10.2:52345"] }
+        if connected.contains("10.7.0.2") { server.endpoints = ["10.7.0.2": scenario.onWiFi ? "192.168.1.40:52345" : "172.20.10.2:52345"] }
         // The Windows PC last connected two hours ago, so its screen says when.
         server.handshakes = ["10.7.0.3": clock.now.addingTimeInterval(-2 * 3600)]
         if connected.contains("10.7.0.2") { server.handshakes["10.7.0.2"] = clock.now.addingTimeInterval(-30) }
@@ -508,6 +530,19 @@ struct DemoState {
         if scenario == .limits, let pixel = session.wireGuardPeers.first(where: { $0.name == "Pixel" }) {
             session.resumeWireGuardDevice(pixel.id)
         }
+        switch scenario {
+        case .wifiLeft:
+            wifi.join(session, address: "10.0.0.7", gateway: "10.0.0.1")
+        case .wifiAddressChanged:
+            wifi.join(session, address: "192.168.1.57")
+            session.syncWithHotspot()
+        case .wifiInterrupted:
+            server.renewError = FakeServer.Failure()
+            session.syncWithHotspot()
+        default: break
+        }
+        // The sampler's next read after it ended, which empties the speeds and who is connected.
+        if scenario.onWiFi, !session.running { session.sampleTraffic() }
         // A watcher round reads the battery, which only it does.
         if scenario == .manyWarnings { session.watch() }
         if scenario == .addDeviceProxyWorking { loadAPage(through: server, session) }
@@ -538,6 +573,17 @@ struct DemoState {
                 session.sampleTraffic()
             }
         }
+    }
+}
+
+/// The Wi-Fi network a demo says the iPhone is on.
+@MainActor
+private final class DemoWiFi {
+    private(set) var networks: [WiFiNetwork] = []
+
+    func join(_ session: HotspotSession, address: String = "192.168.1.23", gateway: String = "192.168.1.1") {
+        networks = [WiFiNetwork(name: "en0", index: 14, address: address, prefixLength: 24)]
+        session.wifiPathChanged(WiFiPath(name: "en0", index: 14, gateways: [gateway]))
     }
 }
 
