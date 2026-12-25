@@ -65473,7 +65473,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether, seçtiğiniz günlerde bu saatler arasında duraklatır. Bitiş başlangıçtan önceyse ertesi gün biter. Sürdürürseniz bir sonraki sefere kadar açık kalır. Saatler iPhone’un saatine ve saat dilimine göredir. Program yaklaşık 15 saniye içinde ve yalnızca Tether çalışırken uygulanır."
+            "value" : "Tether, seçtiğiniz günlerde bu saatler arasında onu duraklatır. Bitiş başlangıçtan önceyse ertesi gün biter. Sürdürürseniz bir sonraki sefere kadar açık kalır. Saatler iPhone’un saatine ve saat dilimine göredir. Program yaklaşık 15 saniye içinde ve yalnızca Tether çalışırken uygulanır."
           }
         },
         "uk" : {
