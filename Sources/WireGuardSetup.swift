@@ -846,7 +846,11 @@ final class WireGuardDevices {
     /// See `WireGuardSetup.pointPeers`. Saves only when a device's host changes. False when none did,
     /// or it couldn't be saved, and then nothing changes.
     func point(_ addresses: Set<String>, at host: String, overWiFi: Bool = false) -> Bool {
-        guard setup.peers.contains(where: { addresses.contains($0.address) && $0.host != host }) else { return false }
+        // Also a device at this address already: what a Wi-Fi network left to put back goes once it's
+        // reached there on the hotspot.
+        var next = setup
+        next.pointPeers(addresses, at: host, overWiFi: overWiFi)
+        guard next != setup else { return false }
         return change { $0.pointPeers(addresses, at: host, overWiFi: overWiFi) }
     }
 
