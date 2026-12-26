@@ -24,8 +24,8 @@ func (s *Server) reopen() {
 	s.bind.mu.Lock()
 	broken, port := s.bind.broken, s.bind.port
 	s.bind.mu.Unlock()
-	if !broken {
-		return // listening again already: a notice, or a retry, from before it did
+	if !broken || !s.wifi.live() {
+		return // listening again already, or never again: the Wi-Fi permission ran out
 	}
 	if wait := s.reopened.Add(time.Second).Sub(s.now()); wait > 0 {
 		s.retryIn(wait)

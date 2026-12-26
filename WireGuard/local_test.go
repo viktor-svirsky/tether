@@ -339,3 +339,26 @@ func TestTheConfigPageStaysOpenWithBlock(t *testing.T) {
 	}
 	connect(t, c, page.String()) // fails the test if the page refuses a new connection with Block
 }
+
+// An IPv4 address behind a NAT64 prefix, the well-known one or the carrier's, is as local as it is
+// by itself: a proxy client, or a name with DNS64, can ask for it that way.
+func TestBlockCoversALocalAddressBehindNAT64(t *testing.T) {
+	s, _ := setup(t)
+	found := netip.MustParsePrefix("2001:db8:64::/96")
+	s.nat64.found.Store(&found)
+	s.SetBlockLocal(true)
+	for _, a := range []string{"64:ff9b::192.168.1.50", "2001:db8:64::10.0.0.1", "64:ff9b::100.64.0.9"} {
+		if s.leaves(netip.MustParseAddr(a)) {
+			t.Errorf("%s went out", a)
+		}
+	}
+	for _, a := range []string{"64:ff9b::1.1.1.1", "2001:db8:64::8.8.8.8", "2001:db8:65::192.168.1.50"} {
+		if !s.leaves(netip.MustParseAddr(a)) {
+			t.Errorf("%s is closed", a)
+		}
+	}
+	s.SetBlockLocal(false)
+	if !s.leaves(netip.MustParseAddr("64:ff9b::192.168.1.50")) {
+		t.Error("closed with Block off")
+	}
+}

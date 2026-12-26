@@ -261,6 +261,20 @@ final class InterfacesTests: XCTestCase {
     private static let shadowrocket = ["pdp_ip0: 10.180.2.3", "pdp_ip0: 2607:fb90:1234::5", "pdp_ip0: fe80::1%pdp_ip0",
                                        "utun3: 198.18.0.1", "utun3: fd00::1"]
     private static let shadowrocketNoIPv6 = ["pdp_ip0: 10.180.2.3", "pdp_ip0: fe80::1%pdp_ip0", "utun3: 198.18.0.1", "utun3: fd00::1"]
+    /// The devices' traffic goes out over a Wi-Fi when the internet's route leaves from this iPhone's
+    /// address there, and not when it leaves from cellular's or a VPN's.
+    func testTheInternetLeavesFromTheWiFiAddress() {
+        let wifi = "192.168.8.2"
+        func leaves(_ route: (String) -> Interfaces.Route) -> Bool { Interfaces.internetLeaves(from: wifi, route: route) }
+        XCTAssertTrue(leaves { $0.contains(":") ? .none : .local(wifi) })
+        XCTAssertFalse(leaves { _ in .local("10.44.1.2") }, "cellular")
+        XCTAssertFalse(leaves { $0.contains(":") ? .none : .local("198.18.0.1") }, "a VPN")
+        XCTAssertFalse(leaves { _ in .none })
+        XCTAssertFalse(leaves { _ in .unknown })
+        // A DNS app's tunnel can carry one probe's address alone: the rest still goes over the Wi-Fi.
+        XCTAssertTrue(leaves { $0 == "1.1.1.1" ? .local("198.18.0.1") : .local(wifi) })
+    }
+
     private static func v4InTunnel(_ host: String) -> Interfaces.Route { host.contains(":") ? .none : .local("198.18.0.1") }
 
     func testWhatTheScreensSay() {

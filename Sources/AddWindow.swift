@@ -29,6 +29,11 @@ struct AddWindow {
         if sceneActive { ends = now.addingTimeInterval(Self.afterClose) }
     }
 
+    /// Closes the window, unless the sheet is on screen, where it opens again with a new code.
+    mutating func forget() {
+        ends = nil
+    }
+
     mutating func leftScreen(now: Date) {
         if sheetShown { ends = now.addingTimeInterval(Self.afterClose) }
     }

@@ -23,7 +23,7 @@ Sources/DeviceStatus.swift	"Proxy"	the stored name; ProxyStatus.title is shown
 Sources/HostName.swift	"no interface has {}"	the log
 Sources/HostName.swift	"no connection to mDNSResponder ({})"	the log
 Sources/HostName.swift	"no queue for mDNS ({})"	the log
-Sources/HostName.swift	"taken by another device on the hotspot"	the log
+Sources/HostName.swift	"taken by another device on the network"	the log
 Sources/HotspotSession.swift	"WireGuard: can't listen on {} yet, tries again: {}"	the log, and Go's error text
 Sources/HotspotSession.swift	"address already in use"	the log, and Go's error text
 Sources/Interfaces.swift	"pdp_ip0: no address"	the log
@@ -71,6 +71,7 @@ Sources/WireGuardSetup.swift	"Keychain error {}"	stored names, the config file a
 Sources/WireGuardSetup.swift	"the saved WireGuard setup can't be read"	stored names, the config file and errors for the log
 Sources/WireGuardSetup.swift	"the new WireGuard keys can't be saved: {}"	stored names, the config file and errors for the log
 Sources/CallWatch.swift	"line {}: {}"	the log
-Sources/HostName.swift	"{} isn't an IPv6 address"	the log
+Sources/HostName.swift	"{} isn't an address"	the log
 Sources/Model.swift	"Tether {}, iOS {}.{}.{}, {}"	the log's first line
 Sources/Stats.swift	"iOS {}"	product name and version
+Sources/WireGuardServer.swift	"not running"	log only

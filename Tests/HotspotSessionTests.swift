@@ -1377,7 +1377,7 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(names?.changes, ["\(name()) \(a)"], "the next round answers the name")
     }
 
-    /// Over IPv4 nothing changes: no name, and every config points at 172.20.10.1. On an IPv6-only
+    /// Over IPv4 every config points at 172.20.10.1, though the name is answered there too. On an IPv6-only
     /// hotspot a computer with IPv4 (a Windows PC) gets 172.20.10.1 from the page too.
     func testOverIPv4ConfigsKeep172_20_10_1() throws {
         names = FakeHostName()
@@ -1390,7 +1390,7 @@ final class HotspotSessionTests: XCTestCase {
         let config = body(page.ask(.config(), from: "172.20.10.2"))
         XCTAssertTrue(config.contains("Endpoint = 172.20.10.1:51820\n"))
         XCTAssertFalse(config.contains("# Where .local"), config)
-        XCTAssertEqual(names?.changes, [])
+        XCTAssertEqual(names?.changes, ["\(name()) 172.20.10.1"])
 
         address = "2607:fb91:88a2:e822::a"
         session.syncWithHotspot()
@@ -1437,10 +1437,10 @@ final class HotspotSessionTests: XCTestCase {
     }
 
     /// A device on the address, set up before every config named the iPhone, is still told to be added
-    /// again once the address changes. One on the name, from the QR code, isn't, until Tether listens
-    /// on IPv4 only, where the name leads nowhere: the carrier gives IPv4 again. While an IPv6-only
+    /// again once the address changes. One on the name, from the QR code, isn't, also once the carrier
+    /// gives IPv4 again, where the name answers with 172.20.10.1. While an IPv6-only
     /// carrier's hotspot is back on 172.20.10.1 before its IPv6 address, it waits.
-    func testADeviceOnTheAddressIsToldToAddItAgainAndOneOnTheNameOnlyOffIPv6() throws {
+    func testADeviceOnTheAddressIsToldToAddItAgainAndOneOnTheNameIsNot() throws {
         names = FakeHostName()
         ipv6Only = true
         let a = "2607:fb91:88a2:e822::a", b = "2607:fb91:88a3:1234::b"
@@ -1463,7 +1463,7 @@ final class HotspotSessionTests: XCTestCase {
             (a, true, false, false, #line),
             (b, true, true, false, #line),
             (hotspot, true, true, false, #line), // the IPv6 address isn't there yet
-            (hotspot, false, true, true, #line), // IPv4 from the carrier again
+            (hotspot, false, true, false, #line), // IPv4 from the carrier again: the name answers with 172.20.10.1
             (b, true, true, false, #line),
         ]
         for round in rounds {

@@ -306,6 +306,19 @@ final class BackupRestoreTests: XCTestCase {
         XCTAssertEqual(try stored().peers.first?.host, hotspot, "saved so")
     }
 
+    /// A Wi-Fi network can give the iPhone the hotspot's address: a device that connected there keeps
+    /// what it had for the hotspot through a restore too.
+    func testADeviceKeptByKeyKeepsWhatToPutBackForTheHotspot() throws {
+        var here = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(here.addPeer(name: "iPad", host: "2001:db8::1"))
+        here.pointPeers([ipad.address], at: hotspot, overWiFi: true)
+        makeSession(saved: here)
+        XCTAssertTrue(session.restoreWireGuard(here))
+        let restored = try XCTUnwrap(session.wireGuardPeers.first)
+        XCTAssertEqual(restored.host, hotspot)
+        XCTAssertEqual(restored.onHotspot, "2001:db8::1")
+    }
+
     /// A device kept by its key whose host isn't known here, saved before Tether kept it, keeps the
     /// backup's: that's the only one there is.
     func testADeviceWithNoHostHereKeepsTheBackups() throws {

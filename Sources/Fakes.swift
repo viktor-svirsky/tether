@@ -71,9 +71,21 @@ final class FakeServer: WireGuardServing {
     /// the real one does.
     private(set) var page: [String] = []
 
-    func start(hosts: [String], setup: WireGuardSetup, dns: DNSChoice.Upstream, blockLocal: Bool, port: UInt16) throws {
+    /// The Wi-Fi permission of the last start, nil for the hotspot's.
+    private(set) var lastWiFi: WiFiPermission?
+    /// How often it was renewed, and what a renewal throws while set, as one that ran out does.
+    private(set) var renewals = 0
+    var renewError: Error?
+
+    func renewWiFi(for lasts: Duration) throws {
+        if let renewError { throw renewError }
+        renewals += 1
+    }
+
+    func start(hosts: [String], setup: WireGuardSetup, dns: DNSChoice.Upstream, blockLocal: Bool, port: UInt16, wifi: WiFiPermission?) throws {
         stop()
         starts.append(hosts.joined(separator: ","))
+        lastWiFi = wifi
         if let startError { throw startError }
         listening = hosts.map { Hotspot.withPort($0, port) }
         running = true
@@ -290,12 +302,12 @@ final class FakeHostName: HostNamePublishing {
     /// Each change, "name address" or "name -" for taken down.
     private(set) var changes: [String] = []
 
-    func publish(_ name: String, at address: String?) {
+    func publish(_ name: String, at address: String?, on interface: UInt32?) {
         let change = "\(name) \(address ?? "-")"
         // Nothing to take down before the first name.
         guard change != changes.last ?? "\(name) -" else { return }
         changes.append(change)
-        asked = address.map { HostNameRecord(name: name, address: $0) }
+        asked = address.map { HostNameRecord(name: name, address: $0, interface: interface) }
     }
 }
 

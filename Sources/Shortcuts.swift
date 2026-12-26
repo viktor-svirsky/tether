@@ -24,7 +24,7 @@ struct StartTetherIntent: AppIntent {
 struct StopTetherIntent: AppIntent {
     static let title: LocalizedStringResource = "Stop Tether"
     static let description = IntentDescription(
-        "Stops sharing until you open Tether or run Start Tether, as Stop on a widget does. While Tether is open it does nothing: turn off Personal Hotspot then. True once Tether is stopped.")
+        "Stops sharing until you open Tether or run Start Tether, as Stop on a widget does. On Personal Hotspot it does nothing while Tether is open: turn off the hotspot then. Over Wi-Fi it stops either way. True once Tether is stopped.")
     /// Not from a locked iPhone, like Stop on a widget: whoever holds it could cut every device off.
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
@@ -32,12 +32,11 @@ struct StopTetherIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
         let model = Model.shared
         // No syncWithHotspot first: on a cold launch it would start sharing.
-        model.stopNow()
+        let state = model.shortcutStop()
         // Before returning, since iOS suspends Tether then: the Live Activity's end, the widgets and
         // the Control Center button, and the alarm for iOS closing Tether.
         await model.publishWidgets(after: nil)
-        let state = model.shortcutState()
-        return .result(value: state.idleStopped, dialog: "\(ShortcutReply.stop(state))")
+        return .result(value: state.stopped, dialog: "\(ShortcutReply.stop(state))")
     }
 }
 

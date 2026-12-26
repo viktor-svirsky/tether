@@ -177,8 +177,13 @@ final class WireGuardSetupTests: XCTestCase {
         let peer = try XCTUnwrap(devices.connectReady())
         let saves = secrets.saves
         XCTAssertFalse(devices.point([peer.address], at: Hotspot.host), "it points there already")
+        XCTAssertTrue(devices.point([peer.address], at: "2001:db8::1"))
+        XCTAssertTrue(devices.point([peer.address], at: Hotspot.host, overWiFi: true), "a Wi-Fi with the hotspot's address")
+        XCTAssertEqual(devices.setup.peers[0].onHotspot, "2001:db8::1")
+        XCTAssertTrue(devices.point([peer.address], at: Hotspot.host), "the same address, now on the hotspot")
+        XCTAssertEqual(devices.setup.peers[0].onHotspot, Hotspot.host)
         XCTAssertFalse(devices.point(["10.7.0.9"], at: "2001:db8::2"), "no device there")
-        XCTAssertEqual(secrets.saves, saves)
+        XCTAssertEqual(secrets.saves, saves + 3, "only the three changes")
         XCTAssertTrue(devices.point([peer.address], at: "2001:db8::2"))
         XCTAssertEqual(WireGuardDevices(secrets: secrets).setup.peers.map(\.host), ["2001:db8::2"], "saved")
         secrets.savesFail = true

@@ -14,7 +14,8 @@ struct AddDeviceProgress: Equatable {
 
     /// The device, once it's listed.
     let device: WireGuardSetup.Peer?
-    /// Something is on the hotspot. Tether can't tell which device it is.
+    /// Something is on the hotspot. Tether can't tell which device it is. On a Wi-Fi network it can't
+    /// see a device join at all, so this ticks with the config.
     let joined: Step
     let config: Step
     let tunnel: Step
@@ -49,11 +50,11 @@ struct AddDeviceProgress: Equatable {
         return String(localized: "Steps \(others) and \(last) done", bundle: Copy.bundle)
     }
 
-    init(ready: WireGuardSetup.Peer.ID?, peers: [WireGuardSetup.Peer], connected: Set<String>, hotspotOn: Bool) {
+    init(ready: WireGuardSetup.Peer.ID?, peers: [WireGuardSetup.Peer], connected: Set<String>, hotspotOn: Bool, wiFi: Bool = false) {
         device = ready.flatMap { id in peers.first { $0.id == id } }
         let isConnected = device.map { connected.contains($0.address) } ?? false
-        joined = hotspotOn || isConnected ? .done : .toDo
         config = device == nil ? .toDo : .done
+        joined = wiFi ? config : hotspotOn || isConnected ? .done : .toDo
         tunnel = isConnected ? .done : device == nil ? .toDo : .waiting
     }
 }

@@ -26,13 +26,18 @@ struct NetworkKnocker: HotspotKnocker {
         // The hotspot's addresses are on its bridge. Never knock them over cellular.
         parameters.prohibitedInterfaceTypes = [.cellular]
         let connection = NWConnection(host: NWEndpoint.Host(address), port: nwPort, using: parameters)
-        let answer = await withCheckedContinuation { (done: CheckedContinuation<HotspotKnock.Answer, Never>) in
-            let once = Once(done)
-            connection.stateUpdateHandler = { state in
-                if let answer = Self.answer(state) { once.finish(answer) }
+        let answer = await withTaskCancellationHandler {
+            await withCheckedContinuation { (done: CheckedContinuation<HotspotKnock.Answer, Never>) in
+                let once = Once(done)
+                connection.stateUpdateHandler = { state in
+                    if case .cancelled = state { once.finish(.nobody) }
+                    if let answer = Self.answer(state) { once.finish(answer) }
+                }
+                connection.start(queue: queue)
+                queue.asyncAfter(deadline: .now() + timeout) { once.finish(.nobody) }
             }
-            connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + timeout) { once.finish(.nobody) }
+        } onCancel: {
+            connection.cancel() // the knocks end with the round, see `HotspotSession.forgetNeighbors`
         }
         connection.cancel()
         return HotspotKnock(address: address, answer: answer)

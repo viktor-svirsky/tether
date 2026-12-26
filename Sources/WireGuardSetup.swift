@@ -34,6 +34,9 @@ struct WireGuardSetup: Codable, Equatable {
         /// config, or when it last connected. Nil for a device saved before Tether kept it, until it
         /// connects. See `HotspotSession.needsNewConfig`.
         var host: String?
+        /// What `host` said for the hotspot, kept while it has a Wi-Fi network's address instead. A
+        /// release before it, installed over this one, drops it.
+        var hotspotHost: String?
         /// Why it can't connect until it's resumed, nil when it can. It stays on the server, so its
         /// tunnel stays up, but the server lets none of its traffic through. A setup saved before
         /// there was pausing has none. A release before it, installed over this one, drops it, and the
@@ -48,7 +51,25 @@ struct WireGuardSetup: Codable, Equatable {
         /// The window of `schedule` it has followed, see `Scheduled.applySchedule`. Nil outside one.
         var applied: Applied?
 
-        private enum SavedKeys: String, CodingKey { case id, name, privateKey, publicKey, address, host, paused, limit, schedule, applied }
+        /// Where its config pointed on the hotspot: the iPhone's name, its IPv6 address there or
+        /// `Hotspot.host`. Nil when it was never there.
+        var onHotspot: String? {
+            hotspotHost ?? host.flatMap { Self.worksOnHotspot($0) ? $0 : nil }
+        }
+
+        /// Its config points at `new`. An address the hotspot doesn't have, a Wi-Fi network's, leaves
+        /// what it had for the hotspot to put back. `overWiFi` says it was reached there, since a
+        /// Wi-Fi network can give the iPhone the hotspot's own address.
+        mutating func point(at new: String, overWiFi: Bool = false) {
+            hotspotHost = Self.worksOnHotspot(new) && !(overWiFi && !HostName.isName(new)) ? nil : onHotspot
+            host = new
+        }
+
+        private static func worksOnHotspot(_ host: String) -> Bool {
+            HostName.isName(host) || host.contains(":") || host == Hotspot.host
+        }
+
+        private enum SavedKeys: String, CodingKey { case id, name, privateKey, publicKey, address, host, hotspotHost, paused, limit, schedule, applied }
 
         func encode(to encoder: Encoder) throws {
             try encode(to: encoder, privateKey: Data())
@@ -63,6 +84,7 @@ struct WireGuardSetup: Codable, Equatable {
             try container.encode(publicKey, forKey: .publicKey)
             try container.encode(address, forKey: .address)
             try container.encodeIfPresent(host, forKey: .host)
+            try container.encodeIfPresent(hotspotHost, forKey: .hotspotHost)
             try container.encodeIfPresent(paused, forKey: .paused)
             try container.encodeIfPresent(limit, forKey: .limit)
             try container.encodeIfPresent(schedule, forKey: .schedule)
@@ -342,9 +364,10 @@ struct WireGuardSetup: Codable, Equatable {
     /// device's place in the list, and it keeps its id, name, limit and pause, so its data count and
     /// history stay. Its old key is gone in the same change, so the old config never connects again. A
     /// device removed meanwhile is no longer there to replace, and the code is a new device.
-    mutating func claimReady(address: String, host: String, replacing: Peer.ID? = nil) -> Bool {
+    mutating func claimReady(address: String, host: String, replacing: Peer.ID? = nil, overWiFi: Bool = false) -> Bool {
         guard var peer = ready?.peer, peer.address == address else { return false }
-        peer.host = host
+        peer.hotspotHost = peers.first { $0.id == replacing }?.onHotspot // a new config keeps it
+        peer.point(at: host, overWiFi: overWiFi)
         var freed: String?
         if let i = peers.firstIndex(where: { $0.id == replacing }) {
             let old = peers[i]
@@ -473,8 +496,8 @@ struct WireGuardSetup: Codable, Equatable {
     }
 
     /// The devices at these tunnel addresses reach Tether at `host`, see `Peer.host`.
-    mutating func pointPeers(_ addresses: Set<String>, at host: String) {
-        for i in peers.indices where addresses.contains(peers[i].address) { peers[i].host = host }
+    mutating func pointPeers(_ addresses: Set<String>, at host: String, overWiFi: Bool = false) {
+        for i in peers.indices where addresses.contains(peers[i].address) { peers[i].point(at: host, overWiFi: overWiFi) }
     }
 
     /// "Device", then "Device 2", "Device 3", skipping names already taken.
@@ -807,10 +830,10 @@ final class WireGuardDevices {
 
     /// See `WireGuardSetup.claimReady`. False too when it couldn't be saved, and then nothing changes,
     /// so the next sample tries again.
-    func claimReady(address: String, host: String, replacing: WireGuardSetup.Peer.ID? = nil) -> Bool {
+    func claimReady(address: String, host: String, replacing: WireGuardSetup.Peer.ID? = nil, overWiFi: Bool = false) -> Bool {
         guard loaded else { return false }
         let before = setup
-        guard setup.claimReady(address: address, host: host, replacing: replacing) else { return false }
+        guard setup.claimReady(address: address, host: host, replacing: replacing, overWiFi: overWiFi) else { return false }
         do {
             try save()
             return true
@@ -822,9 +845,13 @@ final class WireGuardDevices {
 
     /// See `WireGuardSetup.pointPeers`. Saves only when a device's host changes. False when none did,
     /// or it couldn't be saved, and then nothing changes.
-    func point(_ addresses: Set<String>, at host: String) -> Bool {
-        guard setup.peers.contains(where: { addresses.contains($0.address) && $0.host != host }) else { return false }
-        return change { $0.pointPeers(addresses, at: host) }
+    func point(_ addresses: Set<String>, at host: String, overWiFi: Bool = false) -> Bool {
+        // Also a device at this address already: what a Wi-Fi network left to put back goes once it's
+        // reached there on the hotspot.
+        var next = setup
+        next.pointPeers(addresses, at: host, overWiFi: overWiFi)
+        guard next != setup else { return false }
+        return change { $0.pointPeers(addresses, at: host, overWiFi: overWiFi) }
     }
 
     /// The pauses and schedules as `next` has them. False when it couldn't be saved, and then

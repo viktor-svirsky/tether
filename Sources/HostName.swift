@@ -24,9 +24,10 @@ enum HostName {
 /// Answers a name with mDNS, so `HotspotSession` can be tested without it.
 @MainActor
 protocol HostNamePublishing: AnyObject {
-    /// Answers `name` with `address` on the interface that has it, or takes it down for nil. The same
-    /// again changes nothing, but tries again a name that failed, once it's time to.
-    func publish(_ name: String, at address: String?)
+    /// Answers `name` with `address`, IPv4 or IPv6, on the interface that has it, or takes it down for
+    /// nil. `interface` says which one it must be, for a Wi-Fi network's. The same again changes
+    /// nothing, but tries again a name that failed, once it's time to.
+    func publish(_ name: String, at address: String?, on interface: UInt32?)
     /// What mDNS confirmed it answers: nil until it does, and after a conflict or an error.
     var published: HostNameRecord? { get }
     /// Why the name asked for isn't answered: taken by another device, or refused. Nil while it is,
@@ -37,16 +38,20 @@ protocol HostNamePublishing: AnyObject {
     var onChange: (@MainActor () -> Void)? { get set }
 }
 
+extension HostNamePublishing {
+    func publish(_ name: String, at address: String?) { publish(name, at: address, on: nil) }
+}
+
 struct HostNameRecord: Equatable {
     let name: String
     let address: String
+    var interface: UInt32?
 }
 
-/// The real one, with Bonjour (DNSServiceRegisterRecord). Only an AAAA record, on the hotspot's
-/// bridge: the name is only given on an IPv6 hotspot, and a computer that reached the page over
-/// IPv4 gets 172.20.10.1 instead, see `HotspotSession.deviceHost`. WireGuard for iPhone,
-/// iPad and Mac takes an IPv4 address over an IPv6 one whenever a name has both, with no fallback. An
-/// A record for 172.20.10.1 would send a Mac on an IPv6-only hotspot, which can't reach it, there.
+/// The real one, with Bonjour (DNSServiceRegisterRecord). One record, on the interface that has the
+/// address: AAAA on an IPv6 hotspot, A on an IPv4 hotspot or a Wi-Fi network. Never an A record on
+/// an IPv6-only hotspot: WireGuard for iPhone, iPad and Mac takes an IPv4 address over an IPv6 one
+/// whenever a name has both, with no fallback, and a Mac there can't reach 172.20.10.1.
 /// After ktg3769's fork (fe2ec29).
 ///
 /// A name that fails is tried again after 10 seconds, then twice as long each time, up to 10
@@ -84,8 +89,8 @@ final class MDNSHostName: HostNamePublishing {
         if let connection { DNSServiceRefDeallocate(connection) }
     }
 
-    func publish(_ name: String, at address: String?) {
-        let record = address.map { HostNameRecord(name: name, address: $0) }
+    func publish(_ name: String, at address: String?, on interface: UInt32?) {
+        let record = address.map { HostNameRecord(name: name, address: $0, interface: interface) }
         if record == asked {
             // Answered or still being checked, or failed and not time yet.
             guard let retryAt, now() >= retryAt else { return }
@@ -102,12 +107,20 @@ final class MDNSHostName: HostNamePublishing {
     }
 
     private func register(_ record: HostNameRecord) {
-        var bytes = in6_addr()
-        guard inet_pton(AF_INET6, record.address, &bytes) == 1 else { return fail("\(record.address) isn't an IPv6 address") }
-        // Only on the hotspot's interface, so the name means nothing on Wi-Fi or cellular.
-        let interface = interfaces().first { $0.hasSuffix(": \(record.address)") }.map { String($0.prefix { $0 != ":" }) }
-        let index = interface.map { if_nametoindex($0) } ?? 0
-        guard index != 0 else { return fail("no interface has \(record.address)") }
+        var v6 = in6_addr(), v4 = in_addr()
+        let bytes: [UInt8], type: Int
+        if inet_pton(AF_INET6, record.address, &v6) == 1 {
+            (bytes, type) = (withUnsafeBytes(of: &v6) { Array($0) }, kDNSServiceType_AAAA)
+        } else if inet_pton(AF_INET, record.address, &v4) == 1 {
+            (bytes, type) = (withUnsafeBytes(of: &v4) { Array($0) }, kDNSServiceType_A)
+        } else {
+            return fail("\(record.address) isn't an address")
+        }
+        // Only on the interface that has the address, so the name means nothing anywhere else.
+        let holders = interfaces().filter { $0.hasSuffix(": \(record.address)") }.map { if_nametoindex(String($0.prefix { $0 != ":" })) }
+        guard let index = holders.first(where: { $0 != 0 && (record.interface ?? $0) == $0 }) else {
+            return fail("no interface has \(record.address)")
+        }
         var ref: DNSServiceRef?
         var error = DNSServiceCreateConnection(&ref)
         guard error == DNSServiceErrorType(kDNSServiceErr_NoError), let ref else { return fail("no connection to mDNSResponder (\(error))") }
@@ -118,9 +131,9 @@ final class MDNSHostName: HostNamePublishing {
             return fail("no queue for mDNS (\(error))")
         }
         var recordRef: DNSRecordRef?
-        error = withUnsafeBytes(of: &bytes) { raw in
+        error = bytes.withUnsafeBytes { raw in
             DNSServiceRegisterRecord(ref, &recordRef, DNSServiceFlags(kDNSServiceFlagsUnique), index, record.name + ".",
-                                     UInt16(kDNSServiceType_AAAA), UInt16(kDNSServiceClass_IN), UInt16(raw.count),
+                                     UInt16(type), UInt16(kDNSServiceClass_IN), UInt16(raw.count),
                                      raw.baseAddress, 120, { _, _, _, error, context in
                 guard let context else { return }
                 // Unretained: the connection, and with it this callback, goes before self does, see deinit.
@@ -144,7 +157,7 @@ final class MDNSHostName: HostNamePublishing {
             wait = 0
             log("mDNS: \(asked.name) is \(asked.address)")
         } else if error == DNSServiceErrorType(kDNSServiceErr_NameConflict) {
-            fail("taken by another device on the hotspot")
+            fail("taken by another device on the network")
         } else {
             fail("failed (\(error))")
         }

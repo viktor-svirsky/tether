@@ -312,3 +312,49 @@ func TestRecoveredSaysWhatPanicked(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestParseWiFi(t *testing.T) {
+	if w, err := parseWiFi(""); w != nil || err != nil {
+		t.Errorf("the hotspot: %v, %v", w, err)
+	}
+	w, err := parseWiFi(`{"v":1,"interface":14,"prefix":"192.168.8.2/24","forMs":40000}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.index != 14 || w.prefix.String() != "192.168.8.0/24" || !w.live() {
+		t.Errorf("got interface %d, %v, live %v", w.index, w.prefix, w.live())
+	}
+	for _, js := range []string{
+		`{`,
+		`{"v":2,"interface":14,"prefix":"192.168.8.0/24","forMs":40000}`,
+		`{"v":1,"prefix":"192.168.8.0/24","forMs":40000}`,
+		`{"v":1,"interface":14,"prefix":"192.168.8.0","forMs":40000}`,
+		`{"v":1,"interface":14,"prefix":"192.168.8.0/24"}`,
+	} {
+		if _, err := parseWiFi(js); err == nil {
+			t.Errorf("%s: taken", js)
+		}
+	}
+}
+
+// Only a running server on a Wi-Fi network has a permission to renew.
+func TestRenewWiFiNeedsAWiFiServer(t *testing.T) {
+	if err := renewWiFi(40000); err == nil {
+		t.Error("renewed with no server")
+	}
+	s := startAlone(t)
+	mu.Lock()
+	server = s
+	mu.Unlock()
+	t.Cleanup(func() { mu.Lock(); server = nil; mu.Unlock() })
+	if err := renewWiFi(40000); err == nil {
+		t.Error("renewed a hotspot server")
+	}
+	wifi, _, _ := startOnWiFi(t, "127.0.0.0/8")
+	mu.Lock()
+	server = wifi
+	mu.Unlock()
+	if err := renewWiFi(40000); err != nil {
+		t.Error(err)
+	}
+}

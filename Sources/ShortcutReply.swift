@@ -22,6 +22,10 @@ enum ShortcutReply {
         var keptAlive = true
         /// Only share through a VPN is on and no VPN is, so no device gets through.
         var blockedWithoutVPN = false
+        /// Stop Tether just ended sharing on a Wi-Fi network, see `HotspotSession.shortcutStop`.
+        var wifiStopped = false
+        /// What Stop Tether gives back.
+        var stopped: Bool { idleStopped || wifiStopped }
         /// The hotspot is on, WireGuard runs and Tether stays running. `running` alone is only the hotspot.
         var sharing: Bool { running && problem == nil && keptAlive }
     }
@@ -44,10 +48,12 @@ enum ShortcutReply {
 
     /// After Stop Tether. From the background a Stop leaves Tether stopped whatever it was doing, so
     /// the reply goes by that and not by what `stopNow` gives, which is true after a failed WireGuard
-    /// start too. A stop Tether made earlier keeps its reason. Not stopped, Tether is open, see
-    /// `Model.stopNow`.
+    /// start too. A stop Tether made earlier keeps its reason. With Tether on screen a Stop only ends
+    /// sharing on a Wi-Fi network. Otherwise, not stopped, Tether is open, see `Model.stopNow`.
     static func stop(_ state: State) -> String {
-        guard state.idleStopped else { return Copy.stopIgnored }
+        guard state.idleStopped else {
+            return state.wifiStopped ? String(localized: "Wi-Fi sharing stopped", bundle: Copy.bundle) : Copy.stopIgnored
+        }
         var stopped = state
         stopped.problem = nil // why WireGuard didn't start no longer matters
         return status(stopped)

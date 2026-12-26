@@ -12719,6 +12719,376 @@
         }
       }
     },
+    "%lld pings over Wi-Fi at %@." : {
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld رسائل ping عبر Wi-Fi في %2$@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld رسالة ping عبر Wi-Fi في %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "رسالة ping واحدة عبر Wi-Fi في %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld رسالة ping عبر Wi-Fi في %2$@."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "رسالتا ping عبر Wi-Fi في %2$@."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "لم تُرسل أي رسالة ping عبر Wi-Fi في %2$@."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%2$@-এ Wi-Fi-এর মাধ্যমে %1$lld টি ping।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%2$@-এ Wi-Fi-এর মাধ্যমে %1$lld টি ping।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld Ping über WLAN um %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld Pings über WLAN um %2$@."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld ping over Wi-Fi at %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld pings over Wi-Fi at %2$@."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld ping por Wi-Fi a las %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld pings por Wi-Fi a las %2$@."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld ping en Wi-Fi à %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld pings en Wi-Fi à %2$@."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%2$@ पर वाई-फ़ाई से %1$lld ping।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%2$@ पर वाई-फ़ाई से %1$lld pings।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld ping melalui Wi-Fi pukul %2$@."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld ping sul Wi-Fi alle %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld ping sul Wi-Fi alle %2$@."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%2$@にWi-Fi経由でpingを%1$lld回送信。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%2$@에 Wi-Fi에서 보낸 핑 %1$lld회."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld pingi przez Wi‑Fi o %2$@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld pingów przez Wi‑Fi o %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld ping przez Wi‑Fi o %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld pinga przez Wi‑Fi o %2$@."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld ping pelo Wi-Fi às %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld pings pelo Wi-Fi às %2$@."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld пинга по Wi-Fi в %2$@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld пингов по Wi-Fi в %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld пинг по Wi-Fi в %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld пинга по Wi-Fi в %2$@."
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%2$@ saatinde Wi-Fi üzerinden %1$lld ping."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%2$@ saatinde Wi-Fi üzerinden %1$lld ping."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld пінги через Wi-Fi о %2$@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld пінгів через Wi-Fi о %2$@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld пінг через Wi-Fi о %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld пінгу через Wi-Fi о %2$@."
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld lần ping qua Wi-Fi lúc %2$@."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "在 %2$@通过无线局域网发送了 %1$lld 次 ping。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "在 %2$@透過 Wi-Fi 送出了 %1$lld 次 ping。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld pings over the hotspot at %@." : {
       "localizations" : {
         "ar" : {
@@ -16972,6 +17342,118 @@
         }
       }
     },
+    "Added a device before? Its Endpoint in WireGuard must match this." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هل أضفت جهازًا من قبل؟ يجب أن يطابق Endpoint الخاص به في WireGuard هذا العنوان."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "আগে কোনো ডিভাইস যোগ করেছিলেন? WireGuard-এ সেটির Endpoint এটির সঙ্গে মিলতে হবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schon ein Gerät hinzugefügt? Sein Endpoint in WireGuard muss damit übereinstimmen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Ya añadiste un dispositivo? Su Endpoint en WireGuard debe coincidir con esta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous avez déjà ajouté un appareil ? Son Endpoint dans WireGuard doit correspondre à cette adresse."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पहले कोई डिवाइस जोड़ा था? WireGuard में उसका Endpoint इससे मेल खाना चाहिए।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sudah pernah menambahkan perangkat? Endpoint-nya di WireGuard harus sama dengan ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hai già aggiunto un dispositivo? Il suo Endpoint in WireGuard deve corrispondere a questo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以前に追加したデバイスがありますか？WireGuardのEndpointをこれと同じにする必要があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전에 추가한 기기가 있나요? WireGuard의 Endpoint가 이 주소와 같아야 합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dodano już wcześniej urządzenie? Jego Endpoint w WireGuard musi być taki sam."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Já adicionou um dispositivo? O Endpoint dele no WireGuard precisa ser igual a este."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уже добавляли устройство? Его Endpoint в WireGuard должен совпадать с этим адресом."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daha önce aygıt eklediniz mi? WireGuard’daki Endpoint’i bununla aynı olmalı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уже додавали пристрій? Його Endpoint у WireGuard має збігатися з цією адресою."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bạn đã thêm thiết bị trước đó? Endpoint của nó trong WireGuard phải khớp với địa chỉ này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "之前添加过设备？它在 WireGuard 中的 Endpoint 必须与此一致。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "之前新增過裝置？它在 WireGuard 中的 Endpoint 必須與此相同。"
+          }
+        }
+      }
+    },
     "Addresses, ports or hostnames, sites, what your devices send, device names, keys, configs, any ID of your iPhone or of you, exact times, location, your carrier." : {
       "localizations" : {
         "ar" : {
@@ -19472,6 +19954,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "另一部裝置能安裝 App 嗎？"
+          }
+        }
+      }
+    },
+    "Can't connect? Some public Wi-Fi keeps devices apart. Use the hotspot there." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر الاتصال؟ بعض شبكات Wi-Fi العامة تعزل الأجهزة. استخدم نقطة الاتصال هناك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "কানেক্ট হচ্ছে না? কিছু পাবলিক Wi-Fi ডিভাইসগুলোকে আলাদা রাখে। সেখানে হটস্পট ব্যবহার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Verbindung? Manche öffentlichen WLANs trennen die Geräte voneinander. Nutze dort den Hotspot."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿No conecta? Algunas Wi-Fi públicas separan los dispositivos. Allí usa el punto de acceso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de connexion ? Certains Wi-Fi publics isolent les appareils. Utilisez alors le partage de connexion."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कनेक्ट नहीं हो रहा? कुछ सार्वजनिक वाई-फ़ाई डिवाइस को अलग रखते हैं। वहाँ हॉटस्पॉट इस्तेमाल करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak bisa terhubung? Sebagian Wi-Fi publik memisahkan perangkat. Di sana, pakai hotspot."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non si connette? Alcune reti Wi-Fi pubbliche isolano i dispositivi. Lì usa l’hotspot."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続できない？公共のWi-Fiには、デバイス同士の通信を遮断するものがあります。その場合はインターネット共有を使ってください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결이 안 되나요? 일부 공용 Wi-Fi는 기기끼리 통신하지 못하게 합니다. 그런 곳에서는 핫스팟을 사용하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie można się połączyć? Niektóre publiczne sieci Wi‑Fi rozdzielają urządzenia. Tam użyj hotspotu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não conecta? Alguns Wi-Fi públicos isolam os dispositivos. Nesses, use o Acesso Pessoal."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не подключается? Некоторые общественные сети Wi-Fi изолируют устройства. Там используйте режим модема."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlanamıyor musunuz? Bazı herkese açık Wi-Fi ağları aygıtları birbirinden ayırır. Oralarda erişim noktasını kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не підключається? Деякі громадські мережі Wi-Fi ізолюють пристрої. Там користуйтеся точкою доступу."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không kết nối được? Một số Wi-Fi công cộng ngăn các thiết bị thấy nhau. Ở đó hãy dùng điểm truy cập."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接？有些公共无线局域网会隔离设备。在那里请使用热点。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法連線？有些公共 Wi-Fi 會隔開裝置。在那裡請使用熱點。"
           }
         }
       }
@@ -26587,6 +27181,118 @@
         }
       }
     },
+    "Do this first: this Wi-Fi may have no internet. It's free in the App Store, Google Play, or at wireguard.com/install." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افعل هذا أولًا: قد لا يوجد إنترنت على شبكة Wi-Fi هذه. التطبيق مجاني في App Store أو Google Play أو على wireguard.com/install."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এটি আগে করুন: এই Wi-Fi-তে ইন্টারনেট না থাকতে পারে। App Store, Google Play বা wireguard.com/install-এ এটি বিনামূল্যে পাওয়া যায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuerst erledigen: Dieses WLAN hat vielleicht kein Internet. Die App ist kostenlos im App Store, bei Google Play oder auf wireguard.com/install."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hazlo primero: puede que esta Wi-Fi no tenga internet. Es gratis en App Store, Google Play o en wireguard.com/install."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faites-le d’abord : ce Wi-Fi n’a peut-être pas Internet. L’app est gratuite sur l’App Store, Google Play ou wireguard.com/install."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह पहले करें: हो सकता है इस वाई-फ़ाई पर इंटरनेट न हो। यह App Store, Google Play या wireguard.com/install पर मुफ़्त है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lakukan ini dulu: Wi-Fi ini mungkin tanpa internet. Gratis di App Store, Google Play, atau di wireguard.com/install."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fallo per prima cosa: questo Wi-Fi potrebbe non avere internet. L’app è gratuita su App Store, Google Play o wireguard.com/install."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初にこれを行ってください。このWi-Fiはインターネットに接続できないことがあります。App Store、Google Play、またはwireguard.com/installから無料で入手できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "먼저 설치하세요. 이 Wi-Fi에는 인터넷이 없을 수 있습니다. App Store, Google Play 또는 wireguard.com/install에서 무료로 받을 수 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zrób to najpierw: ta sieć Wi‑Fi może nie mieć internetu. Aplikacja jest bezpłatna w App Store, Google Play i na wireguard.com/install."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faça isso primeiro: este Wi-Fi pode não ter internet. É grátis na App Store, no Google Play ou em wireguard.com/install."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сделайте это первым: в этой сети Wi-Fi может не быть интернета. Бесплатно в App Store, Google Play или на wireguard.com/install."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce bunu yapın: Bu Wi-Fi’de internet olmayabilir. App Store, Google Play veya wireguard.com/install adresinde ücretsizdir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зробіть це спершу: у цій мережі Wi-Fi може не бути інтернету. Безкоштовно в App Store, Google Play або на wireguard.com/install."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy làm bước này trước: Wi-Fi này có thể không có internet. Ứng dụng miễn phí trên App Store, Google Play hoặc wireguard.com/install."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先完成这一步：此无线局域网可能无法上网。可在 App Store、Google Play 或 wireguard.com/install 免费获取。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請先做這一步：這個 Wi-Fi 可能無法上網。可在 App Store、Google Play 或 wireguard.com/install 免費取得。"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "ar" : {
@@ -28311,6 +29017,342 @@
         }
       }
     },
+    "For devices on the Wi-Fi this iPhone is on. The Wi-Fi network doesn't need its own internet." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "للأجهزة المتصلة بشبكة Wi-Fi نفسها التي يتصل بها هذا الـ iPhone. لا تحتاج شبكة Wi-Fi إلى إنترنت خاص بها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই iPhone যে Wi-Fi-তে আছে, তাতে থাকা ডিভাইসগুলোর জন্য। Wi-Fi নেটওয়ার্কের নিজস্ব ইন্টারনেট থাকার দরকার নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Geräte im selben WLAN wie dieses iPhone. Das WLAN braucht kein eigenes Internet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para los dispositivos en la misma red Wi-Fi que este iPhone. La red Wi-Fi no necesita tener internet propio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour les appareils sur le même réseau Wi-Fi que cet iPhone. Le réseau Wi-Fi n’a pas besoin d’avoir Internet."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "उन डिवाइस के लिए जो उसी वाई-फ़ाई पर हैं जिस पर यह iPhone है। वाई-फ़ाई नेटवर्क में अपना इंटरनेट होना ज़रूरी नहीं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untuk perangkat di Wi-Fi yang sama dengan iPhone ini. Jaringan Wi-Fi-nya tidak perlu punya internet sendiri."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per i dispositivi sulla stessa rete Wi-Fi di questo iPhone. La rete Wi-Fi non deve avere una propria connessione a internet."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneと同じWi-Fiにあるデバイス向けです。Wi-Fiネットワーク自体にインターネット接続は必要ありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 iPhone과 같은 Wi-Fi에 있는 기기를 위한 방법입니다. Wi-Fi 네트워크에 자체 인터넷이 없어도 됩니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dla urządzeń w tej samej sieci Wi‑Fi co ten iPhone. Sieć Wi‑Fi nie musi mieć własnego internetu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para dispositivos na mesma rede Wi-Fi que este iPhone. A rede Wi-Fi não precisa ter internet própria."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для устройств в той же сети Wi-Fi, что и этот iPhone. Самой сети Wi-Fi интернет не нужен."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone’un bağlı olduğu Wi-Fi ağındaki aygıtlar için. Wi-Fi ağının kendi internetinin olması gerekmez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для пристроїв у тій самій мережі Wi-Fi, що й цей iPhone. Самій мережі Wi-Fi інтернет не потрібен."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dành cho thiết bị cùng mạng Wi-Fi với iPhone này. Mạng Wi-Fi không cần có internet riêng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适用于与此 iPhone 处于同一无线局域网的设备。该无线局域网本身无需能上网。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "適用於與這部 iPhone 連在同一個 Wi-Fi 的裝置。這個 Wi-Fi 網路本身不需要能上網。"
+          }
+        }
+      }
+    },
+    "For the hotspot again, put back %@." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "للعودة إلى نقطة الاتصال، أعد ضبطه على %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "আবার হটস্পট ব্যবহার করতে %@ ফিরিয়ে দিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für den Hotspot wieder %@ eintragen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para volver al punto de acceso, vuelve a poner %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour revenir au partage de connexion, remettez %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फिर से हॉटस्पॉट के लिए, वापस %@ डालें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untuk hotspot lagi, kembalikan ke %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per tornare all’hotspot, rimetti %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネット共有に戻すときは、%@に戻してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 핫스팟을 쓰려면 %@(으)로 되돌리세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aby wrócić do hotspotu, wpisz z powrotem %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para voltar ao Acesso Pessoal, coloque %@ de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы снова использовать режим модема, верните %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeniden erişim noktası için %@ değerini geri yazın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб знову користуватися точкою доступу, поверніть %@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để dùng lại điểm truy cập, hãy đặt lại thành %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以后改回热点时，请改回 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "之後改用熱點時，請改回 %@。"
+          }
+        }
+      }
+    },
+    "For the hotspot, turn it on and join it from the other device. Any device set to the Wi-Fi address needs its Endpoint in WireGuard put back to what it was on the hotspot (usually %@)." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لاستخدام نقطة الاتصال، شغّلها وانضم إليها من الجهاز الآخر. أي جهاز مضبوط على عنوان Wi-Fi يجب أن يعود Endpoint في WireGuard عليه إلى ما كان عليه مع نقطة الاتصال (عادةً %@)."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "হটস্পটের জন্য সেটি চালু করে অন্য ডিভাইস থেকে যোগ দিন। Wi-Fi ঠিকানা দেওয়া যেকোনো ডিভাইসের WireGuard-এ Endpoint হটস্পটে যা ছিল তাতে ফিরিয়ে দিতে হবে (সাধারণত %@)।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für den Hotspot schalte ihn ein und verbinde das andere Gerät damit. Bei Geräten mit der WLAN-Adresse muss Endpoint in WireGuard wieder wie beim Hotspot lauten (meist %@)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para el punto de acceso, actívalo y conéctate desde el otro dispositivo. En los dispositivos con la dirección Wi-Fi, el Endpoint en WireGuard tiene que volver a ser el que tenían con el punto de acceso (normalmente %@)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour le partage de connexion, activez-le et rejoignez-le depuis l’autre appareil. Sur tout appareil réglé sur l’adresse Wi-Fi, l’Endpoint dans WireGuard doit redevenir celui du partage de connexion (en général %@)."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "हॉटस्पॉट के लिए उसे चालू करें और दूसरे डिवाइस से जुड़ें। जिस डिवाइस में वाई-फ़ाई वाला पता लगा है, उसके WireGuard में Endpoint वही करना होगा जो हॉटस्पॉट पर था (आम तौर पर %@)।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untuk hotspot, nyalakan lalu sambungkan dari perangkat lain. Perangkat yang memakai alamat Wi-Fi perlu mengembalikan Endpoint di WireGuard seperti saat di hotspot (biasanya %@)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per l’hotspot, attivalo e collegati dall’altro dispositivo. Sui dispositivi impostati sull’indirizzo Wi-Fi, l’Endpoint in WireGuard deve tornare quello usato con l’hotspot (di solito %@)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネット共有を使うには、オンにしてもう一方のデバイスから接続してください。Wi-Fiのアドレスを設定したデバイスは、WireGuardのEndpointをインターネット共有で使っていた値に戻す必要があります（通常は%@）。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "핫스팟을 쓰려면 켠 다음 다른 기기에서 연결하세요. Wi-Fi 주소로 설정한 기기는 WireGuard의 Endpoint를 핫스팟에서 쓰던 값으로 되돌려야 합니다(보통 %@)."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aby użyć hotspotu, włącz go i dołącz z drugiego urządzenia. Na urządzeniach z adresem Wi‑Fi przywróć w WireGuard Endpoint używany z hotspotem (zwykle %@)."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para o Acesso Pessoal, ative-o e conecte o outro dispositivo a ele. Em qualquer dispositivo com o endereço do Wi-Fi, o Endpoint no WireGuard precisa voltar a ser o que era no Acesso Pessoal (normalmente %@)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для режима модема включите его и подключитесь с другого устройства. Если на устройстве задан адрес Wi-Fi, верните в его WireGuard тот Endpoint, что был для режима модема (обычно %@)."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erişim noktası için onu açın ve diğer aygıttan katılın. Wi-Fi adresine ayarlanmış aygıtlarda WireGuard’daki Endpoint’i erişim noktasındaki haline geri getirmeniz gerekir (genellikle %@)."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для точки доступу ввімкніть її й підключіться з іншого пристрою. На пристроях з адресою Wi-Fi поверніть у WireGuard той Endpoint, що був для точки доступу (зазвичай %@)."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để dùng điểm truy cập, hãy bật nó rồi kết nối từ thiết bị kia. Thiết bị nào đang đặt địa chỉ Wi-Fi cần đặt Endpoint trong WireGuard về như khi dùng điểm truy cập (thường là %@)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要改用热点，请开启热点并在另一台设备上加入。设为无线局域网地址的设备需要把 WireGuard 中的 Endpoint 改回使用热点时的值（通常是 %@）。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "若要用熱點，請開啟它並在另一部裝置上加入。設成 Wi-Fi 位址的裝置需要把 WireGuard 中的 Endpoint 改回使用熱點時的值（通常是 %@）。"
+          }
+        }
+      }
+    },
     "From" : {
       "localizations" : {
         "ar" : {
@@ -29655,6 +30697,118 @@
         }
       }
     },
+    "How to set it" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "طريقة ضبطه"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "কীভাবে সেট করবেন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So stellst du ihn ein"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómo ponerlo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment le régler"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसे कैसे सेट करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cara mengaturnya"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Come impostarlo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定方法"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 방법"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jak to ustawić"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Como definir"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как задать"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nasıl ayarlanır"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Як задати"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cách đặt"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如何设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如何設定"
+          }
+        }
+      }
+    },
     "How, on Mac, Windows, Linux or a phone" : {
       "comment" : "On the web page another device opens to get its config.",
       "localizations" : {
@@ -29880,6 +31034,230 @@
         }
       }
     },
+    "If a VPN on this iPhone drops, your devices' traffic may go out unprotected." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إذا انقطع VPN على هذا الـ iPhone، فقد تخرج بيانات أجهزتك دون حماية."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই iPhone-এ VPN বিচ্ছিন্ন হলে আপনার ডিভাইসগুলোর ট্রাফিক সুরক্ষা ছাড়াই বাইরে যেতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn ein VPN auf diesem iPhone abbricht, geht der Datenverkehr deiner Geräte möglicherweise ungeschützt raus."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si se cae una VPN en este iPhone, el tráfico de tus dispositivos puede salir sin protección."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si un VPN de cet iPhone se coupe, le trafic de vos appareils peut sortir sans protection."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगर इस iPhone का VPN टूट जाए, तो आपके डिवाइस का ट्रैफ़िक बिना सुरक्षा के बाहर जा सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jika VPN di iPhone ini terputus, lalu lintas perangkat Anda bisa keluar tanpa perlindungan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se una VPN su questo iPhone si interrompe, il traffico dei tuoi dispositivi può uscire senza protezione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneのVPNが切れると、デバイスの通信が保護されないまま送られることがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 iPhone의 VPN이 끊기면 기기의 트래픽이 보호되지 않은 채 나갈 수 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeśli VPN na tym iPhonie się rozłączy, ruch z Twoich urządzeń może wyjść bez ochrony."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se uma VPN neste iPhone cair, o tráfego dos seus dispositivos pode sair sem proteção."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если VPN на этом iPhone отключится, трафик ваших устройств может пойти без защиты."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone’daki VPN koparsa aygıtlarınızın trafiği korumasız çıkabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо VPN на цьому iPhone обірветься, трафік ваших пристроїв може піти без захисту."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nếu VPN trên iPhone này bị ngắt, lưu lượng của thiết bị có thể đi ra mà không được bảo vệ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果此 iPhone 上的 VPN 断开，你设备的流量可能在没有保护的情况下发出。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果這部 iPhone 上的 VPN 中斷，你裝置的流量可能會在沒有保護的情況下送出。"
+          }
+        }
+      }
+    },
+    "If a device can't find that name, use %@ instead." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إذا تعذّر على جهاز العثور على هذا الاسم، فاستخدم %@ بدلاً منه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "কোনো ডিভাইস নামটি খুঁজে না পেলে, তার বদলে %@ ব্যবহার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Findet ein Gerät diesen Namen nicht, verwende stattdessen %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si un dispositivo no encuentra ese nombre, usa %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si un appareil ne trouve pas ce nom, utilisez plutôt %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगर कोई डिवाइस वह नाम न ढूँढ पाए, तो उसकी जगह %@ इस्तेमाल करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jika perangkat tidak menemukan nama itu, gunakan %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se un dispositivo non trova quel nome, usa invece %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デバイスがこの名前を見つけられない場合は、代わりに%@を使ってください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기가 이 이름을 찾지 못하면 대신 %@을(를) 사용하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeśli urządzenie nie może znaleźć tej nazwy, użyj zamiast niej %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se um dispositivo não encontrar esse nome, use %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если устройство не находит это имя, используйте %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir aygıt bu adı bulamazsa onun yerine %@ kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо пристрій не знаходить це ім’я, скористайтеся %@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nếu thiết bị không tìm được tên đó, hãy dùng %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果设备找不到该名称，请改用 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果裝置找不到該名稱，請改用 %@。"
+          }
+        }
+      }
+    },
     "If neither opens, turn on IPv6 for the computer's Wi-Fi." : {
       "localizations" : {
         "ar" : {
@@ -29988,6 +31366,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "如果兩個都打不開，請開啟電腦 Wi-Fi 的 IPv6。"
+          }
+        }
+      }
+    },
+    "If the %@ can't find that name, use %@ instead, and put back %@ for the hotspot." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إذا تعذّر على %1$@ العثور على هذا الاسم، فاستخدم %2$@ بدلاً منه، وأعد ضبطه على %3$@ لنقطة الاتصال."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ নামটি খুঁজে না পেলে, তার বদলে %2$@ ব্যবহার করুন, আর হটস্পটের জন্য %3$@ ফিরিয়ে দিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Findet das Gerät „%1$@“ diesen Namen nicht, verwende stattdessen %2$@ und trage für den Hotspot wieder %3$@ ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si el %1$@ no encuentra ese nombre, usa %2$@ y, para el punto de acceso, vuelve a poner %3$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si l’appareil « %1$@ » ne trouve pas ce nom, utilisez plutôt %2$@, puis remettez %3$@ pour le partage de connexion."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगर %1$@ वह नाम न ढूँढ पाए, तो उसकी जगह %2$@ इस्तेमाल करें, और हॉटस्पॉट के लिए वापस %3$@ डालें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jika %1$@ tidak menemukan nama itu, gunakan %2$@, lalu kembalikan ke %3$@ untuk hotspot."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se %1$@ non trova quel nome, usa invece %2$@ e, per l’hotspot, rimetti %3$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@がこの名前を見つけられない場合は、代わりに%2$@を使い、インターネット共有に戻すときは%3$@に戻してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@에서 이 이름을 찾지 못하면 대신 %2$@을(를) 사용하고, 핫스팟을 쓸 때는 %3$@(으)로 되돌리세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeśli %1$@ nie może znaleźć tej nazwy, użyj zamiast niej %2$@, a dla hotspotu wpisz z powrotem %3$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se o %1$@ não encontrar esse nome, use %2$@ e, para o Acesso Pessoal, coloque %3$@ de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если %1$@ не находит это имя, используйте %2$@, а для режима модема верните %3$@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ bu adı bulamazsa onun yerine %2$@ kullanın; erişim noktası için de %3$@ değerini geri yazın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо %1$@ не знаходить це ім’я, скористайтеся %2$@, а для точки доступу поверніть %3$@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nếu %1$@ không tìm được tên đó, hãy dùng %2$@, và đặt lại thành %3$@ khi dùng điểm truy cập."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果 %1$@ 找不到该名称，请改用 %2$@，使用热点时改回 %3$@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果 %1$@ 找不到該名稱，請改用 %2$@，使用熱點時改回 %3$@。"
           }
         }
       }
@@ -30101,6 +31591,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 iPhone 上的 Tether 中打開「新增裝置」。此網頁會自動重新載入。"
+          }
+        }
+      }
+    },
+    "In WireGuard on the %@, edit the tunnel and replace Endpoint with this iPhone's address:" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "في WireGuard على %@، عدّل النفق واستبدل Endpoint بعنوان هذا الـ iPhone:"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-এ WireGuard-এ টানেলটি সম্পাদনা করে Endpoint-এ এই iPhone-এর ঠিকানা বসান:"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearbeite in WireGuard auf %@ den Tunnel und ersetze Endpoint durch die Adresse dieses iPhone:"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En WireGuard en %@, edita el túnel y sustituye Endpoint por la dirección de este iPhone:"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans WireGuard sur %@, modifiez le tunnel et remplacez Endpoint par l’adresse de cet iPhone :"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ पर WireGuard में टनल एडिट करें और Endpoint को इस iPhone के पते से बदलें:"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di WireGuard pada %@, edit tunnel dan ganti Endpoint dengan alamat iPhone ini:"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In WireGuard su %@, modifica il tunnel e sostituisci Endpoint con l’indirizzo di questo iPhone:"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のWireGuardでトンネルを編集し、EndpointをこのiPhoneのアドレスに置き換えます："
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 WireGuard에서 터널을 편집해 Endpoint를 이 iPhone의 주소로 바꾸세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W WireGuard na %@ edytuj tunel i zastąp Endpoint adresem tego iPhone’a:"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No WireGuard em %@, edite o túnel e troque o Endpoint pelo endereço deste iPhone:"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В WireGuard на устройстве %@ измените туннель и замените Endpoint адресом этого iPhone:"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aygıtındaki WireGuard’da tüneli düzenleyin ve Endpoint’i bu iPhone’un adresiyle değiştirin:"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У WireGuard на пристрої %@ змініть тунель і замініть Endpoint адресою цього iPhone:"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trong WireGuard trên %@, sửa tunnel và thay Endpoint bằng địa chỉ của iPhone này:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在%@上的 WireGuard 中编辑隧道，将 Endpoint 替换为此 iPhone 的地址："
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 %@ 的 WireGuard 中編輯通道，將 Endpoint 換成這部 iPhone 的位址："
           }
         }
       }
@@ -30885,6 +32487,231 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在該裝置上安裝 WireGuard"
+          }
+        }
+      }
+    },
+    "Install WireGuard on the new device" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ثبّت WireGuard على الجهاز الجديد"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "নতুন ডিভাইসে WireGuard ইনস্টল করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiere WireGuard auf dem neuen Gerät"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instala WireGuard en el dispositivo nuevo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installez WireGuard sur le nouvel appareil"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "नए डिवाइस पर WireGuard इंस्टॉल करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasang WireGuard di perangkat baru"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installa WireGuard sul nuovo dispositivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいデバイスにWireGuardをインストール"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 기기에 WireGuard 설치"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zainstaluj WireGuard na nowym urządzeniu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instale o WireGuard no novo dispositivo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установите WireGuard на новое устройство"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni aygıta WireGuard yükleyin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установіть WireGuard на новий пристрій"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cài WireGuard trên thiết bị mới"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在新设备上安装 WireGuard"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在新裝置上安裝 WireGuard"
+          }
+        }
+      }
+    },
+    "Internet is going out over this Wi-Fi, not cellular." : {
+      "comment" : "Sharing over Wi-Fi: the iPhone's own internet goes over that Wi-Fi, so the devices' does too.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمرّ الإنترنت عبر شبكة Wi-Fi هذه، لا عبر البيانات الخلوية."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ইন্টারনেট সেলুলার দিয়ে নয়, এই Wi-Fi দিয়ে যাচ্ছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Internet läuft über dieses WLAN, nicht über Mobilfunk."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet está saliendo por esta Wi-Fi, no por los datos móviles."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet passe par ce Wi-Fi, pas par le réseau cellulaire."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इंटरनेट मोबाइल डेटा से नहीं, इस वाई-फ़ाई से जा रहा है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet keluar lewat Wi-Fi ini, bukan seluler."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet passa da questo Wi-Fi, non dalla rete cellulare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネット通信はモバイル通信ではなく、このWi-Fiを経由しています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "인터넷이 셀룰러가 아니라 이 Wi-Fi를 통해 나가고 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet idzie przez tę sieć Wi‑Fi, nie przez sieć komórkową."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A internet está saindo por este Wi-Fi, não pela rede celular."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Интернет идёт через эту сеть Wi-Fi, а не через сотовую связь."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İnternet hücresel ağdan değil, bu Wi-Fi üzerinden çıkıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інтернет іде через цю мережу Wi-Fi, а не через стільниковий зв’язок."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet đang đi qua Wi-Fi này, không qua mạng di động."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上网流量正经由此无线局域网，而非蜂窝网络。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上網流量正經由這個 Wi-Fi，而不是行動網路。"
           }
         }
       }
@@ -33520,6 +35347,118 @@
         }
       }
     },
+    "Its Endpoint uses this iPhone's name, so it works on Wi-Fi and on the hotspot with no change. If it can't connect, use %@ instead." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Endpoint فيه اسم هذا الـ iPhone، لذا يعمل عبر Wi-Fi ونقطة الاتصال دون تغيير. إذا تعذّر الاتصال، فاستخدم %@ بدلاً منه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এটির Endpoint এই iPhone-এর নাম ব্যবহার করে, তাই Wi-Fi ও হটস্পট দুটোতেই কোনো বদল ছাড়াই কাজ করে। সংযোগ না হলে, তার বদলে %@ ব্যবহার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sein Endpoint enthält den Namen dieses iPhones, daher funktioniert er ohne Änderung im WLAN und am Hotspot. Kommt keine Verbindung zustande, verwende stattdessen %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su Endpoint usa el nombre de este iPhone, así que funciona por Wi-Fi y con el punto de acceso sin cambios. Si no se conecta, usa %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son Endpoint utilise le nom de cet iPhone : il fonctionne donc en Wi-Fi comme avec le partage de connexion, sans rien changer. S’il ne se connecte pas, utilisez plutôt %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसका Endpoint इस iPhone के नाम का इस्तेमाल करता है, इसलिए यह बिना बदलाव के वाई-फ़ाई और हॉटस्पॉट दोनों पर काम करता है। कनेक्ट न हो, तो उसकी जगह %@ इस्तेमाल करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint-nya memakai nama iPhone ini, jadi berfungsi lewat Wi-Fi dan hotspot tanpa diubah. Jika tidak bisa tersambung, gunakan %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il suo Endpoint usa il nome di questo iPhone, quindi funziona in Wi-Fi e con l’hotspot senza modifiche. Se non si collega, usa invece %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EndpointにこのiPhoneの名前を使っているため、変更しなくてもWi-Fiとインターネット共有の両方で使えます。接続できない場合は、代わりに%@を使ってください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint가 이 iPhone의 이름을 사용하므로 바꾸지 않아도 Wi-Fi와 핫스팟에서 모두 작동합니다. 연결되지 않으면 대신 %@을(를) 사용하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jego Endpoint używa nazwy tego iPhone’a, więc działa bez zmian przez Wi‑Fi i z hotspotem. Jeśli nie może się połączyć, użyj zamiast niej %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Endpoint dele usa o nome deste iPhone, então funciona no Wi-Fi e no Acesso Pessoal sem mudanças. Se não conectar, use %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В его Endpoint указано имя этого iPhone, поэтому он без изменений работает и по Wi-Fi, и в режиме модема. Если подключиться не удаётся, используйте %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint’i bu iPhone’un adını kullandığından, değişiklik yapmadan hem Wi-Fi’da hem erişim noktasında çalışır. Bağlanamazsa onun yerine %@ kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У його Endpoint вказано ім’я цього iPhone, тому він без змін працює і через Wi-Fi, і через точку доступу. Якщо під’єднатися не вдається, скористайтеся %@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint của thiết bị dùng tên của iPhone này, nên hoạt động qua Wi-Fi lẫn điểm truy cập mà không cần đổi. Nếu không kết nối được, hãy dùng %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的 Endpoint 使用本机 iPhone 的名称，因此无需更改即可通过无线局域网和热点使用。如果无法连接，请改用 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的 Endpoint 使用這部 iPhone 的名稱，因此不需更改就能透過 Wi-Fi 和熱點使用。如果無法連線，請改用 %@。"
+          }
+        }
+      }
+    },
     "Its config points at an old address of this iPhone, so it can't connect." : {
       "localizations" : {
         "ar" : {
@@ -34080,6 +36019,118 @@
         }
       }
     },
+    "Join the same Wi-Fi" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انضم إلى شبكة Wi-Fi نفسها"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "একই Wi-Fi-তে যোগ দিন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit demselben WLAN verbinden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Únete a la misma Wi-Fi"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejoignez le même Wi-Fi"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "उसी वाई-फ़ाई से जुड़ें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sambungkan ke Wi-Fi yang sama"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collegati allo stesso Wi-Fi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じWi-Fiに接続"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "같은 Wi-Fi에 연결"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Połącz z tą samą siecią Wi‑Fi"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entre no mesmo Wi-Fi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключите его к той же сети Wi-Fi"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aynı Wi-Fi’ye katılın"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключіть його до тієї самої мережі Wi-Fi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vào cùng mạng Wi-Fi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入同一无线局域网"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入同一個 Wi-Fi"
+          }
+        }
+      }
+    },
     "Join this iPhone's hotspot" : {
       "localizations" : {
         "ar" : {
@@ -34412,6 +36463,230 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "請妥善保密。任何取得此檔案和密碼詞組的人都能冒充 Tether。"
+          }
+        }
+      }
+    },
+    "Keep the code private: it lets a device use your data." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أبقِ الرمز خاصًا: فهو يسمح لجهاز باستخدام بياناتك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "কোডটি গোপন রাখুন: এটি দিয়ে কোনো ডিভাইস আপনার ডেটা ব্যবহার করতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte den Code geheim: Damit kann ein Gerät deine Daten nutzen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No compartas el código: permite a un dispositivo usar tus datos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardez le code privé : il permet à un appareil d’utiliser vos données."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कोड को निजी रखें: इससे कोई डिवाइस आपका डेटा इस्तेमाल कर सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaga kerahasiaan kode: kode ini membuat perangkat bisa memakai data Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non condividere il codice: permette a un dispositivo di usare i tuoi dati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コードは他人に見せないでください。これがあると、デバイスがあなたのデータを使えます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코드를 남에게 보여 주지 마세요. 기기가 내 데이터를 쓸 수 있게 됩니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udostępniaj kodu: pozwala urządzeniu używać Twoich danych."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não compartilhe o código: ele permite que um dispositivo use seus dados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Никому не показывайте код: по нему устройство может тратить ваши данные."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodu gizli tutun: Bir aygıtın verinizi kullanmasını sağlar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нікому не показуйте код: за ним пристрій може витрачати ваші дані."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ kín mã: nó cho phép một thiết bị dùng dữ liệu của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请勿泄露此二维码：任何设备都能凭它使用你的流量。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請勿外洩此條碼：它能讓裝置使用你的數據。"
+          }
+        }
+      }
+    },
+    "Keep the file private: it lets a device use your data." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أبقِ الملف خاصًا: فهو يسمح لجهاز باستخدام بياناتك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ফাইলটি গোপন রাখুন: এটি দিয়ে কোনো ডিভাইস আপনার ডেটা ব্যবহার করতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte die Datei geheim: Damit kann ein Gerät deine Daten nutzen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No compartas el archivo: permite a un dispositivo usar tus datos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardez le fichier privé : il permet à un appareil d’utiliser vos données."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ाइल को निजी रखें: इससे कोई डिवाइस आपका डेटा इस्तेमाल कर सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaga kerahasiaan file: file ini membuat perangkat bisa memakai data Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non condividere il file: permette a un dispositivo di usare i tuoi dati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルは他人に渡さないでください。これがあると、デバイスがあなたのデータを使えます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일을 남에게 주지 마세요. 기기가 내 데이터를 쓸 수 있게 됩니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udostępniaj pliku: pozwala urządzeniu używać Twoich danych."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não compartilhe o arquivo: ele permite que um dispositivo use seus dados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Никому не передавайте файл: по нему устройство может тратить ваши данные."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosyayı gizli tutun: Bir aygıtın verinizi kullanmasını sağlar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нікому не передавайте файл: за ним пристрій може витрачати ваші дані."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ kín tệp: nó cho phép một thiết bị dùng dữ liệu của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请勿泄露此文件：任何设备都能凭它使用你的流量。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請勿外洩此檔案：它能讓裝置使用你的數據。"
           }
         }
       }
@@ -37557,6 +39832,376 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在測量"
+          }
+        }
+      }
+    },
+    "Measuring with %lld pings over Wi-Fi." : {
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "جارٍ القياس بـ %lld رسائل ping عبر Wi-Fi."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "جارٍ القياس بـ %lld رسالة ping عبر Wi-Fi."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "جارٍ القياس برسالة ping واحدة عبر Wi-Fi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "جارٍ القياس بـ %lld رسالة ping عبر Wi-Fi."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "جارٍ القياس برسالتي ping عبر Wi-Fi."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "جارٍ القياس دون رسائل ping عبر Wi-Fi."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Wi-Fi-এর মাধ্যমে %lld টি ping দিয়ে মাপা হচ্ছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Wi-Fi-এর মাধ্যমে %lld টি ping দিয়ে মাপা হচ্ছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Messung mit %lld Ping über WLAN."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Messung mit %lld Pings über WLAN."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Measuring with %lld ping over Wi-Fi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Measuring with %lld pings over Wi-Fi."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Midiendo con %lld ping por Wi-Fi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Midiendo con %lld pings por Wi-Fi."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Mesure avec %lld ping en Wi-Fi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Mesure avec %lld pings en Wi-Fi."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "वाई-फ़ाई पर %lld ping से मापा जा रहा है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "वाई-फ़ाई पर %lld pings से मापा जा रहा है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Mengukur dengan %lld ping melalui Wi-Fi."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Misurazione con %lld ping sul Wi-Fi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Misurazione con %lld ping sul Wi-Fi."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Wi-Fi経由でpingを%lld回送信して測定しています。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Wi-Fi에서 핑 %lld회로 측정 중."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Trwa pomiar: %lld pingi przez Wi‑Fi."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Trwa pomiar: %lld pingów przez Wi‑Fi."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Trwa pomiar: %lld ping przez Wi‑Fi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Trwa pomiar: %lld pinga przez Wi‑Fi."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Medindo com %lld ping pelo Wi-Fi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Medindo com %lld pings pelo Wi-Fi."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Измерение: %lld пинга по Wi-Fi."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Измерение: %lld пингов по Wi-Fi."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Измерение: %lld пинг по Wi-Fi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Измерение: %lld пинга по Wi-Fi."
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Wi-Fi üzerinden %lld ping ile ölçülüyor."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Wi-Fi üzerinden %lld ping ile ölçülüyor."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вимірювання: %lld пінги через Wi-Fi."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вимірювання: %lld пінгів через Wi-Fi."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вимірювання: %lld пінг через Wi-Fi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вимірювання: %lld пінгу через Wi-Fi."
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Đang đo bằng %lld lần ping qua Wi-Fi."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "正在通过无线局域网发送 %lld 次 ping 进行测量。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "正在透過 Wi-Fi 送出 %lld 次 ping 進行測量。"
+                }
+              }
+            }
           }
         }
       }
@@ -47260,6 +49905,230 @@
         }
       }
     },
+    "Or share over Wi-Fi" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أو شارك عبر Wi-Fi"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "অথবা Wi-Fi দিয়ে শেয়ার করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oder über WLAN teilen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O compartir por Wi-Fi"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ou partager en Wi-Fi"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "या वाई-फ़ाई से शेयर करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atau bagikan lewat Wi-Fi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppure condividi tramite Wi-Fi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "またはWi-Fiで共有"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "또는 Wi-Fi로 공유"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Albo udostępnij przez Wi‑Fi"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ou compartilhar por Wi-Fi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Или раздавать по Wi-Fi"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya da Wi-Fi Üzerinden Paylaşın"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Або роздавати через Wi-Fi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoặc chia sẻ qua Wi-Fi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "或通过无线局域网共享"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "或透過 Wi-Fi 分享"
+          }
+        }
+      }
+    },
+    "Or turn on Personal Hotspot and join it from the other device. If a device's Endpoint has a Wi-Fi address, put back what it was on the hotspot (usually %@)." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أو شغّل نقطة الاتصال الشخصية وانضم إليها من الجهاز الآخر. إذا كان Endpoint لجهاز يحمل عنوان Wi-Fi، فأعده إلى ما كان عليه مع نقطة الاتصال (عادةً %@)."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "অথবা পার্সোনাল হটস্পট চালু করে অন্য ডিভাইস থেকে যোগ দিন। কোনো ডিভাইসের Endpoint-এ Wi-Fi ঠিকানা থাকলে, হটস্পটে যা ছিল তাতে ফিরিয়ে দিন (সাধারণত %@)।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oder schalte den Persönlichen Hotspot ein und verbinde das andere Gerät damit. Steht bei einem Gerät im Endpoint eine WLAN-Adresse, trage wieder ein, was beim Hotspot dort stand (meist %@)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O activa Punto de acceso personal y conéctate desde el otro dispositivo. Si el Endpoint de un dispositivo tiene una dirección de Wi-Fi, vuelve a poner el que tenía con el punto de acceso (normalmente %@)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ou activez le partage de connexion et rejoignez-le depuis l’autre appareil. Si l’Endpoint d’un appareil contient une adresse Wi-Fi, remettez celui du partage de connexion (en général %@)."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "या निजी हॉटस्पॉट चालू करें और दूसरे डिवाइस से जुड़ें। अगर किसी डिवाइस के Endpoint में वाई-फ़ाई वाला पता है, तो वही वापस डालें जो हॉटस्पॉट पर था (आम तौर पर %@)।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atau nyalakan Hotspot Pribadi dan sambungkan dari perangkat lain. Jika Endpoint perangkat berisi alamat Wi-Fi, kembalikan seperti saat di hotspot (biasanya %@)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppure attiva Hotspot personale e collegati dall’altro dispositivo. Se l’Endpoint di un dispositivo contiene un indirizzo Wi-Fi, rimetti quello usato con l’hotspot (di solito %@)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "または、インターネット共有をオンにしてもう一方のデバイスから接続してください。デバイスのEndpointがWi-Fiのアドレスになっている場合は、インターネット共有で使っていた値に戻してください（通常は%@）。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "또는 개인용 핫스팟을 켜고 다른 기기에서 연결하세요. 기기의 Endpoint에 Wi-Fi 주소가 있으면 핫스팟에서 쓰던 값으로 되돌리세요(보통 %@)."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Albo włącz hotspot osobisty i dołącz z drugiego urządzenia. Jeśli Endpoint urządzenia zawiera adres Wi‑Fi, przywróć ten używany z hotspotem (zwykle %@)."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ou ative o Acesso Pessoal e conecte o outro dispositivo a ele. Se o Endpoint de um dispositivo tiver um endereço do Wi-Fi, volte ao que era no Acesso Pessoal (normalmente %@)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Или включите режим модема и подключитесь к нему с другого устройства. Если в Endpoint устройства указан адрес Wi-Fi, верните тот, что был для режима модема (обычно %@)."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya da Kişisel Erişim Noktası’nı açıp diğer aygıttan katılın. Bir aygıtın Endpoint’inde Wi-Fi adresi varsa erişim noktasındaki haline geri getirin (genellikle %@)."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Або ввімкніть власну точку доступу й підключіться з іншого пристрою. Якщо в Endpoint пристрою вказано адресу Wi-Fi, поверніть той, що був для точки доступу (зазвичай %@)."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoặc bật Điểm truy cập cá nhân rồi kết nối từ thiết bị kia. Nếu Endpoint của thiết bị là địa chỉ Wi-Fi, hãy đặt lại như khi dùng điểm truy cập (thường là %@)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "或开启个人热点并在另一台设备上加入。如果某台设备的 Endpoint 是无线局域网地址，请改回使用热点时的值（通常是 %@）。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "或開啟個人熱點並在另一部裝置上加入。如果某部裝置的 Endpoint 是 Wi-Fi 位址，請改回使用熱點時的值（通常是 %@）。"
+          }
+        }
+      }
+    },
     "Other amount" : {
       "localizations" : {
         "ar" : {
@@ -47484,6 +50353,118 @@
         }
       }
     },
+    "Others on it may see this iPhone. Only devices with your WireGuard codes get through. Share on a network you trust." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قد يرى الآخرون على الشبكة هذا الـ iPhone. لا تمر إلا الأجهزة التي لديها رموز WireGuard الخاصة بك. شارك على شبكة تثق بها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই নেটওয়ার্কের অন্যরা এই iPhone দেখতে পেতে পারেন। শুধু আপনার WireGuard কোড থাকা ডিভাইসই ঢুকতে পারে। বিশ্বস্ত নেটওয়ার্কে শেয়ার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere in diesem Netzwerk können dieses iPhone sehen. Durch kommen nur Geräte mit deinen WireGuard-Codes. Teile nur in einem Netzwerk, dem du vertraust."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otros en esa red pueden ver este iPhone. Solo pasan los dispositivos con tus códigos de WireGuard. Comparte en una red de confianza."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D’autres personnes sur ce réseau peuvent voir cet iPhone. Seuls les appareils ayant vos codes WireGuard passent. Partagez sur un réseau de confiance."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "उस पर मौजूद दूसरे लोग इस iPhone को देख सकते हैं। सिर्फ़ आपके WireGuard कोड वाले डिवाइस ही अंदर आ सकते हैं। भरोसेमंद नेटवर्क पर ही शेयर करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orang lain di jaringan itu mungkin bisa melihat iPhone ini. Hanya perangkat dengan kode WireGuard Anda yang bisa lewat. Bagikan di jaringan yang Anda percaya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altri sulla rete potrebbero vedere questo iPhone. Passano solo i dispositivi con i tuoi codici WireGuard. Condividi su una rete di cui ti fidi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じネットワークのほかの人にこのiPhoneが見えることがあります。通れるのは、あなたのWireGuardのコードを持つデバイスだけです。信頼できるネットワークで共有してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "같은 네트워크의 다른 사람이 이 iPhone을 볼 수 있습니다. WireGuard 코드를 가진 기기만 통과합니다. 신뢰하는 네트워크에서 공유하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inni w tej sieci mogą widzieć tego iPhone’a. Przechodzą tylko urządzenia z Twoimi kodami WireGuard. Udostępniaj w zaufanej sieci."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outras pessoas nessa rede podem ver este iPhone. Só passam os dispositivos com seus códigos do WireGuard. Compartilhe em uma rede de confiança."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие в этой сети могут видеть этот iPhone. Пропускаются только устройства с вашими кодами WireGuard. Раздавайте в сети, которой доверяете."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ağdaki başkaları bu iPhone’u görebilir. Yalnızca WireGuard kodlarınıza sahip aygıtlar geçebilir. Güvendiğiniz bir ağda paylaşın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інші в цій мережі можуть бачити цей iPhone. Пропускаються лише пристрої з вашими кодами WireGuard. Роздавайте в мережі, якій довіряєте."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Người khác trong mạng có thể thấy iPhone này. Chỉ thiết bị có mã WireGuard của bạn mới đi qua được. Hãy chia sẻ trên mạng bạn tin cậy."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同一网络上的其他人可能看得到此 iPhone。只有持有你的 WireGuard 二维码的设备才能通过。请在信任的网络上共享。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同一網路上的其他人可能看得到這部 iPhone。只有持有你的 WireGuard 條碼的裝置能通過。請在你信任的網路上分享。"
+          }
+        }
+      }
+    },
     "Out to the internet" : {
       "localizations" : {
         "ar" : {
@@ -47592,6 +50573,230 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "連出至網際網路"
+          }
+        }
+      }
+    },
+    "Over Wi-Fi · %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عبر Wi-Fi · %@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi দিয়ে · %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über WLAN · %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por Wi-Fi · %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Wi-Fi · %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वाई-फ़ाई से · %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lewat Wi-Fi · %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tramite Wi-Fi · %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi経由 · %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi 사용 · %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przez Wi‑Fi · %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por Wi-Fi · %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По Wi-Fi · %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi üzerinden · %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Через Wi-Fi · %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qua Wi-Fi · %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过无线局域网 · %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "透過 Wi-Fi · %@"
+          }
+        }
+      }
+    },
+    "Over Wi-Fi, your devices reach only the internet, whatever this is set to." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عبر Wi-Fi، تصل أجهزتك إلى الإنترنت فقط، مهما كان هذا الإعداد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi দিয়ে, এই সেটিং যা-ই থাকুক, আপনার ডিভাইসগুলো শুধু ইন্টারনেটে পৌঁছায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über WLAN erreichen deine Geräte nur das Internet, egal wie das eingestellt ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por Wi-Fi, tus dispositivos solo acceden a internet, sea cual sea este ajuste."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Wi-Fi, vos appareils n’accèdent qu’à Internet, quel que soit ce réglage."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वाई-फ़ाई से, इस सेटिंग के बावजूद आपके डिवाइस सिर्फ़ इंटरनेट तक पहुँचते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lewat Wi-Fi, perangkat Anda hanya bisa mengakses internet, apa pun setelan ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tramite Wi-Fi i tuoi dispositivi raggiungono solo internet, qualunque sia questa impostazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fiでは、この設定にかかわらず、デバイスはインターネットにのみ接続できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi 공유에서는 이 설정과 관계없이 기기가 인터넷에만 접속합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przez Wi‑Fi Twoje urządzenia mają dostęp tylko do internetu, niezależnie od tego ustawienia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por Wi-Fi, seus dispositivos acessam só a internet, qualquer que seja este ajuste."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По Wi-Fi ваши устройства выходят только в интернет, как бы ни был настроен этот переключатель."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi üzerinden paylaşımda bu ayar ne olursa olsun aygıtlarınız yalnızca internete erişir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Через Wi-Fi ваші пристрої виходять лише в інтернет, хоч як налаштовано цей перемикач."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qua Wi-Fi, thiết bị của bạn chỉ vào được internet, dù cài đặt này thế nào."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过无线局域网时，无论此开关如何设置，你的设备都只能访问互联网。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "透過 Wi-Fi 時，不論此開關如何設定，你的裝置都只能連上網際網路。"
           }
         }
       }
@@ -54770,6 +57975,230 @@
         }
       }
     },
+    "Share over Wi-Fi" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المشاركة عبر Wi-Fi"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi দিয়ে শেয়ার করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über WLAN teilen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir por Wi-Fi"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager en Wi-Fi"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वाई-फ़ाई से शेयर करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bagikan lewat Wi-Fi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividi tramite Wi-Fi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fiで共有"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi로 공유"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Udostępnij przez Wi‑Fi"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartilhar por Wi-Fi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Раздавать по Wi-Fi"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi Üzerinden Paylaş"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Роздавати через Wi-Fi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chia sẻ qua Wi-Fi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过无线局域网共享"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "透過 Wi-Fi 分享"
+          }
+        }
+      }
+    },
+    "Share over the Wi-Fi you're on?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المشاركة عبر شبكة Wi-Fi المتصل بها؟"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "যে Wi-Fi-তে আছেন, তা দিয়ে শেয়ার করবেন?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über das aktuelle WLAN teilen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir por la Wi-Fi actual?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager via ce réseau Wi-Fi ?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "क्या इस वाई-फ़ाई से शेयर करें?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bagikan lewat Wi-Fi yang sedang Anda pakai?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividere tramite il Wi-Fi in uso?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続中のWi-Fiで共有しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금 연결된 Wi-Fi로 공유할까요?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Udostępnić przez bieżącą sieć Wi‑Fi?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartilhar pelo Wi-Fi em que você está?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Раздавать по этой сети Wi-Fi?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlı olduğunuz Wi-Fi üzerinden paylaşılsın mı?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Роздавати через цю мережу Wi-Fi?"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chia sẻ qua Wi-Fi bạn đang dùng?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过当前的无线局域网共享？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要透過目前連線的 Wi-Fi 分享嗎？"
+          }
+        }
+      }
+    },
     "Share the file" : {
       "localizations" : {
         "ar" : {
@@ -56010,6 +59439,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "閒置，分享已停止"
+          }
+        }
+      }
+    },
+    "Sharing stopped. Tap Share over Wi-Fi. Then, on each device set to the old address, change Endpoint in WireGuard to the new one shown. No need to add them again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توقفت المشاركة. اضغط «المشاركة عبر Wi-Fi». ثم على كل جهاز مضبوط على العنوان القديم، غيّر Endpoint في WireGuard إلى العنوان الجديد الظاهر. لا حاجة إلى إضافتها مجددًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "শেয়ারিং বন্ধ হয়েছে। “Wi-Fi দিয়ে শেয়ার করুন” ট্যাপ করুন। তারপর পুরোনো ঠিকানা দেওয়া প্রতিটি ডিভাইসে WireGuard-এ Endpoint বদলে দেখানো নতুন ঠিকানা দিন। আবার যোগ করতে হবে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Freigabe wurde beendet. Tippe auf „Über WLAN teilen“. Ändere dann auf jedem Gerät mit der alten Adresse in WireGuard den Endpoint auf die angezeigte neue. Neu hinzufügen musst du sie nicht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se detuvo el uso compartido. Toca “Compartir por Wi-Fi”. Después, en cada dispositivo que tenga la dirección anterior, cambia Endpoint en WireGuard a la nueva que se muestra. No hace falta volver a añadirlos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le partage s’est arrêté. Touchez « Partager en Wi-Fi ». Puis, sur chaque appareil réglé sur l’ancienne adresse, remplacez Endpoint dans WireGuard par la nouvelle affichée. Inutile de les ajouter à nouveau."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "शेयरिंग रुक गई। “वाई-फ़ाई से शेयर करें” पर टैप करें। फिर पुराने पते वाले हर डिवाइस पर WireGuard में Endpoint को दिखाए गए नए पते से बदलें। उन्हें दोबारा जोड़ने की ज़रूरत नहीं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berbagi berhenti. Ketuk “Bagikan lewat Wi-Fi”. Lalu, di setiap perangkat yang memakai alamat lama, ubah Endpoint di WireGuard ke alamat baru yang ditampilkan. Tidak perlu menambahkannya lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La condivisione si è interrotta. Tocca “Condividi tramite Wi-Fi”. Poi, su ogni dispositivo impostato sul vecchio indirizzo, cambia Endpoint in WireGuard con quello nuovo mostrato. Non serve aggiungerli di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共有を停止しました。「Wi-Fiで共有」をタップしてから、古いアドレスを設定しているデバイスのWireGuardで、Endpointを表示された新しいアドレスに変更してください。デバイスを追加し直す必要はありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "공유가 중지되었습니다. ‘Wi-Fi로 공유’를 탭하세요. 그런 다음 이전 주소로 설정된 각 기기의 WireGuard에서 Endpoint를 표시된 새 주소로 바꾸세요. 다시 추가할 필요는 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Udostępnianie zatrzymane. Stuknij „Udostępnij przez Wi‑Fi”. Potem na każdym urządzeniu ustawionym na stary adres zmień Endpoint w WireGuard na nowy, pokazany. Nie trzeba dodawać ich ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O compartilhamento parou. Toque em “Compartilhar por Wi-Fi”. Depois, em cada dispositivo configurado com o endereço antigo, mude o Endpoint no WireGuard para o novo mostrado. Não é preciso adicioná-los de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Раздача остановлена. Нажмите «Раздавать по Wi-Fi». Затем на каждом устройстве со старым адресом замените Endpoint в WireGuard на новый показанный. Добавлять их заново не нужно."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paylaşım durdu. “Wi-Fi Üzerinden Paylaş”a dokunun. Sonra eski adrese ayarlı her aygıtta WireGuard’daki Endpoint’i gösterilen yeni adresle değiştirin. Yeniden eklemeye gerek yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Роздачу зупинено. Торкніться «Роздавати через Wi-Fi». Потім на кожному пристрої зі старою адресою змініть Endpoint у WireGuard на нову показану. Додавати їх знову не потрібно."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã ngừng chia sẻ. Chạm “Chia sẻ qua Wi-Fi”. Sau đó, trên mỗi thiết bị đang đặt địa chỉ cũ, đổi Endpoint trong WireGuard thành địa chỉ mới hiển thị. Không cần thêm lại thiết bị."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享已停止。轻点“通过无线局域网共享”。然后在每台设为旧地址的设备上，将 WireGuard 中的 Endpoint 改为显示的新地址。无需重新添加设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享已停止。點一下「透過 Wi-Fi 分享」。然後在每部設為舊位址的裝置上，將 WireGuard 中的 Endpoint 改成顯示的新位址。不需要重新新增裝置。"
           }
         }
       }
@@ -58882,6 +62423,118 @@
         }
       }
     },
+    "Start sharing" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بدء المشاركة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "শেয়ারিং শুরু করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freigabe starten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar a compartir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commencer le partage"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "शेयरिंग शुरू करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mulai berbagi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvia condivisione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共有を開始"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "공유 시작"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozpocznij udostępnianie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Começar a compartilhar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать раздачу"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paylaşmaya Başla"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Почати роздачу"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bắt đầu chia sẻ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始共享"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始分享"
+          }
+        }
+      }
+    },
     "Start without opening Tether" : {
       "localizations" : {
         "ar" : {
@@ -60244,6 +63897,118 @@
         }
       }
     },
+    "Stop sharing" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إيقاف المشاركة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "শেয়ারিং বন্ধ করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freigabe beenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dejar de compartir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter le partage"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "शेयरिंग रोकें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berhenti berbagi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interrompi condivisione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共有を停止"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "공유 중지"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zatrzymaj udostępnianie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parar de compartilhar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить раздачу"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paylaşımı Durdur"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зупинити роздачу"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ngừng chia sẻ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止共享"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止分享"
+          }
+        }
+      }
+    },
     "Stop sharing at low battery" : {
       "localizations" : {
         "ar" : {
@@ -60692,6 +64457,118 @@
         }
       }
     },
+    "Stops if this iPhone leaves the Wi-Fi or its address changes." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تتوقف المشاركة إذا غادر هذا الـ iPhone شبكة Wi-Fi أو تغيّر عنوانه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই iPhone Wi-Fi ছাড়লে বা এর ঠিকানা বদলালে শেয়ারিং বন্ধ হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stoppt, wenn dieses iPhone das WLAN verlässt oder sich seine Adresse ändert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se detiene si este iPhone sale de la Wi-Fi o cambia su dirección."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S’arrête si cet iPhone quitte le Wi-Fi ou si son adresse change."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगर यह iPhone वाई-फ़ाई छोड़े या इसका पता बदले, तो शेयरिंग रुक जाती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berhenti jika iPhone ini keluar dari Wi-Fi atau alamatnya berubah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si interrompe se questo iPhone lascia il Wi-Fi o cambia indirizzo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneがWi-Fiを離れるか、アドレスが変わると停止します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 iPhone이 Wi-Fi를 벗어나거나 주소가 바뀌면 중지됩니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zatrzyma się, gdy ten iPhone opuści sieć Wi‑Fi lub zmieni się jego adres."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para se este iPhone sair do Wi-Fi ou se o endereço dele mudar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Останавливается, если этот iPhone покинет сеть Wi-Fi или сменится его адрес."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone Wi-Fi’den ayrılırsa veya adresi değişirse durur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зупиняється, якщо цей iPhone покине мережу Wi-Fi або зміниться його адреса."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sẽ dừng nếu iPhone này rời Wi-Fi hoặc địa chỉ của nó thay đổi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果此 iPhone 离开该无线局域网或地址改变，共享会停止。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果這部 iPhone 離開 Wi-Fi 或位址改變，就會停止分享。"
+          }
+        }
+      }
+    },
     "Stops opening" : {
       "localizations" : {
         "ar" : {
@@ -60804,114 +64681,114 @@
         }
       }
     },
-    "Stops sharing until you open Tether or run Start Tether, as Stop on a widget does. While Tether is open it does nothing: turn off Personal Hotspot then. True once Tether is stopped." : {
+    "Stops sharing until you open Tether or run Start Tether, as Stop on a widget does. On Personal Hotspot it does nothing while Tether is open: turn off the hotspot then. Over Wi-Fi it stops either way. True once Tether is stopped." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يوقف المشاركة حتى تفتح Tether أو تشغّل «بدء Tether»، مثل «إيقاف» على الأداة. لا يفعل شيئًا أثناء فتح Tether: أوقف نقطة الاتصال الشخصية حينها. تكون النتيجة «صحيح» بمجرد توقف Tether."
+            "value" : "يوقف المشاركة حتى تفتح Tether أو تشغّل «بدء Tether»، مثل «إيقاف» على الأداة. مع نقطة الاتصال الشخصية لا يفعل شيئًا بينما Tether مفتوح: أوقف نقطة الاتصال حينها. أما عبر Wi-Fi فيتوقف في الحالتين. تكون النتيجة «صحيح» بمجرد توقف Tether."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "আপনি Tether না খোলা বা “Tether চালু করুন” না চালানো পর্যন্ত শেয়ারিং বন্ধ রাখে, উইজেটের “বন্ধ করুন”-এর মতো। Tether খোলা থাকলে এটি কিছুই করে না: তখন পার্সোনাল হটস্পট বন্ধ করুন। Tether বন্ধ হয়ে গেলে ফলাফল “সত্য”।"
+            "value" : "আপনি Tether না খোলা বা “Tether চালু করুন” না চালানো পর্যন্ত শেয়ারিং বন্ধ রাখে, উইজেটের “বন্ধ করুন”-এর মতো। পার্সোনাল হটস্পটে Tether খোলা থাকলে এটি কিছুই করে না: তখন হটস্পট বন্ধ করুন। Wi-Fi-তে দুই অবস্থাতেই বন্ধ হয়। Tether বন্ধ হয়ে গেলে ফলাফল “সত্য”।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beendet die Freigabe, bis du Tether öffnest oder „Tether starten“ ausführst, wie „Stopp“ in einem Widget. Während Tether geöffnet ist, passiert nichts: Schalte dann den Persönlichen Hotspot aus. Wahr, sobald Tether gestoppt ist."
+            "value" : "Beendet die Freigabe, bis du Tether öffnest oder „Tether starten“ ausführst, wie „Stopp“ in einem Widget. Beim Persönlichen Hotspot passiert nichts, solange Tether geöffnet ist: Schalte dann den Hotspot aus. Über WLAN wird in jedem Fall gestoppt. Wahr, sobald Tether gestoppt ist."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deja de compartir hasta que abras Tether o ejecutes “Iniciar Tether”, como “Detener” en un widget. Mientras Tether está abierto no hace nada: desactiva entonces Punto de acceso personal. Verdadero cuando Tether está detenido."
+            "value" : "Deja de compartir hasta que abras Tether o ejecutes “Iniciar Tether”, como “Detener” en un widget. Con Punto de acceso personal no hace nada mientras Tether está abierto: entonces desactiva el punto de acceso. Por Wi-Fi se detiene en cualquier caso. Verdadero cuando Tether está detenido."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arrête le partage jusqu’à ce que vous ouvriez Tether ou exécutiez « Démarrer Tether », comme Arrêter sur un widget. Tant que Tether est ouvert, cela ne fait rien : désactivez alors le partage de connexion. Vrai une fois Tether arrêté."
+            "value" : "Arrête le partage jusqu’à ce que vous ouvriez Tether ou exécutiez « Démarrer Tether », comme Arrêter sur un widget. Avec le partage de connexion, rien ne se passe tant que Tether est ouvert : désactivez alors le partage. En Wi-Fi, l’arrêt a lieu dans les deux cas. Vrai une fois Tether arrêté."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether खोलने या “Tether शुरू करें” चलाने तक शेयरिंग रोकता है, जैसे विजेट पर “रोकें” करता है। Tether खुला होने पर यह कुछ नहीं करता: तब निजी हॉटस्पॉट बंद करें। Tether के रुक जाने पर नतीजा “सही” होता है।"
+            "value" : "Tether खोलने या “Tether शुरू करें” चलाने तक शेयरिंग रोकता है, जैसे विजेट पर “रोकें” करता है। निजी हॉटस्पॉट पर, Tether खुला होने पर यह कुछ नहीं करता: तब हॉटस्पॉट बंद करें। वाई-फ़ाई पर यह दोनों ही स्थितियों में रुक जाता है। Tether के रुक जाने पर नतीजा “सही” होता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Menghentikan berbagi sampai Anda membuka Tether atau menjalankan Mulai Tether, seperti tombol Berhenti pada widget. Selagi Tether terbuka, tindakan ini tidak melakukan apa-apa: matikan Hotspot Pribadi saat itu. Bernilai Benar setelah Tether berhenti."
+            "value" : "Menghentikan berbagi sampai Anda membuka Tether atau menjalankan Mulai Tether, seperti tombol Berhenti pada widget. Pada Hotspot Pribadi, tidak terjadi apa-apa selagi Tether terbuka: matikan hotspot saja. Lewat Wi-Fi, selalu berhenti. Bernilai Benar setelah Tether berhenti."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Interrompe la condivisione finché non apri Tether o esegui “Avvia Tether”, come “Ferma” su un widget. Mentre Tether è aperto non fa nulla: in quel caso disattiva Hotspot personale. Vero quando Tether è fermo."
+            "value" : "Interrompe la condivisione finché non apri Tether o esegui “Avvia Tether”, come “Ferma” su un widget. Con Hotspot personale non fa nulla mentre Tether è aperto: in quel caso disattiva l’hotspot. Tramite Wi-Fi si ferma in entrambi i casi. Vero quando Tether è fermo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ウィジェットの「停止」と同じように、Tetherを開くか「Tetherを開始」を実行するまで共有を停止します。Tetherを開いている間は何も起こりません。その場合はインターネット共有をオフにしてください。Tetherが停止したら「はい」を返します。"
+            "value" : "ウィジェットの「停止」と同じように、Tetherを開くか「Tetherを開始」を実行するまで共有を停止します。インターネット共有では、Tetherを開いている間は何もしません。その場合はインターネット共有をオフにしてください。Wi-Fiではどちらの場合も停止します。Tetherが停止したら「はい」を返します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "위젯의 ‘중지’처럼, Tether를 열거나 ‘Tether 시작’을 실행할 때까지 공유를 중지합니다. Tether가 열려 있는 동안에는 아무 동작도 하지 않으므로, 이때는 개인용 핫스팟을 끄세요. Tether가 중지되면 참(True)이 됩니다."
+            "value" : "위젯의 ‘중지’처럼, Tether를 열거나 ‘Tether 시작’을 실행할 때까지 공유를 중지합니다. 개인용 핫스팟에서는 Tether가 열려 있는 동안 아무 일도 하지 않습니다. 이때는 핫스팟을 끄세요. Wi-Fi에서는 어느 경우든 중지됩니다. Tether가 중지되면 참(True)이 됩니다."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zatrzymuje udostępnianie, dopóki nie otworzysz Tether lub nie uruchomisz akcji „Uruchom Tether”, tak jak Zatrzymaj na widżecie. Gdy Tether jest otwarty, nic nie robi: wyłącz wtedy hotspot osobisty. Zwraca prawdę, gdy Tether jest zatrzymany."
+            "value" : "Zatrzymuje udostępnianie, dopóki nie otworzysz Tether lub nie uruchomisz akcji „Uruchom Tether”, tak jak Zatrzymaj na widżecie. Przy hotspocie osobistym nic nie robi, gdy Tether jest otwarty: wtedy wyłącz hotspot. Przez Wi‑Fi zatrzymuje w obu przypadkach. Zwraca prawdę, gdy Tether jest zatrzymany."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para o compartilhamento até você abrir o Tether ou executar “Iniciar Tether”, como Parar em um widget. Com o Tether aberto, não faz nada: desative então o Acesso Pessoal. Verdadeiro depois que o Tether é parado."
+            "value" : "Para o compartilhamento até você abrir o Tether ou executar “Iniciar Tether”, como Parar em um widget. No Acesso Pessoal, não faz nada enquanto o Tether está aberto: nesse caso, desative o Acesso Pessoal. Por Wi-Fi, para de qualquer forma. Verdadeiro depois que o Tether é parado."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Останавливает раздачу, пока вы не откроете Tether или не запустите «Запустить Tether», — как «Остановить» на виджете. Пока Tether открыт, не делает ничего: тогда выключите режим модема. Возвращает «Истина», когда Tether остановлен."
+            "value" : "Останавливает раздачу, пока вы не откроете Tether или не запустите «Запустить Tether», — как «Остановить» на виджете. В режиме модема, пока Tether открыт, ничего не делает: тогда выключите режим модема. По Wi-Fi останавливает в любом случае. Возвращает «Истина», когда Tether остановлен."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Araç takımındaki Durdur gibi, siz Tether’i açana veya “Tether’i Başlat”ı çalıştırana kadar paylaşımı durdurur. Tether açıkken hiçbir şey yapmaz: o zaman Kişisel Erişim Noktası’nı kapatın. Tether durdurulduğunda Doğru döndürür."
+            "value" : "Araç takımındaki Durdur gibi, siz Tether’i açana veya “Tether’i Başlat”ı çalıştırana kadar paylaşımı durdurur. Kişisel Erişim Noktası’nda Tether açıkken hiçbir şey yapmaz: O durumda erişim noktasını kapatın. Wi-Fi’de her durumda durdurur. Tether durdurulduğunda Doğru döndürür."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Зупиняє роздачу, доки ви не відкриєте Tether або не запустите «Запустити Tether», — як «Зупинити» на віджеті. Поки Tether відкритий, нічого не робить: тоді вимкніть власну точку доступу. Повертає «Істина», коли Tether зупинено."
+            "value" : "Зупиняє роздачу, доки ви не відкриєте Tether або не запустите «Запустити Tether», — як «Зупинити» на віджеті. З власною точкою доступу, поки Tether відкрито, нічого не робить: тоді вимкніть точку доступу. Через Wi-Fi зупиняє в будь-якому разі. Повертає «Істина», коли Tether зупинено."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ngừng chia sẻ cho đến khi bạn mở Tether hoặc chạy Bắt đầu Tether, như nút Dừng trên tiện ích. Khi Tether đang mở, tác vụ này không làm gì: lúc đó hãy tắt Điểm truy cập cá nhân. Trả về Đúng sau khi Tether đã dừng."
+            "value" : "Ngừng chia sẻ cho đến khi bạn mở Tether hoặc chạy Bắt đầu Tether, như nút Dừng trên tiện ích. Với Điểm truy cập cá nhân, lệnh không làm gì khi Tether đang mở: khi đó hãy tắt điểm truy cập. Qua Wi-Fi thì dừng trong cả hai trường hợp. Trả về Đúng sau khi Tether đã dừng."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "停止共享，直到你打开 Tether 或运行“启动 Tether”，效果等同于小组件上的“停止”。Tether 打开时它不起作用：此时请关闭个人热点。Tether 停止后返回“是”。"
+            "value" : "停止共享，直到你打开 Tether 或运行“启动 Tether”，效果等同于小组件上的“停止”。在个人热点上，Tether 打开时它不起作用：这时请关闭热点。在无线局域网上则两种情况都会停止。Tether 停止后返回“是”。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "停止分享，直到你打開 Tether 或執行「啟動 Tether」，效果等同於小工具上的「停止」。Tether 打開時此操作沒有作用：屆時請關閉個人熱點。Tether 停止後傳回「是」。"
+            "value" : "停止分享，直到你打開 Tether 或執行「啟動 Tether」，效果等同於小工具上的「停止」。在個人熱點上，Tether 開啟時它不會有任何作用：這時請關閉熱點。透過 Wi-Fi 時則一律會停止。Tether 停止後傳回「是」。"
           }
         }
       }
@@ -62820,6 +66697,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tether 無法啟動"
+          }
+        }
+      }
+    },
+    "Tether couldn't watch the network for a while, during a phone call, for example. Your devices are disconnected." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يتمكن Tether من مراقبة الشبكة لبعض الوقت، أثناء مكالمة هاتفية مثلًا. انقطع اتصال أجهزتك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether কিছুক্ষণ নেটওয়ার্ক নজরে রাখতে পারেনি, যেমন ফোন কলের সময়। আপনার ডিভাইসগুলো বিচ্ছিন্ন হয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether konnte das Netzwerk eine Weile nicht überwachen, etwa während eines Anrufs. Deine Geräte sind getrennt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether no pudo vigilar la red durante un rato, por ejemplo durante una llamada. Tus dispositivos se han desconectado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether n’a pas pu surveiller le réseau pendant un moment, pendant un appel par exemple. Vos appareils sont déconnectés."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether कुछ देर तक नेटवर्क पर नज़र नहीं रख सका, जैसे किसी फ़ोन कॉल के दौरान। आपके डिवाइस डिस्कनेक्ट हो गए हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether sempat tidak bisa memantau jaringan, misalnya saat ada panggilan telepon. Perangkat Anda terputus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether non ha potuto controllare la rete per un po’, per esempio durante una telefonata. I tuoi dispositivi sono disconnessi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通話中などで、Tetherがしばらくネットワークを監視できませんでした。デバイスは切断されました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "통화 중처럼 Tether가 한동안 네트워크를 확인할 수 없었습니다. 기기 연결이 끊겼습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether przez chwilę nie mógł obserwować sieci, na przykład podczas rozmowy telefonicznej. Twoje urządzenia są rozłączone."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Tether não conseguiu monitorar a rede por um tempo, durante uma ligação, por exemplo. Seus dispositivos foram desconectados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether какое-то время не мог следить за сетью, например во время телефонного звонка. Ваши устройства отключены."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether bir süre ağı izleyemedi, örneğin bir telefon görüşmesi sırasında. Aygıtlarınızın bağlantısı kesildi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether деякий час не міг стежити за мережею, наприклад під час телефонного дзвінка. Ваші пристрої від’єднано."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether không theo dõi được mạng trong một lúc, chẳng hạn khi đang gọi điện. Thiết bị của bạn đã ngắt kết nối."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether 有一段时间无法监视网络（例如通话期间）。你的设备已断开连接。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether 有一段時間無法監看網路（例如通話時）。你的裝置已中斷連線。"
           }
         }
       }
@@ -66741,6 +70730,118 @@
         }
       }
     },
+    "That server is on this Wi-Fi, so sharing over Wi-Fi uses the default one." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ذلك الخادم على شبكة Wi-Fi هذه، لذا تستخدم المشاركة عبر Wi-Fi الخادم الافتراضي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ওই সার্ভার এই Wi-Fi-তেই আছে, তাই Wi-Fi দিয়ে শেয়ার করার সময় ডিফল্ট সার্ভার ব্যবহার হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Server ist in diesem WLAN, daher nutzt die WLAN-Freigabe den Standardserver."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ese servidor está en esta Wi-Fi, así que al compartir por Wi-Fi se usa el predeterminado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce serveur est sur ce réseau Wi-Fi : le partage Wi-Fi utilise donc le serveur par défaut."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वह सर्वर इसी वाई-फ़ाई पर है, इसलिए वाई-फ़ाई से शेयर करते समय डिफ़ॉल्ट सर्वर इस्तेमाल होता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server itu ada di Wi-Fi ini, jadi berbagi lewat Wi-Fi memakai server bawaan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quel server è su questo Wi-Fi, quindi la condivisione Wi-Fi usa quello predefinito."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "そのサーバーはこのWi-Fi上にあるため、Wi-Fiでの共有ではデフォルトのサーバーを使います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 서버는 지금 Wi-Fi 안에 있어서, Wi-Fi 공유에서는 기본 서버를 사용합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten serwer jest w tej sieci Wi‑Fi, więc udostępnianie przez Wi‑Fi używa domyślnego."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esse servidor está neste Wi-Fi, então o compartilhamento por Wi-Fi usa o padrão."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот сервер находится в этой сети Wi-Fi, поэтому при раздаче по Wi-Fi используется сервер по умолчанию."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sunucu bu Wi-Fi ağında olduğundan Wi-Fi paylaşımı varsayılan sunucuyu kullanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей сервер є в цій мережі Wi-Fi, тож під час роздачі через Wi-Fi використовується типовий."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máy chủ đó nằm trong Wi-Fi này, nên khi chia sẻ qua Wi-Fi sẽ dùng máy chủ mặc định."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该服务器位于当前无线局域网内，因此通过无线局域网共享时使用默认服务器。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "該伺服器位於這個 Wi-Fi 上，因此透過 Wi-Fi 分享時會使用預設伺服器。"
+          }
+        }
+      }
+    },
     "The address to open in the computer's browser shows up here once it's on the hotspot." : {
       "localizations" : {
         "ar" : {
@@ -68421,6 +72522,118 @@
         }
       }
     },
+    "The devices you add can use this iPhone's cellular data. If the Wi-Fi has its own internet, they use that instead." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكن للأجهزة التي تضيفها استخدام البيانات الخلوية على هذا الـ iPhone. إذا كانت لشبكة Wi-Fi إنترنت خاص بها، فستستخدمه بدلًا منها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "আপনি যেসব ডিভাইস যোগ করবেন, সেগুলো এই iPhone-এর সেলুলার ডেটা ব্যবহার করতে পারবে। Wi-Fi-এর নিজস্ব ইন্টারনেট থাকলে সেগুলো তা-ই ব্যবহার করবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geräte, die du hinzufügst, können die mobilen Daten dieses iPhone nutzen. Hat das WLAN eigenes Internet, nutzen sie stattdessen dieses."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los dispositivos que añadas pueden usar los datos móviles de este iPhone. Si la Wi-Fi tiene internet propio, usan ese."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les appareils que vous ajoutez peuvent utiliser les données cellulaires de cet iPhone. Si le Wi-Fi a Internet, c’est ce dernier qu’ils utilisent."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आप जो डिवाइस जोड़ते हैं, वे इस iPhone का मोबाइल डेटा इस्तेमाल कर सकते हैं। अगर वाई-फ़ाई का अपना इंटरनेट है, तो वे उसी का इस्तेमाल करेंगे।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perangkat yang Anda tambahkan bisa memakai data seluler iPhone ini. Jika Wi-Fi-nya punya internet sendiri, perangkat memakai itu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I dispositivi che aggiungi possono usare i dati cellulare di questo iPhone. Se il Wi-Fi ha una propria connessione, usano quella."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加したデバイスはこのiPhoneのモバイル通信を使えます。Wi-Fi自体にインターネット接続がある場合は、そちらを使います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가한 기기는 이 iPhone의 셀룰러 데이터를 사용할 수 있습니다. Wi-Fi에 자체 인터넷이 있으면 그 인터넷을 대신 사용합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dodane urządzenia mogą używać danych komórkowych tego iPhone’a. Jeśli sieć Wi‑Fi ma własny internet, używają jego."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os dispositivos que você adicionar podem usar os dados celulares deste iPhone. Se o Wi-Fi tiver internet própria, eles usam essa."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавленные вами устройства смогут использовать сотовые данные этого iPhone. Если у самой сети Wi-Fi есть интернет, используется он."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eklediğiniz aygıtlar bu iPhone’un hücresel verisini kullanabilir. Wi-Fi’nin kendi interneti varsa onu kullanırlar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додані вами пристрої зможуть використовувати стільникові дані цього iPhone. Якщо сама мережа Wi-Fi має інтернет, використовується він."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các thiết bị bạn thêm có thể dùng dữ liệu di động của iPhone này. Nếu Wi-Fi có internet riêng, chúng sẽ dùng internet đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你添加的设备可以使用此 iPhone 的蜂窝数据。如果该无线局域网本身可以上网，它们会改用它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你新增的裝置可以使用這部 iPhone 的行動數據。如果這個 Wi-Fi 本身能上網，它們會改用它。"
+          }
+        }
+      }
+    },
     "The file has the key every device connects with. Anyone with the file and its passphrase can pose as this Tether to your devices, so keep it private. Tether can't recover a lost passphrase." : {
       "localizations" : {
         "ar" : {
@@ -69201,6 +73414,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法儲存新的名稱。"
+          }
+        }
+      }
+    },
+    "The one this iPhone is on." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الشبكة التي يتصل بها هذا الـ iPhone."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "যেটিতে এই iPhone আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dasselbe, in dem dieses iPhone ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La misma en la que está este iPhone."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celui auquel cet iPhone est connecté."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जिस पर यह iPhone है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yang sedang dipakai iPhone ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quello usato da questo iPhone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneが接続しているものです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 iPhone이 연결된 것입니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tą, w której jest ten iPhone."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A mesma em que este iPhone está."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Той, в которой сейчас этот iPhone."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone’un bağlı olduğu ağ."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тієї, у якій зараз цей iPhone."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mạng mà iPhone này đang dùng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即此 iPhone 所在的网络。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "也就是這部 iPhone 連的那個。"
           }
         }
       }
@@ -71679,6 +76004,118 @@
         }
       }
     },
+    "This iPhone left the Wi-Fi or joined another. Your devices are disconnected." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "غادر هذا الـ iPhone شبكة Wi-Fi أو انضم إلى أخرى. انقطع اتصال أجهزتك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই iPhone Wi-Fi ছেড়েছে বা অন্যটিতে যোগ দিয়েছে। আপনার ডিভাইসগুলো বিচ্ছিন্ন হয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses iPhone hat das WLAN verlassen oder ist in einem anderen. Deine Geräte sind getrennt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este iPhone salió de la Wi-Fi o se unió a otra. Tus dispositivos se han desconectado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet iPhone a quitté le Wi-Fi ou en a rejoint un autre. Vos appareils sont déconnectés."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह iPhone वाई-फ़ाई से हट गया या किसी और से जुड़ गया। आपके डिवाइस डिस्कनेक्ट हो गए हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone ini keluar dari Wi-Fi atau tersambung ke yang lain. Perangkat Anda terputus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo iPhone ha lasciato il Wi-Fi o si è collegato a un altro. I tuoi dispositivi sono disconnessi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneがWi-Fiを離れたか、別のWi-Fiに接続しました。デバイスは切断されました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 iPhone이 Wi-Fi를 벗어났거나 다른 Wi-Fi에 연결되었습니다. 기기 연결이 끊겼습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten iPhone opuścił sieć Wi‑Fi lub połączył się z inną. Twoje urządzenia są rozłączone."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este iPhone saiu do Wi-Fi ou entrou em outro. Seus dispositivos foram desconectados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот iPhone покинул сеть Wi-Fi или подключился к другой. Ваши устройства отключены."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone Wi-Fi’den ayrıldı veya başka bir ağa katıldı. Aygıtlarınızın bağlantısı kesildi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей iPhone покинув мережу Wi-Fi або під’єднався до іншої. Ваші пристрої від’єднано."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone này đã rời Wi-Fi hoặc vào mạng khác. Thiết bị của bạn đã ngắt kết nối."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 iPhone 离开了该无线局域网或加入了另一个。你的设备已断开连接。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 iPhone 離開了 Wi-Fi 或連上了另一個。你的裝置已中斷連線。"
+          }
+        }
+      }
+    },
     "This iPhone's %@ goes around it, so no device gets through. Turn on %@ in your VPN, or turn off Only share through a VPN in Settings." : {
       "localizations" : {
         "ar" : {
@@ -71793,6 +76230,230 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此 iPhone 的 %1$@ 流量繞過了 VPN，因此任何裝置都無法通過。請在 VPN 中開啟 %2$@，或在「設定」中關閉「僅透過 VPN 分享」。"
+          }
+        }
+      }
+    },
+    "This iPhone's Wi-Fi address changed" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تغيّر عنوان Wi-Fi لهذا الـ iPhone"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই iPhone-এর Wi-Fi ঠিকানা বদলেছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die WLAN-Adresse dieses iPhone hat sich geändert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dirección Wi-Fi de este iPhone cambió"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’adresse Wi-Fi de cet iPhone a changé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस iPhone का वाई-फ़ाई पता बदल गया"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alamat Wi-Fi iPhone ini berubah"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’indirizzo Wi-Fi di questo iPhone è cambiato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneのWi-Fiアドレスが変わりました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 iPhone의 Wi-Fi 주소가 바뀜"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zmienił się adres Wi‑Fi tego iPhone’a"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O endereço Wi-Fi deste iPhone mudou"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес этого iPhone в сети Wi-Fi изменился"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone’un Wi-Fi adresi değişti"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адреса цього iPhone у Wi-Fi змінилася"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Địa chỉ Wi-Fi của iPhone này đã đổi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 iPhone 的无线局域网地址已改变"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 iPhone 的 Wi-Fi 位址已改變"
+          }
+        }
+      }
+    },
+    "This iPhone's address" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عنوان هذا الـ iPhone"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই iPhone-এর ঠিকানা"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse dieses iPhone"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dirección de este iPhone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse de cet iPhone"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस iPhone का पता"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alamat iPhone ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indirizzo di questo iPhone"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneのアドレス"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 iPhone의 주소"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adres tego iPhone’a"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endereço deste iPhone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес этого iPhone"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone’un adresi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адреса цього iPhone"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Địa chỉ của iPhone này"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 iPhone 的地址"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 iPhone 的位址"
           }
         }
       }
@@ -72017,6 +76678,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "這不是 Tether 備份。"
+          }
+        }
+      }
+    },
+    "This ticks off by itself. Nothing happening? Some Wi-Fi keeps devices apart: use the hotspot there." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تُعلَّم هذه الخطوة تلقائيًا. لا يحدث شيء؟ بعض شبكات Wi-Fi تعزل الأجهزة: استخدم نقطة الاتصال هناك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই ধাপটি নিজে থেকেই টিক হয়ে যায়। কিছু হচ্ছে না? কিছু Wi-Fi ডিভাইসগুলোকে আলাদা রাখে: সেখানে হটস্পট ব্যবহার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Schritt wird automatisch abgehakt. Nichts passiert? Manche WLANs trennen die Geräte voneinander: Nutze dort den Hotspot."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se marca solo. ¿No pasa nada? Algunas Wi-Fi separan los dispositivos: allí usa el punto de acceso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette étape se coche toute seule. Rien ne se passe ? Certains Wi-Fi isolent les appareils : utilisez alors le partage de connexion."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह अपने-आप टिक हो जाता है। कुछ नहीं हो रहा? कुछ वाई-फ़ाई डिवाइस को अलग रखते हैं: वहाँ हॉटस्पॉट इस्तेमाल करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langkah ini tercentang sendiri. Tidak terjadi apa-apa? Sebagian Wi-Fi memisahkan perangkat: di sana, pakai hotspot."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo passo si spunta da solo. Non succede niente? Alcune reti Wi-Fi isolano i dispositivi: lì usa l’hotspot."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この手順は自動でチェックが付きます。何も起こらない？デバイス同士の通信を遮断するWi-Fiがあります。その場合はインターネット共有を使ってください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 단계는 자동으로 체크됩니다. 아무 일도 없나요? 일부 Wi-Fi는 기기끼리 통신하지 못하게 합니다. 그런 곳에서는 핫스팟을 사용하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten krok odhaczy się sam. Nic się nie dzieje? Niektóre sieci Wi‑Fi rozdzielają urządzenia: tam użyj hotspotu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isso é marcado sozinho. Nada acontece? Alguns Wi-Fi isolam os dispositivos: nesses, use o Acesso Pessoal."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот шаг отмечается сам. Ничего не происходит? Некоторые сети Wi-Fi изолируют устройства: там используйте режим модема."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu adım kendiliğinden işaretlenir. Bir şey olmuyor mu? Bazı Wi-Fi ağları aygıtları birbirinden ayırır: Oralarda erişim noktasını kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей крок позначиться сам. Нічого не відбувається? Деякі мережі Wi-Fi ізолюють пристрої: там користуйтеся точкою доступу."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bước này tự được đánh dấu. Không có gì xảy ra? Một số Wi-Fi ngăn các thiết bị thấy nhau: ở đó hãy dùng điểm truy cập."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此步骤会自动打勾。没有反应？有些无线局域网会隔离设备，在那里请使用热点。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這一步會自動打勾。沒有反應？有些 Wi-Fi 會隔開裝置，在那裡請使用熱點。"
           }
         }
       }
@@ -75606,6 +80379,118 @@
         }
       }
     },
+    "Use this %@ over Wi-Fi" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استخدام %@ عبر Wi-Fi"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi দিয়ে %@ ব্যবহার করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ über WLAN nutzen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar %@ por Wi-Fi"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser %@ en Wi-Fi"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ को वाई-फ़ाई से इस्तेमाल करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pakai %@ lewat Wi-Fi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa %@ tramite Wi-Fi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@をWi-Fiで使う"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@을(를) Wi-Fi로 사용"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Używaj %@ przez Wi‑Fi"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar %@ por Wi-Fi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключить %@ по Wi-Fi"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aygıtını Wi-Fi üzerinden kullan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключити %@ через Wi-Fi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng %@ qua Wi-Fi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过无线局域网使用这台%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "透過 Wi-Fi 使用這部 %@"
+          }
+        }
+      }
+    },
     "VPN" : {
       "shouldTranslate" : false
     },
@@ -77845,6 +82730,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wi-Fi > 網路 > 修改 > Proxy > 手動"
+          }
+        }
+      }
+    },
+    "Wi-Fi sharing stopped" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توقفت المشاركة عبر Wi-Fi"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi শেয়ারিং বন্ধ হয়েছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WLAN-Freigabe beendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se detuvo el uso compartido por Wi-Fi"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partage Wi-Fi arrêté"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वाई-फ़ाई शेयरिंग रुक गई"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berbagi lewat Wi-Fi berhenti"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condivisione Wi-Fi interrotta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fiでの共有を停止しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi 공유가 중지됨"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Udostępnianie przez Wi‑Fi zatrzymane"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O compartilhamento por Wi-Fi parou"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Раздача по Wi-Fi остановлена"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi paylaşımı durdu"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Роздачу через Wi-Fi зупинено"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã ngừng chia sẻ qua Wi-Fi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无线局域网共享已停止"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi 分享已停止"
           }
         }
       }
@@ -80542,6 +85539,376 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你於 %@透過小工具、控制中心或捷徑停止了分享。"
+          }
+        }
+      }
+    },
+    "Your %lld devices can use this iPhone's cellular data. If the Wi-Fi has its own internet, they use that instead." : {
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "يمكن لأجهزتك الـ %lld استخدام البيانات الخلوية على هذا الـ iPhone. إذا كانت لشبكة Wi-Fi إنترنت خاص بها، فستستخدمه بدلًا منها."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "يمكن لأجهزتك الـ %lld استخدام البيانات الخلوية على هذا الـ iPhone. إذا كانت لشبكة Wi-Fi إنترنت خاص بها، فستستخدمه بدلًا منها."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "يمكن لجهازك استخدام البيانات الخلوية على هذا الـ iPhone. إذا كانت لشبكة Wi-Fi إنترنت خاص بها، فسيستخدمه بدلًا منها."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "يمكن لأجهزتك الـ %lld استخدام البيانات الخلوية على هذا الـ iPhone. إذا كانت لشبكة Wi-Fi إنترنت خاص بها، فستستخدمه بدلًا منها."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "يمكن لجهازيك استخدام البيانات الخلوية على هذا الـ iPhone. إذا كانت لشبكة Wi-Fi إنترنت خاص بها، فسيستخدمانه بدلًا منها."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "لا توجد أجهزة لديك لاستخدام البيانات الخلوية على هذا الـ iPhone. إذا كانت لشبكة Wi-Fi إنترنت خاص بها، فستُستخدم هي."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "আপনার %lld টি ডিভাইস এই iPhone-এর সেলুলার ডেটা ব্যবহার করতে পারে। Wi-Fi-এর নিজস্ব ইন্টারনেট থাকলে সেটি তা-ই ব্যবহার করবে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "আপনার %lld টি ডিভাইস এই iPhone-এর সেলুলার ডেটা ব্যবহার করতে পারে। Wi-Fi-এর নিজস্ব ইন্টারনেট থাকলে সেগুলো তা-ই ব্যবহার করবে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dein Gerät kann die mobilen Daten dieses iPhone nutzen. Hat das WLAN eigenes Internet, nutzt es stattdessen dieses."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Deine %lld Geräte können die mobilen Daten dieses iPhone nutzen. Hat das WLAN eigenes Internet, nutzen sie stattdessen dieses."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your device can use this iPhone's cellular data. If the Wi-Fi has its own internet, it uses that instead."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your %lld devices can use this iPhone's cellular data. If the Wi-Fi has its own internet, they use that instead."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tu dispositivo puede usar los datos móviles de este iPhone. Si la Wi-Fi tiene internet propio, usa ese."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tus %lld dispositivos pueden usar los datos móviles de este iPhone. Si la Wi-Fi tiene internet propio, usan ese."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Votre %lld appareil peut utiliser les données cellulaires de cet iPhone. Si le Wi-Fi a Internet, c’est ce dernier qu’il utilise."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Vos %lld appareils peuvent utiliser les données cellulaires de cet iPhone. Si le Wi-Fi a Internet, c’est ce dernier qu’ils utilisent."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "आपका %lld डिवाइस इस iPhone का मोबाइल डेटा इस्तेमाल कर सकता है। अगर वाई-फ़ाई का अपना इंटरनेट है, तो वह उसी का इस्तेमाल करेगा।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "आपके %lld डिवाइस इस iPhone का मोबाइल डेटा इस्तेमाल कर सकते हैं। अगर वाई-फ़ाई का अपना इंटरनेट है, तो वे उसी का इस्तेमाल करेंगे।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld perangkat Anda bisa memakai data seluler iPhone ini. Jika Wi-Fi-nya punya internet sendiri, perangkat memakai itu."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Il tuo dispositivo può usare i dati cellulare di questo iPhone. Se il Wi-Fi ha una propria connessione, usa quella."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "I tuoi %lld dispositivi possono usare i dati cellulare di questo iPhone. Se il Wi-Fi ha una propria connessione, usano quella."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld台のデバイスがこのiPhoneのモバイル通信を使えます。Wi-Fi自体にインターネット接続がある場合は、そちらを使います。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "기기 %lld대가 이 iPhone의 셀룰러 데이터를 사용할 수 있습니다. Wi-Fi에 자체 인터넷이 있으면 그 인터넷을 대신 사용합니다."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Twoje %lld urządzenia mogą używać danych komórkowych tego iPhone’a. Jeśli sieć Wi‑Fi ma własny internet, używają jego."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Twoich %lld urządzeń może używać danych komórkowych tego iPhone’a. Jeśli sieć Wi‑Fi ma własny internet, używają jego."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Twoje urządzenie może używać danych komórkowych tego iPhone’a. Jeśli sieć Wi‑Fi ma własny internet, używa jego."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Twoje %lld urządzenia mogą używać danych komórkowych tego iPhone’a. Jeśli sieć Wi‑Fi ma własny internet, używają jego."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Seu %lld dispositivo pode usar os dados celulares deste iPhone. Se o Wi-Fi tiver internet própria, ele usa essa."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Seus %lld dispositivos podem usar os dados celulares deste iPhone. Se o Wi-Fi tiver internet própria, eles usam essa."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваших устройства могут использовать сотовые данные этого iPhone. Если у самой сети Wi-Fi есть интернет, используется он."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваших устройств могут использовать сотовые данные этого iPhone. Если у самой сети Wi-Fi есть интернет, используется он."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваше устройство может использовать сотовые данные этого iPhone. Если у самой сети Wi-Fi есть интернет, используется он."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваших устройства могут использовать сотовые данные этого iPhone. Если у самой сети Wi-Fi есть интернет, используется он."
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Aygıtınız bu iPhone’un hücresel verisini kullanabilir. Wi-Fi’nin kendi interneti varsa onu kullanır."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld aygıtınız bu iPhone’un hücresel verisini kullanabilir. Wi-Fi’nin kendi interneti varsa onu kullanırlar."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваші пристрої можуть використовувати стільникові дані цього iPhone. Якщо сама мережа Wi-Fi має інтернет, використовується він."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваших пристроїв можуть використовувати стільникові дані цього iPhone. Якщо сама мережа Wi-Fi має інтернет, використовується він."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваш пристрій може використовувати стільникові дані цього iPhone. Якщо сама мережа Wi-Fi має інтернет, використовується він."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваших пристрою можуть використовувати стільникові дані цього iPhone. Якщо сама мережа Wi-Fi має інтернет, використовується він."
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld thiết bị của bạn có thể dùng dữ liệu di động của iPhone này. Nếu Wi-Fi có internet riêng, chúng sẽ dùng internet đó."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "你的 %lld 台设备可以使用此 iPhone 的蜂窝数据。如果该无线局域网本身可以上网，它们会改用它。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "你的 %lld 部裝置可以使用這部 iPhone 的行動數據。如果這個 Wi-Fi 本身能上網，它們會改用它。"
+                }
+              }
+            }
           }
         }
       }

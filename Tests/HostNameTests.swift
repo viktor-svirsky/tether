@@ -77,6 +77,44 @@ final class HostNameTests: XCTestCase {
         XCTAssertNil(mdns.published)
     }
 
+    /// An IPv4 address is answered with an A record and no AAAA: the name on a Wi-Fi network, and on
+    /// a hotspot that gives devices IPv4.
+    @MainActor
+    func testAnIPv4AddressIsAnsweredWithAnARecordOnly() {
+        let name = "tether-test-\(UUID().uuidString.prefix(8).lowercased()).local"
+        var lines: [String] = []
+        let mdns = MDNSHostName(interfaces: { ["lo0: 127.0.0.1"] }, log: { lines.append($0) })
+        mdns.publish(name, at: "127.0.0.1")
+        wait(for: mdns)
+        XCTAssertEqual(mdns.published, HostNameRecord(name: name, address: "127.0.0.1"), "\(lines)")
+        XCTAssertEqual(lookUp(name, type: kDNSServiceType_A), [Data([127, 0, 0, 1])])
+        XCTAssertEqual(lookUp(name, type: kDNSServiceType_AAAA), [])
+        mdns.publish(name, at: nil)
+        XCTAssertNil(mdns.published)
+    }
+
+    /// A Wi-Fi network's record goes on that interface or nowhere: the same address on another one
+    /// is another network's.
+    @MainActor
+    func testANameForAnInterfaceIsAnsweredOnlyOnThatInterface() {
+        let name = "tether-test-\(UUID().uuidString.prefix(8).lowercased()).local"
+        let loopback = if_nametoindex("lo0")
+        let mdns = MDNSHostName(interfaces: { ["lo0: 127.0.0.1"] }, log: { _ in })
+        mdns.publish(name, at: "127.0.0.1", on: loopback + 1000)
+        XCTAssertNil(mdns.published)
+        XCTAssertNotNil(mdns.failure)
+        mdns.publish(name, at: "127.0.0.1", on: loopback)
+        wait(for: mdns)
+        XCTAssertEqual(mdns.published, HostNameRecord(name: name, address: "127.0.0.1", interface: loopback))
+        mdns.publish(name, at: nil)
+    }
+
+    @MainActor
+    private func wait(for mdns: MDNSHostName) {
+        let deadline = Date().addingTimeInterval(10)
+        while mdns.published == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+    }
+
     /// The answers' data for `name` on loopback, for 2 seconds.
     @MainActor
     private func lookUp(_ name: String, type: Int) -> [Data] {
