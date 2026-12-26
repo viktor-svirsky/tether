@@ -683,6 +683,19 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertEqual(session.wireGuardPeers.map(\.host), [name])
     }
 
+    /// A joined Wi-Fi can give the iPhone the hotspot's own address. It's still not where the device
+    /// was on the hotspot.
+    func testAWiFiAddressEqualToTheHotspotsKeepsWhatToPutBack() throws {
+        var saved = WireGuardSetup.new()
+        _ = saved.addPeer(name: "iPad", host: "2001:db8::1")
+        makeSession(saved: saved)
+        join(WiFiNetwork(name: "en0", index: 14, address: hotspot, prefixLength: 24))
+        XCTAssertTrue(session.approveWiFi(try XCTUnwrap(session.wifiOffer)))
+        connect(session.wireGuardPeers, from: "172.20.10.7:5000")
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), [hotspot])
+        XCTAssertEqual(session.wireGuardPeers.map { session.hotspotEndpoint(of: $0) }, ["[2001:db8::1]:51820"])
+    }
+
     // MARK: The iPhone's name, so one Endpoint does for both
 
     /// The name is answered on the Wi-Fi network's own interface while it's shared, and taken down

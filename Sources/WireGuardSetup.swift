@@ -58,9 +58,10 @@ struct WireGuardSetup: Codable, Equatable {
         }
 
         /// Its config points at `new`. An address the hotspot doesn't have, a Wi-Fi network's, leaves
-        /// what it had for the hotspot to put back.
-        mutating func point(at new: String) {
-            hotspotHost = Self.worksOnHotspot(new) ? nil : onHotspot
+        /// what it had for the hotspot to put back. `overWiFi` says it was reached there, since a
+        /// Wi-Fi network can give the iPhone the hotspot's own address.
+        mutating func point(at new: String, overWiFi: Bool = false) {
+            hotspotHost = Self.worksOnHotspot(new) && !(overWiFi && !HostName.isName(new)) ? nil : onHotspot
             host = new
         }
 
@@ -363,10 +364,10 @@ struct WireGuardSetup: Codable, Equatable {
     /// device's place in the list, and it keeps its id, name, limit and pause, so its data count and
     /// history stay. Its old key is gone in the same change, so the old config never connects again. A
     /// device removed meanwhile is no longer there to replace, and the code is a new device.
-    mutating func claimReady(address: String, host: String, replacing: Peer.ID? = nil) -> Bool {
+    mutating func claimReady(address: String, host: String, replacing: Peer.ID? = nil, overWiFi: Bool = false) -> Bool {
         guard var peer = ready?.peer, peer.address == address else { return false }
         peer.hotspotHost = peers.first { $0.id == replacing }?.onHotspot // a new config keeps it
-        peer.point(at: host)
+        peer.point(at: host, overWiFi: overWiFi)
         var freed: String?
         if let i = peers.firstIndex(where: { $0.id == replacing }) {
             let old = peers[i]
@@ -495,8 +496,8 @@ struct WireGuardSetup: Codable, Equatable {
     }
 
     /// The devices at these tunnel addresses reach Tether at `host`, see `Peer.host`.
-    mutating func pointPeers(_ addresses: Set<String>, at host: String) {
-        for i in peers.indices where addresses.contains(peers[i].address) { peers[i].point(at: host) }
+    mutating func pointPeers(_ addresses: Set<String>, at host: String, overWiFi: Bool = false) {
+        for i in peers.indices where addresses.contains(peers[i].address) { peers[i].point(at: host, overWiFi: overWiFi) }
     }
 
     /// "Device", then "Device 2", "Device 3", skipping names already taken.
@@ -829,10 +830,10 @@ final class WireGuardDevices {
 
     /// See `WireGuardSetup.claimReady`. False too when it couldn't be saved, and then nothing changes,
     /// so the next sample tries again.
-    func claimReady(address: String, host: String, replacing: WireGuardSetup.Peer.ID? = nil) -> Bool {
+    func claimReady(address: String, host: String, replacing: WireGuardSetup.Peer.ID? = nil, overWiFi: Bool = false) -> Bool {
         guard loaded else { return false }
         let before = setup
-        guard setup.claimReady(address: address, host: host, replacing: replacing) else { return false }
+        guard setup.claimReady(address: address, host: host, replacing: replacing, overWiFi: overWiFi) else { return false }
         do {
             try save()
             return true
@@ -844,9 +845,9 @@ final class WireGuardDevices {
 
     /// See `WireGuardSetup.pointPeers`. Saves only when a device's host changes. False when none did,
     /// or it couldn't be saved, and then nothing changes.
-    func point(_ addresses: Set<String>, at host: String) -> Bool {
+    func point(_ addresses: Set<String>, at host: String, overWiFi: Bool = false) -> Bool {
         guard setup.peers.contains(where: { addresses.contains($0.address) && $0.host != host }) else { return false }
-        return change { $0.pointPeers(addresses, at: host) }
+        return change { $0.pointPeers(addresses, at: host, overWiFi: overWiFi) }
     }
 
     /// The pauses and schedules as `next` has them. False when it couldn't be saved, and then

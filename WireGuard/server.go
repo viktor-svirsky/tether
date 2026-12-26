@@ -326,11 +326,11 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 	s.wifi = wifi
 	if wifi != nil {
 		// Checked again on the address a name turned out to have, a DoH server's say. Nothing has
-		// checked that one against Block, which is what knows the Wi-Fi's IPv6 network. The other
-		// dials were checked before, and a DNS server the user chose may be on a local network.
+		// checked that one: not Block, which is what knows the Wi-Fi's IPv6 network, nor that it
+		// isn't the iPhone itself, see `leaves`. The other dials were checked before, and a DNS server the user chose may be on a local network.
 		dialer.ControlContext = func(ctx context.Context, _, address string, _ syscall.RawConn) error {
 			to, err := netip.ParseAddrPort(address)
-			if err != nil || s.barred(to.Addr()) || ctx.Value(dohDialKey{}) != nil && s.blocks(to.Addr()) {
+			if err != nil || s.barred(to.Addr()) || ctx.Value(dohDialKey{}) != nil && !s.leaves(to.Addr().Unmap()) {
 				return errOnWiFi
 			}
 			return nil

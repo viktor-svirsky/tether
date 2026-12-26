@@ -2031,7 +2031,7 @@ final class HotspotSession {
         // device that has the name is then told it needs a new config after the address changes, until
         // it connects again, where a guess of the name would never tell one that has the address.
         let named = codeGiven.flatMap { $0.key == ready.publicKey && !$0.mixed && HostName.isName($0.host) && (reachedAt.contains(":") || onWiFi) ? $0.host : nil }
-        guard devices.claimReady(address: ready.address, host: named ?? reachedAt, replacing: replacing) else { return }
+        guard devices.claimReady(address: ready.address, host: named ?? reachedAt, replacing: replacing, overWiFi: onWiFi) else { return }
         log(replacing == nil ? "WireGuard: a new device connected with the QR code" : "WireGuard: a device connected with its new config")
         if let id = replacing { monthlyUsage.newCounters(id) }
         replacing = nil
@@ -2053,7 +2053,7 @@ final class HotspotSession {
             reached[host, default: []].insert(address)
         }
         var changed = false
-        for (host, addresses) in reached where devices.point(addresses, at: host) { changed = true }
+        for (host, addresses) in reached where devices.point(addresses, at: host, overWiFi: onWiFi) { changed = true }
         if changed { publishSetup() }
     }
 

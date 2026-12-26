@@ -720,6 +720,12 @@ func TestADoHServerOnALocalNetworkIsNotDialed(t *testing.T) {
 			t.Errorf("the DoH spare dialed %s", address)
 		}
 	}
+	// Nor to the iPhone itself, nor by a link-local address, whatever zone the name came with.
+	for _, address := range []string{"127.0.0.1:443", "[::1]:443", "[::ffff:127.0.0.1]:443", "169.254.1.2:443", "[fe80::1%lo0]:443", "[2001:db8:77::1]:443"} {
+		if !refused(doh, address) {
+			t.Errorf("DoH dialed %s", address)
+		}
+	}
 	for _, address := range []string{"[2001:db8:78::5]:443", "203.0.113.9:443"} {
 		if refused(doh, address) {
 			t.Errorf("DoH can't dial %s", address)
