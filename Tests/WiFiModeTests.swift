@@ -29,6 +29,8 @@ final class WiFiModeTests: XCTestCase {
     private var onlyThroughVPN = false
     private var now = Date(timeIntervalSince1970: 1_800_000_000)
     private var instant = ContinuousClock.now
+    /// Run once, the next time the DNS choice is read.
+    private var onDNS: (() -> Void)?
 
     private let network = WiFiNetwork(name: "en0", index: 14, address: "192.168.8.2", prefixLength: 24)
     private let path = WiFiPath(name: "en0", index: 14, gateways: ["192.168.8.1"])
@@ -45,7 +47,12 @@ final class WiFiModeTests: XCTestCase {
                                  sceneActive: sceneActive, hotspotAddress: { [unowned self] in address },
                                  carrierIPv6Only: { [unowned self] in ipv6Only }, idleStopAfter: { [unowned self] in idleAfter },
                                  lowBatteryStop: { [unowned self] in batteryLevel }, battery: { [unowned self] _ in battery },
-                                 dns: { [unowned self] in dns }, blockLocal: { [unowned self] in blockLocal },
+                                 dns: { [unowned self] in
+                                     let run = onDNS
+                                     onDNS = nil
+                                     run?()
+                                     return dns
+                                 }, blockLocal: { [unowned self] in blockLocal },
                                  now: { [unowned self] in now }, hostName: names, hadIPv6: { true }, knocker: knocker,
                                  internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn) }, internetLeaves: { [unowned self] in leavesFrom == $0 },
                                  onlyThroughVPN: { [unowned self] in onlyThroughVPN },
@@ -102,6 +109,17 @@ final class WiFiModeTests: XCTestCase {
     }
 
     // MARK: Offer and approval
+
+    /// iOS can suspend Tether between the check and the start: the permission counts from the check,
+    /// so it doesn't start over on whatever network the iPhone woke on.
+    func testThePermissionCountsFromTheCheckNotFromTheStart() throws {
+        makeSession()
+        join()
+        let offer = try XCTUnwrap(session.wifiOffer)
+        onDNS = { [unowned self] in pass(30) } // read for the start, after the check
+        XCTAssertTrue(session.approveWiFi(offer))
+        XCTAssertEqual(server.lastWiFi?.lasts, HotspotSession.wifiGap - .seconds(30))
+    }
 
     func testJoiningAWiFiNetworkOffersItAndSharesNothing() {
         makeSession()

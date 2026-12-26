@@ -855,11 +855,13 @@ final class HotspotSession {
         guard devices.loaded else { return } // the setup's problem shows already
         checkWiFi()
         guard mode != .off else { return } // the Wi-Fi approval ended just now
-        var wifi: WiFiPermission?
-        if case let .wifi(network) = mode { wifi = WiFiPermission(network: network, lasts: Self.wifiGap) }
         let hosts = Self.hosts(for: host)
         do {
-            try server.start(hosts: hosts, setup: serverSetup, dns: serverDNS, blockLocal: applyBlockLocal(), port: WireGuardSetup.port, wifi: wifi)
+            let (setup, dns, blockLocal) = (serverSetup, serverDNS, applyBlockLocal())
+            // From the check, not from now: iOS can suspend Tether in between and wake it on another network.
+            var wifi: WiFiPermission?
+            if case let .wifi(network) = mode { wifi = WiFiPermission(network: network, lasts: Self.wifiGap - (clock() - wifiLooked)) }
+            try server.start(hosts: hosts, setup: setup, dns: dns, blockLocal: blockLocal, port: WireGuardSetup.port, wifi: wifi)
             serverRuns += 1
             carrierAsked = false // a new server has measured nothing
             carrierKnew = [:] // and numbers its series from 1 again
