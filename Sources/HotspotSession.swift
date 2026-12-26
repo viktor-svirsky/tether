@@ -1631,6 +1631,7 @@ final class HotspotSession {
     /// Otherwise `addressHost`.
     var deviceHost: String? {
         if namedHost, let name { return name }
+        if let wifiName { return wifiName }
         return addressHost
     }
 
@@ -1707,10 +1708,28 @@ final class HotspotSession {
     /// The iPhone's name, from the server's key. Nil until the keys are read.
     private var name: String? { devices.loaded ? HostName.name(for: devices.setup.serverPublicKey) : nil }
 
-    /// Each round: the name answers with the IPv6 address Tether listens on, and goes with it.
+    /// Each round: the name answers with the address devices reach Tether at, and goes with it: the
+    /// Wi-Fi network's while it's shared, on that interface only, else the hotspot's IPv6 address,
+    /// else 172.20.10.1, so one Endpoint does for both. Never IPv4 on a carrier that gives the iPhone
+    /// IPv6 only, see `MDNSHostName`.
     private func followHostName() {
         guard let hostName, let name, localNetworkIntroduced() else { return }
-        hostName.publish(name, at: listeningIPv6)
+        let serving = running && server.running
+        if case let .wifi(network) = mode {
+            hostName.publish(name, at: serving && wifiApproval != nil ? network.address : nil, on: network.index)
+        } else {
+            let ipv4 = serving && !onIPv6OnlyCarrier && boundHost == Hotspot.host ? Hotspot.host : nil
+            hostName.publish(name, at: listeningIPv6 ?? ipv4)
+        }
+    }
+
+    /// The name while mDNS has confirmed it for the Wi-Fi network being shared, so a config made there
+    /// only names what can be looked up.
+    private var wifiName: String? {
+        guard case let .wifi(network) = mode, let name,
+              hostName?.published == HostNameRecord(name: name, address: network.address, interface: network.index)
+        else { return nil }
+        return name
     }
 
     /// The device's config points at an address Tether doesn't listen on, so it can't connect until
@@ -1719,9 +1738,8 @@ final class HotspotSession {
     /// IPv4 again. Tether always listens on 172.20.10.1, see `boundHosts`. While the hotspot
     /// is off, or for a device saved before Tether kept where it points, it's not known, and no. A
     /// device that is connected reaches Tether, whatever is saved, see `rememberHosts`. A config
-    /// with the iPhone's name follows a new IPv6 address. It needs a new one once the carrier gives
-    /// IPv4 again, since the name has IPv6 only (see `MDNSHostName`), and while mDNS can't answer the
-    /// name: taken by another device, or refused. A new config from the page then has the address.
+    /// with the iPhone's name follows the iPhone's address, see `followHostName`. It needs a new one
+    /// while mDNS can't answer the name: taken by another device, or refused. A new config from the page then has the address.
     func needsNewConfig(_ peer: WireGuardSetup.Peer) -> Bool { newConfig(peer) != nil }
 
     /// Why a device needs a new config, which its row and screen say, see `needsNewConfig`.
@@ -1735,9 +1753,8 @@ final class HotspotSession {
     func newConfig(_ peer: WireGuardSetup.Peer) -> NewConfig? {
         guard running, let host = peer.host, !connectedNow.contains(peer.address) else { return nil }
         if HostName.isName(host) {
-            // The name leads to an IPv6 address, and a Wi-Fi network is shared on IPv4.
-            guard host == name, !onWiFi else { return .oldAddress }
-            guard listeningIPv6 != nil else { return onIPv6OnlyCarrier ? nil : .nameNotAnswered }
+            guard host == name else { return .oldAddress }
+            guard onWiFi || listeningIPv6 != nil || !onIPv6OnlyCarrier else { return nil } // the name comes with the IPv6 address
             return hostName.map { $0.failure == nil } == true ? nil : .nameNotAnswered
         }
         return boundHosts.contains(host) ? nil : .oldAddress
@@ -1767,7 +1784,11 @@ final class HotspotSession {
     /// device connects over IPv4, which saves 172.20.10.1 anyway, and showing this code must not mark
     /// the other one mixed.
     func androidConfig(for ready: WireGuardSetup.Ready) -> String {
-        if case let .wifi(network) = mode { return devices.setup.clientConfig(for: ready, host: network.address) }
+        if case let .wifi(network) = mode {
+            // The other code may name the iPhone, and a connection can't tell which one was scanned.
+            if codeGiven?.key == ready.publicKey { codeGiven?.mixed = true }
+            return devices.setup.clientConfig(for: ready, host: network.address)
+        }
         return devices.setup.clientConfig(for: ready, host: Hotspot.host)
     }
 
@@ -1776,7 +1797,10 @@ final class HotspotSession {
     /// address: one from an earlier cellular session is gone. Never 172.20.10.1, which a Mac, an iPhone
     /// or an iPad gets no IPv4 for on that hotspot (#58).
     private func wireGuardConfig(for ready: WireGuardSetup.Ready, host: String?) -> String? {
-        let fallback = host.map(HostName.isName) == true ? listeningIPv6 : nil
+        var fallback: String?
+        if host.map(HostName.isName) == true {
+            if case let .wifi(network) = mode { fallback = network.address } else { fallback = listeningIPv6 }
+        }
         return host.map { devices.setup.clientConfig(for: ready, host: $0, fallback: fallback) }
     }
 
@@ -2000,7 +2024,7 @@ final class HotspotSession {
         // Without a record of where the code pointed (the sheet never showed it), on the address: a
         // device that has the name is then told it needs a new config after the address changes, until
         // it connects again, where a guess of the name would never tell one that has the address.
-        let named = codeGiven.flatMap { $0.key == ready.publicKey && !$0.mixed && HostName.isName($0.host) && reachedAt.contains(":") ? $0.host : nil }
+        let named = codeGiven.flatMap { $0.key == ready.publicKey && !$0.mixed && HostName.isName($0.host) && (reachedAt.contains(":") || onWiFi) ? $0.host : nil }
         guard devices.claimReady(address: ready.address, host: named ?? reachedAt, replacing: replacing) else { return }
         log(replacing == nil ? "WireGuard: a new device connected with the QR code" : "WireGuard: a device connected with its new config")
         if let id = replacing { monthlyUsage.newCounters(id) }
@@ -2019,7 +2043,7 @@ final class HotspotSession {
         let onName = Set(devices.setup.peers.filter { $0.host.map(HostName.isName) == true }.map(\.address))
         var reached: [String: Set<String>] = [:]
         for (address, stats) in peers where stats.connected {
-            guard let host = self.address(reachedFrom: stats.endpoint), !(onName.contains(address) && (host.contains(":") || onWiFi)) else { continue }
+            guard let host = self.address(reachedFrom: stats.endpoint), !(onName.contains(address) && (host.contains(":") || onWiFi || !onIPv6OnlyCarrier)) else { continue }
             reached[host, default: []].insert(address)
         }
         var changed = false

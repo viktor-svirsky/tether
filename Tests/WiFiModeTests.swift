@@ -673,13 +673,113 @@ final class WiFiModeTests: XCTestCase {
         makeSession()
         try share()
         session.openAddWindow()
-        XCTAssertEqual(endpoint, "Endpoint = 192.168.8.2:51820")
-        XCTAssertEqual(session.deviceHost, "192.168.8.2")
+        let name = HostName.name(for: devices.setup.serverPublicKey)
+        XCTAssertEqual(endpoint, "Endpoint = \(name):51820")
+        XCTAssertEqual(session.deviceHost, name)
         let ready = try XCTUnwrap(session.wireGuardReady)
         server.connected = [ready.address]
         server.endpoints[ready.address] = "192.168.8.7:5000"
         session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), [name])
+    }
+
+    // MARK: The iPhone's name, so one Endpoint does for both
+
+    /// The name is answered on the Wi-Fi network's own interface while it's shared, and taken down
+    /// when that ends.
+    func testTheNameIsAnsweredOnTheWiFiNetworkWhileSharingThere() throws {
+        names = FakeHostName()
+        makeSession()
+        try share()
+        let name = HostName.name(for: devices.setup.serverPublicKey)
+        XCTAssertEqual(names?.published, HostNameRecord(name: name, address: network.address, interface: network.index))
+        session.stopWiFi()
+        XCTAssertNil(names?.published)
+    }
+
+    func testAnEndedApprovalTakesTheNameDown() throws {
+        names = FakeHostName()
+        makeSession()
+        try share()
+        leave()
+        XCTAssertNil(names?.published)
+    }
+
+    /// Once mDNS has confirmed it, a config made over Wi-Fi names the iPhone and carries the address
+    /// for a device that can't look it up, and the device that connects is saved on the name.
+    func testAConfigMadeOverWiFiNamesTheIPhone() throws {
+        names = FakeHostName()
+        makeSession()
+        try share()
+        session.openAddWindow()
+        let name = HostName.name(for: devices.setup.serverPublicKey)
+        XCTAssertEqual(session.deviceHost, name)
+        XCTAssertEqual(endpoint, "Endpoint = \(name):51820")
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        let config = try XCTUnwrap(session.wireGuardConfig(for: ready))
+        XCTAssertTrue(config.contains("Endpoint = 192.168.8.2:51820"), "the comment for a device without .local")
+        server.connected = [ready.address]
+        server.endpoints[ready.address] = "192.168.8.7:5000"
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), [name])
+        XCTAssertNil(session.newConfig(session.wireGuardPeers[0]))
+    }
+
+    /// Android's code has the address, and after it was shown a connection can't be told from the
+    /// other code's, so the device is saved on the address it reached.
+    func testAnAndroidCodeNeverSavesTheName() throws {
+        names = FakeHostName()
+        makeSession()
+        try share()
+        session.openAddWindow()
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        _ = session.wireGuardConfig(for: ready) // the sheet opens on the iPhone's code
+        XCTAssertTrue(session.androidConfig(for: ready).contains("Endpoint = 192.168.8.2:51820"))
+        server.connected = [ready.address]
+        server.endpoints[ready.address] = "192.168.8.7:5000"
+        session.sampleTraffic()
         XCTAssertEqual(session.wireGuardPeers.map(\.host), ["192.168.8.2"])
+    }
+
+    /// Still being checked, or taken: the config has the address, which works.
+    func testAConfigHasTheAddressWhileTheNameIsNotAnswered() throws {
+        names = FakeHostName()
+        names?.confirms = false
+        makeSession()
+        try share()
+        session.openAddWindow()
+        XCTAssertEqual(endpoint, "Endpoint = 192.168.8.2:51820")
+        names?.confirms = true
+        names?.refuses = "taken by another device on the network"
+        XCTAssertEqual(endpoint, "Endpoint = 192.168.8.2:51820")
+    }
+
+    /// The same name is answered on a hotspot that gives devices IPv4, so a config made over Wi-Fi,
+    /// or one changed by hand to the name, connects there too.
+    func testTheNameIsAnsweredOnAnIPv4HotspotToo() throws {
+        names = FakeHostName()
+        var saved = WireGuardSetup.new()
+        let name = HostName.name(for: saved.serverPublicKey)
+        _ = saved.addPeer(name: "iPad", host: name)
+        makeSession(saved: saved)
+        address = hotspot
+        session.watch()
+        XCTAssertEqual(names?.published?.address, hotspot)
+        connect(session.wireGuardPeers, from: "172.20.10.3:5000")
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), [name], "the address it reached doesn't replace the name")
+        XCTAssertNil(session.newConfig(session.wireGuardPeers[0]))
+    }
+
+    /// Never on a carrier that gives the iPhone IPv6 only, also before its IPv6 address is there: an
+    /// iPhone, iPad or Mac would take the IPv4 address and have no way to reach it.
+    func testNoIPv4AnswerOnAnIPv6OnlyCarrier() {
+        names = FakeHostName()
+        ipv6Only = true
+        makeSession()
+        address = hotspot
+        session.watch()
+        XCTAssertTrue(session.sharing)
+        XCTAssertNil(names?.published)
     }
 
     /// The name is still what the hotspot needs, so a connection over Wi-Fi doesn't replace it.
@@ -877,7 +977,8 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertEqual(read.peers[0].hotspotHost, hotspot)
     }
 
-    /// Its keys stay. Until it connects its screen shows the address to put in Endpoint.
+    /// Its keys stay. Until it connects its screen shows what to put in Endpoint. One on the name
+    /// needs nothing.
     func testADeviceAddedOnTheHotspotIsToldItsAddressIsAnother() throws {
         names = FakeHostName()
         var saved = WireGuardSetup.new()
@@ -885,6 +986,6 @@ final class WiFiModeTests: XCTestCase {
         _ = saved.addPeer(name: "iPad", host: HostName.name(for: saved.serverPublicKey))
         makeSession(saved: saved)
         try share()
-        XCTAssertEqual(session.wireGuardPeers.map { session.newConfig($0) }, [.oldAddress, .oldAddress])
+        XCTAssertEqual(session.wireGuardPeers.map { session.newConfig($0) }, [.oldAddress, nil])
     }
 }
