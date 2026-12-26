@@ -116,9 +116,10 @@ final class WiFiModeTests: XCTestCase {
         makeSession()
         join()
         let offer = try XCTUnwrap(session.wifiOffer)
+        let checked = instant
         onDNS = { [unowned self] in pass(30) } // read for the start, after the check
         XCTAssertTrue(session.approveWiFi(offer))
-        XCTAssertEqual(server.lastWiFi?.lasts, HotspotSession.wifiGap - .seconds(30))
+        XCTAssertEqual(server.lastWiFi?.deadline, checked + HotspotSession.wifiGap)
     }
 
     func testJoiningAWiFiNetworkOffersItAndSharesNothing() {
@@ -154,7 +155,7 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertTrue(session.sharing)
         XCTAssertNil(session.wifiOffer)
         XCTAssertEqual(server.starts, ["192.168.8.2"])
-        XCTAssertEqual(server.lastWiFi, WiFiPermission(network: network, lasts: HotspotSession.wifiGap))
+        XCTAssertEqual(server.lastWiFi, WiFiPermission(network: network, deadline: instant + HotspotSession.wifiGap))
         XCTAssertTrue(sound.playing)
         XCTAssertEqual(endpoint, "Endpoint = 192.168.8.2:51820")
         let ready = try XCTUnwrap(session.wireGuardReady)

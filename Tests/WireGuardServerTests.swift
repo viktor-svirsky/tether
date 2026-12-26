@@ -94,20 +94,33 @@ final class WireGuardServerTests: XCTestCase {
     /// The permission goes to Go with the start and is renewed there. Loopback stands in for the Wi-Fi.
     func testAStartOnAWiFiNetworkTakesItsPermission() throws {
         let loopback = WiFiNetwork(name: "lo0", index: if_nametoindex("lo0"), address: "127.0.0.1", prefixLength: 8)
-        let wifi = WiFiPermission(network: loopback, lasts: .seconds(40))
-        XCTAssertThrowsError(try server.renewWiFi(for: .seconds(40))) // stopped
+        let later = ContinuousClock.now + .seconds(40)
+        let wifi = WiFiPermission(network: loopback, deadline: later)
+        XCTAssertThrowsError(try server.renewWiFi(until: later)) // stopped
         try server.start(hosts: ["127.0.0.1"], setup: .new(), port: freePort(), wifi: wifi)
         XCTAssertTrue(server.running)
-        XCTAssertNoThrow(try server.renewWiFi(for: .seconds(40)))
+        XCTAssertNoThrow(try server.renewWiFi(until: later))
         try server.start(hosts: ["127.0.0.1"], setup: .new(), port: freePort())
-        XCTAssertThrowsError(try server.renewWiFi(for: .seconds(40)), "the hotspot has no permission to renew")
+        XCTAssertThrowsError(try server.renewWiFi(until: later), "the hotspot has no permission to renew")
+    }
+
+    /// Go gets a deadline, so time that passes on the way there isn't given back.
+    func testADeadlineThatPassedIsRefused() throws {
+        let loopback = WiFiNetwork(name: "lo0", index: if_nametoindex("lo0"), address: "127.0.0.1", prefixLength: 8)
+        let passed = ContinuousClock.now - .seconds(1)
+        XCTAssertThrowsError(try server.start(hosts: ["127.0.0.1"], setup: .new(), port: freePort(),
+                                              wifi: WiFiPermission(network: loopback, deadline: passed)))
+        XCTAssertFalse(server.running)
+        try server.start(hosts: ["127.0.0.1"], setup: .new(), port: freePort(),
+                         wifi: WiFiPermission(network: loopback, deadline: .now + .seconds(40)))
+        XCTAssertThrowsError(try server.renewWiFi(until: passed))
     }
 
     func testAPermissionGoRefusesFailsTheStart() throws {
         let other = WiFiNetwork(name: "en0", index: 1, address: "192.168.8.2", prefixLength: 24)
         for network in [other, WiFiNetwork(name: "en0", index: 9999, address: "127.0.0.1", prefixLength: 8)] {
             XCTAssertThrowsError(try server.start(hosts: ["127.0.0.1"], setup: .new(), port: freePort(),
-                                                  wifi: WiFiPermission(network: network, lasts: .seconds(40))), "\(network)")
+                                                  wifi: WiFiPermission(network: network, deadline: .now + .seconds(40))), "\(network)")
             XCTAssertFalse(server.running)
         }
     }

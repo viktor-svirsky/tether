@@ -41,7 +41,7 @@ func interfaceIndex(t *testing.T, name string) int {
 func startOnWiFi(t *testing.T, prefix string) (*Server, *client, *awakeClock) {
 	t.Helper()
 	k := &awakeClock{}
-	wifi, err := newWiFiPolicy(interfaceIndex(t, "lo0"), netip.MustParsePrefix(prefix), wifiLasts, k.now)
+	wifi, err := newWiFiPolicy(interfaceIndex(t, "lo0"), netip.MustParsePrefix(prefix), k.now()+wifiLasts, k.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,12 +96,12 @@ func TestAWiFiPermissionNeedsAnInterfaceAPrefixAndATime(t *testing.T) {
 		"inside the tunnel":    {1, "10.7.0.0/28", time.Minute},
 		"no time":              {1, "192.168.8.0/24", 0},
 	} {
-		if w, err := newWiFiPolicy(p.index, netip.MustParsePrefix(p.prefix), p.lasts, continuous); err == nil {
+		if w, err := newWiFiPolicy(p.index, netip.MustParsePrefix(p.prefix), continuous()+p.lasts, continuous); err == nil {
 			t.Errorf("%s: permitted %v", name, w.prefix)
 		}
 	}
 	for _, p := range []string{"192.168.8.0/24", "10.0.0.0/16", "172.20.10.0/28", "198.18.0.0/15", "100.64.0.0/10"} {
-		if _, err := newWiFiPolicy(1, netip.MustParsePrefix(p), time.Minute, continuous); err != nil {
+		if _, err := newWiFiPolicy(1, netip.MustParsePrefix(p), continuous()+time.Minute, continuous); err != nil {
 			t.Errorf("%s: %v", p, err)
 		}
 	}
@@ -114,7 +114,7 @@ func TestAWiFiServerListensOnlyOnAnAddressOfItsNetwork(t *testing.T) {
 		"outside the network": {netip.MustParseAddr("127.0.0.1")},
 		"two addresses":       {netip.MustParseAddr("192.168.8.2"), netip.IPv6Loopback()},
 	} {
-		wifi, err := newWiFiPolicy(1, netip.MustParsePrefix("192.168.8.0/24"), time.Minute, continuous)
+		wifi, err := newWiFiPolicy(1, netip.MustParsePrefix("192.168.8.0/24"), continuous()+time.Minute, continuous)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +143,7 @@ func TestAWiFiServersSocketIsBoundToItsInterface(t *testing.T) {
 		t.Fatalf("reopened bound to interface %d, want %d", got, lo)
 	}
 	priv, _ := keyPair(t)
-	wifi, err := newWiFiPolicy(9999, netip.MustParsePrefix("127.0.0.0/8"), time.Minute, continuous)
+	wifi, err := newWiFiPolicy(9999, netip.MustParsePrefix("127.0.0.0/8"), continuous()+time.Minute, continuous)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestAWiFiPermissionThatRunsOutEndsTheTraffic(t *testing.T) {
 		t.Fatalf("got %d bytes, %v", n, err)
 	}
 	k.advance(wifiLasts - time.Second)
-	if err := s.wifi.renew(wifiLasts); err != nil {
+	if err := s.wifi.renewUntil(k.now() + wifiLasts); err != nil {
 		t.Fatal(err)
 	}
 	k.advance(wifiLasts - time.Second)
@@ -200,7 +200,7 @@ func TestAWiFiPermissionThatRunsOutEndsTheTraffic(t *testing.T) {
 	if got := s.bind.counts.in.Load(); got != heard {
 		t.Errorf("%d datagrams were taken past the permission", got-heard)
 	}
-	if err := s.wifi.renew(wifiLasts); err == nil || s.wifi.live() {
+	if err := s.wifi.renewUntil(k.now() + wifiLasts); err == nil || s.wifi.live() {
 		t.Error("renewed after it ran out")
 	}
 }
@@ -218,7 +218,7 @@ func TestNoDatagramIsSentPastTheWiFiPermission(t *testing.T) {
 			k := &awakeClock{}
 			var lapses atomic.Bool // runs out right after the next look at the clock
 			looked := make(chan struct{}, 1)
-			wifi, err := newWiFiPolicy(interfaceIndex(t, "lo0"), netip.MustParsePrefix("127.0.0.0/8"), wifiLasts, func() time.Duration {
+			wifi, err := newWiFiPolicy(interfaceIndex(t, "lo0"), netip.MustParsePrefix("127.0.0.0/8"), k.now()+wifiLasts, func() time.Duration {
 				now := k.now()
 				if lapses.CompareAndSwap(true, false) {
 					k.advance(2 * wifiLasts)
@@ -480,7 +480,7 @@ func TestADoHServerOnTheWiFiNetworkIsNotDialed(t *testing.T) {
 		t.Fatal("the test's server isn't reached even on the hotspot")
 	}
 	reached.Store(0)
-	wifi, err := newWiFiPolicy(interfaceIndex(t, "lo0"), netip.MustParsePrefix("127.0.0.0/8"), time.Minute, continuous)
+	wifi, err := newWiFiPolicy(interfaceIndex(t, "lo0"), netip.MustParsePrefix("127.0.0.0/8"), continuous()+time.Minute, continuous)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,7 +506,7 @@ func TestARenewalThatSleepsDoesNotReviveThePermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	at, sleeps = wifiLasts-time.Second, true
-	w.renew(wifiLasts)
+	w.renewUntil(2*wifiLasts - time.Second)
 	if w.live() {
 		t.Error("live again ten minutes after it ran out")
 	}
@@ -689,7 +689,7 @@ func TestPastItsPermissionNoNAT64FallbackIsSent(t *testing.T) {
 // IPv4 prefix doesn't name.
 func TestADoHServerOnALocalNetworkIsNotDialed(t *testing.T) {
 	k := &awakeClock{}
-	wifi, err := newWiFiPolicy(interfaceIndex(t, "lo0"), netip.MustParsePrefix("192.168.8.0/24"), wifiLasts, k.now)
+	wifi, err := newWiFiPolicy(interfaceIndex(t, "lo0"), netip.MustParsePrefix("192.168.8.0/24"), k.now()+wifiLasts, k.now)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -77,7 +77,7 @@ final class FakeServer: WireGuardServing {
     private(set) var renewals = 0
     var renewError: Error?
 
-    func renewWiFi(for lasts: Duration) throws {
+    func renewWiFi(until deadline: ContinuousClock.Instant) throws {
         if let renewError { throw renewError }
         renewals += 1
     }

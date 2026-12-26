@@ -319,7 +319,7 @@ type configWiFi struct {
 	V         int    `json:"v"`
 	Interface int    `json:"interface"` // its index
 	Prefix    string `json:"prefix"`    // the network, like "192.168.8.0/24"
-	ForMs     int64  `json:"forMs"`     // how long it holds without a renewal
+	UntilMs   int64  `json:"untilMs"`   // when it runs out unless renewed, on continuous's clock
 }
 
 // parseWiFi reads a configWiFi, "" for the hotspot, which is nil.
@@ -338,15 +338,15 @@ func parseWiFi(js string) (*wifiPolicy, error) {
 	if err != nil {
 		return nil, fmt.Errorf("Wi-Fi network: %w", err)
 	}
-	return newWiFiPolicy(m.Interface, prefix, time.Duration(m.ForMs)*time.Millisecond, continuous)
+	return newWiFiPolicy(m.Interface, prefix, time.Duration(m.UntilMs)*time.Millisecond, continuous)
 }
 
-// renewWiFi gives the running server's Wi-Fi permission forMs more.
-func renewWiFi(forMs int) error {
+// renewWiFi moves the running server's Wi-Fi permission to untilMs.
+func renewWiFi(untilMs int64) error {
 	mu.Lock()
 	defer mu.Unlock()
 	if server == nil || server.wifi == nil {
 		return errors.New("not running on a Wi-Fi network")
 	}
-	return server.wifi.renew(time.Duration(forMs) * time.Millisecond)
+	return server.wifi.renewUntil(time.Duration(untilMs) * time.Millisecond)
 }

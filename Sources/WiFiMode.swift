@@ -89,8 +89,8 @@ enum WiFiEnd: Equatable, Sendable {
 }
 
 /// The permission the server gets with a start on a Wi-Fi network, see wifi.go: it runs out after
-/// `lasts` unless renewed.
+/// `deadline` unless renewed.
 struct WiFiPermission: Equatable, Sendable {
     let network: WiFiNetwork
-    let lasts: Duration
+    let deadline: ContinuousClock.Instant
 }

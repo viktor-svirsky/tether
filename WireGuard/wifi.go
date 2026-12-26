@@ -39,8 +39,9 @@ var (
 	errOnWiFi      = errors.New("that address is on the Wi-Fi network")
 )
 
-// newWiFiPolicy permits the network prefix on the interface index for lasts, on awake's clock.
-func newWiFiPolicy(index int, prefix netip.Prefix, lasts time.Duration, awake func() time.Duration) (*wifiPolicy, error) {
+// newWiFiPolicy permits the network prefix on the interface index until then, on awake's clock. A
+// deadline, not a length: iOS can suspend Tether between Swift's look at the network and here.
+func newWiFiPolicy(index int, prefix netip.Prefix, until time.Duration, awake func() time.Duration) (*wifiPolicy, error) {
 	switch {
 	case index <= 0:
 		return nil, errors.New("no Wi-Fi interface")
@@ -48,25 +49,25 @@ func newWiFiPolicy(index int, prefix netip.Prefix, lasts time.Duration, awake fu
 		return nil, fmt.Errorf("%v isn't a Wi-Fi network", prefix)
 	case prefix.Overlaps(tunnelNet):
 		return nil, fmt.Errorf("the Wi-Fi network %v overlaps the tunnel's %v", prefix, tunnelNet)
-	case lasts <= 0:
+	case until <= awake():
 		return nil, errWiFiExpired
 	}
 	w := &wifiPolicy{index: index, prefix: prefix.Masked(), awake: awake}
-	w.until.Store(int64(awake() + lasts))
+	w.until.Store(int64(until))
 	return w, nil
 }
 
 // live says whether the server may still listen and pass traffic. Always on the hotspot.
 func (w *wifiPolicy) live() bool { return w == nil || w.awake() < time.Duration(w.until.Load()) }
 
-// renew gives the permission lasts more from now. One that ran out stays so.
-func (w *wifiPolicy) renew(lasts time.Duration) error {
+// renewUntil moves the deadline to until. One that ran out stays so.
+func (w *wifiPolicy) renewUntil(until time.Duration) error {
 	// One reading: iOS can suspend Tether between two, which would revive what had run out.
 	now := w.awake()
-	if lasts <= 0 || now >= time.Duration(w.until.Load()) {
+	if until <= now || now >= time.Duration(w.until.Load()) {
 		return errWiFiExpired
 	}
-	w.until.Store(int64(now + lasts))
+	w.until.Store(int64(until))
 	return nil
 }
 

@@ -119,13 +119,13 @@ func TetherWGListenOn(hosts *C.char) (result *C.char) {
 	return cerr(server.ListenOn(addrs))
 }
 
-// TetherWGRenewWiFi gives the Wi-Fi permission forMs more. Returns nil, or an error message: one
+// TetherWGRenewWiFi moves the Wi-Fi permission's deadline to untilMs, on CLOCK_MONOTONIC_RAW. Returns nil, or an error message: one
 // that ran out can't be renewed, and the server takes and sends nothing from then on.
 //
 //export TetherWGRenewWiFi
-func TetherWGRenewWiFi(forMs C.int) (result *C.char) {
+func TetherWGRenewWiFi(untilMs C.longlong) (result *C.char) {
 	defer survive(&result)
-	return cerr(renewWiFi(int(forMs)))
+	return cerr(renewWiFi(int64(untilMs)))
 }
 
 // TetherWGConfigure lets in exactly the devices in a JSON configMessage. Returns nil, or an error

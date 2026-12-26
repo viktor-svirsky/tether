@@ -12,8 +12,8 @@ protocol WireGuardServing: AnyObject {
     /// one address on that network, and the server takes and sends nothing once the permission runs out.
     func start(hosts: [String], setup: WireGuardSetup, dns: DNSChoice.Upstream, blockLocal: Bool, port: UInt16, wifi: WiFiPermission?) throws
     func stop()
-    /// Gives a running server's Wi-Fi permission `lasts` more. Throws once it ran out.
-    func renewWiFi(for lasts: Duration) throws
+    /// Moves a running server's Wi-Fi permission to `deadline`. Throws once it ran out.
+    func renewWiFi(until deadline: ContinuousClock.Instant) throws
     /// Listens on `hosts` instead, on the same port, and keeps every device's session (#219).
     func listen(on hosts: [String]) throws
     /// `blockLocal` keeps the devices out of the iPhone's local networks, see `LocalNetworks`.
@@ -679,7 +679,7 @@ final class HotspotSession {
             endWiFi(moved ? .addressChanged : .networkChanged)
         } else if wifiApproval != nil, onWiFi, server.running {
             do {
-                try server.renewWiFi(for: Self.wifiGap)
+                try server.renewWiFi(until: now + Self.wifiGap)
             } catch {
                 log("Wi-Fi: \(error)")
                 endWiFi(.interrupted)
@@ -860,7 +860,7 @@ final class HotspotSession {
             let (setup, dns, blockLocal) = (serverSetup, serverDNS, applyBlockLocal())
             // From the check, not from now: iOS can suspend Tether in between and wake it on another network.
             var wifi: WiFiPermission?
-            if case let .wifi(network) = mode { wifi = WiFiPermission(network: network, lasts: Self.wifiGap - (clock() - wifiLooked)) }
+            if case let .wifi(network) = mode { wifi = WiFiPermission(network: network, deadline: wifiLooked + Self.wifiGap) }
             try server.start(hosts: hosts, setup: setup, dns: dns, blockLocal: blockLocal, port: WireGuardSetup.port, wifi: wifi)
             serverRuns += 1
             carrierAsked = false // a new server has measured nothing

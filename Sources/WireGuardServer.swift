@@ -95,11 +95,11 @@ final class WireGuardServer {
         if let message = take(error) { throw Failure(message: message) }
     }
 
-    /// Gives the running server's Wi-Fi permission `lasts` more. Throws once it ran out, or with no
+    /// Moves the running server's Wi-Fi permission to `deadline`. Throws once it ran out, or with no
     /// server on a Wi-Fi network.
-    func renewWiFi(for lasts: Duration) throws {
+    func renewWiFi(until deadline: ContinuousClock.Instant) throws {
         guard running else { throw Failure(message: "not running") }
-        if let message = take(TetherWGRenewWiFi(Int32(WiFiMessage.milliseconds(lasts)))) { throw Failure(message: message) }
+        if let message = take(TetherWGRenewWiFi(WiFiMessage.untilMilliseconds(deadline))) { throw Failure(message: message) }
     }
 
     /// Opens the config page to the devices on exactly `hosts`, where its listener is ready now (#27).
@@ -205,16 +205,20 @@ final class WireGuardServer {
         var v = WireGuardServer.messageVersion
         let interface: UInt32
         let prefix: String
-        let forMs: Int
+        let untilMs: Int64
 
         init(_ permission: WiFiPermission) {
             interface = permission.network.index
             prefix = permission.network.cidr
-            forMs = Self.milliseconds(permission.lasts)
+            untilMs = Self.untilMilliseconds(permission.deadline)
         }
 
-        static func milliseconds(_ duration: Duration) -> Int {
-            Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
+        /// `deadline` on the clock Go reads, see continuous in wifi.go. That clock is read first, so
+        /// a suspension between the two only makes it earlier.
+        static func untilMilliseconds(_ deadline: ContinuousClock.Instant) -> Int64 {
+            let now = Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000)
+            let left = ContinuousClock.now.duration(to: deadline).components
+            return now + left.seconds * 1000 + left.attoseconds / 1_000_000_000_000_000
         }
     }
 
