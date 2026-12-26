@@ -78,7 +78,7 @@ No hotspot needed: Tether can also share on a Wi-Fi network the iPhone has joine
 
 1. Connect the iPhone to that Wi-Fi, with Personal Hotspot off, open Tether and tap **Share over Wi-Fi**. It asks first, every time.
 2. Join the same Wi-Fi on the other device, and add it as usual. Install WireGuard first, since this Wi-Fi may have no internet. A computer gets the config as a file, there's no web page here.
-3. A device added before needs the iPhone's address on that Wi-Fi as its WireGuard Endpoint. Its screen in Tether shows it, and what to put back for the hotspot.
+3. A device added before needs a new WireGuard Endpoint: the iPhone's name, like `tether-2a9a.local:51820`, which then does for the hotspot too. A device that can't look `.local` names up takes the iPhone's address on that Wi-Fi instead. Its screen in Tether shows both.
 
 Your devices use the iPhone's cellular data. If the Wi-Fi has its own internet, they use that instead. There's no proxy, and your devices can't reach anything else on that Wi-Fi. Sharing stops when the iPhone leaves the network or its address changes. Some public Wi-Fi keeps devices apart: use the hotspot there.
 
