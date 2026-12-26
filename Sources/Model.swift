@@ -120,6 +120,8 @@ final class Model: ObservableObject {
     var wifiEnded: WiFiEnd? { session.wifiEnded }
     var wifiSkipsDNS: Bool { session.wifiSkipsDNS }
     var wifiEndpoint: String? { session.wifiEndpoint }
+    var wifiNameEndpoint: String? { session.wifiNameEndpoint }
+    func usesName(_ peer: WireGuardSetup.Peer) -> Bool { session.usesName(peer) }
     var internetOverWiFi: Bool { session.internetOverWiFi }
     func hotspotEndpoint(of peer: WireGuardSetup.Peer) -> String { session.hotspotEndpoint(of: peer) }
     var usualHotspotEndpoint: String { session.usualHotspotEndpoint }

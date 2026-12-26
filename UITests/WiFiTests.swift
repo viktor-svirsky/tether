@@ -91,6 +91,22 @@ final class WiFiTests: TetherUITestCase {
         XCTAssertTrue(element("device.copied").waitForExistence(timeout: 5))
     }
 
+    /// With the iPhone's name answered there, one Endpoint does for Wi-Fi and the hotspot, and the
+    /// address is what's left for a device that can't look the name up.
+    func testWithTheNameAnsweredItIsWhatGoesInEndpoint() throws {
+        launch(.wifiNamed)
+        let name = try XCTUnwrap(value(of: element("wifi.address")) as String?)
+        XCTAssertTrue(name.contains("tether-") && name.contains(".local:51820"), name)
+        XCTAssertEqual(label(of: "wifi.fallback"), "If a device can't find that name, use \(Copy.ltr(endpoint)) instead.")
+        try audit()
+        reveal(element("wifi.howTo")).tap()
+        app.buttons["iPad"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["iPad"].waitForExistence(timeout: 5))
+        XCTAssertEqual(value(of: reveal(element("device.wifi.address"))), name)
+        XCTAssertEqual(reveal(element("device.wifi.back")).label,
+                       "If the iPad can't find that name, use \(Copy.ltr(endpoint)) instead, and put back \(hotspotEndpoint) for the hotspot.")
+    }
+
     func testAddingADeviceStartsWithWireGuardAndHasNoWebPage() {
         launch(.wifiSharing)
         reveal(element("add.open")).tap()
@@ -127,9 +143,9 @@ final class WiFiTests: TetherUITestCase {
         launch(.wifiAddressChanged)
         XCTAssertEqual(label(of: "wifi.stopped.title"), "This iPhone's Wi-Fi address changed")
         XCTAssertEqual(label(of: "wifi.stopped.detail"),
-                       "Sharing stopped. Tap Share over Wi-Fi. Then, on each device, change Endpoint in WireGuard to the new address shown. No need to add them again.")
+                       "Sharing stopped. Tap Share over Wi-Fi. Then, on each device set to the old address, change Endpoint in WireGuard to the new one shown. No need to add them again.")
         XCTAssertEqual(reveal(element("wifi.stopped.hotspot")).label,
-                       "Or turn on Personal Hotspot and join it from the other device. If you changed a device's Endpoint for Wi-Fi, it needs its Endpoint in WireGuard put back to what it was on the hotspot (usually \(hotspotEndpoint)).")
+                       "Or turn on Personal Hotspot and join it from the other device. If a device's Endpoint has a Wi-Fi address, put back what it was on the hotspot (usually \(hotspotEndpoint)).")
         XCTAssertLessThan(reveal(element("wifi.share")).frame.minY, reveal(element("add.open")).frame.minY)
         reveal(element("wifi.share")).tap()
         XCTAssertEqual(label(of: "wifi.confirm.title"), "Share over the Wi-Fi you're on?")

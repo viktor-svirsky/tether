@@ -122,7 +122,9 @@ struct WiFiAddressView: View {
     let show: (WireGuardSetup.Peer) -> Void
 
     var body: some View {
-        if let endpoint = model.wifiEndpoint {
+        if let address = model.wifiEndpoint {
+            let name = model.wifiNameEndpoint
+            let endpoint = name ?? address
             VStack(alignment: .leading, spacing: 4) {
                 if model.internetOverWiFi {
                     Text("Internet is going out over this Wi-Fi, not cellular.")
@@ -141,7 +143,15 @@ struct WiFiAddressView: View {
                     .foregroundStyle(Theme.ink)
                     .modifier(SpokenAddress(endpoint: endpoint))
                     .accessibilityIdentifier("wifi.address")
-                if !model.wireGuardPeers.isEmpty {
+                if name != nil {
+                    Text("If a device can't find that name, use \(Copy.ltr(address)) instead.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("wifi.fallback")
+                }
+                // One on the name needs nothing while it's answered.
+                if model.wireGuardPeers.contains(where: { name == nil || !model.usesName($0) }) {
                     Text("Added a device before? Its Endpoint in WireGuard must match this.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondary)
@@ -262,7 +272,7 @@ struct WiFiStoppedView: View {
 
     private var detail: String {
         switch why {
-        case .addressChanged: String(localized: "Sharing stopped. Tap Share over Wi-Fi. Then, on each device, change Endpoint in WireGuard to the new address shown. No need to add them again.", bundle: Copy.bundle)
+        case .addressChanged: String(localized: "Sharing stopped. Tap Share over Wi-Fi. Then, on each device set to the old address, change Endpoint in WireGuard to the new one shown. No need to add them again.", bundle: Copy.bundle)
         case .interrupted: String(localized: "Tether couldn't watch the network for a while, during a phone call, for example. Your devices are disconnected.", bundle: Copy.bundle)
         // `.hotspot` shows no card, see `Model.wifiStopped`.
         case .networkChanged, .hotspot: String(localized: "This iPhone left the Wi-Fi or joined another. Your devices are disconnected.", bundle: Copy.bundle)
@@ -272,7 +282,7 @@ struct WiFiStoppedView: View {
     private var next: some View {
         let endpoint = Copy.ltr(model.usualHotspotEndpoint)
         return Text(why == .addressChanged
-                    ? "Or turn on Personal Hotspot and join it from the other device. If you changed a device's Endpoint for Wi-Fi, it needs its Endpoint in WireGuard put back to what it was on the hotspot (usually \(endpoint))."
+                    ? "Or turn on Personal Hotspot and join it from the other device. If a device's Endpoint has a Wi-Fi address, put back what it was on the hotspot (usually \(endpoint))."
                     : "For the hotspot, turn it on and join it from the other device. Any device set to the Wi-Fi address needs its Endpoint in WireGuard put back to what it was on the hotspot (usually \(endpoint)).")
             .font(.subheadline)
             .foregroundStyle(Theme.ink)
@@ -312,7 +322,9 @@ struct WiFiDeviceSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if let endpoint = model.wifiEndpoint {
+        if let address = model.wifiEndpoint {
+            let name = model.wifiNameEndpoint
+            let endpoint = name ?? address
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Use this \(peer.name) over Wi-Fi")
@@ -320,27 +332,34 @@ struct WiFiDeviceSection: View {
                         .foregroundStyle(Theme.ink)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("device.wifi.title")
-                    Text("In WireGuard on the \(peer.name), edit the tunnel and replace Endpoint with this iPhone's address:")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondary)
-                        .accessibilityIdentifier("device.wifi.how")
-                    AddressText(Copy.ltr(endpoint))
-                        .font(.title3.weight(.semibold).monospaced())
-                        .foregroundStyle(Theme.ink)
-                        .modifier(SpokenAddress(endpoint: endpoint))
-                        .accessibilityIdentifier("device.wifi.address")
-                    Button {
-                        UIPasteboard.general.string = endpoint
-                        withAnimation(PaperMotion.change(reduceMotion: reduceMotion)) { copied = Date() }
-                    } label: {
-                        InkOutline(title: String(localized: "Copy", bundle: Copy.bundle))
+                    if name != nil, model.usesName(peer) {
+                        Text("Its Endpoint uses this iPhone's name, so it works on Wi-Fi and on the hotspot with no change. If it can't connect, use \(Copy.ltr(address)) instead.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondary)
+                            .accessibilityIdentifier("device.wifi.how")
+                    } else {
+                        Text("In WireGuard on the \(peer.name), edit the tunnel and replace Endpoint with this iPhone's address:")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondary)
+                            .accessibilityIdentifier("device.wifi.how")
+                        AddressText(Copy.ltr(endpoint))
+                            .font(.title3.weight(.semibold).monospaced())
+                            .foregroundStyle(Theme.ink)
+                            .modifier(SpokenAddress(endpoint: endpoint))
+                            .accessibilityIdentifier("device.wifi.address")
+                        Button {
+                            UIPasteboard.general.string = endpoint
+                            withAnimation(PaperMotion.change(reduceMotion: reduceMotion)) { copied = Date() }
+                        } label: {
+                            InkOutline(title: String(localized: "Copy", bundle: Copy.bundle))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("device.wifi.copy")
+                        back(address: address, named: name != nil)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondary)
+                            .accessibilityIdentifier("device.wifi.back")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("device.wifi.copy")
-                    Text("For the hotspot again, put back \(Copy.ltr(model.hotspotEndpoint(of: peer))).")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondary)
-                        .accessibilityIdentifier("device.wifi.back")
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -349,5 +368,13 @@ struct WiFiDeviceSection: View {
             }
             .paperRow()
         }
+    }
+
+    /// The name does for the hotspot too. Only the address has to be put back there.
+    private func back(address: String, named: Bool) -> Text {
+        let hotspot = Copy.ltr(model.hotspotEndpoint(of: peer))
+        return named
+            ? Text("If the \(peer.name) can't find that name, use \(Copy.ltr(address)) instead, and put back \(hotspot) for the hotspot.")
+            : Text("For the hotspot again, put back \(hotspot).")
     }
 }

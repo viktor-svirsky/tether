@@ -626,6 +626,12 @@ final class HotspotSession {
         if case let .wifi(network) = mode { Hotspot.withPort(network.address, WireGuardSetup.port) } else { nil }
     }
 
+    /// The same with the iPhone's name, which does for the hotspot too, while it's answered.
+    var wifiNameEndpoint: String? { wifiName.map { Hotspot.withPort($0, WireGuardSetup.port) } }
+
+    /// The device's config has the iPhone's name, so it needs no change for Wi-Fi or the hotspot.
+    func usesName(_ peer: WireGuardSetup.Peer) -> Bool { peer.host != nil && peer.host == name }
+
     /// And what goes back there for the hotspot: where the device's config pointed there. A device added
     /// over Wi-Fi was never there, so it gets the usual one.
     func hotspotEndpoint(of peer: WireGuardSetup.Peer) -> String {
