@@ -754,6 +754,19 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertEqual(session.wireGuardPeers.map(\.host), ["192.168.8.2"])
     }
 
+    /// Also a new code shown first as Android's: the sheet can stay there.
+    func testAnAndroidCodeShownFirstNeverSavesTheName() throws {
+        names = FakeHostName()
+        makeSession()
+        try share()
+        session.openAddWindow()
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        _ = session.androidConfig(for: ready)
+        _ = session.wireGuardConfig(for: ready) // switched to iPhone, iPad
+        connect([ready.peer], from: "192.168.8.7:5000")
+        XCTAssertEqual(session.wireGuardPeers.map(\.host), ["192.168.8.2"])
+    }
+
     /// Still being checked, or taken: the config has the address, which works.
     func testAConfigHasTheAddressWhileTheNameIsNotAnswered() throws {
         names = FakeHostName()

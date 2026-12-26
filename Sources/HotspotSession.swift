@@ -1775,24 +1775,29 @@ final class HotspotSession {
     /// publishes no change. The page and everything else use `wireGuardConfig(for:host:)`.
     func wireGuardConfig(for ready: WireGuardSetup.Ready) -> String? {
         guard let host = deviceHost else { return nil }
-        // By the key, not the address: a new code can take the same address.
+        record(host, shownFor: ready)
+        return wireGuardConfig(for: ready, host: host)
+    }
+
+    /// Where a code shown for `ready` points, mixed once two point elsewhere. By the key, not the
+    /// address: a new code can take the same address.
+    private func record(_ host: String, shownFor ready: WireGuardSetup.Ready) {
         if let given = codeGiven, given.key == ready.publicKey {
             codeGiven = (ready.publicKey, host, given.mixed || given.host != host)
         } else {
             codeGiven = (ready.publicKey, host, false)
         }
-        return wireGuardConfig(for: ready, host: host)
     }
 
     /// The config of Add a device's Android QR code and shared file: always 172.20.10.1. WireGuard for
     /// Android was reported not to look the iPhone's name up (#65), and Android takes IPv4 on the
-    /// hotspot, also on a carrier that gives the iPhone IPv6 only. Not recorded for `claimReady`: the
-    /// device connects over IPv4, which saves 172.20.10.1 anyway, and showing this code must not mark
-    /// the other one mixed.
+    /// hotspot, also on a carrier that gives the iPhone IPv6 only. Not recorded for `claimReady` there:
+    /// the device connects over IPv4, which saves 172.20.10.1 anyway, and showing this code must not
+    /// mark the other one mixed. On Wi-Fi it is: the other code may name the iPhone, and a connection
+    /// can't tell which one was scanned.
     func androidConfig(for ready: WireGuardSetup.Ready) -> String {
         if case let .wifi(network) = mode {
-            // The other code may name the iPhone, and a connection can't tell which one was scanned.
-            if codeGiven?.key == ready.publicKey { codeGiven?.mixed = true }
+            record(network.address, shownFor: ready)
             return devices.setup.clientConfig(for: ready, host: network.address)
         }
         return devices.setup.clientConfig(for: ready, host: Hotspot.host)
