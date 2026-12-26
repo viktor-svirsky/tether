@@ -20,7 +20,7 @@
 
 Lots of plans give the iPhone plenty of data, then cap, slow down or block Personal Hotspot. Tether makes every connection again on the iPhone itself, so your laptop's traffic counts as the phone's own. Windows, Mac, Linux, Android, iPad or a travel router: if it runs WireGuard, it works. A TV or a console with a proxy setting can use Tether's proxy instead, for its browser and most apps. It speaks HTTP and SOCKS5 on one port. Games, calls and apps that skip the proxy still count as hotspot data.
 
-![How Tether works: a laptop runs out of hotspot data, then connects to Tether over WireGuard and its traffic counts as the iPhone's own.](docs/tether.gif)
+![How Tether works: a laptop runs out of hotspot data, then connects to Tether over WireGuard and its traffic counts as the iPhone's own. Devices on a Wi-Fi the iPhone joined connect the same way, with the same Endpoint.](docs/tether.gif)
 
 | <img src="docs/sharing.png" width="240" alt="Tether sharing with an iPad and a Windows PC"> | <img src="docs/add-device.png" width="240" alt="Tether's Add a device sheet with a QR code"> | <img src="docs/settings.png" width="240" alt="Tether's Settings sheet: when to stop sharing, the data count reset day and the VPN rule"> |
 | :---: | :---: | :---: |
