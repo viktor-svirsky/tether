@@ -302,12 +302,12 @@ final class FakeHostName: HostNamePublishing {
     /// Each change, "name address" or "name -" for taken down.
     private(set) var changes: [String] = []
 
-    func publish(_ name: String, at address: String?) {
+    func publish(_ name: String, at address: String?, on interface: UInt32?) {
         let change = "\(name) \(address ?? "-")"
         // Nothing to take down before the first name.
         guard change != changes.last ?? "\(name) -" else { return }
         changes.append(change)
-        asked = address.map { HostNameRecord(name: name, address: $0) }
+        asked = address.map { HostNameRecord(name: name, address: $0, interface: interface) }
     }
 }
 
