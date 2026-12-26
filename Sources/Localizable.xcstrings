@@ -31146,6 +31146,118 @@
         }
       }
     },
+    "If a device can't find that name, use %@ instead." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إذا تعذّر على جهاز العثور على هذا الاسم، فاستخدم %@ بدلاً منه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "কোনো ডিভাইস নামটি খুঁজে না পেলে, তার বদলে %@ ব্যবহার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Findet ein Gerät diesen Namen nicht, verwende stattdessen %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si un dispositivo no encuentra ese nombre, usa %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si un appareil ne trouve pas ce nom, utilisez plutôt %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगर कोई डिवाइस वह नाम न ढूँढ पाए, तो उसकी जगह %@ इस्तेमाल करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jika perangkat tidak menemukan nama itu, gunakan %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se un dispositivo non trova quel nome, usa invece %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デバイスがこの名前を見つけられない場合は、代わりに%@を使ってください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기가 이 이름을 찾지 못하면 대신 %@을(를) 사용하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeśli urządzenie nie może znaleźć tej nazwy, użyj zamiast niej %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se um dispositivo não encontrar esse nome, use %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если устройство не находит это имя, используйте %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir aygıt bu adı bulamazsa onun yerine %@ kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо пристрій не знаходить це ім’я, скористайтеся %@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nếu thiết bị không tìm được tên đó, hãy dùng %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果设备找不到该名称，请改用 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果裝置找不到該名稱，請改用 %@。"
+          }
+        }
+      }
+    },
     "If neither opens, turn on IPv6 for the computer's Wi-Fi." : {
       "localizations" : {
         "ar" : {
@@ -31254,6 +31366,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "如果兩個都打不開，請開啟電腦 Wi-Fi 的 IPv6。"
+          }
+        }
+      }
+    },
+    "If the %@ can't find that name, use %@ instead, and put back %@ for the hotspot." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إذا تعذّر على %1$@ العثور على هذا الاسم، فاستخدم %2$@ بدلاً منه، وأعد ضبطه على %3$@ لنقطة الاتصال."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ নামটি খুঁজে না পেলে, তার বদলে %2$@ ব্যবহার করুন, আর হটস্পটের জন্য %3$@ ফিরিয়ে দিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Findet das Gerät „%1$@“ diesen Namen nicht, verwende stattdessen %2$@ und trage für den Hotspot wieder %3$@ ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si el %1$@ no encuentra ese nombre, usa %2$@ y, para el punto de acceso, vuelve a poner %3$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si l’appareil « %1$@ » ne trouve pas ce nom, utilisez plutôt %2$@, puis remettez %3$@ pour le partage de connexion."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगर %1$@ वह नाम न ढूँढ पाए, तो उसकी जगह %2$@ इस्तेमाल करें, और हॉटस्पॉट के लिए वापस %3$@ डालें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jika %1$@ tidak menemukan nama itu, gunakan %2$@, lalu kembalikan ke %3$@ untuk hotspot."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se %1$@ non trova quel nome, usa invece %2$@ e, per l’hotspot, rimetti %3$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@がこの名前を見つけられない場合は、代わりに%2$@を使い、インターネット共有に戻すときは%3$@に戻してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@에서 이 이름을 찾지 못하면 대신 %2$@을(를) 사용하고, 핫스팟을 쓸 때는 %3$@(으)로 되돌리세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeśli %1$@ nie może znaleźć tej nazwy, użyj zamiast niej %2$@, a dla hotspotu wpisz z powrotem %3$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se o %1$@ não encontrar esse nome, use %2$@ e, para o Acesso Pessoal, coloque %3$@ de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если %1$@ не находит это имя, используйте %2$@, а для режима модема верните %3$@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ bu adı bulamazsa onun yerine %2$@ kullanın; erişim noktası için de %3$@ değerini geri yazın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо %1$@ не знаходить це ім’я, скористайтеся %2$@, а для точки доступу поверніть %3$@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nếu %1$@ không tìm được tên đó, hãy dùng %2$@, và đặt lại thành %3$@ khi dùng điểm truy cập."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果 %1$@ 找不到该名称，请改用 %2$@，使用热点时改回 %3$@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果 %1$@ 找不到該名稱，請改用 %2$@，使用熱點時改回 %3$@。"
           }
         }
       }
@@ -35119,6 +35343,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "它目前正在使用此 iPhone 的行動數據。"
+          }
+        }
+      }
+    },
+    "Its Endpoint uses this iPhone's name, so it works on Wi-Fi and on the hotspot with no change. If it can't connect, use %@ instead." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Endpoint فيه اسم هذا الـ iPhone، لذا يعمل عبر Wi-Fi ونقطة الاتصال دون تغيير. إذا تعذّر الاتصال، فاستخدم %@ بدلاً منه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এটির Endpoint এই iPhone-এর নাম ব্যবহার করে, তাই Wi-Fi ও হটস্পট দুটোতেই কোনো বদল ছাড়াই কাজ করে। সংযোগ না হলে, তার বদলে %@ ব্যবহার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sein Endpoint enthält den Namen dieses iPhones, daher funktioniert er ohne Änderung im WLAN und am Hotspot. Kommt keine Verbindung zustande, verwende stattdessen %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su Endpoint usa el nombre de este iPhone, así que funciona por Wi-Fi y con el punto de acceso sin cambios. Si no se conecta, usa %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son Endpoint utilise le nom de cet iPhone : il fonctionne donc en Wi-Fi comme avec le partage de connexion, sans rien changer. S’il ne se connecte pas, utilisez plutôt %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसका Endpoint इस iPhone के नाम का इस्तेमाल करता है, इसलिए यह बिना बदलाव के वाई-फ़ाई और हॉटस्पॉट दोनों पर काम करता है। कनेक्ट न हो, तो उसकी जगह %@ इस्तेमाल करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint-nya memakai nama iPhone ini, jadi berfungsi lewat Wi-Fi dan hotspot tanpa diubah. Jika tidak bisa tersambung, gunakan %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il suo Endpoint usa il nome di questo iPhone, quindi funziona in Wi-Fi e con l’hotspot senza modifiche. Se non si collega, usa invece %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EndpointにこのiPhoneの名前を使っているため、変更しなくてもWi-Fiとインターネット共有の両方で使えます。接続できない場合は、代わりに%@を使ってください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint가 이 iPhone의 이름을 사용하므로 바꾸지 않아도 Wi-Fi와 핫스팟에서 모두 작동합니다. 연결되지 않으면 대신 %@을(를) 사용하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jego Endpoint używa nazwy tego iPhone’a, więc działa bez zmian przez Wi‑Fi i z hotspotem. Jeśli nie może się połączyć, użyj zamiast niej %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Endpoint dele usa o nome deste iPhone, então funciona no Wi-Fi e no Acesso Pessoal sem mudanças. Se não conectar, use %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В его Endpoint указано имя этого iPhone, поэтому он без изменений работает и по Wi-Fi, и в режиме модема. Если подключиться не удаётся, используйте %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint’i bu iPhone’un adını kullandığından, değişiklik yapmadan hem Wi-Fi’da hem erişim noktasında çalışır. Bağlanamazsa onun yerine %@ kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У його Endpoint вказано ім’я цього iPhone, тому він без змін працює і через Wi-Fi, і через точку доступу. Якщо під’єднатися не вдається, скористайтеся %@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint của thiết bị dùng tên của iPhone này, nên hoạt động qua Wi-Fi lẫn điểm truy cập mà không cần đổi. Nếu không kết nối được, hãy dùng %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的 Endpoint 使用本机 iPhone 的名称，因此无需更改即可通过无线局域网和热点使用。如果无法连接，请改用 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的 Endpoint 使用這部 iPhone 的名稱，因此不需更改就能透過 Wi-Fi 和熱點使用。如果無法連線，請改用 %@。"
           }
         }
       }
@@ -49681,114 +50017,114 @@
         }
       }
     },
-    "Or turn on Personal Hotspot and join it from the other device. If you changed a device's Endpoint for Wi-Fi, it needs its Endpoint in WireGuard put back to what it was on the hotspot (usually %@)." : {
+    "Or turn on Personal Hotspot and join it from the other device. If a device's Endpoint has a Wi-Fi address, put back what it was on the hotspot (usually %@)." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "أو شغّل نقطة الاتصال الشخصية وانضم إليها من الجهاز الآخر. إذا غيّرت Endpoint لجهاز من أجل Wi-Fi، فيجب أن يعود Endpoint في WireGuard عليه إلى ما كان عليه مع نقطة الاتصال (عادةً %@)."
+            "value" : "أو شغّل نقطة الاتصال الشخصية وانضم إليها من الجهاز الآخر. إذا كان Endpoint لجهاز يحمل عنوان Wi-Fi، فأعده إلى ما كان عليه مع نقطة الاتصال (عادةً %@)."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "অথবা পার্সোনাল হটস্পট চালু করে অন্য ডিভাইস থেকে যোগ দিন। Wi-Fi-এর জন্য কোনো ডিভাইসের Endpoint বদলে থাকলে, সেটির WireGuard-এ Endpoint হটস্পটে যা ছিল তাতে ফিরিয়ে দিতে হবে (সাধারণত %@)।"
+            "value" : "অথবা পার্সোনাল হটস্পট চালু করে অন্য ডিভাইস থেকে যোগ দিন। কোনো ডিভাইসের Endpoint-এ Wi-Fi ঠিকানা থাকলে, হটস্পটে যা ছিল তাতে ফিরিয়ে দিন (সাধারণত %@)।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oder schalte den Persönlichen Hotspot ein und verbinde das andere Gerät damit. Hast du bei einem Gerät den Endpoint fürs WLAN geändert, muss Endpoint in WireGuard dort wieder wie beim Hotspot lauten (meist %@)."
+            "value" : "Oder schalte den Persönlichen Hotspot ein und verbinde das andere Gerät damit. Steht bei einem Gerät im Endpoint eine WLAN-Adresse, trage wieder ein, was beim Hotspot dort stand (meist %@)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O activa Punto de acceso personal y conéctate desde el otro dispositivo. Si cambiaste el Endpoint de un dispositivo para la Wi-Fi, su Endpoint en WireGuard tiene que volver a ser el que tenía con el punto de acceso (normalmente %@)."
+            "value" : "O activa Punto de acceso personal y conéctate desde el otro dispositivo. Si el Endpoint de un dispositivo tiene una dirección de Wi-Fi, vuelve a poner el que tenía con el punto de acceso (normalmente %@)."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ou activez le partage de connexion et rejoignez-le depuis l’autre appareil. Si vous avez changé l’Endpoint d’un appareil pour le Wi-Fi, son Endpoint dans WireGuard doit redevenir celui du partage de connexion (en général %@)."
+            "value" : "Ou activez le partage de connexion et rejoignez-le depuis l’autre appareil. Si l’Endpoint d’un appareil contient une adresse Wi-Fi, remettez celui du partage de connexion (en général %@)."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "या निजी हॉटस्पॉट चालू करें और दूसरे डिवाइस से जुड़ें। अगर आपने वाई-फ़ाई के लिए किसी डिवाइस का Endpoint बदला था, तो उसके WireGuard में Endpoint वही करना होगा जो हॉटस्पॉट पर था (आम तौर पर %@)।"
+            "value" : "या निजी हॉटस्पॉट चालू करें और दूसरे डिवाइस से जुड़ें। अगर किसी डिवाइस के Endpoint में वाई-फ़ाई वाला पता है, तो वही वापस डालें जो हॉटस्पॉट पर था (आम तौर पर %@)।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Atau nyalakan Hotspot Pribadi dan sambungkan dari perangkat lain. Jika Anda mengubah Endpoint perangkat untuk Wi-Fi, Endpoint di WireGuard perangkat itu perlu dikembalikan seperti saat di hotspot (biasanya %@)."
+            "value" : "Atau nyalakan Hotspot Pribadi dan sambungkan dari perangkat lain. Jika Endpoint perangkat berisi alamat Wi-Fi, kembalikan seperti saat di hotspot (biasanya %@)."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oppure attiva Hotspot personale e collegati dall’altro dispositivo. Se hai cambiato l’Endpoint di un dispositivo per il Wi-Fi, il suo Endpoint in WireGuard deve tornare quello usato con l’hotspot (di solito %@)."
+            "value" : "Oppure attiva Hotspot personale e collegati dall’altro dispositivo. Se l’Endpoint di un dispositivo contiene un indirizzo Wi-Fi, rimetti quello usato con l’hotspot (di solito %@)."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "または、インターネット共有をオンにしてもう一方のデバイスから接続してください。Wi-Fi用にデバイスのEndpointを変更した場合は、WireGuardのEndpointをインターネット共有で使っていた値に戻す必要があります（通常は%@）。"
+            "value" : "または、インターネット共有をオンにしてもう一方のデバイスから接続してください。デバイスのEndpointがWi-Fiのアドレスになっている場合は、インターネット共有で使っていた値に戻してください（通常は%@）。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "또는 개인용 핫스팟을 켜고 다른 기기에서 연결하세요. Wi-Fi 때문에 기기의 Endpoint를 바꿨다면, WireGuard의 Endpoint를 핫스팟에서 쓰던 값으로 되돌려야 합니다(보통 %@)."
+            "value" : "또는 개인용 핫스팟을 켜고 다른 기기에서 연결하세요. 기기의 Endpoint에 Wi-Fi 주소가 있으면 핫스팟에서 쓰던 값으로 되돌리세요(보통 %@)."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Albo włącz hotspot osobisty i dołącz z drugiego urządzenia. Jeśli Endpoint urządzenia zmieniono dla Wi‑Fi, w jego WireGuard trzeba przywrócić Endpoint używany z hotspotem (zwykle %@)."
+            "value" : "Albo włącz hotspot osobisty i dołącz z drugiego urządzenia. Jeśli Endpoint urządzenia zawiera adres Wi‑Fi, przywróć ten używany z hotspotem (zwykle %@)."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ou ative o Acesso Pessoal e conecte o outro dispositivo a ele. Se você mudou o Endpoint de um dispositivo para o Wi-Fi, o Endpoint dele no WireGuard precisa voltar a ser o que era no Acesso Pessoal (normalmente %@)."
+            "value" : "Ou ative o Acesso Pessoal e conecte o outro dispositivo a ele. Se o Endpoint de um dispositivo tiver um endereço do Wi-Fi, volte ao que era no Acesso Pessoal (normalmente %@)."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Или включите режим модема и подключитесь к нему с другого устройства. Если вы меняли Endpoint устройства для Wi-Fi, верните в его WireGuard тот Endpoint, что был для режима модема (обычно %@)."
+            "value" : "Или включите режим модема и подключитесь к нему с другого устройства. Если в Endpoint устройства указан адрес Wi-Fi, верните тот, что был для режима модема (обычно %@)."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ya da Kişisel Erişim Noktası’nı açıp diğer aygıttan katılın. Wi-Fi için bir aygıtın Endpoint’ini değiştirdiyseniz, o aygıtta WireGuard’daki Endpoint’i erişim noktasındaki haline geri getirmeniz gerekir (genellikle %@)."
+            "value" : "Ya da Kişisel Erişim Noktası’nı açıp diğer aygıttan katılın. Bir aygıtın Endpoint’inde Wi-Fi adresi varsa erişim noktasındaki haline geri getirin (genellikle %@)."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Або ввімкніть власну точку доступу й підключіться з іншого пристрою. Якщо ви змінювали Endpoint пристрою для Wi-Fi, поверніть у його WireGuard той Endpoint, що був для точки доступу (зазвичай %@)."
+            "value" : "Або ввімкніть власну точку доступу й підключіться з іншого пристрою. Якщо в Endpoint пристрою вказано адресу Wi-Fi, поверніть той, що був для точки доступу (зазвичай %@)."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hoặc bật Điểm truy cập cá nhân rồi kết nối từ thiết bị kia. Nếu bạn đã đổi Endpoint của thiết bị cho Wi-Fi, cần đặt Endpoint trong WireGuard của thiết bị đó về như khi dùng điểm truy cập (thường là %@)."
+            "value" : "Hoặc bật Điểm truy cập cá nhân rồi kết nối từ thiết bị kia. Nếu Endpoint của thiết bị là địa chỉ Wi-Fi, hãy đặt lại như khi dùng điểm truy cập (thường là %@)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "或开启个人热点并在另一台设备上加入。如果为无线局域网改过某台设备的 Endpoint，需要把该设备 WireGuard 中的 Endpoint 改回使用热点时的值（通常是 %@）。"
+            "value" : "或开启个人热点并在另一台设备上加入。如果某台设备的 Endpoint 是无线局域网地址，请改回使用热点时的值（通常是 %@）。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "或開啟個人熱點並在另一部裝置上加入。如果曾為 Wi-Fi 改過裝置的 Endpoint，需要把該裝置 WireGuard 中的 Endpoint 改回使用熱點時的值（通常是 %@）。"
+            "value" : "或開啟個人熱點並在另一部裝置上加入。如果某部裝置的 Endpoint 是 Wi-Fi 位址，請改回使用熱點時的值（通常是 %@）。"
           }
         }
       }
@@ -59107,114 +59443,114 @@
         }
       }
     },
-    "Sharing stopped. Tap Share over Wi-Fi. Then, on each device, change Endpoint in WireGuard to the new address shown. No need to add them again." : {
+    "Sharing stopped. Tap Share over Wi-Fi. Then, on each device set to the old address, change Endpoint in WireGuard to the new one shown. No need to add them again." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "توقفت المشاركة. اضغط «المشاركة عبر Wi-Fi». ثم على كل جهاز، غيّر Endpoint في WireGuard إلى العنوان الجديد الظاهر. لا حاجة إلى إضافتها مجددًا."
+            "value" : "توقفت المشاركة. اضغط «المشاركة عبر Wi-Fi». ثم على كل جهاز مضبوط على العنوان القديم، غيّر Endpoint في WireGuard إلى العنوان الجديد الظاهر. لا حاجة إلى إضافتها مجددًا."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "শেয়ারিং বন্ধ হয়েছে। “Wi-Fi দিয়ে শেয়ার করুন” ট্যাপ করুন। তারপর প্রতিটি ডিভাইসে WireGuard-এ Endpoint বদলে দেখানো নতুন ঠিকানা দিন। আবার যোগ করতে হবে না।"
+            "value" : "শেয়ারিং বন্ধ হয়েছে। “Wi-Fi দিয়ে শেয়ার করুন” ট্যাপ করুন। তারপর পুরোনো ঠিকানা দেওয়া প্রতিটি ডিভাইসে WireGuard-এ Endpoint বদলে দেখানো নতুন ঠিকানা দিন। আবার যোগ করতে হবে না।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Freigabe wurde beendet. Tippe auf „Über WLAN teilen“. Ändere dann auf jedem Gerät in WireGuard den Endpoint auf die angezeigte neue Adresse. Neu hinzufügen musst du sie nicht."
+            "value" : "Die Freigabe wurde beendet. Tippe auf „Über WLAN teilen“. Ändere dann auf jedem Gerät mit der alten Adresse in WireGuard den Endpoint auf die angezeigte neue. Neu hinzufügen musst du sie nicht."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se detuvo el uso compartido. Toca “Compartir por Wi-Fi”. Después, en cada dispositivo, cambia Endpoint en WireGuard a la nueva dirección mostrada. No hace falta volver a añadirlos."
+            "value" : "Se detuvo el uso compartido. Toca “Compartir por Wi-Fi”. Después, en cada dispositivo que tenga la dirección anterior, cambia Endpoint en WireGuard a la nueva que se muestra. No hace falta volver a añadirlos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le partage s’est arrêté. Touchez « Partager en Wi-Fi ». Puis, sur chaque appareil, remplacez Endpoint dans WireGuard par la nouvelle adresse affichée. Inutile de les ajouter à nouveau."
+            "value" : "Le partage s’est arrêté. Touchez « Partager en Wi-Fi ». Puis, sur chaque appareil réglé sur l’ancienne adresse, remplacez Endpoint dans WireGuard par la nouvelle affichée. Inutile de les ajouter à nouveau."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "शेयरिंग रुक गई। “वाई-फ़ाई से शेयर करें” पर टैप करें। फिर हर डिवाइस पर WireGuard में Endpoint को दिखाए गए नए पते से बदलें। उन्हें दोबारा जोड़ने की ज़रूरत नहीं।"
+            "value" : "शेयरिंग रुक गई। “वाई-फ़ाई से शेयर करें” पर टैप करें। फिर पुराने पते वाले हर डिवाइस पर WireGuard में Endpoint को दिखाए गए नए पते से बदलें। उन्हें दोबारा जोड़ने की ज़रूरत नहीं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Berbagi berhenti. Ketuk “Bagikan lewat Wi-Fi”. Lalu, di setiap perangkat, ubah Endpoint di WireGuard ke alamat baru yang ditampilkan. Tidak perlu menambahkannya lagi."
+            "value" : "Berbagi berhenti. Ketuk “Bagikan lewat Wi-Fi”. Lalu, di setiap perangkat yang memakai alamat lama, ubah Endpoint di WireGuard ke alamat baru yang ditampilkan. Tidak perlu menambahkannya lagi."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La condivisione si è interrotta. Tocca “Condividi tramite Wi-Fi”. Poi, su ogni dispositivo, cambia Endpoint in WireGuard con il nuovo indirizzo mostrato. Non serve aggiungerli di nuovo."
+            "value" : "La condivisione si è interrotta. Tocca “Condividi tramite Wi-Fi”. Poi, su ogni dispositivo impostato sul vecchio indirizzo, cambia Endpoint in WireGuard con quello nuovo mostrato. Non serve aggiungerli di nuovo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共有を停止しました。「Wi-Fiで共有」をタップしてから、各デバイスのWireGuardでEndpointを表示された新しいアドレスに変更してください。デバイスを追加し直す必要はありません。"
+            "value" : "共有を停止しました。「Wi-Fiで共有」をタップしてから、古いアドレスを設定しているデバイスのWireGuardで、Endpointを表示された新しいアドレスに変更してください。デバイスを追加し直す必要はありません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "공유가 중지되었습니다. ‘Wi-Fi로 공유’를 탭하세요. 그런 다음 각 기기의 WireGuard에서 Endpoint를 표시된 새 주소로 바꾸세요. 다시 추가할 필요는 없습니다."
+            "value" : "공유가 중지되었습니다. ‘Wi-Fi로 공유’를 탭하세요. 그런 다음 이전 주소로 설정된 각 기기의 WireGuard에서 Endpoint를 표시된 새 주소로 바꾸세요. 다시 추가할 필요는 없습니다."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Udostępnianie zatrzymane. Stuknij „Udostępnij przez Wi‑Fi”. Potem na każdym urządzeniu zmień Endpoint w WireGuard na nowy, pokazany adres. Nie trzeba dodawać ich ponownie."
+            "value" : "Udostępnianie zatrzymane. Stuknij „Udostępnij przez Wi‑Fi”. Potem na każdym urządzeniu ustawionym na stary adres zmień Endpoint w WireGuard na nowy, pokazany. Nie trzeba dodawać ich ponownie."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O compartilhamento parou. Toque em “Compartilhar por Wi-Fi”. Depois, em cada dispositivo, mude o Endpoint no WireGuard para o novo endereço mostrado. Não é preciso adicioná-los de novo."
+            "value" : "O compartilhamento parou. Toque em “Compartilhar por Wi-Fi”. Depois, em cada dispositivo configurado com o endereço antigo, mude o Endpoint no WireGuard para o novo mostrado. Não é preciso adicioná-los de novo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Раздача остановлена. Нажмите «Раздавать по Wi-Fi». Затем на каждом устройстве замените Endpoint в WireGuard на новый показанный адрес. Добавлять их заново не нужно."
+            "value" : "Раздача остановлена. Нажмите «Раздавать по Wi-Fi». Затем на каждом устройстве со старым адресом замените Endpoint в WireGuard на новый показанный. Добавлять их заново не нужно."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paylaşım durdu. “Wi-Fi Üzerinden Paylaş”a dokunun. Sonra her aygıtta WireGuard’daki Endpoint’i gösterilen yeni adresle değiştirin. Yeniden eklemeye gerek yok."
+            "value" : "Paylaşım durdu. “Wi-Fi Üzerinden Paylaş”a dokunun. Sonra eski adrese ayarlı her aygıtta WireGuard’daki Endpoint’i gösterilen yeni adresle değiştirin. Yeniden eklemeye gerek yok."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Роздачу зупинено. Торкніться «Роздавати через Wi-Fi». Потім на кожному пристрої змініть Endpoint у WireGuard на нову показану адресу. Додавати їх знову не потрібно."
+            "value" : "Роздачу зупинено. Торкніться «Роздавати через Wi-Fi». Потім на кожному пристрої зі старою адресою змініть Endpoint у WireGuard на нову показану. Додавати їх знову не потрібно."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Đã ngừng chia sẻ. Chạm “Chia sẻ qua Wi-Fi”. Sau đó, trên mỗi thiết bị, đổi Endpoint trong WireGuard thành địa chỉ mới hiển thị. Không cần thêm lại thiết bị."
+            "value" : "Đã ngừng chia sẻ. Chạm “Chia sẻ qua Wi-Fi”. Sau đó, trên mỗi thiết bị đang đặt địa chỉ cũ, đổi Endpoint trong WireGuard thành địa chỉ mới hiển thị. Không cần thêm lại thiết bị."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共享已停止。轻点“通过无线局域网共享”。然后在每台设备的 WireGuard 中将 Endpoint 改为显示的新地址。无需重新添加设备。"
+            "value" : "共享已停止。轻点“通过无线局域网共享”。然后在每台设为旧地址的设备上，将 WireGuard 中的 Endpoint 改为显示的新地址。无需重新添加设备。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "分享已停止。點一下「透過 Wi-Fi 分享」。然後在每部裝置的 WireGuard 中，將 Endpoint 改成顯示的新位址。不需要重新新增裝置。"
+            "value" : "分享已停止。點一下「透過 Wi-Fi 分享」。然後在每部設為舊位址的裝置上，將 WireGuard 中的 Endpoint 改成顯示的新位址。不需要重新新增裝置。"
           }
         }
       }
