@@ -150,9 +150,6 @@ func (b *hostBind) Send(bufs [][]byte, ep conn.Endpoint) error {
 	if !ok {
 		return conn.ErrWrongEndpointType
 	}
-	if !b.wifi.live() {
-		return errWiFiExpired
-	}
 	b.mu.Lock()
 	c := b.v6
 	if e.Addr().Is4() {
@@ -164,6 +161,10 @@ func (b *hostBind) Send(bufs [][]byte, ep conn.Endpoint) error {
 		return net.ErrClosed
 	}
 	for _, buf := range bufs {
+		// Each one: the permission can run out while waiting for the lock or sending the one before.
+		if !b.wifi.live() {
+			return errWiFiExpired
+		}
 		if _, err := c.WriteToUDPAddrPort(buf, e.AddrPort); err != nil {
 			b.counts.unsent(e.AddrPort, err)
 			if deadSocket(err) {

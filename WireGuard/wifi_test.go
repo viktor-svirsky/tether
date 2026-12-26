@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -201,6 +202,77 @@ func TestAWiFiPermissionThatRunsOutEndsTheTraffic(t *testing.T) {
 	}
 	if err := s.wifi.renew(wifiLasts); err == nil || s.wifi.live() {
 		t.Error("renewed after it ran out")
+	}
+}
+
+// The sender may wait for the sockets, or send several datagrams, so each one is checked as it
+// goes: the permission can run out in between.
+func TestNoDatagramIsSentPastTheWiFiPermission(t *testing.T) {
+	for name, waits := range map[string]bool{"waiting for the sockets": true, "between two datagrams": false} {
+		t.Run(name, func(t *testing.T) {
+			peer, err := net.ListenUDP("udp", net.UDPAddrFromAddrPort(netip.AddrPortFrom(loopback, 0)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer peer.Close()
+			k := &awakeClock{}
+			var lapses atomic.Bool // runs out right after the next look at the clock
+			looked := make(chan struct{}, 1)
+			wifi, err := newWiFiPolicy(interfaceIndex(t, "lo0"), netip.MustParsePrefix("127.0.0.0/8"), wifiLasts, func() time.Duration {
+				now := k.now()
+				if lapses.CompareAndSwap(true, false) {
+					k.advance(2 * wifiLasts)
+				}
+				select {
+				case looked <- struct{}{}:
+				default:
+				}
+				return now
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b := &hostBind{hosts: []netip.Addr{loopback}, wifi: wifi}
+			if _, _, err := b.Open(0); err != nil {
+				t.Fatal(err)
+			}
+			defer b.Close()
+			to := endpoint{peer.LocalAddr().(*net.UDPAddr).AddrPort()}
+			<-looked // newWiFiPolicy's or Open's
+
+			var want []string
+			sent := make(chan error, 1)
+			if waits {
+				b.mu.Lock()
+				go func() { sent <- b.Send([][]byte{[]byte("late")}, to) }()
+				select { // until Send has looked, if it does before it waits
+				case <-looked:
+				case <-time.After(200 * time.Millisecond):
+				}
+				k.advance(2 * wifiLasts)
+				b.mu.Unlock()
+			} else {
+				lapses.Store(true)
+				want = []string{"first"}
+				sent <- b.Send([][]byte{[]byte("first"), []byte("second")}, to)
+			}
+			if err := <-sent; !errors.Is(err, errWiFiExpired) {
+				t.Errorf("Send said %v", err)
+			}
+			var got []string
+			buf := make([]byte, 64)
+			peer.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+			for {
+				n, err := peer.Read(buf)
+				if err != nil {
+					break
+				}
+				got = append(got, string(buf[:n]))
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("sent %q, want %q", got, want)
+			}
+		})
 	}
 }
 
