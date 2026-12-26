@@ -712,7 +712,7 @@ func TestADoHServerOnALocalNetworkIsNotDialed(t *testing.T) {
 		return errors.Is(err, errOnWiFi)
 	}
 	doh := s.dohClient.Transport.(*http.Transport).DialContext
-	for _, address := range []string{"[2001:db8:77::5]:443", "[fd00::5]:443", "10.1.2.3:443", "[64:ff9b::10.1.2.3]:443"} {
+	for _, address := range []string{"[2001:db8:77::5]:443", "[fd00::5]:443", "10.1.2.3:443", "[64:ff9b::10.1.2.3]:443", "[2001:db8:77::5%lo0]:443", "[fd00::5%lo0]:443", "[2001:db8:77::1%lo0]:443"} {
 		if !refused(doh, address) {
 			t.Errorf("DoH dialed %s", address)
 		}

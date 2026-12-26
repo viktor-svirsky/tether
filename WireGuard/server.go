@@ -330,7 +330,11 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 		// isn't the iPhone itself, see `leaves`. The other dials were checked before, and a DNS server the user chose may be on a local network.
 		dialer.ControlContext = func(ctx context.Context, _, address string, _ syscall.RawConn) error {
 			to, err := netip.ParseAddrPort(address)
-			if err != nil || s.barred(to.Addr()) || ctx.Value(dohDialKey{}) != nil && !s.leaves(to.Addr().Unmap()) {
+			if err != nil {
+				return errOnWiFi
+			}
+			a := to.Addr().Unmap().WithZone("") // a zoned address is in no network and no list
+			if s.barred(a) || ctx.Value(dohDialKey{}) != nil && !s.leaves(a) {
 				return errOnWiFi
 			}
 			return nil

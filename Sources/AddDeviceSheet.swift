@@ -662,12 +662,14 @@ struct AddDeviceSheet: View {
             .foregroundStyle(Theme.secondary)
             .frame(maxWidth: .infinity)
             .accessibilityIdentifier("add.airdrop")
-        Text("On a travel router, import the file in its VPN settings, under WireGuard.")
-            .font(.footnote)
-            .foregroundStyle(Theme.secondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .accessibilityIdentifier("add.router")
+        if !model.onWiFi { // a router's own tunnel may not connect on its own Wi-Fi, see the guide
+            Text("On a travel router, import the file in its VPN settings, under WireGuard.")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("add.router")
+        }
     }
 
     /// Between the code or the page's address and the file, the other way to the config.

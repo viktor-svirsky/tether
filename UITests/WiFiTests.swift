@@ -124,6 +124,7 @@ final class WiFiTests: TetherUITestCase {
         XCTAssertTrue(reveal(element("add.share")).isHittable, "a computer gets the file")
         XCTAssertEqual(reveal(element("add.private")).label, "Keep the file private: it lets a device use your data.")
         XCTAssertFalse(element("add.address").exists, "no web page on Wi-Fi")
+        XCTAssertFalse(element("add.router").exists, "a router isn't for Wi-Fi")
         XCTAssertFalse(element("add.laptop").exists)
         XCTAssertFalse(element("add.laptopLater").exists)
     }
