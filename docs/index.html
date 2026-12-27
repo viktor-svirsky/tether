@@ -10,7 +10,7 @@
 <meta property="og:image" content="https://viktor-svirsky.github.io/tether/tether-poster.jpg">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="720">
-<meta property="og:image:alt" content="A laptop downloads through a WireGuard tunnel to an iPhone running Tether, and the traffic counts as the iPhone's own data.">
+<meta property="og:image:alt" content="A Mac, an iPad and an Android phone on a travel router's Wi-Fi reach an iPhone running Tether over WireGuard, and the iPhone sends their traffic to the internet.">
 <meta property="og:url" content="https://viktor-svirsky.github.io/tether/">
 <link rel="canonical" href="https://viktor-svirsky.github.io/tether/">
 <meta name="twitter:card" content="summary_large_image">
@@ -166,7 +166,7 @@
   <section class="explainer">
     <div class="wrap">
       <video id="explainer" src="tether.mp4" poster="tether-poster.jpg" autoplay muted loop playsinline
-             aria-label="How Tether works: a laptop runs out of hotspot data, then connects to Tether over WireGuard and its traffic counts as the iPhone's own. A Windows PC, a Mac, an iPad, an Android phone and a travel router connect the same way."></video>
+             aria-label="How Tether works: a laptop runs out of hotspot data, then connects to Tether over WireGuard and its traffic counts as the iPhone's own. Devices on a Wi-Fi network the iPhone has joined connect too, with the same Endpoint as on the hotspot. It works with a Windows PC, a Mac, an iPad, an Android phone and a travel router."></video>
     </div>
   </section>
   <script>
@@ -233,16 +233,16 @@
   <section>
     <div class="wrap">
       <h2>How it works</h2>
-      <p class="lead">Your device still joins the hotspot. Its WireGuard client hands the traffic to Tether, and Tether sends it out from the iPhone.</p>
+      <p class="lead">Your device still joins the hotspot, or a Wi-Fi network the iPhone is on too. Its WireGuard client hands the traffic to Tether, and Tether sends it out from the iPhone.</p>
       <div class="flow">
         <div class="box">Your device<span>WireGuard client</span></div>
-        <div class="arrow">hotspot</div>
+        <div class="arrow">hotspot or Wi-Fi</div>
         <div class="box">Tether<span>on the iPhone</span></div>
         <div class="arrow">cellular</div>
         <div class="box">Internet</div>
       </div>
       <div class="narrow">
-        <p>Tether runs a WireGuard server on the hotspot address. WireGuard's own code decrypts the traffic, and a small TCP/IP stack inside Tether (<a href="https://gvisor.dev">gVisor</a>) makes each connection again from the iPhone. It only listens on the hotspot, and it only lets in devices you added.</p>
+        <p>Tether runs a WireGuard server on the hotspot address. WireGuard's own code decrypts the traffic, and a small TCP/IP stack inside Tether (<a href="https://gvisor.dev">gVisor</a>) makes each connection again from the iPhone. It listens on the hotspot, or on a Wi-Fi network the iPhone has joined only while you <a href="https://github.com/viktor-svirsky/tether#share-over-wi-fi">share over it</a>, and it only lets in devices you added.</p>
       </div>
     </div>
   </section>
@@ -250,7 +250,7 @@
   <section id="start">
     <div class="wrap">
       <h2>Get started</h2>
-      <p class="lead">You need an iPhone with iOS 26 or later and a plan with Personal Hotspot.</p>
+      <p class="lead">You need an iPhone with iOS 26 or later, and Personal Hotspot or a Wi-Fi network your devices can join too.</p>
       <ol class="steps">
         <li>
           <h3>Install Tether on your iPhone</h3>

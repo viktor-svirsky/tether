@@ -250,6 +250,7 @@ func (s *Server) proxyWant(v6 bool) netip.AddrPort {
 // so only a change does anything. Paused, it ends the open connections, as a paused device's are,
 // and answers new requests with 403. Off ends them too, and stops listening.
 func (s *Server) SetProxy(on, paused bool) {
+	on = on && s.wifi == nil // it has no key, so it isn't for a network others are on
 	s.bind.mu.Lock()
 	hosts := s.bind.hosts
 	s.bind.mu.Unlock()

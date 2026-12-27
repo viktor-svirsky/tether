@@ -14,6 +14,9 @@ func (s *Server) ListenOn(hosts []netip.Addr) error {
 	if len(hosts) == 0 {
 		return errors.New("no address to listen on")
 	}
+	if s.wifi != nil {
+		return errors.New("on a Wi-Fi network the server stays where it started")
+	}
 	s.bind.mu.Lock()
 	old, port, broken := s.bind.hosts, s.bind.port, s.bind.broken
 	s.bind.hosts = hosts

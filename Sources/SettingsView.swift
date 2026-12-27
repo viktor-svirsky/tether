@@ -272,7 +272,8 @@ struct SettingsView: View {
         Section {
             helpText(dns == .controlD && DNSChoice.controlD(typed: dnsControlD) != nil ? Self.controlDFooter : Self.footer,
                      id: "newDevices.footer")
-            helpText(Self.localNetworksHelp, id: "localNetworks.footer", shownBy: "newDevices.footer")
+            // On Wi-Fi local networks are closed whatever the switch says, and there's no page.
+            helpText(model.onWiFi ? Self.localNetworksWiFiHelp : Self.localNetworksHelp, id: "localNetworks.footer", shownBy: "newDevices.footer")
             Picker(selection: $dns) {
                 ForEach(DNSChoice.allCases, id: \.self) { Text($0.label).tag($0) }
             } label: {
@@ -281,6 +282,10 @@ struct SettingsView: View {
             .pickerStyle(.menu)
             .tint(Theme.secondary)
             .accessibilityIdentifier("newDevices.dns")
+            if model.wifiSkipsDNS {
+                problem(String(localized: "That server is on this Wi-Fi, so sharing over Wi-Fi uses the default one.", bundle: Copy.bundle))
+                    .accessibilityIdentifier("newDevices.wifiSkipsDNS")
+            }
             if dns == .other {
                 TextField("Server address", text: $dnsOther, prompt: Text("9.9.9.10").foregroundStyle(Theme.secondary))
                     .foregroundStyle(Theme.ink)
@@ -334,6 +339,7 @@ struct SettingsView: View {
     private static var footer: String { String(localized: "Your devices ask Tether, and Tether asks this server, so a change reaches them at once. A device whose DNS in WireGuard isn't 10.7.0.1 keeps its own: set it to 10.7.0.1 there, or add the device again. The server can see which sites your devices visit.", bundle: Copy.bundle) }
     private static var controlDFooter: String { String(localized: "Your devices ask Tether, and Tether asks your Control D profile over HTTPS. Pick the country sites see in Control D, under Redirect (a paid plan). A device whose DNS in WireGuard isn't 10.7.0.1 keeps its own: set it to 10.7.0.1 there. Control D can see which sites your devices visit.", bundle: Copy.bundle) }
 
+    private static var localNetworksWiFiHelp: String { String(localized: "Over Wi-Fi, your devices reach only the internet, whatever this is set to.", bundle: Copy.bundle) }
     static var localNetworksHelp: String { String(localized: "Off: your devices reach the internet, but not the iPhone's Wi-Fi network, a VPN's private addresses or a Tailscale network. Tether's page still opens.", bundle: Copy.bundle) }
 
     /// One row to the switches' own page (M6), with how many are on, or why none can be delivered.

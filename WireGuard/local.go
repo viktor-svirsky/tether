@@ -85,8 +85,12 @@ func hotspotNet6(addrs []net.Addr, host netip.Addr) (netip.Prefix, bool) {
 }
 
 // isLocal says whether dst is on a local network: in localNets or on a network the iPhone is on.
+// An IPv4 address behind a NAT64 prefix is as local as it is by itself.
 func (s *Server) isLocal(dst netip.Addr) bool {
-	dst = dst.Unmap()
+	return s.onLocalNet(dst.Unmap()) || s.onLocalNet(s.behindNAT64(dst))
+}
+
+func (s *Server) onLocalNet(dst netip.Addr) bool {
 	for _, p := range localNets {
 		if p.Contains(dst) {
 			return true
@@ -100,9 +104,10 @@ func (s *Server) isLocal(dst netip.Addr) bool {
 	return false
 }
 
-// blocks says whether Block keeps the devices from dst.
+// blocks says whether the devices are kept from dst: by Block, or as part of the Wi-Fi network
+// the server is on.
 func (s *Server) blocks(dst netip.Addr) bool {
-	return s.blockLocal.Load() && s.isLocal(dst)
+	return s.barred(dst) || s.blockLocal.Load() && s.isLocal(dst)
 }
 
 // SetBlockLocal keeps the devices out of the local networks, or lets them in again (#230). Turning
@@ -110,6 +115,7 @@ func (s *Server) blocks(dst netip.Addr) bool {
 // so they follow by themselves. It's set under s.mu, which track reads it under, so a connection
 // dialed while it turns on is either refused there or closed here.
 func (s *Server) SetBlockLocal(block bool) {
+	block = block || s.wifi != nil // a Wi-Fi network isn't the iPhone's: never open
 	s.mu.Lock()
 	was := s.blockLocal.Swap(block)
 	s.mu.Unlock()
@@ -167,6 +173,9 @@ func (s *Server) leaves(dst netip.Addr) bool {
 // or stops. Opening them from WireGuard's addresses alone would let the devices reach another app
 // that holds the page's port where Tether's page failed (#27). A new server opens none.
 func (s *Server) SetPage(page []netip.AddrPort) {
+	if s.wifi != nil {
+		return // there's no page on a Wi-Fi network
+	}
 	page = slices.Clone(page)
 	s.page.Store(&page)
 }

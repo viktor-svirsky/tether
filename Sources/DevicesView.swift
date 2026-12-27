@@ -16,6 +16,8 @@ struct DeviceView: View {
     @State private var selectsName = false
     /// Add a device, giving this one a new config (M1).
     @State private var givingNewConfig = false
+    /// The Copied capsule after copying the Wi-Fi address.
+    @State private var copied: Date?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -35,13 +37,14 @@ struct DeviceView: View {
         let limited: Bool
         let used: Bool
         let overLimit: Bool
+        let wifi: Bool
     }
 
     private var rows: Rows {
         Rows(status: status, problem: problem, newConfig: model.newConfig(current),
              connectsFrom: status == .connected && model.connectsFrom(of: peer.id) != nil,
              limited: current.limit != nil, used: model.usage(of: peer.id).thisMonth.total > 0,
-             overLimit: model.overLimit(peer.id))
+             overLimit: model.overLimit(peer.id), wifi: model.onWiFi)
     }
 
     private var limitChoice: DataLimitChoice {
@@ -95,7 +98,7 @@ struct DeviceView: View {
                                 .accessibilityIdentifier("device.statusDetail")
                         }
                         // What to do on that device (M1), unless the warning above says it needs a new config.
-                        if status == .notConnected, newConfig == nil {
+                        if status == .notConnected, newConfig == nil, !model.onWiFi {
                             Text(Copy.notConnectedHint)
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.secondary)
@@ -123,6 +126,7 @@ struct DeviceView: View {
                     }
                 }
                 .paperRow()
+                WiFiDeviceSection(model: model, peer: current, copied: $copied)
                 PauseSection(paused: current.paused != nil, id: "device",
                              footer: String(localized: "Pause stops it from connecting for a while, or until you resume it.", bundle: Copy.bundle),
                              pause: { model.pauseWireGuardDevice(peer.id, for: $0) },
@@ -178,6 +182,7 @@ struct DeviceView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .paperBar()
+        .copiedToast($copied, id: "device.copied")
         .dataLimitQuestions($limitQuestions, limitChoice)
         .alert("Rename", isPresented: $renaming) {
             TextField("Name", text: $typedName)
@@ -237,6 +242,7 @@ extension DeviceView {
     /// last handshake, in whole minutes so the screen doesn't tick. Only while it's connected.
     private var linkSection: some View {
         let link = model.linkQuality[current.address] ?? LinkQuality()
+        let wiFi = model.onWiFi
         return Section {
             ForEach(link.rows, id: \.id) { row in
                 LabeledContent { Text(row.value).foregroundStyle(Theme.secondary) } label: { DashLabel(row.label) }
@@ -259,7 +265,7 @@ extension DeviceView {
         } header: {
             PaperHeader(title: String(localized: "Link to this iPhone", bundle: Copy.bundle))
         } footer: {
-            if let footer = link.footer(name: current.name) {
+            if let footer = link.footer(name: current.name, wiFi: wiFi) {
                 Text(footer)
                     .foregroundStyle(Theme.secondary)
                     .accessibilityIdentifier("device.linkFooter")

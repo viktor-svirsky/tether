@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"golang.zx2c4.com/wireguard/device"
@@ -257,6 +258,8 @@ type Server struct {
 	forwarding sync.WaitGroup
 	// proxy is the HTTP proxy for devices without WireGuard, see proxy.go.
 	proxy *proxy
+	// wifi is the permission for a Wi-Fi network, nil on the hotspot, see wifi.go. Set by start.
+	wifi *wifiPolicy
 }
 
 // arrival is a TCP connection a device asked for, from its SYN until its dial ends.
@@ -267,16 +270,19 @@ type arrival struct {
 	taken  bool       // a forwardTCP is making it
 }
 
+// dohDialKey marks the context of a DoH connection's dial.
+type dohDialKey struct{}
+
 // Start listens for WireGuard on port at each of hosts, with the server's private key. An address
 // that can't be listened on fails it, and so does a failed first read of the iPhone's own
 // addresses. Peers come from SetPeers.
 func Start(hosts []netip.Addr, port int, privateKey [32]byte) (*Server, error) {
-	return start(hosts, port, privateKey, net.InterfaceAddrs, time.Now, afterFunc)
+	return start(hosts, port, privateKey, net.InterfaceAddrs, time.Now, afterFunc, nil)
 }
 
 // start is Start with the iPhone's own addresses read by listAddrs, and the clock now and after.
 // Tests give a listAddrs that fails, and a clock they move.
-func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() ([]net.Addr, error), now func() time.Time, after func(time.Duration, func()) func() bool) (*Server, error) {
+func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() ([]net.Addr, error), now func() time.Time, after func(time.Duration, func()) func() bool, wifi *wifiPolicy) (*Server, error) {
 	// Go's default keepalive probes every idle connection every 15 s, which keeps the cellular
 	// radio awake. Probing is still needed: when the device closes first, forwardTCP half-closes
 	// and waits for the remote, so a remote that silently went away would hold it forever.
@@ -317,6 +323,23 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 		dead:      make(chan struct{}, 1),
 		listAddrs: listAddrs,
 	}
+	s.wifi = wifi
+	if wifi != nil {
+		// Checked again on the address a name turned out to have, a DoH server's say. Nothing has
+		// checked that one: not Block, which is what knows the Wi-Fi's IPv6 network, nor that it
+		// isn't the iPhone itself, see `leaves`. The other dials were checked before, and a DNS server the user chose may be on a local network.
+		dialer.ControlContext = func(ctx context.Context, _, address string, _ syscall.RawConn) error {
+			to, err := netip.ParseAddrPort(address)
+			if err != nil {
+				return errOnWiFi
+			}
+			a := to.Addr().Unmap().WithZone("") // a zoned address is in no network and no list
+			if s.barred(a) || ctx.Value(dohDialKey{}) != nil && !s.leaves(a) {
+				return errOnWiFi
+			}
+			return nil
+		}
+	}
 	s.proxy = newProxy()
 	s.ownPing, s.carrierWait = s.sendOwnPing, carrierWait
 	s.listenPing = listenPing
@@ -333,7 +356,12 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 	// A lookup's DoH dial is held like its other sockets, so a pause waits for it too, see holdDial.
 	// Through s.dial, which is dialer.DialContext but for tests.
 	dohDial := func(ctx context.Context, network, address string) (net.Conn, error) {
-		return holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dial(ctx, network, address) })
+		ctx = context.WithValue(ctx, dohDialKey{}, true)
+		conn, err := holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dial(ctx, network, address) })
+		if err != nil {
+			return nil, err
+		}
+		return s.whileLive(conn), nil
 	}
 	s.dohClient, s.dohSpare, s.lookupTimeout = newDoHClient(dohDial), newDoHSpare(dohDial), lookupTimeout
 	s.plainTimeout = plainTimeout
@@ -374,7 +402,8 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 	s.stack.SetTransportProtocolHandler(icmp.ProtocolNumber4, s.handlePing)
 
 	logger := &device.Logger{Verbosef: s.notice, Errorf: s.noticeError}
-	s.bind = &hostBind{hosts: hosts, died: s.socketDied}
+	s.bind = &hostBind{hosts: hosts, died: s.socketDied, wifi: wifi}
+	s.blockLocal.Store(wifi != nil)
 	s.dev = device.NewDevice(countingTun{s.tun, &s.diag.packetsIn}, s.bind, logger)
 	if err := s.dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\n", hex.EncodeToString(privateKey[:]), port)); err != nil {
 		s.dev.Close()
@@ -401,6 +430,19 @@ func (s *Server) Close() { s.closeOnce.Do(s.close) }
 // afterFunc is the real clock's after.
 func afterFunc(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop }
 
+// openFlows is what the devices have open, for closing without s.mu held.
+func (s *Server) openFlows() []io.Closer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var open []io.Closer
+	for _, set := range s.flows {
+		for c := range set {
+			open = append(open, c)
+		}
+	}
+	return open
+}
+
 func (s *Server) close() {
 	close(s.stop)
 	s.stopped.Wait()
@@ -421,15 +463,7 @@ func (s *Server) close() {
 	done := make(chan struct{})
 	go func() { s.forwarding.Wait(); close(done) }()
 	for {
-		s.mu.Lock()
-		var open []io.Closer
-		for _, set := range s.flows {
-			for c := range set {
-				open = append(open, c)
-			}
-		}
-		s.mu.Unlock()
-		for _, c := range open {
+		for _, c := range s.openFlows() {
 			c.Close()
 		}
 		select {
@@ -502,6 +536,7 @@ func (s *Server) refresh() {
 	for {
 		select {
 		case <-local.C:
+			s.endExpired()
 			s.refreshLocal()
 			continue // not a reason to read the handshakes
 		case <-t.C:

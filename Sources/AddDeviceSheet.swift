@@ -5,6 +5,8 @@ import SwiftUI
 /// on a line that fills in ink as each one ticks off by itself: join the hotspot, install WireGuard,
 /// get the config into it, turn it on (M12). Without an app, the proxy's three steps, see `proxySteps`.
 /// Given a device to replace (M1), it opens on the WireGuard steps for that device's new config.
+/// On Wi-Fi it's WireGuard only: install it first, as the network may have no internet, then join the
+/// network. There's no page, so a computer gets the file, and the sheet closes when that sharing ends.
 /// The WireGuard way follows the code that
 /// was ready when it opened, see `AddDeviceFollow` and `AddDeviceProgress`. The page and the
 /// connected list keep up only while Tether is on screen, so in the background the steps wait, and
@@ -60,14 +62,15 @@ struct AddDeviceSheet: View {
     }
 
     private var progress: AddDeviceProgress {
-        follow.progress(peers: model.wireGuardPeers, connected: model.wireGuardConnected, hotspotOn: model.running)
+        follow.progress(peers: model.wireGuardPeers, connected: model.wireGuardConnected, hotspotOn: model.running, wiFi: model.onWiFi)
     }
 
     var body: some View {
         let progress = progress
         NavigationStack(path: $path) {
             Group {
-                if replacing != nil {
+                // No proxy on Wi-Fi, so there's nothing to ask.
+                if replacing != nil || model.onWiFi {
                     wireGuardSteps
                 } else {
                     choice
@@ -87,6 +90,8 @@ struct AddDeviceSheet: View {
         }
         // Links and the system buttons in ink, like the rest of the paper look (#349).
         .tint(Theme.ink)
+        // Its steps are for a network this iPhone no longer shares on: Home says what happened.
+        .onChange(of: model.onWiFi) { _, onWiFi in if !onWiFi { dismiss() } }
         .onChange(of: model.wireGuardReady?.id) { _, new in follow.readyChanged(to: new, peers: model.wireGuardPeers) }
         // The demos that open on the sheet open the window the same way.
         .onAppear {
@@ -122,7 +127,7 @@ struct AddDeviceSheet: View {
 
     /// A new config opens on the WireGuard steps with nothing on the path.
     private var keepsScreenAwake: Bool {
-        AddDeviceFollow.keepsScreenAwake(on: replacing == nil ? path.last : .wireGuard, progress)
+        AddDeviceFollow.keepsScreenAwake(on: replacing == nil && !model.onWiFi ? path.last : .wireGuard, progress)
     }
 
     /// The same close button as Settings, on every page of the sheet.
@@ -212,23 +217,32 @@ struct AddDeviceSheet: View {
                         .transition(.opacity)
                 }
                 VStack(spacing: 0) {
-                    StepRow(number: 1, of: 4, mark: mark(steps[0], step: 1, current: current), lineDone: steps[0] == .done,
-                            title: String(localized: "Join this iPhone's hotspot", bundle: Copy.bundle), id: "add.step1") {
-                        if progress.joined == .done {
-                            note(String(localized: "The hotspot is on. Join it on the new device too.", bundle: Copy.bundle))
-                        } else {
-                            HotspotWaitingHint(id: "add")
-                                .font(.subheadline)
+                    if model.onWiFi {
+                        // Install first: the network may have no internet to install it from once joined.
+                        StepRow(number: 1, of: 4, mark: mark(steps[0], step: 1, current: current), lineDone: steps[0] == .done,
+                                title: String(localized: "Install WireGuard on the new device", bundle: Copy.bundle), id: "add.step1") {
+                            installNote(Text("Do this first: this Wi-Fi may have no internet. It's free in the App Store, Google Play, or at wireguard.com/install."), done: steps[0] == .done)
                         }
-                    }
-                    // Every step after this assumes WireGuard is on the other device (#169).
-                    StepRow(number: 2, of: 4, mark: mark(steps[1], step: 2, current: current), lineDone: steps[1] == .done,
-                            title: String(localized: "Install WireGuard on it", bundle: Copy.bundle), id: "add.step2") {
-                        Text("The app is free: App Store, Google Play, or wireguard.com/install.")
-                            .font(.subheadline)
-                            .foregroundStyle(steps[1] == .done ? Theme.secondary : Theme.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("add.install")
+                        StepRow(number: 2, of: 4, mark: mark(steps[1], step: 2, current: current), lineDone: steps[1] == .done,
+                                title: String(localized: "Join the same Wi-Fi", bundle: Copy.bundle), id: "add.step2") {
+                            note(String(localized: "The one this iPhone is on.", bundle: Copy.bundle))
+                                .accessibilityIdentifier("add.joinWiFi")
+                        }
+                    } else {
+                        StepRow(number: 1, of: 4, mark: mark(steps[0], step: 1, current: current), lineDone: steps[0] == .done,
+                                title: String(localized: "Join this iPhone's hotspot", bundle: Copy.bundle), id: "add.step1") {
+                            if progress.joined == .done {
+                                note(String(localized: "The hotspot is on. Join it on the new device too.", bundle: Copy.bundle))
+                            } else {
+                                HotspotWaitingHint(id: "add")
+                                    .font(.subheadline)
+                            }
+                        }
+                        // Every step after this assumes WireGuard is on the other device (#169).
+                        StepRow(number: 2, of: 4, mark: mark(steps[1], step: 2, current: current), lineDone: steps[1] == .done,
+                                title: String(localized: "Install WireGuard on it", bundle: Copy.bundle), id: "add.step2") {
+                            installNote(Text("The app is free: App Store, Google Play, or wireguard.com/install."), done: steps[1] == .done)
+                        }
                     }
                     // The code shows while step 2 is the current one too: only WireGuard can use it.
                     StepRow(number: 3, of: 4, mark: mark(steps[2], step: 3, current: current), lineDone: steps[2] == .done,
@@ -249,7 +263,10 @@ struct AddDeviceSheet: View {
                                 .foregroundStyle(LocalNetworkWarning.text)
                                 .accessibilityIdentifier("add.stale")
                         case (.waiting, let device?): note(String(localized: "Waiting for \(device.name) to connect", bundle: Copy.bundle))
-                        default: note(String(localized: "In WireGuard, turn on the tunnel you just added. This ticks off by itself when it connects.", bundle: Copy.bundle))
+                        default:
+                            note(model.onWiFi ? String(localized: "This ticks off by itself. Nothing happening? Some Wi-Fi keeps devices apart: use the hotspot there.", bundle: Copy.bundle)
+                                 : String(localized: "In WireGuard, turn on the tunnel you just added. This ticks off by itself when it connects.", bundle: Copy.bundle))
+                                .accessibilityIdentifier("add.turnOn")
                         }
                     }
                 }
@@ -450,6 +467,26 @@ struct AddDeviceSheet: View {
         }
     }
 
+    private func installNote(_ text: Text, done: Bool) -> some View {
+        text
+            .font(.subheadline)
+            .foregroundStyle(done ? Theme.secondary : Theme.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("add.install")
+    }
+
+    /// Under the code or the file on Wi-Fi, where anyone on the network who gets it can use it.
+    @ViewBuilder private var privateNote: some View {
+        if model.onWiFi {
+            Text(kind == .computer ? "Keep the file private: it lets a device use your data." : "Keep the code private: it lets a device use your data.")
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("add.private")
+        }
+    }
+
     private func note(_ text: String) -> some View {
         Text(text)
             .font(.subheadline)
@@ -471,7 +508,9 @@ struct AddDeviceSheet: View {
                     // are full-width buttons, one under the other (#176).
                     kindButton(String(localized: "iPhone or iPad", bundle: Copy.bundle), .phone, id: "add.kind.phone")
                     kindButton(String(localized: "Android", bundle: Copy.bundle), .android, id: "add.kind.android")
-                    kindButton(String(localized: "Computer or router", bundle: Copy.bundle), .computer, id: "add.kind.computer")
+                    // No router on Wi-Fi: its own VPN client may not connect over that network.
+                    kindButton(model.onWiFi ? String(localized: "Computer", bundle: Copy.bundle) : String(localized: "Computer or router", bundle: Copy.bundle),
+                               .computer, id: "add.kind.computer")
                 } else {
                     // Short labels: the three segments share the width.
                     Picker("Kind of device", selection: $kind) {
@@ -489,6 +528,7 @@ struct AddDeviceSheet: View {
                     case .phone:
                         VStack(alignment: .leading, spacing: 14) {
                             scan(code.qr, how: String(localized: "In WireGuard, tap + and Create from QR code.", bundle: Copy.bundle))
+                            privateNote
                             windowNote(id: "add.codeWindow")
                         }
                         .transition(.opacity)
@@ -496,7 +536,16 @@ struct AddDeviceSheet: View {
                         VStack(alignment: .leading, spacing: 14) { android(code) }
                             .transition(.opacity)
                     case .computer:
-                        VStack(alignment: .leading, spacing: 14) { download(hosts: model.pageHosts, file: code.file) }
+                        VStack(alignment: .leading, spacing: 14) {
+                            if model.onWiFi {
+                                // No page on Wi-Fi: the file is the way.
+                                if let file = code.file { fileShare(file) }
+                                privateNote
+                                windowNote(id: "add.fileWindow")
+                            } else {
+                                download(hosts: model.pageHosts, file: code.file)
+                            }
+                        }
                             .transition(.opacity)
                     }
                 } else {
@@ -561,7 +610,9 @@ struct AddDeviceSheet: View {
     @ViewBuilder private func android(_ code: (qr: UIImage?, file: URL?)) -> some View {
         // WireGuard for Android says Scan from QR code (#171).
         scan(code.qr, how: String(localized: "In WireGuard, tap + and Scan from QR code.", bundle: Copy.bundle))
+        privateNote
         if let file = code.file {
+            orLine
             shareButton(file)
             Text("Or send it the file, then in WireGuard tap + and Import from file or archive.")
                 .font(.footnote)
@@ -597,30 +648,41 @@ struct AddDeviceSheet: View {
             ipv6Note
         }
         if let file {
-            shareButton(file)
-            Text("AirDrop it to a Mac, then open it in WireGuard.")
-                .font(.footnote)
-                .foregroundStyle(Theme.secondary)
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier("add.airdrop")
+            orLine
+            fileShare(file)
+            windowNote(id: "add.fileWindow")
+        }
+    }
+
+    /// The file for a computer or a travel router, and how each takes it.
+    @ViewBuilder private func fileShare(_ file: URL) -> some View {
+        shareButton(file)
+        Text("AirDrop it to a Mac, then open it in WireGuard.")
+            .font(.footnote)
+            .foregroundStyle(Theme.secondary)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("add.airdrop")
+        if !model.onWiFi { // a router's own tunnel may not connect on its own Wi-Fi, see the guide
             Text("On a travel router, import the file in its VPN settings, under WireGuard.")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("add.router")
-            windowNote(id: "add.fileWindow")
         }
     }
 
-    /// Share the file, below an "or": it's the other way to the config.
-    @ViewBuilder private func shareButton(_ file: URL) -> some View {
+    /// Between the code or the page's address and the file, the other way to the config.
+    private var orLine: some View {
         HStack(spacing: 10) {
             Rectangle().fill(Theme.secondary.opacity(0.35)).frame(height: 1)
             Text("or").font(.footnote).foregroundStyle(Theme.secondary)
             Rectangle().fill(Theme.secondary.opacity(0.35)).frame(height: 1)
         }
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func shareButton(_ file: URL) -> some View {
         ShareLink(item: file) {
             Group {
                 // At accessibility sizes the icon goes above the text: on one line the text
@@ -1016,16 +1078,19 @@ struct InkCapsuleButtonStyle: ButtonStyle {
     /// Off until something is filled in: the secondary colour, so it reads as off and its text stays
     /// legible, where 40% of the ink left it at 1.5:1 (#407).
     var dimmed = false
+    /// The second button under a filled one: ink in an ink ring.
+    var outlined = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
             .multilineTextAlignment(.center)
-            .foregroundStyle(Theme.paper)
+            .foregroundStyle(outlined ? Theme.ink : Theme.paper)
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.vertical, 4)
             .padding(.horizontal, 20)
-            .background(dimmed ? Theme.secondary : Theme.ink, in: Capsule())
+            .background(outlined ? Color.clear : dimmed ? Theme.secondary : Theme.ink, in: Capsule())
+            .overlay { if outlined { Capsule().strokeBorder(Theme.ink, lineWidth: 1.5) } }
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
     }

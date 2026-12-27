@@ -291,13 +291,14 @@ enum ProxyAddress {
 /// With none of them, the paused devices (M2), or whether there's any device at all.
 enum UsingTether {
     /// `paused` counts the devices paused, for any reason. `added` is true once a device or the proxy is.
-    static func headline(devices: Int, proxy: Bool, paused: Int, added: Bool) -> String {
-        switch (devices, proxy) {
+    static func headline(devices: Int, proxy: Bool, paused: Int, added: Bool, wiFi: Bool = false) -> String {
+        let using = switch (devices, proxy) {
         case (0, false) where paused > 0: String(localized: "\(paused) devices paused", bundle: Copy.bundle)
         case (0, false): added ? Copy.noDeviceConnected : Copy.noDeviceYet
         case (0, true): String(localized: "The proxy is in use", bundle: Copy.bundle)
         case let (n, false): String(localized: "\(n) devices connected", bundle: Copy.bundle)
         case let (n, true): String(localized: "\(n) devices connected and the proxy in use", bundle: Copy.bundle)
         }
+        return wiFi ? String(localized: "Over Wi-Fi · \(using)", bundle: Copy.bundle) : using
     }
 }

@@ -11,7 +11,7 @@ import (
 	"golang.zx2c4.com/wireguard/conn"
 )
 
-// hostBind is a conn.Bind that listens on the hotspot's addresses only. wireguard-go's own bind
+// hostBind is a conn.Bind that listens on the hotspot's addresses only, or on the Wi-Fi network's. wireguard-go's own bind
 // listens on every interface. There's one socket per address, at most one IPv4 and one IPv6
 // (172.20.10.1 and the iPhone's IPv6 address on a carrier that gives it IPv6 only, #98), all on
 // one port. A reply goes out of the socket of its device's family.
@@ -28,6 +28,9 @@ type hostBind struct {
 	port uint16
 	// counts are for the Diagnostics screen, see diagnostics.go.
 	counts bindCounts
+	// wifi is the permission for a Wi-Fi network, nil on the hotspot: see wifi.go. Without it
+	// nothing is listened on, taken or sent.
+	wifi *wifiPolicy
 }
 
 type endpoint struct{ netip.AddrPort }
@@ -51,13 +54,25 @@ func (b *hostBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 	if len(b.hosts) == 0 {
 		return nil, 0, errors.New("no address to listen on")
 	}
+	if !b.wifi.live() {
+		return nil, 0, errWiFiExpired
+	}
+	listener := reuseAddr
+	if b.wifi != nil {
+		listener.Control = func(network, address string, c syscall.RawConn) error {
+			if err := reuseAddr.Control(network, address, c); err != nil {
+				return err
+			}
+			return boundTo(c, b.wifi.index)
+		}
+	}
 	var fns []conn.ReceiveFunc
 	for _, host := range b.hosts {
 		if (host.Is4() && b.v4 != nil) || (!host.Is4() && b.v6 != nil) {
 			b.closeAll()
 			return nil, 0, errors.New("two addresses of one family: a reply couldn't tell which to go out of")
 		}
-		pc, err := reuseAddr.ListenPacket(context.Background(), "udp", netip.AddrPortFrom(host, port).String())
+		pc, err := listener.ListenPacket(context.Background(), "udp", netip.AddrPortFrom(host, port).String())
 		if err != nil {
 			b.closeAll()
 			return nil, 0, err
@@ -94,6 +109,9 @@ var reuseAddr = net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) e
 func (b *hostBind) receiveOn(c *net.UDPConn) conn.ReceiveFunc {
 	return func(packets [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
 		n, from, err := c.ReadFromUDPAddrPort(packets[0])
+		for err == nil && !b.wifi.live() {
+			n, from, err = c.ReadFromUDPAddrPort(packets[0]) // dropped, past the permission
+		}
 		if err != nil {
 			// wireguard-go stops reading this socket after most errors, and never reads it again.
 			b.failed(c)
@@ -143,6 +161,10 @@ func (b *hostBind) Send(bufs [][]byte, ep conn.Endpoint) error {
 		return net.ErrClosed
 	}
 	for _, buf := range bufs {
+		// Each one: the permission can run out while waiting for the lock or sending the one before.
+		if !b.wifi.live() {
+			return errWiFiExpired
+		}
 		if _, err := c.WriteToUDPAddrPort(buf, e.AddrPort); err != nil {
 			b.counts.unsent(e.AddrPort, err)
 			if deadSocket(err) {

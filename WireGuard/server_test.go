@@ -681,7 +681,7 @@ func TestAConeIdlesOutByTheServersClock(t *testing.T) {
 // startWithClock is Start with a clock the test can move, see clockOf.
 func startWithClock(hosts []netip.Addr, port int, privateKey [32]byte) (*Server, error) {
 	k := newFakeClock()
-	s, err := start(hosts, port, privateKey, net.InterfaceAddrs, k.now, k.after)
+	s, err := start(hosts, port, privateKey, net.InterfaceAddrs, k.now, k.after, nil)
 	if err == nil {
 		clocks.Store(s, k)
 	}

@@ -12,6 +12,8 @@
 //     HomeNotes.swift shows those warnings and notes
 //   LastStop.swift      the last stop, kept for a note on the main screen, Foundation only
 //   DevicesView.swift   a device's own screen; DeviceScreenParts.swift has what it shares with the proxy's
+//   WiFiViews.swift     sharing over Wi-Fi: its offer, confirmation, address, Stop, stopped card and a device's card
+//   WiFiMode.swift      the Wi-Fi network, its offer and why sharing there ended, Foundation only
 //   HomeSections.swift  Add a device and the carrier on the main screen, and the status card's way out of a WireGuard problem
 //   ProxyView.swift     the HTTP proxy's own screen (#78)
 //   AddDeviceSheet.swift the steps to add a device, with the QR code for it
@@ -112,6 +114,27 @@ final class Model: ObservableObject {
     var lastStop: LastStop? { session.lastStop }
     /// Stop was pressed while Tether was open, until "Got it", see `HotspotSession.stopIgnored`.
     var stopIgnored: Bool { session.stopIgnored }
+    /// Wi-Fi mode, see `HotspotSession`. The address for Endpoint is `deviceHost`.
+    var mode: SharingMode { session.mode }
+    var wifiOffer: WiFiOffer? { session.wifiOffer }
+    var wifiEnded: WiFiEnd? { session.wifiEnded }
+    var wifiSkipsDNS: Bool { session.wifiSkipsDNS }
+    var wifiEndpoint: String? { session.wifiEndpoint }
+    var wifiNameEndpoint: String? { session.wifiNameEndpoint }
+    func usesName(_ peer: WireGuardSetup.Peer) -> Bool { session.usesName(peer) }
+    var internetOverWiFi: Bool { session.internetOverWiFi }
+    func hotspotEndpoint(of peer: WireGuardSetup.Peer) -> String { session.hotspotEndpoint(of: peer) }
+    var usualHotspotEndpoint: String { session.usualHotspotEndpoint }
+    var onWiFi: Bool { if case .wifi = mode { true } else { false } }
+    /// How Wi-Fi sharing ended, for the card in the waiting hint's place. None once the hotspot takes over.
+    var wifiStopped: WiFiEnd? { homeStatus == .waiting && wifiEnded != .hotspot ? wifiEnded : nil }
+    /// The proxy, while it has a row: on, and not on Wi-Fi, where there's none.
+    var shownProxy: WireGuardSetup.Proxy? { proxyOn && !onWiFi ? proxy : nil }
+    /// Only share through a VPN, as the session reads it.
+    var onlyThroughVPN: Bool { choices.onlyThroughVPN }
+    @discardableResult func approveWiFi(_ offer: WiFiOffer) -> Bool { session.approveWiFi(offer) }
+    func stopWiFi() { session.stopWiFi() }
+    func dismissWiFiEnded() { session.dismissWiFiEnded() }
 
     /// What the status card says (H1, M9), see `HomeStatus`.
     var homeStatus: HomeStatus {
@@ -439,6 +462,11 @@ final class Model: ObservableObject {
             }
         }
         pathMonitor.start(queue: .main)
+        wifiMonitor.pathUpdateHandler = { [weak self] path in
+            // On the main queue, in the order iOS says it: a loss must not overtake the network before it.
+            MainActor.assumeIsolated { self?.session.wifiPathChanged(WiFiPath(path)) }
+        }
+        wifiMonitor.start(queue: .main)
         watcher = Task { [weak self] in
             while !Task.isCancelled {
                 self?.session.watch()
@@ -511,8 +539,9 @@ final class Model: ObservableObject {
                        resetDay: { ResetDay.saved(in: settings) }, hostName: MDNSHostName(log: Self.append), hadIPv6: addressKeeper.hadIPv6,
                        cellular: { "\(Interfaces.cellular(in: Interfaces.addresses())), \(cellular.dataLine())" },
                        radio: { radio.dataRadio },
-                       internetVPN: { [noIPv6Route = Interfaces.IPv6NoRouteWatch()] in Interfaces.reading(nat64: WireGuardServer.nat64Prefix, noIPv6Route: noIPv6Route) }, vpnToward: { Interfaces.vpn(toward: $0) },
+                       internetVPN: { [noIPv6Route = Interfaces.IPv6NoRouteWatch()] in Interfaces.reading(nat64: WireGuardServer.nat64Prefix, noIPv6Route: noIPv6Route) }, vpnToward: { Interfaces.vpn(toward: $0) }, internetLeaves: { Interfaces.internetLeaves(from: $0) },
                        onlyThroughVPN: { choices.onlyThroughVPN },
+                       wifiNetworks: Interfaces.ipv4Networks,
                        log: Self.append)
     }
 
@@ -569,6 +598,8 @@ final class Model: ObservableObject {
     /// Tells the session at once when the network changes, so Only share through a VPN pauses the
     /// devices as the VPN goes, not at the next round.
     private let pathMonitor = NWPathMonitor()
+    /// The Wi-Fi network alone, for Wi-Fi mode: the general path follows the default route instead.
+    private let wifiMonitor = NWPathMonitor(requiredInterfaceType: .wifi)
     private var sampler: Task<Void, Never>?
     private var knocking: Task<Void, Never>?
 
@@ -689,17 +720,23 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.stopNow`. Only from the background: with Control Center over the open app
     /// Tether is inactive, not gone, and closing Control Center would start it again. Home says so
-    /// then (M11), see `HotspotSession.ignoreStop`.
+    /// then (M11), see `HotspotSession.ignoreStop`. On a Wi-Fi network a Stop ends the approval, so
+    /// it works on screen too.
     @discardableResult
     func stopNow() -> Bool {
         #if DEBUG
         if demo != nil { return false }
         #endif
-        guard UIApplication.shared.applicationState == .background else {
+        guard UIApplication.shared.applicationState == .background || session.stopsOnScreen else {
             session.ignoreStop()
             return false
         }
         return session.stopNow()
+    }
+
+    /// See `HotspotSession.shortcutStop`.
+    func shortcutStop() -> ShortcutReply.State {
+        session.shortcutStop { stopNow() }
     }
 
     /// Gives the widgets, the Control Center button and the Live Activity where Tether stands, through
@@ -991,7 +1028,8 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.newConfig`.
     func newConfig(_ peer: WireGuardSetup.Peer) -> HotspotSession.NewConfig? {
-        session.newConfig(peer)
+        // On Wi-Fi the device's screen says what to change instead, see `WiFiDeviceSection`.
+        onWiFi ? nil : session.newConfig(peer)
     }
 
     func wireGuardConfig(for ready: WireGuardSetup.Ready) -> String? {

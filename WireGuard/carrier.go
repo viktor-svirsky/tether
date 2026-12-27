@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"net/netip"
 	"sync"
@@ -115,6 +116,9 @@ func (c *carrierProbe) result() carrierResult {
 // ProbeCarrier pings target from the iPhone count times, every apart, see carrier.go, and returns the
 // series' number. While a series runs, another does nothing, and the running one's number comes back.
 func (s *Server) ProbeCarrier(target netip.Addr, count int, every time.Duration) (int, error) {
+	if s.barred(target) {
+		return 0, fmt.Errorf("carrier: %v is on the Wi-Fi network", target)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {

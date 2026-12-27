@@ -132,6 +132,9 @@ enum Copy {
     /// The sentence the Help section's (i) gains.
     static var statsHelp: String { String(localized: "Anonymous stats help make Tether more stable. What's sent shows what's waiting to go.", bundle: bundle) }
 
+    /// An address inside text that may run right to left, kept left to right.
+    static func ltr(_ address: String) -> String { "\u{2066}\(address)\u{2069}" }
+
     /// Two parts of one list, "3 exits, 1 unexpected". Some languages have a comma of their own.
     static func listed(_ first: String, _ second: String) -> String {
         String(localized: "\(first), \(second)", bundle: bundle, comment: "Two parts of one list.")

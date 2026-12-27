@@ -22,19 +22,24 @@ final class WireGuardServer {
         self.carriedDevices = carriedDevices
     }
 
-    /// Listens on the hotspot's addresses only. Go leaves out one it can't listen on, unless none works.
+    /// Listens on the hotspot's addresses only, or with `wifi` on the iPhone's one address on that
+    /// network, by its permission. Go leaves out an address it can't listen on, unless none works.
     /// `port` is for the tests, which can't count on 51820 being free.
     func start(hosts: [String], setup: WireGuardSetup, dns: DNSChoice.Upstream = DNSChoice.defaultUpstream,
-               blockLocal: Bool = false, port: UInt16 = WireGuardSetup.port) throws {
+               blockLocal: Bool = false, port: UInt16 = WireGuardSetup.port, wifi: WiFiPermission? = nil) throws {
         stop()
         // Go reads exactly 32 bytes behind each key pointer.
         guard setup.serverPrivateKey.count == 32 else { throw Failure(message: "the server key isn't 32 bytes") }
-        let error = setup.serverPrivateKey.withUnsafeBytes { key in
-            hosts.joined(separator: ",").withCString { h in
-                TetherWGStart(UnsafeMutablePointer(mutating: h), Int32(port),
-                              UnsafeMutablePointer(mutating: key.bindMemory(to: UInt8.self).baseAddress))
+        let permission = try wifi.map { String(decoding: try JSONEncoder().encode(WiFiMessage($0)), as: UTF8.self) }
+        let start = { (wifi: UnsafeMutablePointer<CChar>?) in
+            setup.serverPrivateKey.withUnsafeBytes { key in
+                hosts.joined(separator: ",").withCString { h in
+                    TetherWGStart(UnsafeMutablePointer(mutating: h), Int32(port),
+                                  UnsafeMutablePointer(mutating: key.bindMemory(to: UInt8.self).baseAddress), wifi)
+                }
             }
         }
+        let error = permission.map { $0.withCString { start(UnsafeMutablePointer(mutating: $0)) } } ?? start(nil)
         if let message = take(error) { throw Failure(message: message) }
         running = true
         do {
@@ -88,6 +93,13 @@ final class WireGuardServer {
         guard running else { return }
         let error = hosts.joined(separator: ",").withCString { TetherWGListenOn(UnsafeMutablePointer(mutating: $0)) }
         if let message = take(error) { throw Failure(message: message) }
+    }
+
+    /// Moves the running server's Wi-Fi permission to `deadline`. Throws once it ran out, or with no
+    /// server on a Wi-Fi network.
+    func renewWiFi(until deadline: ContinuousClock.Instant) throws {
+        guard running else { throw Failure(message: "not running") }
+        if let message = take(TetherWGRenewWiFi(WiFiMessage.untilMilliseconds(deadline))) { throw Failure(message: message) }
     }
 
     /// Opens the config page to the devices on exactly `hosts`, where its listener is ready now (#27).
@@ -187,6 +199,28 @@ final class WireGuardServer {
 
     /// The message version both sides read, see boundary.go. A key added later doesn't change it.
     nonisolated static let messageVersion = 1
+
+    /// The Wi-Fi permission for TetherWGStart, see configWiFi in boundary.go.
+    struct WiFiMessage: Encodable {
+        var v = WireGuardServer.messageVersion
+        let interface: UInt32
+        let prefix: String
+        let untilMs: Int64
+
+        init(_ permission: WiFiPermission) {
+            interface = permission.network.index
+            prefix = permission.network.cidr
+            untilMs = Self.untilMilliseconds(permission.deadline)
+        }
+
+        /// `deadline` on the clock Go reads, see continuous in wifi.go. That clock is read first, so
+        /// a suspension between the two only makes it earlier.
+        static func untilMilliseconds(_ deadline: ContinuousClock.Instant) -> Int64 {
+            let now = Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000)
+            let left = ContinuousClock.now.duration(to: deadline).components
+            return now + left.seconds * 1000 + left.attoseconds / 1_000_000_000_000_000
+        }
+    }
 
     /// The devices for TetherWGConfigure, see configMessage in boundary.go.
     struct ConfigMessage: Encodable {

@@ -346,6 +346,7 @@ final class BackupTests: XCTestCase {
             ("duplicate id", { setDevice(&$0, 1, "id", setup.peers[0].id.uuidString) }),
             ("the proxy's id on a device", { setDevice(&$0, 1, "id", setup.proxy!.id.uuidString) }),
             ("a host past 255 characters", { setDevice(&$0, 0, "host", String(repeating: "a", count: 256)) }),
+            ("a hotspot host past 255 characters", { setDevice(&$0, 0, "hotspotHost", String(repeating: "a", count: 256)) }),
             ("a format below 1", { $0["format"] = 0 }),
         ]
         XCTAssertEqual(otherKey.count, 32)

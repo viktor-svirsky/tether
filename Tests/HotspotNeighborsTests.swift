@@ -177,6 +177,17 @@ final class HotspotNeighborsTests: XCTestCase {
     }
 
     /// NWConnection waits rather than fails on a refusal, and that reset is what most devices answer.
+    /// 192.0.2.1 is a documentation address, which nobody answers.
+    func testACancelledRoundEndsAtOnce() async {
+        let round = Task { await NetworkKnocker().knock(["192.0.2.1"], ports: [9], timeout: 30) }
+        try? await Task.sleep(for: .milliseconds(200))
+        let start = ContinuousClock.now
+        round.cancel()
+        let knocks = await round.value
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(5))
+        XCTAssertEqual(knocks.map(\.answer), [.nobody])
+    }
+
     func testTheKnockerReadsAResetAsSomeoneThere() {
         XCTAssertEqual(NetworkKnocker.answer(.ready), .open)
         XCTAssertEqual(NetworkKnocker.answer(.waiting(.posix(.ECONNREFUSED))), .refused)

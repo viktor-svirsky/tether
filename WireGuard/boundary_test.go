@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -310,5 +311,61 @@ func TestProbeCarrierReachesTheServer(t *testing.T) {
 func TestRecoveredSaysWhatPanicked(t *testing.T) {
 	if got := recovered("index out of range"); got != "wireguard: index out of range" {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestParseWiFi(t *testing.T) {
+	if w, err := parseWiFi(""); w != nil || err != nil {
+		t.Errorf("the hotspot: %v, %v", w, err)
+	}
+	permission := func(until time.Duration) string {
+		return fmt.Sprintf(`{"v":1,"interface":14,"prefix":"192.168.8.2/24","untilMs":%d}`, until.Milliseconds())
+	}
+	// A deadline, not a length: one that passed on the way here isn't counted again.
+	if _, err := parseWiFi(permission(continuous() - time.Second)); !errors.Is(err, errWiFiExpired) {
+		t.Errorf("a deadline that passed: %v", err)
+	}
+	w, err := parseWiFi(permission(continuous() + 40*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.index != 14 || w.prefix.String() != "192.168.8.0/24" || !w.live() {
+		t.Errorf("got interface %d, %v, live %v", w.index, w.prefix, w.live())
+	}
+	for _, js := range []string{
+		`{`,
+		`{"v":2,"interface":14,"prefix":"192.168.8.0/24","untilMs":9000000000000}`,
+		`{"v":1,"prefix":"192.168.8.0/24","untilMs":9000000000000}`,
+		`{"v":1,"interface":14,"prefix":"192.168.8.0","untilMs":9000000000000}`,
+		`{"v":1,"interface":14,"prefix":"192.168.8.0/24"}`,
+	} {
+		if _, err := parseWiFi(js); err == nil {
+			t.Errorf("%s: taken", js)
+		}
+	}
+}
+
+// Only a running server on a Wi-Fi network has a permission to renew.
+func TestRenewWiFiNeedsAWiFiServer(t *testing.T) {
+	if err := renewWiFi((continuous() + 40*time.Second).Milliseconds()); err == nil {
+		t.Error("renewed with no server")
+	}
+	s := startAlone(t)
+	mu.Lock()
+	server = s
+	mu.Unlock()
+	t.Cleanup(func() { mu.Lock(); server = nil; mu.Unlock() })
+	if err := renewWiFi((continuous() + 40*time.Second).Milliseconds()); err == nil {
+		t.Error("renewed a hotspot server")
+	}
+	wifi, _, _ := startOnWiFi(t, "127.0.0.0/8")
+	mu.Lock()
+	server = wifi
+	mu.Unlock()
+	if err := renewWiFi((continuous() + 40*time.Second).Milliseconds()); err != nil {
+		t.Error(err)
+	}
+	if err := renewWiFi((wifi.wifi.awake() - time.Second).Milliseconds()); !errors.Is(err, errWiFiExpired) {
+		t.Errorf("renewed to a deadline that passed: %v", err)
 	}
 }

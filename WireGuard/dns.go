@@ -417,6 +417,9 @@ func (s *Server) askUDP(ctx context.Context, server netip.AddrPort, query []byte
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if s.barred(server.Addr()) {
+		return nil, errOnWiFi
+	}
 	// IPv4 only, as a cone's socket, see cone.conn.
 	conn, err := net.ListenUDP("udp4", nil)
 	if err != nil {
@@ -429,7 +432,7 @@ func (s *Server) askUDP(ctx context.Context, server netip.AddrPort, query []byte
 		return nil, err
 	}
 	defer release()
-	err = s.sendTo(conn, query, s.toNet(server))
+	err = s.sendWhileLive(conn, query, s.toNet(server))
 	if noRoute(err) {
 		nat64Wait(true)
 		// On s.ctx, as dialTCP's: a lookup of the prefix cut short would leave the well-known
@@ -452,7 +455,7 @@ func (s *Server) askUDP(ctx context.Context, server netip.AddrPort, query []byte
 				return nil, err
 			}
 			defer release64()
-			err = s.sendTo(conn, query, s.toNet(via))
+			err = s.sendWhileLive(conn, query, s.toNet(via))
 		}
 	}
 	defer conn.Close()
@@ -485,6 +488,7 @@ func (s *Server) askTCP(ctx context.Context, server netip.AddrPort, query []byte
 	if err != nil {
 		return nil, err
 	}
+	conn = s.whileLive(conn)
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
@@ -673,6 +677,10 @@ func (s *Server) doh(ctx context.Context, doh string, query []byte) ([]byte, err
 }
 
 func (s *Server) dohOnce(ctx context.Context, c *http.Client, doh string, query []byte) ([]byte, error) {
+	// A connection made while permitted takes requests without another dial to refuse.
+	if !s.wifi.live() {
+		return nil, errWiFiExpired
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, doh, bytes.NewReader(query))
 	if err != nil {
 		return nil, err

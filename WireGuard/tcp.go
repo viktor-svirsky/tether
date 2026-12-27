@@ -344,6 +344,9 @@ func (s *Server) dialOut(ctx context.Context, dst netip.AddrPort, lookups bool) 
 // nat64Wait is told when the NAT64 prefix may be looked up, and when that's over. The lookup runs on
 // s.ctx: cut short, it would leave the well-known prefix in place of the carrier's for a minute.
 func (s *Server) dialTCP(ctx context.Context, dst netip.AddrPort, nat64Wait func(bool)) (net.Conn, error) {
+	if s.barred(dst.Addr()) {
+		return nil, errOnWiFi // a DNS server there: a device's own connection was refused already
+	}
 	out, err := holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dial(ctx, "tcp", dst.String()) })
 	if noRoute(err) {
 		nat64Wait(true)
@@ -415,6 +418,9 @@ func (s *Server) copy(dst io.Writer, src io.Reader, counts *traffic, up bool, mo
 	for {
 		n, err := src.Read(buf)
 		if n > 0 {
+			if !s.wifi.live() {
+				return errWiFiExpired, false
+			}
 			if !up {
 				s.count(counts, false, n)
 			}
