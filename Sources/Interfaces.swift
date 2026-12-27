@@ -354,8 +354,8 @@ enum Interfaces {
     /// two of them, or with one that holds addresses of the tunnel: the server keeps the whole
     /// network out of the devices' reach, see wifi.go.
     static func wifi(at index: UInt32, in networks: [WiFiNetwork]) -> WiFiNetwork? {
-        let usable = networks.filter { $0.index == index && usable($0) }
-        return usable.count == 1 ? usable[0] : nil
+        let found = networks.filter { $0.index == index && usable($0) }
+        return found.count == 1 ? found[0] : nil
     }
 
     private static func usable(_ network: WiFiNetwork) -> Bool {
