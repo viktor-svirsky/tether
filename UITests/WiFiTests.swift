@@ -120,7 +120,7 @@ final class WiFiTests: TetherUITestCase {
         XCTAssertEqual(reveal(element("add.private")).label, "Keep the code private: it lets a device use your data.")
         XCTAssertEqual(reveal(element("add.turnOn")).label,
                        "This ticks off by itself. Nothing happening? Some Wi-Fi keeps devices apart: use the hotspot there.")
-        reveal(app.segmentedControls.buttons["Computer"]).tap()
+        reveal(addDeviceKind(.computer)).tap()
         XCTAssertTrue(reveal(element("add.share")).isHittable, "a computer gets the file")
         XCTAssertEqual(reveal(element("add.private")).label, "Keep the file private: it lets a device use your data.")
         XCTAssertFalse(element("add.address").exists, "no web page on Wi-Fi")

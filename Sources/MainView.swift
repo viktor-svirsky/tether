@@ -173,10 +173,21 @@ struct MainView: View {
             // screens pushed from here use it for their back button.
             .navigationTitle("Tether")
             .toolbar(.hidden, for: .navigationBar)
-            // With no bar, paper over the status bar, so what scrolls under it never shows behind the clock (#404).
-            .overlay(alignment: .top) {
+            // Home has no navigation bar. Keep the paper behind the clock wherever iOS puts it.
+            .overlay {
                 GeometryReader { geometry in
-                    Theme.paper.frame(height: geometry.safeAreaInsets.top).ignoresSafeArea(edges: .top)
+                    let insets = geometry.safeAreaInsets
+                    ZStack {
+                        Theme.paper.frame(height: insets.top)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .ignoresSafeArea(edges: .top)
+                        Theme.paper.frame(width: insets.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .ignoresSafeArea(edges: .leading)
+                        Theme.paper.frame(width: insets.trailing)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .ignoresSafeArea(edges: .trailing)
+                    }
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

@@ -45,6 +45,7 @@ struct LocalNetworkIntroView: View {
             .background(Theme.paper)
             .accessibilityIdentifier("intro.continue")
         }
+        .paperViewport()
         .interactiveDismissDisabled()
     }
 }

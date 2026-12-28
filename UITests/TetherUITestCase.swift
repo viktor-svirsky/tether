@@ -47,6 +47,30 @@ class TetherUITestCase: XCTestCase {
     /// set on a device, so there this is always false.
     var onIPhoneDuo: Bool { ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4" }
 
+    enum AddDeviceKind {
+        case phone, android, computer
+
+        var label: String {
+            switch self {
+            case .phone: "iPhone, iPad"
+            case .android: "Android"
+            case .computer: "Computer"
+            }
+        }
+
+        var identifier: String {
+            switch self {
+            case .phone: "add.kind.phone"
+            case .android: "add.kind.android"
+            case .computer: "add.kind.computer"
+            }
+        }
+    }
+
+    func addDeviceKind(_ kind: AddDeviceKind) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", kind.identifier, kind.label)).firstMatch
+    }
+
     /// How far the screen's content stops short of the window's right edge: the iPhone Duo keeps its
     /// clock in a column there, over the window, so the app lays out 64 points narrower on that side (#449).
     var trailingInset: CGFloat { onIPhoneDuo ? 64 : 0 }

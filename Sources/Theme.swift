@@ -137,6 +137,7 @@ private struct PaperList: ViewModifier {
                 }
                 .ignoresSafeArea()
             }
+            .paperViewport()
     }
 }
 

@@ -48,9 +48,6 @@ final class ShortcutDeviceTests: XCTestCase {
         session.syncWithHotspot()
     }
 
-    /// The narrow space some versions put before PM, as a plain one, see FormatTests.
-    private func plain(_ text: String) -> String { text.replacingOccurrences(of: "\u{202F}", with: " ") }
-
     private func pause(of peer: WireGuardSetup.Peer) -> WireGuardSetup.Pause? {
         session.wireGuardPeers.first { $0.id == peer.id }?.paused
     }
@@ -123,9 +120,11 @@ final class ShortcutDeviceTests: XCTestCase {
     func testPauseForAnHourPausesItAndSaysUntilWhen() throws {
         let peer = try iPad()
         let reply = session.shortcutPause(peer.id, named: peer.name, for: .hour)
-        XCTAssertEqual(pause(of: peer), .until(at(16, 15)))
-        XCTAssertEqual(plain(reply), "\(peer.name) is paused until 4:15 PM.")
-        XCTAssertEqual(plain(session.shortcutDevices()?.first?.status ?? ""), "Paused until 4:15 PM")
+        let end = at(16, 15)
+        let time = Format.time(end, calendar: calendar, locale: .current)
+        XCTAssertEqual(pause(of: peer), .until(end))
+        XCTAssertEqual(reply, "\(peer.name) is paused until \(time).")
+        XCTAssertEqual(session.shortcutDevices()?.first?.status, "Paused until \(time)")
     }
 
     func testPauseUntilResumedSaysSo() throws {
@@ -139,8 +138,10 @@ final class ShortcutDeviceTests: XCTestCase {
         let peer = try iPad()
         session.pauseWireGuardDevice(peer.id)
         let reply = session.shortcutPause(peer.id, named: peer.name, for: .halfHour)
-        XCTAssertEqual(pause(of: peer), .until(at(15, 45)))
-        XCTAssertEqual(plain(reply), "\(peer.name) was already paused. It's now paused until 3:45 PM.")
+        let end = at(15, 45)
+        let time = Format.time(end, calendar: calendar, locale: .current)
+        XCTAssertEqual(pause(of: peer), .until(end))
+        XCTAssertEqual(reply, "\(peer.name) was already paused. It's now paused until \(time).")
     }
 
     func testResumeLetsItConnectAgain() throws {

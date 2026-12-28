@@ -1,5 +1,19 @@
 # Testing
 
+## iPhone Duo display checks
+
+Build with Xcode 27.2 and run the Tether scheme on iPhone Duo in Device Hub. Start with the `sharing`, `addDeviceScreen`, and `addDeviceDone` demos. Use one simulator at a time.
+
+| Configuration | What to check |
+| --- | --- |
+| Closed, portrait and both landscape directions, and tent mode | Home and Settings fit beside the system controls. Open device details and verify Back and Close. |
+| Fully open, portrait and both landscape directions | Home, device details and usage charts, Settings and its sheets, and first-launch Local Network instructions fit the inner display. |
+| Partially open like a book and seated on a surface | Sweep the hinge angle through each pose. The status, form fields, QR code, and buttons stay clear of the fold. |
+| Inner display with another app | Put Tether on each side of Split View and try every divider position iOS offers. Try a docked Picture in Picture video in portrait. Open and close a sheet at the smallest size. |
+| Transitions between poses and window sizes | Leave a device's details open, then repeat with the setup QR visible and with a draft device name and the keyboard open. The same screen, setup step, and draft stay in place. Done remains reachable. |
+
+Repeat the narrow configurations in light and dark appearance, at the largest text size, and with VoiceOver and Reduce Motion. Open the app switcher while the QR code is visible and check that the preview hides the code. On a physical iPhone Duo, scan the setup code from another device and keep traffic flowing while opening, closing, and rotating Tether. Repeat the normal setup flow on a regular iPhone.
+
 There are three layers. Run them in order, because a failure lower down explains a failure higher up.
 
 ## 1. Unit tests on the Mac

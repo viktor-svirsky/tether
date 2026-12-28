@@ -87,9 +87,9 @@ final class AddDeviceTests: TetherUITestCase {
         XCTAssertEqual(value(of: element("add.step4")), "")
         XCTAssertTrue(text(containing: "In WireGuard, turn on the tunnel you just added. This ticks off by itself when it connects.").exists)
         XCTAssertEqual(label(of: "add.hotspotPath"), Copy.hotspotPath)
-        XCTAssertTrue(app.segmentedControls.buttons["iPhone, iPad"].isSelected, "an iPhone or iPad first")
-        XCTAssertTrue(app.segmentedControls.buttons["Android"].exists)
-        XCTAssertTrue(app.segmentedControls.buttons["Computer"].exists)
+        XCTAssertTrue(addDeviceKind(.phone).isSelected, "an iPhone or iPad first")
+        XCTAssertTrue(addDeviceKind(.android).exists)
+        XCTAssertTrue(addDeviceKind(.computer).exists)
         XCTAssertEqual(element("add.qr").label, "QR code for the next device")
         XCTAssertEqual(reveal(element("add.scan")).label, "In WireGuard, tap + and Create from QR code.")
         // It stops working later (#29), and nothing else would say so (#91).
@@ -102,7 +102,7 @@ final class AddDeviceTests: TetherUITestCase {
     func testAComputerOrRouterGetsTheAddressAndTheFile() {
         launch(.waiting)
         openAddDevice()
-        app.segmentedControls.buttons["Computer"].tap()
+        reveal(addDeviceKind(.computer)).tap()
         XCTAssertEqual(label(of: "add.step3"), "Step 3 of 4, Get the file into WireGuard")
         XCTAssertEqual(reveal(element("add.laptop")).label, "Open this in the computer's browser while Tether is on screen:")
         let address = reveal(element("add.address"))
@@ -124,7 +124,7 @@ final class AddDeviceTests: TetherUITestCase {
     func testAndroidGetsItsOwnCodeAndTheFile() throws {
         launch(.waiting)
         openAddDevice()
-        app.segmentedControls.buttons["Android"].tap()
+        reveal(addDeviceKind(.android)).tap()
         waitForScanLine("In WireGuard, tap + and Scan from QR code.")
         XCTAssertEqual(label(of: "add.step3"), "Step 3 of 4, Scan the code with WireGuard")
         XCTAssertEqual(element("add.qr").label, "QR code for the next device")
@@ -139,13 +139,13 @@ final class AddDeviceTests: TetherUITestCase {
     /// screen, the way a camera reads it.
     func testAndroidsCodeHasTheIPv4AddressOnAnIPv6Hotspot() throws {
         launch(.addDeviceComputerIPv6)
-        let phone = app.segmentedControls.buttons["iPhone, iPad"]
+        let phone = addDeviceKind(.phone)
         XCTAssertTrue(phone.waitForExistence(timeout: 5))
         reveal(phone).tap()
         waitForScanLine("In WireGuard, tap + and Create from QR code.")
         let others = try scannedCode()
         XCTAssertTrue(others.contains("Endpoint = [2001:db8:9e74:4eaa:459:5cd0:7ec7:f792]:51820"), others)
-        reveal(app.segmentedControls.buttons["Android"]).tap()
+        reveal(addDeviceKind(.android)).tap()
         waitForScanLine("In WireGuard, tap + and Scan from QR code.")
         let android = try scannedCode()
         XCTAssertTrue(android.contains("Endpoint = 172.20.10.1:51820"), android)
@@ -157,7 +157,7 @@ final class AddDeviceTests: TetherUITestCase {
         launch(.addDeviceNoAddress)
         XCTAssertEqual(reveal(element("add.joinFirst")).label, "It shows up here once the device is on the hotspot.")
         assertNowhere(element("add.qr"), element("add.share"))
-        reveal(app.segmentedControls.buttons["Android"]).tap()
+        reveal(addDeviceKind(.android)).tap()
         waitForScanLine("In WireGuard, tap + and Scan from QR code.")
         let android = try scannedCode()
         XCTAssertTrue(android.contains("Endpoint = 172.20.10.1:51820"), android)

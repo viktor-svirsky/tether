@@ -199,7 +199,7 @@ jobs:
     # to give. Delete the variable to go back. A fork's pull request is sent to GitHub's Macs, but it
     # can rewrite this line: what protects the self-hosted Mac is the repository setting that holds
     # every outside contributor's run until it's approved. Read the changes before approving one.
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MAC_RUNNER || 'macos-26' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MAC_RUNNER || 'xcode-27' }}
     permissions:
       contents: read
       id-token: write # Codecov's upload, as in the Go job
@@ -210,6 +210,8 @@ jobs:
           persist-credentials: false # nothing here pushes with git, and the token shouldn't sit in .git/config
           fetch-depth: 0 # build-ipa.sh needs the commit count for the build number
       - uses: ./.github/actions/build-tools
+        with:
+          xcode: "27.2"
       - name: Build the WireGuard server
         run: scripts/build-wireguard.sh # swift test links its macOS slice
       # The coverage total of Sources/ goes in the run's summary, like the Go one.
