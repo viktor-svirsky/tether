@@ -579,8 +579,9 @@ struct AddDeviceSheet: View {
         }
     }
 
-    /// One kind of device where the segmented control can't be used (accessibility sizes, a narrow pane), filled when it's the one chosen. One button whose
-    /// style changes, so VoiceOver keeps its focus on it after a tap.
+    /// One kind of device where the segmented control can't be used (accessibility sizes, a narrow pane),
+    /// filled when it's the one chosen. One button whose style changes, so VoiceOver keeps its focus on it
+    /// after a tap.
     private func kindButton(_ title: String, _ value: Kind, id: String) -> some View {
         Button(title) { kind = value }
             .buttonStyle(KindButtonStyle(selected: kind == value))

@@ -1,19 +1,5 @@
 # Testing
 
-## iPhone Duo display checks
-
-Build with Xcode 27.2 and run the Tether scheme on iPhone Duo in Device Hub. Start with the `sharing`, `addDeviceScreen`, and `addDeviceDone` demos. Use one simulator at a time.
-
-| Configuration | What to check |
-| --- | --- |
-| Closed, portrait and both landscape directions, and tent mode | Home and Settings fit beside the system controls. Open device details and verify Back and Close. |
-| Fully open, portrait and both landscape directions | Home, device details and usage charts, Settings and its sheets, and first-launch Local Network instructions fit the inner display. |
-| Partially open like a book and seated on a surface | Sweep the hinge angle through each pose. The status, form fields, QR code, and buttons stay clear of the fold. |
-| Inner display with another app | Put Tether on each side of Split View and try every divider position iOS offers. Try a docked Picture in Picture video in portrait. Open and close a sheet at the smallest size. |
-| Transitions between poses and window sizes | Leave a device's details open, then repeat with the setup QR visible and with a draft device name and the keyboard open. The same screen, setup step, and draft stay in place. Done remains reachable. |
-
-Repeat the narrow configurations in light and dark appearance, at the largest text size, and with VoiceOver and Reduce Motion. Open the app switcher while the QR code is visible and check that the preview hides the code. On a physical iPhone Duo, scan the setup code from another device and keep traffic flowing while opening, closing, and rotating Tether. Repeat the normal setup flow on a regular iPhone.
-
 There are three layers. Run them in order, because a failure lower down explains a failure higher up.
 
 ## 1. Unit tests on the Mac
@@ -183,6 +169,20 @@ These need another person or a game account, so they aren't scripted.
 | Restore on another install | Install Tether signed with another certificate (new keys), then restore the same file there | The iPad connects to it without being added. Time how long Make the backup and Open take on the iPhone: that's the KDF's speed there |
 | Session summaries on a real iPhone (#430) | With a release build (only one with somewhere to send shows the note, and nothing is recorded before it was seen), with a device connected: turn Personal Hotspot off and wait 3 minutes; share again and stop from the widget, then run Start Tether; share and swipe Tether away, then open it; take a call while sharing; turn stats off half way through a session, then on. Read the rows on the Stats screen before the day's send | Sessions end as hotspot off (with the device as a drop), by you and iOS ended it, the call shows as an audio interruption, the session turned off is in no row, and there's one day row |
 | Anonymous stats on a real iPhone | MetricKit sends real reports about once a day, so put a simulated one in the queue instead. Copy a `stats-queue.json` holding one `daily_exits` row marked `"app_version":"0.0.1"` into Tether's data container at `Library/Application Support/Stats/` (`xcrun devicectl device copy to --domain-type appDataContainer`), then relaunch Tether with `xcrun devicectl device process launch --terminate-existing`. Afterwards delete the 0.0.1 row from `daily_exits`. For opting out, turn Stats off in Tether first, put a row marked 0.0.2 the same way and relaunch, then empty the queue with `{"rows":[]}` before turning Stats back on | Within a minute the 0.0.1 row is in `daily_exits` exactly as the file had it, with nothing else stored. With Stats off, no 0.0.2 row arrives. Checked on Dec 14, 2026 with build 836 (1.15.1): the simulated row arrived intact |
+
+### iPhone Duo display checks
+
+Build with Xcode 27.2 and run the Tether scheme on iPhone Duo in Device Hub. Start with the `sharing`, `addDeviceScreen`, and `addDeviceDone` demos. Use one simulator at a time.
+
+| Configuration | What to check |
+| --- | --- |
+| Closed, portrait and both landscape directions, and tent mode | Home and Settings fit beside the system controls. Open device details and verify Back and Close. |
+| Fully open, portrait and both landscape directions | Home, device details and usage charts, Settings and its sheets, and first-launch Local Network instructions fit the inner display. |
+| Partially open like a book and seated on a surface | Sweep the hinge angle through each pose. The status, form fields, QR code, and buttons stay clear of the fold. |
+| Inner display with another app | Put Tether on each side of Split View and try every divider position iOS offers. Try a docked Picture in Picture video in portrait. Open and close a sheet at the smallest size. |
+| Transitions between poses and window sizes | Leave a device's details open, then repeat with the setup QR visible and with a draft device name and the keyboard open. The same screen, setup step, and draft stay in place. Done remains reachable. |
+
+Repeat the narrow configurations in light and dark appearance, at the largest text size, and with VoiceOver and Reduce Motion. Open the app switcher while the QR code is visible and check that the preview hides the code. On a physical iPhone Duo, scan the setup code from another device and keep traffic flowing while opening, closing, and rotating Tether. Repeat the normal setup flow on a regular iPhone.
 
 ## Mutation testing
 
