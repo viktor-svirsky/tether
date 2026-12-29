@@ -16,6 +16,8 @@ struct MainView: View {
     @State private var pushedAway = false
     /// Set where a Duo's fold lies across Home, which then fills both panes.
     @State private var panes: FoldPanes?
+    /// The left column's width where Home has two, see `body`, or 0.
+    @State private var leftColumn: CGFloat = 0
     /// The Settings button grows with the text size, so the dots stay inside its tap area.
     @ScaledMetric(relativeTo: .title3) private var settingsSize: CGFloat = 44
 
@@ -191,6 +193,14 @@ struct MainView: View {
                         homeList { deviceSections }
                     }
                     .paperBackground(dots: false)
+                } else if leftColumn > 0 {
+                    // Open in landscape: a column on each side of the fold, flat or folded like a book.
+                    HStack(spacing: 0) {
+                        homeList { statusSections }
+                            .frame(width: leftColumn)
+                        homeList { deviceSections }
+                    }
+                    .paperBackground(dots: false)
                 } else {
                     homeList {
                         statusSections
@@ -199,6 +209,14 @@ struct MainView: View {
                 }
             }
             .onFoldPanes { panes = $0 }
+            // The left column ends at the middle of the screen, where the fold is, not of the safe area.
+            // Only the Duo's inner display is this wide without being compact in height.
+            .onGeometryChange(for: CGFloat.self, of: { geometry in
+                let insets = geometry.safeAreaInsets
+                let width = geometry.size.width + insets.leading + insets.trailing
+                let height = geometry.size.height + insets.top + insets.bottom
+                return width > height && width >= 800 ? width / 2 - insets.leading : 0
+            }) { leftColumn = verticalSize == .regular ? $0 : 0 }
             // TETHER above is the screen's name, so the bar stays hidden. It's still set, because the
             // screens pushed from here use it for their back button.
             .navigationTitle("Tether")
