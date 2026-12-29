@@ -2,6 +2,6 @@
   "private": true,
   "description": "Only to install Deno in CI for the ingest function's checks, pinned with its lockfile.",
   "devDependencies": {
-    "deno": "2.9.9"
+    "deno": "2.9.10"
   }
 }
