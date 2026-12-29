@@ -7,6 +7,27 @@ extension View {
     func paperViewport() -> some View {
         modifier(PaperViewport())
     }
+
+    /// The panes of a Duo folded like a laptop, for a page that fills both, or nil where this view
+    /// isn't across such a fold.
+    func onFoldPanes(_ action: @escaping (FoldPanes?) -> Void) -> some View {
+        background {
+            // Xcode 27.1 added the SDK declaration. Keep the iOS 26 test build compiling.
+            #if compiler(>=6.4.1)
+            if #available(iOS 27.1, *) {
+                FoldProbe { action($0.panes) }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            #endif
+        }
+    }
+}
+
+/// A horizontal fold across a view: the height above it, and the fold's own height.
+struct FoldPanes: Equatable {
+    var top: CGFloat
+    var fold: CGFloat
 }
 
 extension EnvironmentValues {
@@ -42,7 +63,7 @@ private struct PaperViewport: ViewModifier {
                 // Xcode 27.1 added the SDK declaration. Keep the iOS 26 test build compiling.
                 #if compiler(>=6.4.1)
                 if #available(iOS 27.1, *) {
-                    FoldProbe { foldInsets = $0 }
+                    FoldProbe { foldInsets = $0.insets }
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -55,7 +76,13 @@ private struct PaperViewport: ViewModifier {
 #if compiler(>=6.4.1)
 @available(iOS 27.1, *)
 private struct FoldProbe: UIViewRepresentable {
-    var onChange: (UIEdgeInsets) -> Void
+    struct Fold: Equatable {
+        /// What to inset to stay in one pane.
+        var insets = UIEdgeInsets.zero
+        var panes: FoldPanes?
+    }
+
+    var onChange: (Fold) -> Void
 
     func makeUIView(context: Context) -> ProbeView { ProbeView() }
 
@@ -64,8 +91,8 @@ private struct FoldProbe: UIViewRepresentable {
     }
 
     final class ProbeView: UIView {
-        var onChange: ((UIEdgeInsets) -> Void)?
-        private var reported = UIEdgeInsets.zero
+        var onChange: ((Fold) -> Void)?
+        private var reported = Fold()
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -84,32 +111,33 @@ private struct FoldProbe: UIViewRepresentable {
         }
 
         private func reportInsets() {
-            let insets = paneInsets
-            guard reported != insets else { return }
-            reported = insets
+            let fold = current
+            guard reported != fold else { return }
+            reported = fold
             // UIKit may be laying out during a SwiftUI update.
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.reported == insets else { return }
-                self.onChange?(insets)
+                guard let self, self.reported == fold else { return }
+                self.onChange?(fold)
             }
         }
 
-        private var paneInsets: UIEdgeInsets {
-            guard let region = reservedRegions(kind: .division).first else { return .zero }
+        private var current: Fold {
+            guard let region = reservedRegions(kind: .division).first else { return Fold() }
             let fold = region.frame.intersection(bounds)
-            guard !fold.isNull else { return .zero }
+            guard !fold.isNull else { return Fold() }
             if region.frame.height > region.frame.width {
                 let left = fold.minX - bounds.minX
                 let right = bounds.maxX - fold.maxX
-                return left >= right
+                return Fold(insets: left >= right
                     ? UIEdgeInsets(top: 0, left: 0, bottom: 0, right: bounds.maxX - fold.minX)
-                    : UIEdgeInsets(top: 0, left: fold.maxX - bounds.minX, bottom: 0, right: 0)
+                    : UIEdgeInsets(top: 0, left: fold.maxX - bounds.minX, bottom: 0, right: 0))
             }
             let top = fold.minY - bounds.minY
             let bottom = bounds.maxY - fold.maxY
-            return top > bottom
+            return Fold(insets: top > bottom
                 ? UIEdgeInsets(top: 0, left: 0, bottom: bounds.maxY - fold.minY, right: 0)
-                : UIEdgeInsets(top: fold.maxY - bounds.minY, left: 0, bottom: 0, right: 0)
+                : UIEdgeInsets(top: fold.maxY - bounds.minY, left: 0, bottom: 0, right: 0),
+                        panes: top > 0 && bottom > 0 ? FoldPanes(top: top, fold: fold.height) : nil)
         }
     }
 }
