@@ -559,8 +559,9 @@ struct AddDeviceSheet: View {
                 }
                 .pickerStyle(.segmented)
                 // ViewThatFits goes by the ideal width. The picker's own is wider than a small iPhone's
-                // step column, where it fits fine squeezed, so only a narrower pane gets the buttons.
-                .frame(minWidth: 248, idealWidth: 248, maxWidth: .infinity)
+                // step column, 226 points with Display Zoom, where it fits fine squeezed, so only a narrower
+                // pane gets the buttons.
+                .frame(minWidth: 220, idealWidth: 220, maxWidth: .infinity)
                 .accessibilityIdentifier("add.kind")
 
                 kindButtons

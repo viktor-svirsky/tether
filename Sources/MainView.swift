@@ -427,10 +427,15 @@ struct HotspotSettingsLink: View {
                 .underline()
                 .multilineTextAlignment(.leading)
                 .foregroundStyle(Theme.ink)
+                // A taller tap target: on one line, as on the iPhone Duo's wide display, the text is too short.
+                .padding(.vertical, 12)
+                .contentShape(.rect)
         }
         // Plain, or a tap anywhere in the card or the row opens Settings.
         .buttonStyle(.plain)
         .accessibilityHint("Opens Settings")
+        // Takes the padding back, so nothing around it moves.
+        .padding(.vertical, -12)
     }
 }
 

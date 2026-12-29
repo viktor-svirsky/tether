@@ -365,7 +365,8 @@ final class AddDeviceTests: TetherUITestCase {
         XCTAssertEqual(field.label, "Name")
         XCTAssertEqual(field.value as? String, "iPad")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up for the name")
-        assertNowhere(text(containing: "rename it"), message: "it's named here now")
+        // The sheet isn't lazy, so this needs no scrolling, which would drag Home behind the sheet.
+        XCTAssertFalse(text(containing: "rename it").exists, "it's named here now")
         assertNameBoxAboveDone()
         try audit(only: "add.")
         element("add.done").tap()
