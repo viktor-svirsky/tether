@@ -11,11 +11,15 @@ extension View {
     /// The panes of a Duo folded like a laptop, for a page that fills both, or nil where this view
     /// isn't across such a fold.
     func onFoldPanes(_ action: @escaping (FoldPanes?) -> Void) -> some View {
+        onFold { action($0.panes) }
+    }
+
+    fileprivate func onFold(_ action: @escaping (Fold) -> Void) -> some View {
         background {
             // Xcode 27.1 added the SDK declaration. Keep the iOS 26 test build compiling.
             #if compiler(>=6.4.1)
             if #available(iOS 27.1, *) {
-                FoldProbe { action($0.panes) }
+                FoldProbe(onChange: action)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -59,29 +63,20 @@ private struct PaperViewport: ViewModifier {
                                 bottom: foldInsets.bottom,
                                 trailing: direction == .leftToRight ? foldInsets.right : foldInsets.left))
             .onGeometryChange(for: CGFloat.self, of: { max(0, $0.size.width - 680) }) { excess = $0 }
-            .background {
-                // Xcode 27.1 added the SDK declaration. Keep the iOS 26 test build compiling.
-                #if compiler(>=6.4.1)
-                if #available(iOS 27.1, *) {
-                    FoldProbe { foldInsets = $0.insets }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                #endif
-            }
+            .onFold { foldInsets = $0.insets }
             .paperBackground(dots: false)
     }
+}
+
+private struct Fold: Equatable {
+    /// What to inset to stay in one pane.
+    var insets = UIEdgeInsets.zero
+    var panes: FoldPanes?
 }
 
 #if compiler(>=6.4.1)
 @available(iOS 27.1, *)
 private struct FoldProbe: UIViewRepresentable {
-    struct Fold: Equatable {
-        /// What to inset to stay in one pane.
-        var insets = UIEdgeInsets.zero
-        var panes: FoldPanes?
-    }
-
     var onChange: (Fold) -> Void
 
     func makeUIView(context: Context) -> ProbeView { ProbeView() }

@@ -63,6 +63,16 @@ struct MainView: View {
     /// through: only its Continue closes that.
     private var backupWaiting: RestoreFile.ID? { model.showsLocalNetworkIntro ? nil : model.openedBackup?.id }
 
+    /// Paper over one edge's safe area.
+    private func paperStrip(_ edge: Edge, _ thickness: CGFloat) -> some View {
+        let top = edge == .top
+        return Theme.paper
+            .frame(width: top ? nil : thickness, height: top ? thickness : nil)
+            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                   alignment: top ? .top : edge == .leading ? .leading : .trailing)
+            .ignoresSafeArea(edges: Edge.Set(edge))
+    }
+
     private func homeList(top: CGFloat = 4, @ViewBuilder content: () -> some View) -> some View {
         List(content: content)
             .paperList()
@@ -198,7 +208,7 @@ struct MainView: View {
                         homeList { deviceSections() }
                     }
                     .paperBackground(dots: false)
-                } else if leftColumn > 0 {
+                } else if leftColumn > 0, verticalSize == .regular {
                     // Open in landscape: a column on each side of the fold, flat or folded like a book.
                     HStack(spacing: 0) {
                         // The carrier's numbers are about the sharing, so they sit under its graph.
@@ -208,7 +218,7 @@ struct MainView: View {
                         }
                         .frame(width: leftColumn)
                         // Starts level with the status's title.
-                        homeList(top: 88) { deviceSections(carrier: false) }
+                        homeList(top: settingsSize + 44) { deviceSections(carrier: false) }
                     }
                     .paperBackground(dots: false)
                 } else {
@@ -226,7 +236,7 @@ struct MainView: View {
                 let width = geometry.size.width + insets.leading + insets.trailing
                 let height = geometry.size.height + insets.top + insets.bottom
                 return width > height && width >= 800 ? width / 2 - insets.leading : 0
-            }) { leftColumn = verticalSize == .regular ? $0 : 0 }
+            }) { leftColumn = $0 }
             // TETHER above is the screen's name, so the bar stays hidden. It's still set, because the
             // screens pushed from here use it for their back button.
             .navigationTitle("Tether")
@@ -236,16 +246,11 @@ struct MainView: View {
             .overlay {
                 GeometryReader { geometry in
                     let insets = geometry.safeAreaInsets
+                    let sides = verticalSize == .regular
                     ZStack {
-                        Theme.paper.frame(height: insets.top)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                            .ignoresSafeArea(edges: .top)
-                        Theme.paper.frame(width: verticalSize == .regular ? insets.leading : 0)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .ignoresSafeArea(edges: .leading)
-                        Theme.paper.frame(width: verticalSize == .regular ? insets.trailing : 0)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .ignoresSafeArea(edges: .trailing)
+                        paperStrip(.top, insets.top)
+                        paperStrip(.leading, sides ? insets.leading : 0)
+                        paperStrip(.trailing, sides ? insets.trailing : 0)
                     }
                 }
                 .allowsHitTesting(false)
@@ -439,6 +444,11 @@ struct HotspotSettingsLink: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Home's status above a laptop fold, drawn tighter so the whole card shows there.
+    @Entry var shortPane = false
+}
+
 /// The last 30 seconds as one ink line for download, upload as faint dots every half second, and a red dot
 /// at now on the download line. No grid and no axis: PEAK under it says what the top means.
 ///
@@ -447,11 +457,6 @@ struct HotspotSettingsLink: View {
 /// into place in 0.3 s and hold still until the next sample. Only that offset and scale animate, so
 /// a frame of the move redraws no path. Under Reduce Motion or in Low Power Mode the line steps once
 /// a second instead.
-extension EnvironmentValues {
-    /// Home's status above a laptop fold, drawn tighter so the whole card shows there.
-    @Entry var shortPane = false
-}
-
 struct SpeedHistoryGraph: View {
     @ObservedObject var history: SpeedHistory
     /// A sheet covers Home: the line steps instead of moving, as nobody sees it.

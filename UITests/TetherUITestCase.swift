@@ -79,12 +79,14 @@ class TetherUITestCase: XCTestCase {
     /// is the outer display, black while the phone is open, so this takes the screen of the window's size.
     /// Its pixels are still sideways in landscape until drawn.
     func screenImage() -> CGImage? {
-        var shot = XCUIScreen.main.screenshot().image
+        var match: UIImage?
         if onIPhoneDuo {
             let window = app.windows.firstMatch.frame.size
-            let shots = XCUIScreen.screens.map { $0.screenshot().image }
-            shot = shots.first { abs($0.size.width - window.width) < 2 && abs($0.size.height - window.height) < 2 } ?? shot
+            // Lazy, so no screen after the right one is captured.
+            match = XCUIScreen.screens.lazy.map { $0.screenshot().image }
+                .first { abs($0.size.width - window.width) < 2 && abs($0.size.height - window.height) < 2 }
         }
+        let shot = match ?? XCUIScreen.main.screenshot().image
         guard shot.imageOrientation != .up else { return shot.cgImage }
         return UIGraphicsImageRenderer(size: shot.size).image { _ in shot.draw(at: .zero) }.cgImage
     }
@@ -149,7 +151,8 @@ class TetherUITestCase: XCTestCase {
         if onIPhoneDuo, app.navigationBars.count > 0, case let count = app.collectionViews.count, count > 2 {
             return app.collectionViews.element(boundBy: count - 1)
         }
-        return app.collectionViews.element(boundBy: pane)
+        // `firstMatch` stops at the first, which every iPhone's scrolling would otherwise pay for.
+        return pane == 0 ? app.collectionViews.firstMatch : app.collectionViews.element(boundBy: pane)
     }
 
     /// Which of Home's two lists `list` is, while `reveal` or `assertNowhere` looks through them.
@@ -157,7 +160,7 @@ class TetherUITestCase: XCTestCase {
 
     /// Home has two lists on the iPhone Duo's open display, side by side in landscape and one above the
     /// other when folded like a laptop. Every other screen has a navigation bar.
-    private var paneCount: Int {
+    var paneCount: Int {
         onIPhoneDuo && app.navigationBars.count == 0 && app.collectionViews.count == 2 ? 2 : 1
     }
 
@@ -176,7 +179,8 @@ class TetherUITestCase: XCTestCase {
             element.exists && element.isHittable && element.frame.minY >= top && element.frame.maxY <= bottom
         }
         // With two lists, one that doesn't have the element doesn't move it, so the other one is next.
-        for index in 0..<(inPlace() ? 0 : paneCount) {
+        let panes = inPlace() ? 0 : paneCount
+        for index in 0..<panes {
             pane = index
             var lastFrame: CGRect?
             var stalls = 0
@@ -192,6 +196,15 @@ class TetherUITestCase: XCTestCase {
                     // A row taller than the space lines up its top, so its first line is on screen.
                     let target = frame.height > bottom - top ? top + frame.height / 2 : (top + bottom) / 2
                     scroll(by: min(max(frame.midY - target, -page), page))
+                } else if panes > 1 {
+                    // Each list's ends are near, so turn around at one rather than drag on against it.
+                    let down = pagesDown < maxSwipes
+                    if !drag(by: down ? page : -page) {
+                        if !down { break }
+                        pagesDown = maxSwipes
+                    } else if down {
+                        pagesDown += 1
+                    }
                 } else if pagesDown < maxSwipes {
                     pagesDown += 1
                     scroll(by: page)
@@ -211,6 +224,8 @@ class TetherUITestCase: XCTestCase {
     /// so the list doesn't keep going. A swipe flings it, and on a small screen with large text a fling jumps right past a row.
     /// The drag starts near the edge it moves away from and covers at most 60% of the list, so it stays on screen.
     func scroll(by distance: CGFloat) {
+        // Once: on the iPhone Duo finding it takes queries of its own.
+        let list = self.list
         let limit = list.frame.height * 0.6
         let distance = min(max(distance, -limit), limit)
         // In the list's left margin, clear of the rows and buttons: a drag that starts on a button can press it. At
@@ -280,6 +295,7 @@ class TetherUITestCase: XCTestCase {
 
     /// Scrolls the list and says whether it moved. At an end it doesn't, or a screen without a list.
     private func drag(by distance: CGFloat) -> Bool {
+        let list = self.list
         guard list.exists, list.cells.count > 0 else { return false }
         let before = listPosition()
         scroll(by: distance)

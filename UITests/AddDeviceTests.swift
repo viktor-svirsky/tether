@@ -31,7 +31,7 @@ final class AddDeviceTests: TetherUITestCase {
             waitUntilStill(titleElement)
             let title = titleElement.frame
             // Open in landscape the iPhone Duo has the button in the right column, a list's margin past the middle.
-            let twoColumns = app.collectionViews.count == 2 && app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height
+            let twoColumns = paneCount == 2 && app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height
             let button = reveal(element("add.open"))
             waitUntilStill(button)
             let capsule = try drawnEdges(at: button.frame.midY, rightColumn: twoColumns)

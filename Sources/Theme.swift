@@ -85,6 +85,7 @@ extension View {
     /// A `List` on paper: the list's own background goes, and the dot grid moves with the rows.
     /// The cells still draw their grouped background and separators until each row or section
     /// gets `paperRow()`: those are row modifiers, which do nothing on the `List` itself.
+    /// Put overlays and insets before this: it applies `paperViewport`, so they stay clear of a fold.
     func paperList(dots: Bool = true) -> some View {
         modifier(PaperList(dots: dots))
     }
