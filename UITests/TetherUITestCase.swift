@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// The fake app states a test can launch (`-TetherDemo <name>`, see Sources/DemoMode.swift).
@@ -67,7 +68,26 @@ class TetherUITestCase: XCTestCase {
 
     /// How far the screen's content stops short of the window's right edge: the iPhone Duo keeps its
     /// clock in a column there, over the window, so the app lays out 64 points narrower on that side (#449).
-    var trailingInset: CGFloat { onIPhoneDuo ? 64 : 0 }
+    /// Open and upright, the clock is along the top instead.
+    var trailingInset: CGFloat {
+        guard onIPhoneDuo else { return 0 }
+        let window = app.windows.firstMatch.frame
+        return window.width > 600 && window.height > window.width ? 0 : 64
+    }
+
+    /// The screen's pixels, upright and matching the window's frame. On the iPhone Duo `XCUIScreen.main`
+    /// is the outer display, black while the phone is open, so this takes the screen of the window's size.
+    /// Its pixels are still sideways in landscape until drawn.
+    func screenImage() -> CGImage? {
+        var shot = XCUIScreen.main.screenshot().image
+        if onIPhoneDuo {
+            let window = app.windows.firstMatch.frame.size
+            let shots = XCUIScreen.screens.map { $0.screenshot().image }
+            shot = shots.first { abs($0.size.width - window.width) < 2 && abs($0.size.height - window.height) < 2 } ?? shot
+        }
+        guard shot.imageOrientation != .up else { return shot.cgImage }
+        return UIGraphicsImageRenderer(size: shot.size).image { _ in shot.draw(at: .zero) }.cgImage
+    }
 
     // MARK: finding
 
@@ -124,7 +144,22 @@ class TetherUITestCase: XCTestCase {
     // MARK: scrolling
 
     /// The main screen's List, or the List of whatever screen is showing.
-    var list: XCUIElement { app.collectionViews.firstMatch }
+    var list: XCUIElement {
+        // A sheet over Home's two lists: its own comes after them, and theirs are too short to drag it by.
+        if onIPhoneDuo, app.navigationBars.count > 0, case let count = app.collectionViews.count, count > 2 {
+            return app.collectionViews.element(boundBy: count - 1)
+        }
+        return app.collectionViews.element(boundBy: pane)
+    }
+
+    /// Which of Home's two lists `list` is, while `reveal` or `assertNowhere` looks through them.
+    private var pane = 0
+
+    /// Home has two lists on the iPhone Duo's open display, side by side in landscape and one above the
+    /// other when folded like a laptop. Every other screen has a navigation bar.
+    private var paneCount: Int {
+        onIPhoneDuo && app.navigationBars.count == 0 && app.collectionViews.count == 2 ? 2 : 1
+    }
 
     /// Scrolls until the element is fully on screen, clear of the navigation bar and the home indicator, so a tap lands on it.
     /// A List only keeps rows near the screen, so an element can exist and still be off screen: `isHittable` is not enough.
@@ -140,27 +175,33 @@ class TetherUITestCase: XCTestCase {
         func inPlace() -> Bool {
             element.exists && element.isHittable && element.frame.minY >= top && element.frame.maxY <= bottom
         }
-        var lastFrame: CGRect?
-        var stalls = 0
-        var pagesDown = 0
-        var turns = 0
-        while !inPlace() && turns < 3 * maxSwipes {
-            turns += 1
-            if element.exists {
-                let frame = element.frame
-                stalls = frame == lastFrame ? stalls + 1 : 0
-                if stalls == 2 { break }
-                lastFrame = frame
-                // A row taller than the space lines up its top, so its first line is on screen.
-                let target = frame.height > bottom - top ? top + frame.height / 2 : (top + bottom) / 2
-                scroll(by: min(max(frame.midY - target, -page), page))
-            } else if pagesDown < maxSwipes {
-                pagesDown += 1
-                scroll(by: page)
-            } else {
-                scroll(by: -page)
+        // With two lists, one that doesn't have the element doesn't move it, so the other one is next.
+        for index in 0..<(inPlace() ? 0 : paneCount) {
+            pane = index
+            var lastFrame: CGRect?
+            var stalls = 0
+            var pagesDown = 0
+            var turns = 0
+            while !inPlace() && turns < 3 * maxSwipes {
+                turns += 1
+                if element.exists {
+                    let frame = element.frame
+                    stalls = frame == lastFrame ? stalls + 1 : 0
+                    if stalls == 2 { break }
+                    lastFrame = frame
+                    // A row taller than the space lines up its top, so its first line is on screen.
+                    let target = frame.height > bottom - top ? top + frame.height / 2 : (top + bottom) / 2
+                    scroll(by: min(max(frame.midY - target, -page), page))
+                } else if pagesDown < maxSwipes {
+                    pagesDown += 1
+                    scroll(by: page)
+                } else {
+                    scroll(by: -page)
+                }
             }
+            if inPlace() { break }
         }
+        pane = 0
         XCTAssertTrue(element.exists && element.isHittable, "\(element) could not be scrolled into view", file: file, line: line)
         waitUntilStill(element)
         return element
@@ -217,19 +258,23 @@ class TetherUITestCase: XCTestCase {
             return true
         }
         if found() { return }
-        // Most screens fit, and two page-long drags that hit both ends took about 11 s a call. Short ones say the same,
-        // but not with the keyboard up: a drag up starts on it, and a short one lifts on a key and types it.
-        if !app.keyboards.firstMatch.exists, !drag(by: 40), !drag(by: -40) { return }
-        let page = list.frame.height * 0.6
-        var turns = 0
-        while turns < 30, drag(by: -page) { turns += 1 }
-        if turns == 30 { return XCTFail("the list never reached its top", file: file, line: line) }
-        if found() { return }
-        turns = 0
-        while drag(by: page) {
-            turns += 1
+        defer { pane = 0 }
+        for index in 0..<paneCount {
+            pane = index
+            // Most screens fit, and two page-long drags that hit both ends took about 11 s a call. Short ones say the same,
+            // but not with the keyboard up: a drag up starts on it, and a short one lifts on a key and types it.
+            if !app.keyboards.firstMatch.exists, !drag(by: 40), !drag(by: -40) { continue }
+            let page = list.frame.height * 0.6
+            var turns = 0
+            while turns < 30, drag(by: -page) { turns += 1 }
+            if turns == 30 { return XCTFail("the list never reached its top", file: file, line: line) }
             if found() { return }
-            if turns == 30 { return XCTFail("the list never ended", file: file, line: line) }
+            turns = 0
+            while drag(by: page) {
+                turns += 1
+                if found() { return }
+                if turns == 30 { return XCTFail("the list never ended", file: file, line: line) }
+            }
         }
     }
 
@@ -427,7 +472,7 @@ class TetherUITestCase: XCTestCase {
 
     /// The element's pixels on the screen, inside `inset` (a fraction of its size) from each edge.
     private func pixels(of element: XCUIElement, inset: CGFloat) -> (colours: [UInt32], width: Int, height: Int)? {
-        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return nil }
+        guard let image = screenImage() else { return nil }
         let scale = CGFloat(image.width) / app.windows.firstMatch.frame.width
         let f = element.frame
         let middle = CGRect(x: (f.minX + f.width * inset) * scale, y: (f.minY + f.height * inset) * scale,

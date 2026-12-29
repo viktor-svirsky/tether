@@ -132,7 +132,8 @@ final class StatusCardTests: TetherUITestCase {
     /// A sideloaded build stops opening when its 7-day profile runs out, so the main screen says so first.
     func testAnExpiringBuildSaysToRefreshIt() {
         launch(.expiring)
-        let warning = label(of: "app.expiry")
+        // Below the short top half when the iPhone Duo is folded like a laptop.
+        let warning = reveal(element("app.expiry")).label
         XCTAssertNotNil(warning.range(of: #"^Tether stops opening in 2 days if it hasn't been refreshed since \S+ \S+\. Refresh it in SideStore or AltStore, or reinstall it, before then\.$"#,
                                       options: .regularExpression), warning)
     }
@@ -316,7 +317,7 @@ final class StatusCardTests: TetherUITestCase {
     }
 
     private func pixels(of rect: CGRect) throws -> [UInt32] {
-        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let image = try XCTUnwrap(screenImage())
         let scale = CGFloat(image.width) / app.windows.firstMatch.frame.width
         let crop = try XCTUnwrap(image.cropping(to: CGRect(x: rect.minX * scale, y: rect.minY * scale,
                                                            width: rect.width * scale, height: rect.height * scale).integral))

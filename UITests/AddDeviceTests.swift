@@ -30,11 +30,13 @@ final class AddDeviceTests: TetherUITestCase {
             XCTAssertTrue(titleElement.waitForExistence(timeout: 5))
             waitUntilStill(titleElement)
             let title = titleElement.frame
+            // Open in landscape the iPhone Duo has the button in the right column, a list's margin past the middle.
+            let twoColumns = app.collectionViews.count == 2 && app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height
             let button = reveal(element("add.open"))
             waitUntilStill(button)
-            let capsule = try drawnEdges(at: button.frame.midY)
+            let capsule = try drawnEdges(at: button.frame.midY, rightColumn: twoColumns)
             let window = app.windows.firstMatch.frame
-            XCTAssertEqual(capsule.minX, title.minX, accuracy: 1, "\(scenario): its left edge")
+            XCTAssertEqual(capsule.minX, twoColumns ? window.midX + 20 : title.minX, accuracy: 1, "\(scenario): its left edge")
             XCTAssertEqual(window.maxX - trailingInset - capsule.maxX, title.minX - window.minX, accuracy: 1, "\(scenario): its right edge")
             app.terminate()
         }
@@ -42,8 +44,8 @@ final class AddDeviceTests: TetherUITestCase {
 
     /// Where the drawing starts and ends across the screen at `y`, in points: the first and last pixel
     /// that stands out from the paper at the screen's edges, which only the dot grid's faint dots share.
-    private func drawnEdges(at y: CGFloat) throws -> (minX: CGFloat, maxX: CGFloat) {
-        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+    private func drawnEdges(at y: CGFloat, rightColumn: Bool) throws -> (minX: CGFloat, maxX: CGFloat) {
+        let image = try XCTUnwrap(screenImage())
         let scale = CGFloat(image.width) / app.windows.firstMatch.frame.width
         let line = try XCTUnwrap(image.cropping(to: CGRect(x: 0, y: (y * scale).rounded(), width: CGFloat(image.width), height: 1)))
         let px = try XCTUnwrap(ContrastReading.pixels(line))
@@ -51,7 +53,7 @@ final class AddDeviceTests: TetherUITestCase {
         let edge = Int(8 * scale)
         let counts = Dictionary((px.prefix(edge) + px.suffix(edge)).map { ($0, 1) }, uniquingKeysWith: +)
         let paper = try XCTUnwrap(counts.max { $0.value < $1.value }?.key)
-        let drawn = px.indices.filter { ContrastReading.contrast(px[$0], paper) >= 3 }
+        let drawn = px.indices.filter { (!rightColumn || $0 >= px.count / 2) && ContrastReading.contrast(px[$0], paper) >= 3 }
         let first = try XCTUnwrap(drawn.first, "nothing drawn at y \(y)"), last = try XCTUnwrap(drawn.last)
         return (CGFloat(first) / scale, CGFloat(last + 1) / scale)
     }
