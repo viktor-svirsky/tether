@@ -176,7 +176,10 @@ class TetherUITestCase: XCTestCase {
         // the largest text size, one from the middle pressed Computer or router on the Add a device sheet, which then
         // had no QR code to scroll to. At least 8 points from the screen's edge, where a
         // drag on a full-width list didn't scroll it.
-        let x = max(list.frame.minX + 2, 8) - list.frame.minX
+        // On the iPhone Duo a sheet is narrower than the screen, and `list` can be the one behind it: its
+        // navigation bar says where it starts. A drag left of that moves nothing.
+        let bars = onIPhoneDuo ? app.navigationBars.allElementsBoundByIndex : []
+        let x = max(list.frame.minX + 2, 8, (bars.last?.frame.minX ?? 0) + 8) - list.frame.minX
         // Above the keyboard when it's up: a drag that starts on a key moves nothing.
         let bottom = keyboardFrame.map { min(list.frame.maxY, $0.minY) } ?? list.frame.maxY
         let y = distance > 0 ? (bottom - list.frame.minY) * 0.8 : list.frame.height * 0.2
