@@ -174,6 +174,8 @@ These need another person or a game account, so they aren't scripted.
 
 Build with Xcode 27.2 and run the Tether scheme on iPhone Duo in Device Hub. Start with the `sharing`, `addDeviceScreen`, and `addDeviceDone` demos. Use one simulator at a time.
 
+`DuoFoldTests` fold the simulator themselves and need Xcode 27.3 with an iOS 27.3 iPhone Duo; older Xcode leaves them out. `DuoTests` needs the Duo open and turned to landscape first, and skips otherwise.
+
 | Configuration | What to check |
 | --- | --- |
 | Closed, portrait and both landscape directions, and tent mode | Home and Settings fit beside the system controls. Open device details and verify Back and Close. |
