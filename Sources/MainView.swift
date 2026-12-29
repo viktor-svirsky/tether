@@ -4,6 +4,7 @@ struct MainView: View {
     @ObservedObject private var model = Model.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSize
 
     @State private var showSettings = false
     @State private var addingDevice = false
@@ -173,7 +174,8 @@ struct MainView: View {
             // screens pushed from here use it for their back button.
             .navigationTitle("Tether")
             .toolbar(.hidden, for: .navigationBar)
-            // Home has no navigation bar. Keep the paper behind the clock wherever iOS puts it.
+            // Home has no navigation bar. Keep the paper behind the clock wherever iOS puts it: on top, or
+            // on the Duo beside the page. An iPhone held sideways keeps its sides as they are.
             .overlay {
                 GeometryReader { geometry in
                     let insets = geometry.safeAreaInsets
@@ -181,10 +183,10 @@ struct MainView: View {
                         Theme.paper.frame(height: insets.top)
                             .frame(maxHeight: .infinity, alignment: .top)
                             .ignoresSafeArea(edges: .top)
-                        Theme.paper.frame(width: insets.leading)
+                        Theme.paper.frame(width: verticalSize == .regular ? insets.leading : 0)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .ignoresSafeArea(edges: .leading)
-                        Theme.paper.frame(width: insets.trailing)
+                        Theme.paper.frame(width: verticalSize == .regular ? insets.trailing : 0)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .ignoresSafeArea(edges: .trailing)
                     }

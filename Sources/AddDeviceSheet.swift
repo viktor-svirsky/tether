@@ -558,7 +558,9 @@ struct AddDeviceSheet: View {
                     Text("Computer").tag(Kind.computer)
                 }
                 .pickerStyle(.segmented)
-                .frame(minWidth: 248)
+                // ViewThatFits goes by the ideal width. The picker's own is wider than a small iPhone's
+                // step column, where it fits fine squeezed, so only a narrower pane gets the buttons.
+                .frame(minWidth: 248, idealWidth: 248, maxWidth: .infinity)
                 .accessibilityIdentifier("add.kind")
 
                 kindButtons

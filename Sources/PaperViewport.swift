@@ -3,26 +3,40 @@ import UIKit
 
 extension View {
     /// Keeps a scrolling page readable on wide windows and within one usable pane when folded.
+    /// Apply it outside anything that must stay on the page's side of the fold, like `copiedToast`.
     func paperViewport() -> some View {
         modifier(PaperViewport())
     }
 }
 
+extension EnvironmentValues {
+    /// The `paperViewport` column's margin on each side, 0 with none. A bar pinned under the page
+    /// doesn't scroll, so it pads itself by this.
+    @Entry var paperColumnInset: CGFloat = 0
+}
+
 private struct PaperViewport: ViewModifier {
     @Environment(\.layoutDirection) private var direction
+    /// Compact on an iPhone held sideways, whose layout stays full width: the column is for the Duo's
+    /// inner display, which is tall as well as wide.
+    @Environment(\.verticalSizeClass) private var height
     /// How far the page is wider than the reading column. Narrow windows never change it.
     @State private var excess: CGFloat = 0
     @State private var foldInsets = UIEdgeInsets.zero
 
     func body(content: Content) -> some View {
-        let columnInset = max(0, (excess - foldInsets.left - foldInsets.right) / 2)
-        let left = foldInsets.left + columnInset
-        let right = foldInsets.right + columnInset
+        let columnInset = height == .regular ? max(0, (excess - foldInsets.left - foldInsets.right) / 2) : 0
         content
+            // The column insets only what scrolls: a List or ScrollView keeps the whole width, so
+            // swiping in the side margins still scrolls it.
+            // With no column, nil leaves the usual margins alone.
+            .contentMargins(.horizontal, columnInset > 0 ? columnInset : nil, for: .scrollContent)
+            .environment(\.paperColumnInset, columnInset)
+            // The fold is a hard edge: nothing scrolls across it. `left` and `right` are screen sides.
             .padding(EdgeInsets(top: foldInsets.top,
-                                leading: direction == .leftToRight ? left : right,
+                                leading: direction == .leftToRight ? foldInsets.left : foldInsets.right,
                                 bottom: foldInsets.bottom,
-                                trailing: direction == .leftToRight ? right : left))
+                                trailing: direction == .leftToRight ? foldInsets.right : foldInsets.left))
             .onGeometryChange(for: CGFloat.self, of: { max(0, $0.size.width - 680) }) { excess = $0 }
             .background {
                 // Xcode 27.1 added the SDK declaration. Keep the iOS 26 test build compiling.

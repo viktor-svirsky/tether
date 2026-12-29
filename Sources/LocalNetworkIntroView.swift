@@ -35,17 +35,25 @@ struct LocalNetworkIntroView: View {
         }
         .paperBackground()
         // The button stays in reach at every text size, the text scrolls under it.
-        .safeAreaInset(edge: .bottom) {
-            Button { model.finishLocalNetworkIntro() } label: {
-                Text("Continue").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(InkCapsuleButtonStyle())
-            .padding(.horizontal, 24)
-            .padding(.vertical, 8)
-            .background(Theme.paper)
-            .accessibilityIdentifier("intro.continue")
-        }
+        .safeAreaInset(edge: .bottom) { ContinueBar(model: model) }
         .paperViewport()
         .interactiveDismissDisabled()
+    }
+}
+
+/// Its own view, to read the column's margin from inside `paperViewport`.
+private struct ContinueBar: View {
+    @ObservedObject var model: Model
+    @Environment(\.paperColumnInset) private var columnInset
+
+    var body: some View {
+        Button { model.finishLocalNetworkIntro() } label: {
+            Text("Continue").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(InkCapsuleButtonStyle())
+        .padding(.horizontal, 24 + columnInset)
+        .padding(.vertical, 8)
+        .background(Theme.paper)
+        .accessibilityIdentifier("intro.continue")
     }
 }

@@ -87,12 +87,12 @@ struct StatsView: View {
         }
         .listStyle(.grouped)
         .listSectionSpacing(.compact)
+        .copiedToast($copied, id: "stats.copied")
         .paperList()
         .tint(Theme.ink)
         .animation(PaperMotion.change(reduceMotion: reduceMotion), value: showData)
         .animation(PaperMotion.change(reduceMotion: reduceMotion), value: stats.isOn)
         .contentMargins(.bottom, 52 + copiedLine, for: .scrollContent)
-        .copiedToast($copied, id: "stats.copied")
         .paperNavigationBar(Copy.statsTitle)
     }
 
