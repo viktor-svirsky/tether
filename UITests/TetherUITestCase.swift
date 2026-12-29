@@ -58,13 +58,7 @@ class TetherUITestCase: XCTestCase {
             }
         }
 
-        var identifier: String {
-            switch self {
-            case .phone: "add.kind.phone"
-            case .android: "add.kind.android"
-            case .computer: "add.kind.computer"
-            }
-        }
+        var identifier: String { "add.kind.\(self)" }
     }
 
     func addDeviceKind(_ kind: AddDeviceKind) -> XCUIElement {

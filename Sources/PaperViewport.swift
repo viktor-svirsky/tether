@@ -10,11 +10,12 @@ extension View {
 
 private struct PaperViewport: ViewModifier {
     @Environment(\.layoutDirection) private var direction
-    @State private var width: CGFloat = 0
+    /// How far the page is wider than the reading column. Narrow windows never change it.
+    @State private var excess: CGFloat = 0
     @State private var foldInsets = UIEdgeInsets.zero
 
     func body(content: Content) -> some View {
-        let columnInset = max(0, (width - foldInsets.left - foldInsets.right - 680) / 2)
+        let columnInset = max(0, (excess - foldInsets.left - foldInsets.right) / 2)
         let left = foldInsets.left + columnInset
         let right = foldInsets.right + columnInset
         content
@@ -22,7 +23,7 @@ private struct PaperViewport: ViewModifier {
                                 leading: direction == .leftToRight ? left : right,
                                 bottom: foldInsets.bottom,
                                 trailing: direction == .leftToRight ? right : left))
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+            .onGeometryChange(for: CGFloat.self, of: { max(0, $0.size.width - 680) }) { excess = $0 }
             .background {
                 // Xcode 27.1 added the SDK declaration. Keep the iOS 26 test build compiling.
                 #if compiler(>=6.4.1)
@@ -33,7 +34,7 @@ private struct PaperViewport: ViewModifier {
                 }
                 #endif
             }
-            .background { Theme.paper.ignoresSafeArea() }
+            .paperBackground(dots: false)
     }
 }
 
