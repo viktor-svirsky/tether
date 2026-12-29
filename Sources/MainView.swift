@@ -16,6 +16,8 @@ struct MainView: View {
     @State private var pushedAway = false
     /// Set where a Duo's fold lies across Home, which then fills both panes.
     @State private var panes: FoldPanes?
+    /// The notes past the first are showing, see `HomeNotesSection`. Here, so a fold keeps them open.
+    @State private var notesExpanded = false
     /// The left column's width where Home has two, see `body`, or 0.
     @State private var leftColumn: CGFloat = 0
     /// The Settings button grows with the text size, so the dots stay inside its tap area.
@@ -115,7 +117,7 @@ struct MainView: View {
         .listRowInsets(.vertical, 0)
 
         // The status card says what keeps the devices out. The rest is here, in one order.
-        HomeNotesSection(model: model)
+        HomeNotesSection(model: model, expanded: $notesExpanded)
     }
 
     @ViewBuilder
@@ -198,7 +200,9 @@ struct MainView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            // A ZStack, not a Group: a Group would give each layout its own fold probe and copy of the
+            // modifiers below.
+            ZStack {
                 if let panes {
                     // Folded like a laptop: the status stands up, the devices and controls lie flat.
                     VStack(spacing: panes.fold) {
@@ -433,14 +437,17 @@ struct HotspotSettingsLink: View {
                 .multilineTextAlignment(.leading)
                 .foregroundStyle(Theme.ink)
                 // A taller tap target: on one line, as on the iPhone Duo's wide display, the text is too short.
-                .padding(.vertical, 12)
+                // More below than above, where only 4 points separate it from the sentence.
+                .padding(.top, 4)
+                .padding(.bottom, 12)
                 .contentShape(.rect)
         }
         // Plain, or a tap anywhere in the card or the row opens Settings.
         .buttonStyle(.plain)
         .accessibilityHint("Opens Settings")
         // Takes the padding back, so nothing around it moves.
-        .padding(.vertical, -12)
+        .padding(.top, -4)
+        .padding(.bottom, -12)
     }
 }
 

@@ -87,7 +87,8 @@ private struct FoldProbe: UIViewRepresentable {
 
     final class ProbeView: UIView {
         var onChange: ((Fold) -> Void)?
-        private var reported = Fold()
+        /// Nil until the first reading, which is always sent: a new probe can't know what its owner holds.
+        private var reported: Fold?
 
         override func didMoveToWindow() {
             super.didMoveToWindow()

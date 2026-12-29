@@ -174,7 +174,6 @@ class TetherUITestCase: XCTestCase {
         let window = app.windows.firstMatch.frame
         // With the keyboard up, what it covers can't be tapped: the screen ends at its top.
         let top: CGFloat = 110, bottom = keyboardFrame.map { $0.minY - 8 } ?? window.maxY - 50
-        let page = (bottom - top) * 0.8
         func inPlace() -> Bool {
             element.exists && element.isHittable && element.frame.minY >= top && element.frame.maxY <= bottom
         }
@@ -182,6 +181,14 @@ class TetherUITestCase: XCTestCase {
         let panes = inPlace() ? 0 : paneCount
         for index in 0..<panes {
             pane = index
+            // With two lists, aim within this one: the middle of the window can lie outside it.
+            var high = top, low = bottom
+            if panes > 1 {
+                let frame = list.frame
+                high = max(top, frame.minY)
+                low = min(bottom, frame.maxY)
+            }
+            let page = (low - high) * 0.8
             var lastFrame: CGRect?
             var stalls = 0
             var pagesDown = 0
@@ -194,7 +201,7 @@ class TetherUITestCase: XCTestCase {
                     if stalls == 2 { break }
                     lastFrame = frame
                     // A row taller than the space lines up its top, so its first line is on screen.
-                    let target = frame.height > bottom - top ? top + frame.height / 2 : (top + bottom) / 2
+                    let target = frame.height > low - high ? high + frame.height / 2 : (high + low) / 2
                     scroll(by: min(max(frame.midY - target, -page), page))
                 } else if panes > 1 {
                     // Each list's ends are near, so turn around at one rather than drag on against it.

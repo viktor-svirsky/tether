@@ -6,7 +6,7 @@ import SwiftUI
 /// until it's answered (M7).
 struct HomeNotesSection: View {
     @ObservedObject var model: Model
-    @State private var expanded = false
+    @Binding var expanded: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
