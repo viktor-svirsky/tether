@@ -148,8 +148,10 @@ class TetherUITestCase: XCTestCase {
     /// The main screen's List, or the List of whatever screen is showing.
     var list: XCUIElement {
         // A sheet over Home's two lists: its own comes after them, and theirs are too short to drag it by.
-        if onIPhoneDuo, app.navigationBars.count > 0, case let count = app.collectionViews.count, count > 2 {
-            return app.collectionViews.element(boundBy: count - 1)
+        // One without a list, over the laptop layout, fills the lower pane: Home's lower list marks where to drag.
+        if onIPhoneDuo, app.navigationBars.count > 0, case let count = app.collectionViews.count, count > 1 {
+            let last = app.collectionViews.element(boundBy: count - 1)
+            if count > 2 || last.frame.minY >= app.collectionViews.firstMatch.frame.maxY { return last }
         }
         // `firstMatch` stops at the first, which every iPhone's scrolling would otherwise pay for.
         return pane == 0 ? app.collectionViews.firstMatch : app.collectionViews.element(boundBy: pane)
@@ -174,8 +176,15 @@ class TetherUITestCase: XCTestCase {
         let window = app.windows.firstMatch.frame
         // With the keyboard up, what it covers can't be tapped: the screen ends at its top.
         let top: CGFloat = 110, bottom = keyboardFrame.map { $0.minY - 8 } ?? window.maxY - 50
+        // With two lists, a row its own list cuts off, as at the fold, isn't in place either.
+        let lists = paneCount > 1 ? app.collectionViews.allElementsBoundByIndex.map(\.frame) : []
         func inPlace() -> Bool {
-            element.exists && element.isHittable && element.frame.minY >= top && element.frame.maxY <= bottom
+            guard element.exists else { return false }
+            // The frame first: asking whether a far off-screen element is tappable can itself fail the test.
+            let frame = element.frame
+            return frame.minY >= top && frame.maxY <= bottom
+                && !lists.contains { $0.intersects(frame) && (frame.minY < $0.minY - 1 || frame.maxY > $0.maxY + 1) }
+                && element.isHittable
         }
         // With two lists, one that doesn't have the element doesn't move it, so the other one is next.
         let panes = inPlace() ? 0 : paneCount
@@ -244,7 +253,12 @@ class TetherUITestCase: XCTestCase {
         let bars = onIPhoneDuo ? app.navigationBars.allElementsBoundByIndex : []
         let x = max(list.frame.minX + 2, 8, (bars.last?.frame.minX ?? 0) + 8) - list.frame.minX
         // Above the keyboard when it's up: a drag that starts on a key moves nothing.
-        let bottom = keyboardFrame.map { min(list.frame.maxY, $0.minY) } ?? list.frame.maxY
+        var bottom = keyboardFrame.map { min(list.frame.maxY, $0.minY) } ?? list.frame.maxY
+        // Nor does one on the bar Done is pinned in, which fills much of the Duo's lower pane.
+        if onIPhoneDuo, app.navigationBars.count > 0 {
+            let done = app.buttons.matching(NSPredicate(format: "identifier IN {'add.done', 'add.proxy.done'}")).firstMatch
+            if done.exists { bottom = min(bottom, done.frame.minY - 8) }
+        }
         let y = distance > 0 ? (bottom - list.frame.minY) * 0.8 : list.frame.height * 0.2
         let start = list.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)),
