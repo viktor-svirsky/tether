@@ -63,11 +63,11 @@ struct MainView: View {
     /// through: only its Continue closes that.
     private var backupWaiting: RestoreFile.ID? { model.showsLocalNetworkIntro ? nil : model.openedBackup?.id }
 
-    private func homeList(@ViewBuilder content: () -> some View) -> some View {
+    private func homeList(top: CGFloat = 4, @ViewBuilder content: () -> some View) -> some View {
         List(content: content)
             .paperList()
             // TETHER near the top, like the board, not a grouped list's gap down.
-            .contentMargins(.top, 4, for: .scrollContent)
+            .contentMargins(.top, top, for: .scrollContent)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: change)
     }
 
@@ -109,7 +109,16 @@ struct MainView: View {
     }
 
     @ViewBuilder
-    private var deviceSections: some View {
+    private var carrierSection: some View {
+        // Only where the status card says Sharing, the same as measuring, see `HotspotSession.measureCarrier`.
+        // On Wi-Fi nothing is measured.
+        if model.homeStatus == .sharing, !model.onWiFi {
+            CarrierSection(model: model)
+        }
+    }
+
+    @ViewBuilder
+    private func deviceSections(carrier: Bool = true) -> some View {
         if !model.wireGuardPeers.isEmpty || model.shownProxy != nil || !model.notUsingTether.isEmpty {
             Section {
                 ForEach(model.wireGuardPeers) { peer in
@@ -159,11 +168,7 @@ struct MainView: View {
             WiFiOfferSection { confirming = model.wifiOffer }
         }
 
-        // Only where the status card says Sharing, the same as measuring, see `HotspotSession.measureCarrier`.
-        // On Wi-Fi nothing is measured.
-        if model.homeStatus == .sharing, !model.onWiFi {
-            CarrierSection(model: model)
-        }
+        if carrier { carrierSection }
 
         // At the foot of the screen, like the board: turning the hotspot off is the switch. Kept
         // out is sharing too. A sentence, not the board's mono capitals: it's an instruction (M11).
@@ -190,21 +195,26 @@ struct MainView: View {
                         homeList { statusSections }
                             .environment(\.shortPane, true)
                             .frame(height: panes.top)
-                        homeList { deviceSections }
+                        homeList { deviceSections() }
                     }
                     .paperBackground(dots: false)
                 } else if leftColumn > 0 {
                     // Open in landscape: a column on each side of the fold, flat or folded like a book.
                     HStack(spacing: 0) {
-                        homeList { statusSections }
-                            .frame(width: leftColumn)
-                        homeList { deviceSections }
+                        // The carrier's numbers are about the sharing, so they sit under its graph.
+                        homeList {
+                            statusSections
+                            carrierSection
+                        }
+                        .frame(width: leftColumn)
+                        // Starts level with the status's title.
+                        homeList(top: 88) { deviceSections(carrier: false) }
                     }
                     .paperBackground(dots: false)
                 } else {
                     homeList {
                         statusSections
-                        deviceSections
+                        deviceSections()
                     }
                 }
             }
