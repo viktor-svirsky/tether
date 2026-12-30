@@ -277,7 +277,8 @@ final class StatusCardTests: TetherUITestCase {
         let f = row.frame
         // A row's frame can run on under the iPhone Duo's clock column, where nothing is drawn.
         let maxX = min(f.maxX, app.windows.firstMatch.frame.maxX - trailingInset)
-        let end = CGRect(x: maxX - 56, y: f.minY + 4, width: 56, height: max(f.height - 8, 1))
+        // Short of the edge: on the open Duo what is behind the sheet starts right at it.
+        let end = CGRect(x: maxX - 56, y: f.minY + 4, width: 54, height: max(f.height - 8, 1))
         let px = try pixels(of: end)
         let counts = Dictionary(px.map { ($0, 1) }, uniquingKeysWith: +)
         let paper = try XCTUnwrap(counts.max { $0.value < $1.value }?.key)
