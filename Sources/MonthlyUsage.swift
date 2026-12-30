@@ -181,7 +181,8 @@ struct MonthlyUsage: Codable, Equatable {
         let added = Self.growth(from: seenTotal, to: now)
         seenTotal = now
         guard added != TrafficTotals(), total != nil else { return }
-        total = adding(added, to: total, in: period(of: date, calendar: calendar).start, calendar: calendar)
+        // In the period its limit goes by, also with the clock set back: none of it escapes the limit.
+        total = adding(added, to: total, in: totalPeriod(at: date, calendar: calendar), calendar: calendar)
     }
 
     /// Starts the total's next period once `date` is in it, with nothing used yet too, so a clock set
@@ -291,7 +292,15 @@ struct MonthlyUsage: Codable, Equatable {
 
     /// Drops removed devices.
     mutating func keep(only ids: Set<UUID>) {
-        if total == nil { droppedUnseeded.merge(devices.filter { !ids.contains($0.key) }) { $1 } }
+        if total == nil {
+            droppedUnseeded.merge(devices.filter { !ids.contains($0.key) }) { before, now in
+                // Dropped before too, and back since: both count, of the later period.
+                guard before.period == now.period else { return before.period > now.period ? before : now }
+                var both = now
+                both.thisMonth += before.thisMonth
+                return both
+            }
+        }
         devices = devices.filter { ids.contains($0.key) }
         marks = marks.filter { ids.contains($0.key) }
         lastHandshakes = lastHandshakes.filter { ids.contains($0.key) }

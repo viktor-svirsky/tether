@@ -370,6 +370,23 @@ final class MonthlyUsageTests: XCTestCase {
         XCTAssertTrue(last.hasTotal, "not seeded again")
     }
 
+    /// Dropped, back from a backup and dropped again before the history could be read: both uses count,
+    /// and only this period's.
+    func testADeviceDroppedTwiceBeforeTheTotalStartsKeepsBothUses() {
+        var usage = MonthlyUsage()
+        record(&usage, [ipad: t(0, 1_000)], date(2026, 11, 5))
+        usage.keep(only: [])
+        record(&usage, [ipad: t(0, 100)], date(2026, 11, 6))
+        XCTAssertEqual(total(usage, date(2026, 11, 6)).thisMonth, t(0, 1_100))
+        usage.keep(only: [])
+        XCTAssertEqual(total(usage, date(2026, 11, 7)).thisMonth, t(0, 1_100))
+        record(&usage, [ipad: t(0, 5)], date(2026, 12, 2))
+        usage.keep(only: [])
+        XCTAssertEqual(total(usage, date(2026, 12, 2)).thisMonth, t(0, 5))
+        usage.seedTotal(UsageHistory(), at: date(2026, 12, 2), calendar: calendar)
+        XCTAssertEqual(total(usage, date(2026, 12, 2)).thisMonth, t(0, 5))
+    }
+
     /// A mark holds for its amount and the total's period: the running one, or the one the total is in
     /// already after the clock is set back, so going back revives no old lift.
     func testTheTotalsMarksBelongToTheirAmountAndPeriod() {

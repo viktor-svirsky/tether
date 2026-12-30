@@ -568,6 +568,20 @@ final class TotalLimitTests: XCTestCase {
         }
     }
 
+    /// Nor does what's used with the clock set back escape the limit.
+    func testWithTheClockSetBackUseStillCountsTowardTheLimit() throws {
+        _ = try iPad()
+        XCTAssertTrue(session.setTotalLimit(1_000))
+        now = date(2026, 12, 2)
+        used(600)
+        now = date(2026, 11, 30)
+        used(900)
+        XCTAssertFalse(session.totalBlocked)
+        XCTAssertEqual(total, 900)
+        used(1_100)
+        XCTAssertTrue(session.totalBlocked)
+    }
+
     /// With the clock set back, the count is the later period's, and so is the day it resets, which
     /// a lift lasts until.
     func testWithTheClockSetBackTheDayIsTheCountsOwn() throws {
