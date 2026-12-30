@@ -147,7 +147,8 @@ final class WiFiTests: TetherUITestCase {
                        "Sharing stopped. Tap Share over Wi-Fi. Then, on each device set to the old address, change Endpoint in WireGuard to the new one shown. No need to add them again.")
         XCTAssertEqual(reveal(element("wifi.stopped.hotspot")).label,
                        "Or turn on Personal Hotspot and join it from the other device. If a device's Endpoint has a Wi-Fi address, put back what it was on the hotspot (usually \(hotspotEndpoint)).")
-        XCTAssertLessThan(reveal(element("wifi.share")).frame.minY, reveal(element("add.open")).frame.minY)
+        let add = reveal(element("add.open")) // scrolls, so both are measured after it
+        XCTAssertLessThan(element("wifi.share").frame.minY, add.frame.minY)
         reveal(element("wifi.share")).tap()
         XCTAssertEqual(label(of: "wifi.confirm.title"), "Share over the Wi-Fi you're on?")
     }
