@@ -185,6 +185,7 @@ final class TotalLimitWordsTests: XCTestCase {
         let device = ShortcutReply.Device(id: UUID(), name: "iPad", status: "Paused")
         XCTAssertEqual(ShortcutReply.devices([device], totalBlockedUntil: "December 1"), "\(reached)\niPad: Paused")
         XCTAssertEqual(ShortcutReply.devices([device]), "iPad: Paused")
+        XCTAssertEqual(ShortcutReply.devices([], totalBlockedUntil: "December 1"), "\(reached)\nTether has no devices yet. Add one in Tether.")
     }
 
     // MARK: Widgets and the Live Activity

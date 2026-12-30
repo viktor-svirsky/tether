@@ -108,7 +108,7 @@ struct MonthlyUsage: Codable, Equatable {
     /// Each device's counters at the last read, in this launch only.
     private var seen: [UUID: TrafficTotals] = [:]
     /// All traffic through Tether, the devices' and the proxy's, removed ones' too, from the server's
-    /// totals. Nil only in usage saved before there was one, until `seedTotal`.
+    /// totals. Nil until `seedTotal` starts it: the devices' counts stand in till then, see `total(at:calendar:)`.
     private var total: Device?
     private var totalMarks: TotalMarks?
     /// The server's totals at the last read, in this launch only.
@@ -173,10 +173,11 @@ struct MonthlyUsage: Codable, Equatable {
 
     /// Adds what the server's totals grew by to the total, as `record` does for each device. They
     /// hold the proxy's bytes and keep a removed device's, so nothing is added to or taken from them.
+    /// Before `seedTotal` there's nothing to add to: it counts these from the devices.
     mutating func recordTotal(_ now: TrafficTotals, at date: Date, calendar: Calendar) {
         let added = Self.growth(from: seenTotal, to: now)
         seenTotal = now
-        guard added != TrafficTotals() else { return }
+        guard added != TrafficTotals(), total != nil else { return }
         total = adding(added, to: total, in: period(of: date, calendar: calendar).start, calendar: calendar)
     }
 
@@ -291,19 +292,21 @@ struct MonthlyUsage: Codable, Equatable {
 
     var hasTotal: Bool { total != nil }
 
-    /// All traffic this period and the last as of `date`, like `of`.
+    /// All traffic this period and the last as of `date`, like `of`. Before `seedTotal`, the sum of
+    /// the devices', without the removed ones'.
     func total(at date: Date, calendar: Calendar) -> Usage {
-        usage(total, at: date, calendar: calendar)
+        guard total == nil else { return usage(total, at: date, calendar: calendar) }
+        return devices.keys.reduce(into: Usage()) { $0.thisMonth += of($1, at: date, calendar: calendar).thisMonth }
     }
 
     /// Usage saved before there was a total starts it from what's known of this period: for each
     /// device, the month's count or its days, whichever has more, and a removed one's days. They
     /// count the same bytes, so never both. Before `keep(only:)` drops anything.
-    mutating func seedTotal(_ history: UsageHistory?, at date: Date, calendar: Calendar) {
+    mutating func seedTotal(_ history: UsageHistory, at date: Date, calendar: Calendar) {
         guard total == nil else { return }
         let current = period(of: date, calendar: calendar)
         var days: [UUID: TrafficTotals] = [:]
-        if let history, let start = current.start.start(in: calendar), let end = current.end.start(in: calendar) {
+        if let start = current.start.start(in: calendar), let end = current.end.start(in: calendar) {
             let first = Stats.day(start, in: calendar.timeZone), after = Stats.day(end, in: calendar.timeZone)
             for row in history.rows where row.day >= first && row.day < after { days[row.device, default: TrafficTotals()] += row.used }
         }

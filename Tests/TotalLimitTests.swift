@@ -282,6 +282,22 @@ final class TotalLimitTests: XCTestCase {
         XCTAssertFalse(session.liftTotalLimit(1_000, in: session.period), "lifted already")
     }
 
+    /// Just after a reset, before any read saw it, the card still offers the lift: it lifts nothing of
+    /// the new period, and what blocked is gone.
+    func testALiftRightAfterTheResetLiftsNothing() throws {
+        let ipad = try iPad()
+        XCTAssertTrue(session.setTotalLimit(1_000))
+        used(1_000)
+        now = date(2026, 12, 1)
+        XCTAssertTrue(session.totalBlocked, "nothing looked yet")
+        XCTAssertFalse(session.liftTotalLimit(1_000, in: session.period))
+        XCTAssertFalse(session.totalLifted)
+        XCTAssertFalse(session.totalBlocked)
+        XCTAssertNil(sent(ipad))
+        used(2_000)
+        XCTAssertTrue(session.totalBlocked, "the new period's own limit")
+    }
+
     /// The restore's own start is what the server was last given, so a lift right after it opens it
     /// even when the setup reads as it did before the restore.
     func testALiftRightAfterARestoreOpensTheServer() throws {
@@ -597,6 +613,44 @@ final class TotalLimitTests: XCTestCase {
         launch()
         XCTAssertEqual(total, 70)
         XCTAssertEqual(MonthlyUsage.load(from: usageDefaults).total(at: now, calendar: calendar).thisMonth.total, 70)
+    }
+
+    /// While the history can't be read the devices' months stand in, and it's asked again: a removed
+    /// device's days aren't lost, and what's used meanwhile counts once.
+    func testAnUpgradeWaitsForAHistoryThatCantBeReadYet() throws {
+        fresh()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TotalLimitTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("usage-history.json"), kept = folder.appendingPathComponent("kept.json")
+        let before = UsageHistoryStore(url: url)
+        before.add(TrafficTotals(bytesUp: 0, bytesDown: 70), to: UUID(), name: "Old", at: now, in: calendar.timeZone)
+        before.save(at: now, in: calendar.timeZone)
+        try FileManager.default.moveItem(at: url, to: kept)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) // reads as an error, not as missing
+        var setup = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(setup.addPeer(name: "iPad"))
+        setup.totalLimit = 200
+        secrets.data = try JSONEncoder().encode(setup)
+        var old = MonthlyUsage()
+        old.record([ipad.id: TrafficTotals(bytesUp: 0, bytesDown: 100)], at: now, calendar: calendar)
+        old.save(to: usageDefaults)
+        history = UsageHistoryStore(url: url)
+        launch()
+        XCTAssertEqual(total, 100)
+        func iPadUsed(_ bytes: UInt64) {
+            server.peerTraffic = [ipad.address: TrafficTotals(bytesUp: 0, bytesDown: bytes)]
+            used(bytes)
+        }
+        iPadUsed(20)
+        XCTAssertEqual(total, 120)
+        XCTAssertFalse(session.totalBlocked)
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: kept, to: url)
+        session.watch()
+        XCTAssertEqual(total, 190)
+        iPadUsed(30)
+        XCTAssertEqual(total, 200)
+        XCTAssertTrue(session.totalBlocked)
     }
 
     // MARK: Nobody counts as connected

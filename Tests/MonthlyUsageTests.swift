@@ -310,6 +310,7 @@ final class MonthlyUsageTests: XCTestCase {
     /// over, period by period. Dropping a device takes nothing from it.
     func testTheTotalGrowsByWhatTheServersTotalsGrewBy() {
         var usage = MonthlyUsage()
+        usage.seedTotal(UsageHistory(), at: date(2026, 11, 5), calendar: calendar)
         usage.recordTotal(t(10, 100), at: date(2026, 11, 5), calendar: calendar)
         usage.recordTotal(t(15, 300), at: date(2026, 11, 6), calendar: calendar)
         usage.recordTotal(t(15, 300), at: date(2026, 11, 6), calendar: calendar)
@@ -328,7 +329,7 @@ final class MonthlyUsageTests: XCTestCase {
         record(&usage, [ipad: t(0, 100)], date(2026, 11, 5))
         XCTAssertFalse(usage.hasTotal)
         var with = usage
-        with.recordTotal(t(0, 100), at: date(2026, 11, 5), calendar: calendar)
+        with.seedTotal(UsageHistory(), at: date(2026, 11, 5), calendar: calendar)
         with.markTotal(\.lifted, for: 5, at: date(2026, 11, 5), calendar: calendar)
         XCTAssertNotEqual(with, usage, "a change to save")
         let back = try JSONDecoder().decode(MonthlyUsage.self, from: JSONEncoder().encode(with))
@@ -338,7 +339,7 @@ final class MonthlyUsageTests: XCTestCase {
         XCTAssertTrue(back.totalMarked(\.lifted, for: 5, at: date(2026, 11, 5), calendar: calendar))
         let old = try JSONDecoder().decode(MonthlyUsage.self, from: JSONEncoder().encode(usage))
         XCTAssertFalse(old.hasTotal)
-        XCTAssertEqual(total(old, date(2026, 11, 5)), MonthlyUsage.Usage())
+        XCTAssertEqual(total(old, date(2026, 11, 5)).thisMonth, t(0, 100), "the devices' stand in")
     }
 
     /// Seeded from what this period has for each device: the month's count or its days, whichever has
@@ -360,11 +361,11 @@ final class MonthlyUsageTests: XCTestCase {
     func testWithNoHistoryTheTotalStartsFromTheMonth() {
         var usage = MonthlyUsage()
         record(&usage, [ipad: t(1, 100), mac: t(0, 10)], date(2026, 11, 16))
-        usage.seedTotal(nil, at: date(2026, 11, 20), calendar: calendar)
+        usage.seedTotal(UsageHistory(), at: date(2026, 11, 20), calendar: calendar)
         XCTAssertEqual(total(usage, date(2026, 11, 20)).thisMonth, t(1, 110))
         var last = MonthlyUsage()
         record(&last, [ipad: t(0, 100)], date(2026, 10, 16))
-        last.seedTotal(nil, at: date(2026, 11, 20), calendar: calendar)
+        last.seedTotal(UsageHistory(), at: date(2026, 11, 20), calendar: calendar)
         XCTAssertEqual(total(last, date(2026, 11, 20)).thisMonth, t(0, 0), "last period's doesn't count")
         XCTAssertTrue(last.hasTotal, "not seeded again")
     }
@@ -374,6 +375,7 @@ final class MonthlyUsageTests: XCTestCase {
     func testTheTotalsMarksBelongToTheirAmountAndPeriod() {
         var usage = MonthlyUsage()
         func lifted(_ limit: UInt64, _ at: Date) -> Bool { usage.totalMarked(\.lifted, for: limit, at: at, calendar: calendar) }
+        usage.seedTotal(UsageHistory(), at: date(2026, 11, 5), calendar: calendar)
         usage.recordTotal(t(0, 100), at: date(2026, 11, 5), calendar: calendar)
         usage.markTotal(\.lifted, for: 50, at: date(2026, 11, 5), calendar: calendar)
         XCTAssertTrue(lifted(50, date(2026, 11, 30)))
@@ -392,6 +394,7 @@ final class MonthlyUsageTests: XCTestCase {
 
     func testANewResetDayKeepsTheTotalAndItsMarks() {
         var usage = MonthlyUsage()
+        usage.seedTotal(UsageHistory(), at: date(2026, 11, 5), calendar: calendar)
         usage.recordTotal(t(0, 100), at: date(2026, 11, 5), calendar: calendar)
         usage.markTotal(\.lifted, for: 50, at: date(2026, 11, 6), calendar: calendar)
         usage.setResetDay(ResetDay(15)!, at: date(2026, 11, 20), calendar: calendar)

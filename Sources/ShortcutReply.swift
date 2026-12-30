@@ -95,8 +95,8 @@ enum ShortcutReply {
     /// that can't be read now.
     static func devices(_ devices: [Device]?, totalBlockedUntil: String? = nil) -> String {
         guard let devices else { return unreadable }
-        guard !devices.isEmpty else { return String(localized: "Tether has no devices yet. Add one in Tether.", bundle: Copy.bundle) }
-        let lines = devices.map { String(localized: "\($0.name): \($0.status)", bundle: Copy.bundle) }
+        let lines = devices.isEmpty ? [String(localized: "Tether has no devices yet. Add one in Tether.", bundle: Copy.bundle)]
+            : devices.map { String(localized: "\($0.name): \($0.status)", bundle: Copy.bundle) }
         return ([totalBlockedUntil.map { Copy.totalReached(until: $0) }].compactMap { $0 } + lines).joined(separator: "\n")
     }
 

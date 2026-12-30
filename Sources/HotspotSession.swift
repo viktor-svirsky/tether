@@ -471,6 +471,7 @@ final class HotspotSession {
         syncWithHotspot()
         // On screen the sampler does this every second.
         if !sceneActive { readInBackground() }
+        seedTotalUsage()
         // Also with the hotspot off, so a device paused at its limit connects again when the count resets.
         checkLimits()
         tell(.round) // before a stop below, which forgets who was connected
@@ -1912,20 +1913,25 @@ final class HotspotSession {
         if !notified.isSubset(of: notifiedPeers.map(\.id)) { tell(.devicesChanged) }
     }
 
+    /// Usage saved before there was a total starts it from this period, once the history can be read:
+    /// only that has the removed devices' use. Saved at once, not only with the next read's save.
+    private func seedTotalUsage() {
+        guard devices.loaded, !monthlyUsage.hasTotal, let history = usageHistory.history else { return }
+        monthlyUsage.seedTotal(history, at: now(), calendar: calendar)
+        usageUnsaved = true
+        saveMonthlyUsage()
+    }
+
     /// Drops the usage of devices the setup no longer has, and of `dropped`. Only from a setup that was
     /// read: a locked Keychain lists no devices, and that isn't a removal. The history by day keeps
     /// them all, and hears of the names here.
     private func keepUsageOfSetup(dropping dropped: [UUID] = []) {
         guard devices.loaded else { return }
+        seedTotalUsage() // before anything is dropped
         let before = monthlyUsage
-        // Usage saved before there was a total starts it from this period, before anything is dropped.
-        let seeds = !monthlyUsage.hasTotal
-        if seeds { monthlyUsage.seedTotal(usageHistory.history, at: now(), calendar: calendar) }
         let kept = Set(devices.setup.peers.map(\.id) + [devices.setup.ready?.id, devices.setup.proxy?.id].compactMap { $0 })
         monthlyUsage.keep(only: kept.subtracting(dropped))
         if monthlyUsage != before { usageUnsaved = true }
-        // At once, not only with the next read's save.
-        if seeds { usageDefaults.map(monthlyUsage.save) }
         usageHistory.rename(Dictionary(devices.setup.peers.map { ($0.id, $0.name) }) { $1 })
     }
 
@@ -2482,6 +2488,7 @@ final class HotspotSession {
     /// that isn't what blocks any more.
     @discardableResult
     func liftTotalLimit(_ limit: UInt64, in period: DateInterval) -> Bool {
+        checkLimits() // the count can have reset since the last look
         guard totalBlocked, devices.setup.totalLimit == limit, self.period == period else { return false }
         monthlyUsage.markTotal(\.lifted, for: limit, at: now(), calendar: calendar)
         usageUnsaved = true
