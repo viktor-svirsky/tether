@@ -255,7 +255,7 @@ struct SettingsView: View {
     /// The limit on everything through Tether (#512): what went through this period, the limit, and
     /// where it stands.
     @ViewBuilder private var total: some View {
-        UsageCard(month: model.totalUsage.thisMonth, limit: model.totalLimit, period: model.usagePeriod, resets: model.nextResetDay)
+        UsageCard(month: model.totalUsage.thisMonth, limit: model.totalLimit, period: model.totalUsagePeriod, resets: model.totalResetDay)
             .accessibilityIdentifier("data.total")
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         if let line = totalLine {
@@ -278,7 +278,7 @@ struct SettingsView: View {
 
     private var totalChoice: DataLimitChoice {
         DataLimitChoice(name: "", limit: model.totalLimit, paused: nil, used: model.totalUsage.thisMonth.total,
-                        resets: model.nextResetDay, total: true) { totalFailed = !model.setTotalLimit($0) }
+                        resets: model.totalResetDay, total: true) { totalFailed = !model.setTotalLimit($0) }
     }
 
     /// That it's reached, lifted or near, in the status card's and Home's words.

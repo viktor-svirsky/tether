@@ -110,6 +110,8 @@ struct MonthlyUsage: Codable, Equatable {
     /// All traffic through Tether, the devices' and the proxy's, removed ones' too, from the server's
     /// totals. Nil until `seedTotal` starts it: the devices' counts stand in till then, see `total(at:calendar:)`.
     private var total: Device?
+    /// What devices dropped before `seedTotal` had used, which it still has to count.
+    private var droppedUnseeded: [UUID: Device] = [:]
     private var totalMarks: TotalMarks?
     /// The server's totals at the last read, in this launch only.
     private var seenTotal = TrafficTotals()
@@ -117,7 +119,7 @@ struct MonthlyUsage: Codable, Equatable {
     /// it when it stops.
     private var pausedHandshakes: [UUID: Date] = [:]
 
-    private enum CodingKeys: String, CodingKey { case resetDay, changed, beforeChanged, devices, marks, lastHandshakes, total, totalMarks }
+    private enum CodingKeys: String, CodingKey { case resetDay, changed, beforeChanged, devices, marks, lastHandshakes, total, droppedUnseeded, totalMarks }
 
     init(resetDay: ResetDay = .default) {
         self.resetDay = resetDay
@@ -134,6 +136,7 @@ struct MonthlyUsage: Codable, Equatable {
         marks = try container.decodeIfPresent([UUID: Marks].self, forKey: .marks) ?? [:]
         lastHandshakes = try container.decodeIfPresent([UUID: Date].self, forKey: .lastHandshakes) ?? [:]
         total = try container.decodeIfPresent(Device.self, forKey: .total)
+        droppedUnseeded = try container.decodeIfPresent([UUID: Device].self, forKey: .droppedUnseeded) ?? [:]
         totalMarks = try container.decodeIfPresent(TotalMarks.self, forKey: .totalMarks)
     }
 
@@ -179,6 +182,13 @@ struct MonthlyUsage: Codable, Equatable {
         seenTotal = now
         guard added != TrafficTotals(), total != nil else { return }
         total = adding(added, to: total, in: period(of: date, calendar: calendar).start, calendar: calendar)
+    }
+
+    /// Starts the total's next period once `date` is in it, with nothing used yet too, so a clock set
+    /// back later finds it there and revives no lift.
+    mutating func followTotalPeriod(at date: Date, calendar: Calendar) {
+        let current = period(of: date, calendar: calendar).start
+        if let total, current > total.period { self.total = adding(TrafficTotals(), to: total, in: current, calendar: calendar) }
     }
 
     /// What a counter grew by since `before`, all of it when it started over.
@@ -281,6 +291,7 @@ struct MonthlyUsage: Codable, Equatable {
 
     /// Drops removed devices.
     mutating func keep(only ids: Set<UUID>) {
+        if total == nil { droppedUnseeded.merge(devices.filter { !ids.contains($0.key) }) { $1 } }
         devices = devices.filter { ids.contains($0.key) }
         marks = marks.filter { ids.contains($0.key) }
         lastHandshakes = lastHandshakes.filter { ids.contains($0.key) }
@@ -293,10 +304,17 @@ struct MonthlyUsage: Codable, Equatable {
     var hasTotal: Bool { total != nil }
 
     /// All traffic this period and the last as of `date`, like `of`. Before `seedTotal`, the sum of
-    /// the devices', without the removed ones'.
+    /// the devices', without the days of those removed before.
     func total(at date: Date, calendar: Calendar) -> Usage {
         guard total == nil else { return usage(total, at: date, calendar: calendar) }
-        return devices.keys.reduce(into: Usage()) { $0.thisMonth += of($1, at: date, calendar: calendar).thisMonth }
+        return Set(devices.keys).union(droppedUnseeded.keys).reduce(into: Usage()) { $0.thisMonth += unseeded($1, at: date, calendar: calendar) }
+    }
+
+    /// What the device used this period, also before it was dropped.
+    private func unseeded(_ id: UUID, at date: Date, calendar: Calendar) -> TrafficTotals {
+        var used = of(id, at: date, calendar: calendar).thisMonth
+        used += usage(droppedUnseeded[id], at: date, calendar: calendar).thisMonth
+        return used
     }
 
     /// Usage saved before there was a total starts it from what's known of this period: for each
@@ -311,11 +329,12 @@ struct MonthlyUsage: Codable, Equatable {
             for row in history.rows where row.day >= first && row.day < after { days[row.device, default: TrafficTotals()] += row.used }
         }
         var sum = TrafficTotals()
-        for id in Set(devices.keys).union(days.keys) {
-            let month = of(id, at: date, calendar: calendar).thisMonth, byDay = days[id] ?? TrafficTotals()
+        for id in Set(devices.keys).union(droppedUnseeded.keys).union(days.keys) {
+            let month = unseeded(id, at: date, calendar: calendar), byDay = days[id] ?? TrafficTotals()
             sum += month.total >= byDay.total ? month : byDay
         }
         total = Device(period: current.start, thisMonth: sum, lastMonth: TrafficTotals())
+        droppedUnseeded = [:]
     }
 
     /// The period the total's marks hold in: the running one, or the later one the total is in
@@ -323,6 +342,12 @@ struct MonthlyUsage: Codable, Equatable {
     private func totalPeriod(at date: Date, calendar: Calendar) -> Day {
         let current = period(of: date, calendar: calendar).start
         return max(current, total?.period ?? current)
+    }
+
+    /// That period from when to when, like `period(at:calendar:)`.
+    func totalPeriod(at date: Date, calendar: Calendar) -> DateInterval {
+        let start: Day = totalPeriod(at: date, calendar: calendar)
+        return period(at: max(date, start.start(in: calendar) ?? date), calendar: calendar)
     }
 
     func totalMarked(_ mark: KeyPath<TotalMarks, Day?>, for limit: UInt64, at date: Date, calendar: Calendar) -> Bool {
@@ -376,6 +401,7 @@ struct MonthlyUsage: Codable, Equatable {
     static func == (a: MonthlyUsage, b: MonthlyUsage) -> Bool {
         a.resetDay == b.resetDay && a.changed == b.changed && a.beforeChanged == b.beforeChanged
             && a.devices == b.devices && a.marks == b.marks
-            && a.lastHandshakes == b.lastHandshakes && a.total == b.total && a.totalMarks == b.totalMarks
+            && a.lastHandshakes == b.lastHandshakes && a.total == b.total && a.droppedUnseeded == b.droppedUnseeded
+            && a.totalMarks == b.totalMarks
     }
 }

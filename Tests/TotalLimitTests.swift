@@ -96,7 +96,7 @@ final class TotalLimitTests: XCTestCase {
     private var total: UInt64 { session.totalUsage.thisMonth.total }
 
     private func lift(file: StaticString = #filePath, line: UInt = #line) throws {
-        XCTAssertTrue(session.liftTotalLimit(try XCTUnwrap(session.totalLimit), in: session.period), file: file, line: line)
+        XCTAssertTrue(session.liftTotalLimit(try XCTUnwrap(session.totalLimit), in: session.totalPeriod), file: file, line: line)
     }
 
     // MARK: Told and blocked
@@ -270,16 +270,16 @@ final class TotalLimitTests: XCTestCase {
     func testALiftNeedsTheLimitAndThePeriodAskedAbout() throws {
         _ = try iPad()
         XCTAssertTrue(session.setTotalLimit(1_000))
-        XCTAssertFalse(session.liftTotalLimit(1_000, in: session.period), "nothing blocked")
+        XCTAssertFalse(session.liftTotalLimit(1_000, in: session.totalPeriod), "nothing blocked")
         used(1_000)
-        let asked = session.period
+        let asked = session.totalPeriod
         XCTAssertFalse(session.liftTotalLimit(2_000, in: asked), "another limit")
         now = date(2026, 11, 20)
         resetDay = ResetDay(15)!
         XCTAssertFalse(session.liftTotalLimit(1_000, in: asked), "another period")
         XCTAssertTrue(session.totalBlocked)
-        XCTAssertTrue(session.liftTotalLimit(1_000, in: session.period))
-        XCTAssertFalse(session.liftTotalLimit(1_000, in: session.period), "lifted already")
+        XCTAssertTrue(session.liftTotalLimit(1_000, in: session.totalPeriod))
+        XCTAssertFalse(session.liftTotalLimit(1_000, in: session.totalPeriod), "lifted already")
     }
 
     /// Just after a reset, before any read saw it, the card still offers the lift: it lifts nothing of
@@ -290,7 +290,7 @@ final class TotalLimitTests: XCTestCase {
         used(1_000)
         now = date(2026, 12, 1)
         XCTAssertTrue(session.totalBlocked, "nothing looked yet")
-        XCTAssertFalse(session.liftTotalLimit(1_000, in: session.period))
+        XCTAssertFalse(session.liftTotalLimit(1_000, in: session.totalPeriod))
         XCTAssertFalse(session.totalLifted)
         XCTAssertFalse(session.totalBlocked)
         XCTAssertNil(sent(ipad))
@@ -340,6 +340,20 @@ final class TotalLimitTests: XCTestCase {
         everyoneIsKeptOut(server.lastSetup)
         XCTAssertNotNil(server.lastSetup?.proxy?.paused)
         try lift()
+        XCTAssertNil(server.lastSetup?.proxy?.paused)
+    }
+
+    /// Just after a reset, before any read saw it, nothing blocks any more: on again resumes it.
+    func testTurningTheProxyOnRightAfterTheResetResumesIt() throws {
+        _ = try iPad()
+        XCTAssertTrue(session.setProxy(on: true))
+        session.pauseWireGuardDevice(try XCTUnwrap(session.proxy?.id))
+        XCTAssertTrue(session.setProxy(on: false))
+        XCTAssertTrue(session.setTotalLimit(1_000))
+        used(1_000)
+        now = date(2026, 12, 1)
+        XCTAssertTrue(session.setProxy(on: true))
+        XCTAssertNil(saved.proxy?.paused)
         XCTAssertNil(server.lastSetup?.proxy?.paused)
     }
 
@@ -533,6 +547,49 @@ final class TotalLimitTests: XCTestCase {
         XCTAssertEqual(told, [.reached, .reached])
     }
 
+    /// Also when nothing was used in the later period: a round that saw it is enough.
+    func testAClockSetBackRevivesNoLiftWithNothingUsedSince() throws {
+        for off in [false, true] {
+            hotspotOff = false
+            _ = try iPad()
+            XCTAssertTrue(session.setTotalLimit(1_000))
+            used(1_000)
+            try lift()
+            hotspotOff = off
+            now = date(2026, 12, 1)
+            session.watch()
+            XCTAssertFalse(session.totalLifted)
+            XCTAssertEqual(session.totalUsage.lastMonth.total, 1_000)
+            launch()
+            now = date(2026, 11, 30)
+            session.watch()
+            XCTAssertFalse(session.totalLifted, off ? "hotspot off" : "sharing")
+            XCTAssertEqual(total, 0, "still the later period's")
+        }
+    }
+
+    /// With the clock set back, the count is the later period's, and so is the day it resets, which
+    /// a lift lasts until.
+    func testWithTheClockSetBackTheDayIsTheCountsOwn() throws {
+        _ = try iPad()
+        XCTAssertTrue(session.setTotalLimit(1_000))
+        now = date(2026, 12, 2)
+        used(1_000)
+        now = date(2026, 11, 30)
+        session.watch()
+        XCTAssertTrue(session.totalBlocked)
+        XCTAssertEqual(session.totalBlockedUntil, LimitAlert.day(date(2027, 1, 1, 0), calendar: calendar))
+        XCTAssertEqual(session.totalPeriod, DateInterval(start: date(2026, 12, 1, 0), end: date(2027, 1, 1, 0)))
+        XCTAssertFalse(session.liftTotalLimit(1_000, in: session.period), "not the period it's in")
+        try lift()
+        now = date(2026, 12, 20)
+        session.watch()
+        XCTAssertFalse(session.totalBlocked)
+        now = date(2027, 1, 1)
+        session.watch()
+        XCTAssertFalse(session.totalLifted)
+    }
+
     // MARK: Counted
 
     func testARemovedDevicesUseStaysInTheTotal() throws {
@@ -598,6 +655,33 @@ final class TotalLimitTests: XCTestCase {
         launch()
         XCTAssertEqual(total, 170, "once")
         everyoneIsKeptOut(server.setups.first)
+    }
+
+    /// A device removed while the history can't be read keeps its month in the total.
+    func testADeviceRemovedBeforeTheHistoryIsReadStaysCounted() throws {
+        fresh()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TotalLimitTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("usage-history.json")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var setup = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(setup.addPeer(name: "iPad"))
+        secrets.data = try JSONEncoder().encode(setup)
+        var old = MonthlyUsage()
+        old.record([ipad.id: TrafficTotals(bytesUp: 0, bytesDown: 1_000)], at: now, calendar: calendar)
+        old.save(to: usageDefaults)
+        history = UsageHistoryStore(url: url)
+        launch()
+        history.add(TrafficTotals(bytesUp: 0, bytesDown: 100), to: ipad.id, name: "iPad", at: now, in: calendar.timeZone)
+        XCTAssertTrue(session.removeWireGuardDevice(ipad.id))
+        XCTAssertEqual(session.usage(of: ipad.id), MonthlyUsage.Usage(), "gone as a device")
+        XCTAssertEqual(total, 1_000)
+        session.saveUsage()
+        launch()
+        XCTAssertEqual(total, 1_000, "saved")
+        try FileManager.default.removeItem(at: url)
+        session.watch()
+        XCTAssertEqual(total, 1_000)
     }
 
     /// The same with the setup readable at launch.

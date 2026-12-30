@@ -36,7 +36,7 @@ struct ProxyView: View {
         let overLimit: Bool
     }
 
-    private var detail: String? { status.detail(resets: model.nextResetDay, period: model.usagePeriod, totalBlocked: model.totalBlocked) }
+    private var detail: String? { status.detail(resets: model.totalBlockedUntil ?? model.nextResetDay, period: model.usagePeriod, totalBlocked: model.totalBlocked) }
 
     private func rows(servers: Int) -> Rows {
         Rows(look: status.look, detail: detail != nil, problem: problem,

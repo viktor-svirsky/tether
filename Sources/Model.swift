@@ -116,11 +116,14 @@ final class Model: ObservableObject {
     func setTotalLimit(_ limit: UInt64?) -> Bool { session.setTotalLimit(limit) }
     func liftTotalLimit(_ limit: UInt64, in period: DateInterval) { session.liftTotalLimit(limit, in: period) }
     /// The count the total limit goes by, for the lift's confirmation.
-    var totalPeriod: DateInterval { session.period }
+    var totalPeriod: DateInterval { session.totalPeriod }
+    /// When it starts over and how the screens call it, like `nextResetDay` and `usagePeriod`.
+    var totalResetDay: String { LimitAlert.day(session.totalPeriod.end, calendar: .current) }
+    var totalUsagePeriod: Format.Period { Format.period(session.totalPeriod, calendar: .current) }
     /// Near the total limit or lifted past it, for Home and Settings, see `HomeNote.total`.
     var totalNote: HomeNote? {
         HomeNote.total(limit: totalLimit, used: totalUsage.thisMonth.total, lifted: session.totalLifted, blocked: totalBlocked,
-                       period: usagePeriod, resets: nextResetDay)
+                       period: totalUsagePeriod, resets: totalResetDay)
     }
     /// At or below the low battery level and not charging, see `HotspotSession.belowBatteryStop`.
     var belowBatteryStop: BelowBatteryStop? { session.belowBatteryStop }

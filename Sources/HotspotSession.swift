@@ -1135,7 +1135,7 @@ final class HotspotSession {
     }
 
     /// While the total limit blocks, the day the count starts over, like "December 1".
-    var totalBlockedUntil: String? { totalBlocked ? LimitAlert.day(nextReset, calendar: calendar) : nil }
+    var totalBlockedUntil: String? { totalBlocked ? LimitAlert.day(totalPeriod.end, calendar: calendar) : nil }
 
     /// After `stop`, which may do nothing, see `Model.stopNow`: where Tether stands, for Stop Tether's
     /// answer.
@@ -1535,6 +1535,7 @@ final class HotspotSession {
     /// when it couldn't be saved: then nothing changes, and `proxyProblem` says so.
     @discardableResult
     func setProxy(on: Bool) -> Bool {
+        if on { checkLimits() } // the count can have reset since the last look
         let current = devices.setup.proxy
         // Under the total's block, on again keeps a pause by you: a lift mustn't find it resumed.
         let resume = !totalBlocked
@@ -1589,6 +1590,13 @@ final class HotspotSession {
     var period: DateInterval {
         followResetDay()
         return monthlyUsage.period(at: now(), calendar: calendar)
+    }
+
+    /// The period the total's count is in, like `period`, but the later one after the clock was set
+    /// back: its end is when the total limit lets go, and a lift ends.
+    var totalPeriod: DateInterval {
+        followResetDay()
+        return monthlyUsage.totalPeriod(at: now(), calendar: calendar)
     }
 
     /// The period before `period`, for the device screen's row, see `Format.lastPeriod`.
@@ -2419,7 +2427,7 @@ final class HotspotSession {
 
     /// `id` is nil for the total of all traffic, which has no name.
     private func alert(_ id: WireGuardSetup.Peer.ID?, _ name: String, _ kind: LimitAlert.Kind, used: UInt64, limit: UInt64, now: Date) {
-        let alert = LimitAlert(device: id, name: name, kind: kind, used: used, limit: limit, period: period,
+        let alert = LimitAlert(device: id, name: name, kind: kind, used: used, limit: limit, period: id == nil ? totalPeriod : period,
                                proxy: id != nil && id == devices.setup.proxy?.id)
         let all = limitAlerts + [alert]
         // The last 20, and the total's however many devices cross after it.
@@ -2434,6 +2442,12 @@ final class HotspotSession {
     /// change.
     private func followTotalLimit() {
         let now = self.now()
+        let before = monthlyUsage
+        monthlyUsage.followTotalPeriod(at: now, calendar: calendar)
+        if monthlyUsage != before {
+            usageUnsaved = true
+            saveMonthlyUsage()
+        }
         var blocked = false
         if let limit = devices.setup.totalLimit {
             let used = monthlyUsage.total(at: now, calendar: calendar).thisMonth.total
@@ -2489,7 +2503,7 @@ final class HotspotSession {
     @discardableResult
     func liftTotalLimit(_ limit: UInt64, in period: DateInterval) -> Bool {
         checkLimits() // the count can have reset since the last look
-        guard totalBlocked, devices.setup.totalLimit == limit, self.period == period else { return false }
+        guard totalBlocked, devices.setup.totalLimit == limit, totalPeriod == period else { return false }
         monthlyUsage.markTotal(\.lifted, for: limit, at: now(), calendar: calendar)
         usageUnsaved = true
         saveMonthlyUsage()

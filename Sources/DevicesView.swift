@@ -91,7 +91,7 @@ struct DeviceView: View {
                             .foregroundStyle(Theme.ink)
                             .deviceScreenChange(status.title(now: model.clockNow), reduceMotion: reduceMotion)
                             .accessibilityIdentifier("device.status")
-                        if let detail = status.detail(resets: model.nextResetDay, period: model.usagePeriod, totalBlocked: model.totalBlocked) {
+                        if let detail = status.detail(resets: model.totalBlockedUntil ?? model.nextResetDay, period: model.usagePeriod, totalBlocked: model.totalBlocked) {
                             Text(detail)
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.secondary)

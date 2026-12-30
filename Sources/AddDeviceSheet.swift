@@ -363,7 +363,7 @@ struct AddDeviceSheet: View {
                     .accessibilityIdentifier("add.result")
             }
             .font(Self.titleFont)
-            (total ? Text(AddDeviceProgress.totalEnd(replacing: replacing != nil, until: model.nextResetDay))
+            (total ? Text(AddDeviceProgress.totalEnd(replacing: replacing != nil, until: model.totalResetDay))
                    : Text(!paused ? "It uses this iPhone's data now."
                           : replacing == nil ? "It has its config. It connects once it's resumed: tap it under Devices, then Resume."
                           : "It has its new config. It connects once it's resumed: tap it under Devices, then Resume."))
@@ -479,7 +479,7 @@ struct AddDeviceSheet: View {
 
     /// Above the steps at the total limit (#512): set it up, but don't expect it to work yet.
     private var totalWarning: some View {
-        WarningLabel(Copy.totalReached(until: model.nextResetDay))
+        WarningLabel(Copy.totalReached(until: model.totalResetDay))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .background(Theme.box)
