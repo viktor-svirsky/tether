@@ -19,7 +19,7 @@ updates:
   # target workflow fails until it names the newest (scripts/dependabot-target.sh).
   - package-ecosystem: gomod
     directory: /WireGuard
-    target-branch: release-1.18
+    target-branch: release-1.19
     schedule:
       interval: weekly
     groups:
