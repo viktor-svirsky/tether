@@ -190,6 +190,7 @@ func (s *Server) forwardTCP(r forwardRequest) {
 		refuse()
 		return
 	}
+	route := s.egress.now()
 	out, err := s.dialCounted(dialing, dst, lookups)
 	untrackDial()
 	end.done()
@@ -247,6 +248,17 @@ func (s *Server) forwardTCP(r forwardRequest) {
 		return
 	}
 	defer untrackIn()
+	// The route can have changed since the dial, before this connection was tracked and could be
+	// closed with the rest.
+	var up io.Writer = out
+	if s.egress != nil && !lookups {
+		if !s.egress.holds(route) {
+			resetIn()
+			resetOut()
+			return
+		}
+		up = routeWriter{out, s.egress, route}
+	}
 	// fail ends both sides once one has failed. The side it's told failed is reset at once. The other gets
 	// what's already on its way to it first, see drain, then is reset too. The other direction
 	// usually ends because of the first reset, so its end says nothing about what was delivered.
@@ -289,7 +301,7 @@ func (s *Server) forwardTCP(r forwardRequest) {
 		defer wg.Done()
 		// gVisor gives a reset's error to the first call that asks, and a read after that sees a
 		// clean end, so the endpoint's state says whether the device reset.
-		if err, writing := s.copy(out, in, counts, true, nil); err != io.EOF {
+		if err, writing := s.copy(up, in, counts, true, nil); err != io.EOF {
 			if writing {
 				// The far end failed. What it sent first can still be unread in out's receive
 				// queue, and a reset of out now would throw it away, so the other direction reads
@@ -347,7 +359,11 @@ func (s *Server) dialTCP(ctx context.Context, dst netip.AddrPort, nat64Wait func
 	if s.barred(dst.Addr()) {
 		return nil, errOnWiFi // a DNS server there: a device's own connection was refused already
 	}
-	out, err := holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dial(ctx, "tcp", dst.String()) })
+	route, err := s.egress.admit()
+	if err != nil {
+		return nil, err
+	}
+	out, err := holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dialRoute(ctx, route, "tcp", dst.String()) })
 	if noRoute(err) {
 		nat64Wait(true)
 		via, ok := s.viaNAT64(s.ctx, dst)
@@ -356,7 +372,7 @@ func (s *Server) dialTCP(ctx context.Context, dst netip.AddrPort, nat64Wait func
 			return nil, ctx.Err() // ended while the prefix was looked up: no SYN goes out
 		}
 		if ok {
-			out, err = holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dial(ctx, "tcp", via.String()) })
+			out, err = holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dialRoute(ctx, route, "tcp", via.String()) })
 		}
 	}
 	return out, err

@@ -63,7 +63,7 @@ func (b *hostBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 			if err := reuseAddr.Control(network, address, c); err != nil {
 				return err
 			}
-			return boundTo(c, b.wifi.index)
+			return boundTo(network, c, b.wifi.index)
 		}
 	}
 	var fns []conn.ReceiveFunc

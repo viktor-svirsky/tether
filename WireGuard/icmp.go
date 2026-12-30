@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
+	"golang.org/x/sys/unix"
 	"gvisor.dev/gvisor/pkg/tcpip/checksum"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
@@ -61,9 +62,46 @@ type pinger struct {
 }
 
 // pingSocket is one ping socket. The pointer to it says which one a read or write was on.
-type pingSocket struct{ net.PacketConn }
+type pingSocket struct {
+	net.PacketConn
+	route  *egressRoute // the way out it was made for, see egress.go
+	forget func()
+}
 
-func listenPing() (net.PacketConn, error) { return icmp.ListenPacket("udp4", "0.0.0.0") }
+// listenPing opens a ping socket, bound to the interface index unless it's 0.
+func listenPing(index int) (net.PacketConn, error) {
+	if index == 0 {
+		return icmp.ListenPacket("udp4", "0.0.0.0")
+	}
+	// icmp.ListenPacket's socket, with the interface set before anything can go out: it has no way
+	// in for that.
+	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM, unix.IPPROTO_ICMP)
+	if err != nil {
+		return nil, os.NewSyscallError("socket", err)
+	}
+	unix.CloseOnExec(fd)
+	f := os.NewFile(uintptr(fd), "ping")
+	defer f.Close() // FilePacketConn takes a copy
+	for _, o := range [][2]int{{unix.IP_STRIPHDR, 1}, {unix.IP_BOUND_IF, index}} {
+		if err := unix.SetsockoptInt(fd, unix.IPPROTO_IP, o[0], o[1]); err != nil {
+			return nil, os.NewSyscallError("setsockopt", err)
+		}
+	}
+	if err := unix.Bind(fd, &unix.SockaddrInet4{}); err != nil {
+		return nil, os.NewSyscallError("bind", err)
+	}
+	return net.FilePacketConn(f)
+}
+
+// openPing opens a ping socket on the route in force.
+func (s *Server) openPing() (net.PacketConn, *egressRoute, error) {
+	route, err := s.egress.admit()
+	if err != nil {
+		return nil, nil, err
+	}
+	conn, err := s.listenPing(route.bound())
+	return conn, route, err
+}
 
 type waitingPing struct {
 	device netip.Addr // where the request came from: a device's tunnel address or a router's client
@@ -85,6 +123,7 @@ const maxEcho = 8192
 type echoRequest struct {
 	src, dst netip.Addr
 	m        header.ICMPv4
+	route    *egressRoute // the way out when it came, see egress.go
 }
 
 // handlePing takes a device's echo request from gVisor, and a device's reply to the server's own
@@ -124,7 +163,7 @@ func (s *Server) handlePing(id stack.TransportEndpointID, pkt *stack.PacketBuffe
 		return true
 	}
 	select {
-	case s.pings.queue <- echoRequest{src, dst, slices.Clone(m)}:
+	case s.pings.queue <- echoRequest{src, dst, slices.Clone(m), s.egress.now()}:
 	default:
 	}
 	return true
@@ -151,33 +190,44 @@ func (s *Server) startPinging() {
 	if closed {
 		return
 	}
-	conn, err := s.listenPing()
+	conn, route, err := s.openPing()
 	if err != nil {
-		s.notice("ping: %v", err)
-		return
-	}
-	if !s.usePingSocket(conn) {
+		if !errors.Is(err, errNoEgress) {
+			s.notice("ping: %v", err)
+		}
+		if s.egress == nil {
+			return
+		}
+		// Another route may do: receivePings opens the socket then.
+	} else if !s.usePingSocket(conn, route) {
 		return
 	}
 	s.pings.queue = make(chan echoRequest, 256)
+	s.pings.mu.Lock() // a change of route clears them, see forget
 	s.pings.waiting = map[uint16]waitingPing{}
 	s.pings.of = map[netip.Addr]int{}
+	s.pings.mu.Unlock()
 	s.pings.running.Add(2)
 	go func() { defer s.pings.running.Done(); s.sendPings() }()
 	go func() { defer s.pings.running.Done(); s.receivePings() }()
 }
 
-// usePingSocket has pings go out on conn. Once the server is closing it closes conn instead, and gives
-// false.
-func (s *Server) usePingSocket(conn net.PacketConn) bool {
+// usePingSocket has pings go out on conn, made for route. Once the server is closing it closes conn
+// instead, and gives false. One whose route ended meanwhile is used closed, so another is opened.
+func (s *Server) usePingSocket(conn net.PacketConn, route *egressRoute) bool {
 	s.pings.mu.Lock()
 	closing := s.pings.closing
+	var old *pingSocket
 	if !closing {
-		s.pings.conn.Store(&pingSocket{conn})
+		forget, _ := s.egress.keep(route, &closer{func() { conn.Close() }})
+		old = s.pings.conn.Swap(&pingSocket{conn, route, forget})
 	}
 	s.pings.mu.Unlock()
 	if closing {
 		conn.Close()
+	}
+	if old != nil {
+		old.forget()
 	}
 	return !closing
 }
@@ -213,7 +263,7 @@ func (s *Server) sendPings() {
 
 func (s *Server) sendPing(p echoRequest) {
 	src, dst, m := p.src, p.dst, p.m
-	if !s.leaves(dst) {
+	if !s.leaves(dst) || !s.egress.holds(p.route) {
 		return
 	}
 	owner := s.owner(src)
@@ -256,6 +306,9 @@ func (s *Server) writePingLocked(b []byte, to netip.Addr) error {
 		return errWiFiExpired
 	}
 	conn := s.pings.conn.Load()
+	if conn == nil || !s.egress.holds(conn.route) {
+		return errNoEgress
+	}
 	err := conn.SetWriteDeadline(time.Now().Add(pingWriteWait))
 	if err == nil {
 		_, err = conn.WriteTo(b, &net.UDPAddr{IP: to.AsSlice()})
@@ -273,6 +326,12 @@ func (s *Server) receivePings() {
 	buf := make([]byte, 65535)
 	for {
 		conn := s.pings.conn.Load()
+		if conn == nil { // none could be opened on the route then
+			if !s.reopenPings() {
+				return
+			}
+			continue
+		}
 		n, from, err := conn.ReadFrom(buf)
 		if err != nil {
 			// A failed read may leave the socket open: close it, or each recovery keeps a descriptor.
@@ -333,17 +392,34 @@ func (s *Server) reopenPings() bool {
 		case <-wait:
 		}
 		s.pings.reopened = s.now()
-		conn, err := s.listenPing()
+		changed := s.egress.change() // taken first, so no change is missed
+		conn, route, err := s.openPing()
+		if errors.Is(err, errNoEgress) {
+			select {
+			case <-s.ctx.Done():
+				return false
+			case <-changed:
+			}
+			continue
+		}
 		if err != nil {
 			s.notice("ping: can't listen again: %v", err)
 			continue
 		}
-		if !s.usePingSocket(conn) {
+		if !s.usePingSocket(conn, route) {
 			return false
 		}
 		s.notice("ping: listening again after its socket was closed")
 		return true
 	}
+}
+
+// forget drops the requests waiting for replies: their route ended, and the replies with it.
+func (p *pinger) forget() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	clear(p.waiting)
+	clear(p.of)
 }
 
 // add makes a request wait for its reply, under an identifier no other waiting one has. False

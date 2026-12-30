@@ -131,7 +131,9 @@ type Server struct {
 	// pings are the devices' echo requests waiting for their replies, see icmp.go. listenPing opens
 	// their socket, and tests swap it for one that needs no network.
 	pings      pinger
-	listenPing func() (net.PacketConn, error)
+	listenPing func(index int) (net.PacketConn, error)
+	// resolveScoped looks a name up on one interface, see scoped.go. Tests swap it.
+	resolveScoped func(ctx context.Context, index int, host string) ([]netip.Addr, error)
 	// probes are the server's own pings to the devices, see probe.go.
 	probes probes
 	// carrier is the server's own pings to the internet, see carrier.go. ownPing sends one of them,
@@ -260,6 +262,9 @@ type Server struct {
 	proxy *proxy
 	// wifi is the permission for a Wi-Fi network, nil on the hotspot, see wifi.go. Set by start.
 	wifi *wifiPolicy
+	// egress is where the server's own connections go, see egress.go. Set by start, and nil on the
+	// hotspot and on a Wi-Fi network started with no decision.
+	egress *egress
 }
 
 // arrival is a TCP connection a device asked for, from its SYN until its dial ends.
@@ -328,21 +333,12 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 		// Checked again on the address a name turned out to have, a DoH server's say. Nothing has
 		// checked that one: not Block, which is what knows the Wi-Fi's IPv6 network, nor that it
 		// isn't the iPhone itself, see `leaves`. The other dials were checked before, and a DNS server the user chose may be on a local network.
-		dialer.ControlContext = func(ctx context.Context, _, address string, _ syscall.RawConn) error {
-			to, err := netip.ParseAddrPort(address)
-			if err != nil {
-				return errOnWiFi
-			}
-			a := to.Addr().Unmap().WithZone("") // a zoned address is in no network and no list
-			if s.barred(a) || ctx.Value(dohDialKey{}) != nil && !s.leaves(a) {
-				return errOnWiFi
-			}
-			return nil
-		}
+		dialer.ControlContext = s.control
 	}
 	s.proxy = newProxy()
 	s.ownPing, s.carrierWait = s.sendOwnPing, carrierWait
 	s.listenPing = listenPing
+	s.resolveScoped = scopedLookup
 	s.page.Store(&[]netip.AddrPort{})
 	s.local.Store(&map[netip.Addr]struct{}{})
 	s.onLink.Store(&[]netip.Prefix{})
@@ -352,13 +348,25 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 		return nil, fmt.Errorf("can't read the iPhone's own addresses: %v", err)
 	}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
+	if wifi != nil && wifi.egress.mode != "" {
+		// Before the devices can ask for anything, so nothing goes out another way first.
+		s.egress = newEgress(s.ctx, wifi.awake, wifi.egress)
+		s.nat64.egress, s.nat64.on = s.egress, s.lookupNAT64On
+	}
 	s.lookups, s.maxLookups = map[netip.Addr]int{}, maxLookups
 	// A lookup's DoH dial is held like its other sockets, so a pause waits for it too, see holdDial.
 	// Through s.dial, which is dialer.DialContext but for tests.
 	dohDial := func(ctx context.Context, network, address string) (net.Conn, error) {
 		ctx = context.WithValue(ctx, dohDialKey{}, true)
-		conn, err := holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dial(ctx, network, address) })
+		route, err := s.egress.admit()
 		if err != nil {
+			return nil, err
+		}
+		conn, err := holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dialDoH(ctx, route, network, address) })
+		if err != nil {
+			return nil, err
+		}
+		if conn, err = s.onRoute(conn, route); err != nil {
 			return nil, err
 		}
 		return s.whileLive(conn), nil
@@ -417,6 +425,11 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 		s.cancel()
 		return nil, err
 	}
+	if s.egress != nil {
+		s.egress.mu.Lock()
+		s.armEgressLocked()
+		s.egress.mu.Unlock()
+	}
 	s.stopped.Add(1)
 	go s.refresh()
 	return s, nil
@@ -426,6 +439,20 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 // on the iPhone's side: the open ones are closed here, the ones being made are refused and waited
 // for, and their dials end at once. Calling it again does nothing.
 func (s *Server) Close() { s.closeOnce.Do(s.close) }
+
+// control checks where a TCP connection on a Wi-Fi network goes, on the address a name turned out
+// to have, and then sends it by its route.
+func (s *Server) control(ctx context.Context, network, address string, c syscall.RawConn) error {
+	to, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return errOnWiFi
+	}
+	a := to.Addr().Unmap().WithZone("") // a zoned address is in no network and no list
+	if s.barred(a) || ctx.Value(dohDialKey{}) != nil && !s.leaves(a) {
+		return errOnWiFi
+	}
+	return s.pinDial(ctx, network, c)
+}
 
 // afterFunc is the real clock's after.
 func afterFunc(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop }
@@ -450,6 +477,7 @@ func (s *Server) close() {
 	s.closed = true
 	s.mu.Unlock()
 	s.cancel()
+	s.egress.stopTimer()
 	s.closePingSocket() // first, or a carrier ping could wait out a stuck write
 	// The server's own pings, see probe.go, end with the context.
 	s.probes.done.Wait()
@@ -471,7 +499,7 @@ func (s *Server) close() {
 			s.conesRunning.Wait() // closing the socket ends them at once
 			s.looking.Wait()      // the cancelled context ends their requests
 			s.dohNow().CloseIdleConnections()
-			s.dohSpare.CloseIdleConnections()
+			s.spareNow().CloseIdleConnections()
 			return
 		case <-time.After(50 * time.Millisecond):
 		}
@@ -537,6 +565,7 @@ func (s *Server) refresh() {
 		select {
 		case <-local.C:
 			s.endExpired()
+			s.expireEgress()
 			s.refreshLocal()
 			continue // not a reason to read the handshakes
 		case <-t.C:
