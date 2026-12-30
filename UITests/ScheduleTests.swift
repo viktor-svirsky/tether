@@ -74,8 +74,9 @@ final class ScheduleUITests: TetherUITestCase {
         let hour = app.pickerWheels.element(boundBy: 0)
         XCTAssertTrue(hour.waitForExistence(timeout: 5))
         hour.adjust(toPickerWheelValue: "5")
-        // Outside the wheels closes them.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        // Outside the wheels closes them. The window's size, since the app's keeps the outer display's
+        // orientation on an open iPhone Duo.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
         waitUntilGone(hour)
         save()
         let status = staticText("device.status")

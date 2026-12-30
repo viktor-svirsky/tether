@@ -48,8 +48,8 @@ final class SettingsDiagnosticsTests: TetherUITestCase {
         XCTAssertTrue(all.waitForExistence(timeout: 5))
         XCTAssertTrue(all.label.contains("Copy all"), all.label)
         XCTAssertLessThan(all.frame.maxY, element("diagnostics.listening").frame.minY, "above the counters")
-        XCTAssertTrue(label(of: "diagnostics.portFooter").hasSuffix("Tap a row to copy its value, or Copy all for a bug report."))
-        all.tap()
+        XCTAssertTrue(reveal(element("diagnostics.portFooter")).label.hasSuffix("Tap a row to copy its value, or Copy all for a bug report."))
+        reveal(all).tap()
         XCTAssertEqual(label(of: "diagnostics.copied"), "Copied")
     }
 
@@ -66,6 +66,6 @@ final class SettingsDiagnosticsTests: TetherUITestCase {
     /// Not sharing, the screen says there's nothing to count, not that a device sends nothing.
     func testNotSharingSaysThereIsNothingToCount() {
         openDiagnostics(.waiting)
-        XCTAssertEqual(label(of: "diagnostics.portFooter"), "Tether isn't sharing, so there's nothing to count. Start sharing, then come back.")
+        XCTAssertEqual(reveal(element("diagnostics.portFooter")).label, "Tether isn't sharing, so there's nothing to count. Start sharing, then come back.")
     }
 }
