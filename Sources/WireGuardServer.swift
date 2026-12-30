@@ -1,7 +1,7 @@
 import Foundation
 import TetherWG
 
-/// Runs the WireGuard server from WireGuard/ (Go, linked as TetherWG.xcframework). Only the main actor calls it. The Go side is thread-safe and quick, so nothing here waits.
+/// Runs the WireGuard server from WireGuard/ (Go, linked as TetherWG.xcframework). Only the main actor calls it. The Go side is thread-safe and quick, so nothing here waits: `setEgress`, which can take a second, runs off the main thread.
 @MainActor
 final class WireGuardServer {
     private(set) var running = false
@@ -15,6 +15,7 @@ final class WireGuardServer {
     /// The last time stats couldn't be read, so it's logged once.
     private var statsProblem: String?
     private let log: (String) -> Void
+    private let egressQueue = DispatchQueue(label: "tether.egress")
 
     /// `carriedDevices` is for the tests, which can't make traffic through the real server.
     init(log: @escaping (String) -> Void = { _ in }, carriedDevices: CarriedDevices = CarriedDevices()) {
@@ -100,6 +101,22 @@ final class WireGuardServer {
     func renewWiFi(until deadline: ContinuousClock.Instant) throws {
         guard running else { throw Failure(message: "not running") }
         if let message = take(TetherWGRenewWiFi(WiFiMessage.untilMilliseconds(deadline))) { throw Failure(message: message) }
+    }
+
+    /// Has the running server go by `decision`, see egress.go. A change of route returns only once
+    /// what went the old way has ended, up to about a second, so it runs off the main thread, one after
+    /// another in the order asked. `done` gets why Go refused one, nil when it didn't.
+    func setEgress(_ decision: EgressDecision, done: @escaping @MainActor (String?) -> Void) {
+        egressQueue.async {
+            let refusal: String?
+            do {
+                let json = String(decoding: try JSONEncoder().encode(EgressMessage(decision)), as: UTF8.self)
+                refusal = take(json.withCString { TetherWGSetEgress(UnsafeMutablePointer(mutating: $0)) })
+            } catch {
+                refusal = "\(error)"
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(refusal) } }
+        }
     }
 
     /// Opens the config page to the devices on exactly `hosts`, where its listener is ready now (#27).
@@ -206,11 +223,15 @@ final class WireGuardServer {
         let interface: UInt32
         let prefix: String
         let untilMs: Int64
+        /// Added later, so the version stays. Without it the server takes the iPhone's own route and
+        /// no later decision.
+        var egress: EgressMessage?
 
         init(_ permission: WiFiPermission) {
             interface = permission.network.index
             prefix = permission.network.cidr
             untilMs = Self.untilMilliseconds(permission.deadline)
+            egress = permission.egress.map(EgressMessage.init)
         }
 
         /// `deadline` on the clock Go reads, see continuous in wifi.go. That clock is read first, so
@@ -219,6 +240,28 @@ final class WireGuardServer {
             let now = Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000)
             let left = ContinuousClock.now.duration(to: deadline).components
             return now + left.seconds * 1000 + left.attoseconds / 1_000_000_000_000_000
+        }
+    }
+
+    /// A decision on where the server's own connections go, see configEgress in boundary.go.
+    struct EgressMessage: Encodable {
+        var v = WireGuardServer.messageVersion
+        let run: UInt64
+        let generation: UInt64
+        let mode: String
+        var interface: UInt32?
+        var untilMs: Int64?
+
+        init(_ decision: EgressDecision) {
+            run = decision.run
+            generation = decision.generation
+            switch decision.route {
+            case .off: mode = "off"
+            case .follow: mode = "follow"
+            case .pin(let index): (mode, interface) = ("pin", index)
+            case .blocked: mode = "blocked"
+            }
+            untilMs = decision.deadline.map(WiFiMessage.untilMilliseconds)
         }
     }
 

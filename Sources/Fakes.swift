@@ -82,6 +82,26 @@ final class FakeServer: WireGuardServing {
         renewals += 1
     }
 
+    /// Every decision on the server's way out it was given after a start, see `setEgress`.
+    private(set) var egress: [EgressDecision] = []
+    /// What each of them is refused with while set.
+    var egressError: String?
+    /// While on, none is answered until `answerEgress`, as the real one answers later.
+    var holdEgress = false
+    private var unanswered: [@MainActor () -> Void] = []
+
+    func setEgress(_ decision: EgressDecision, done: @escaping @MainActor (String?) -> Void) {
+        egress.append(decision)
+        let error = egressError
+        if holdEgress { unanswered.append { done(error) } } else { done(error) }
+    }
+
+    func answerEgress() {
+        let answers = unanswered
+        (unanswered, holdEgress) = ([], false)
+        answers.forEach { $0() }
+    }
+
     func start(hosts: [String], setup: WireGuardSetup, dns: DNSChoice.Upstream, blockLocal: Bool, port: UInt16, wifi: WiFiPermission?) throws {
         stop()
         starts.append(hosts.joined(separator: ","))

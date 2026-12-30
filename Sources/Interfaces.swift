@@ -177,6 +177,40 @@ enum Interfaces {
         return Reading(onlyFamily: onlyFamily(in: addresses, routes: routes))
     }
 
+    /// Whether a VPN may be on, for pinning the server to cellular (#507), which goes around one.
+    enum PinReading: Equatable { case detected, clear, unknown }
+
+    static func pinReading() -> PinReading {
+        pinReading(addresses: addresses(), route: route(toward:))
+    }
+
+    /// Stricter than `reading`, since a pin goes around a VPN: any of `internetProbes` through a
+    /// tunnel is one, also alone, and clear needs every route there is to leave on Wi-Fi or cellular.
+    /// No IPv6 route counts neither way: a Wi-Fi without IPv6 has none with and without a VPN. No IPv4
+    /// route with an IPv4 address isn't clear: a VPN that has only IPv4 can be coming up. Which tunnels
+    /// exist says nothing, an iPhone with no VPN has several.
+    static func pinReading(addresses: [String], route: (String) -> Route) -> PinReading {
+        let lines = parse(addresses)
+        var routed = false, unsure = false
+        for probe in internetProbes {
+            switch route(probe) {
+            case .none:
+                if !probe.contains(":"), hasOwn(ipv6: false, in: addresses) { unsure = true }
+            case .unknown:
+                unsure = true
+            case .local(let address):
+                let names = Set(lines.filter { $0.address == address }.map(\.name))
+                if !names.isEmpty, names.allSatisfy({ $0.hasPrefix("utun") || $0.hasPrefix("ipsec") }) { return .detected }
+                if names.count == 1, let name = names.first, name.hasPrefix("en") || name.hasPrefix("pdp_ip") {
+                    routed = true
+                } else {
+                    unsure = true
+                }
+            }
+        }
+        return routed && !unsure ? .clear : .unknown
+    }
+
     /// The one tunnel every route leaves on, nil when one leaves elsewhere or on an address more than
     /// one interface has, or isn't known.
     static func onlyTunnel(in interfaces: [String], routes: [Route]) -> String? {

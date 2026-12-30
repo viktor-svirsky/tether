@@ -93,4 +93,93 @@ enum WiFiEnd: Equatable, Sendable {
 struct WiFiPermission: Equatable, Sendable {
     let network: WiFiNetwork
     let deadline: ContinuousClock.Instant
+    /// Where the server's own connections go from the start. Without it, no later decision is taken.
+    var egress: EgressDecision?
+}
+
+/// Where the server's own connections go on a Wi-Fi network, see egress.go. The devices stay on the
+/// Wi-Fi whichever it is.
+enum EgressRoute: Equatable, Sendable {
+    /// The iPhone's own route, with no deadline: the switch is off.
+    case off
+    /// The iPhone's own route.
+    case follow
+    /// One interface's, by its index, also around a VPN.
+    case pin(UInt32)
+    case blocked
+}
+
+/// One decision on where they go, see configEgress in boundary.go.
+struct EgressDecision: Equatable, Sendable {
+    /// The server's run it's for, so one meant for an earlier run is refused.
+    let run: UInt64
+    /// Grows with each decision, so an older one is refused.
+    let generation: UInt64
+    let route: EgressRoute
+    /// When it runs out unless renewed, nil for `.off`.
+    let deadline: ContinuousClock.Instant?
+}
+
+/// Where the server's own connections go by the cellular data switch (#507), and why, for the screens.
+enum CellularUse: Equatable, Sendable {
+    /// The switch is off, or Tether isn't sharing on a Wi-Fi network: the iPhone's own route.
+    case off
+    /// Only share through a VPN is on, which wins: the iPhone's own route.
+    case onlyThroughVPN
+    /// A VPN was seen: the iPhone's own route, through it.
+    case vpn
+    /// Whether a VPN is on can't be told: the iPhone's own route, which can be the Wi-Fi.
+    case unknownVPN
+    /// Cellular data, by its interface's index.
+    case cellular(UInt32)
+    /// No VPN and no cellular data: the devices have no internet through Tether.
+    case noCellular
+
+    /// The precedence of #507. `vpn` reads the routes, only when they decide.
+    init(onWiFi: Bool, useCellular: Bool, onlyThroughVPN: Bool, vpn: () -> Interfaces.PinReading, cellular: UInt32?) {
+        if !onWiFi || !useCellular {
+            self = .off
+        } else if onlyThroughVPN {
+            self = .onlyThroughVPN
+        } else {
+            self = switch vpn() {
+            case .detected: .vpn
+            case .unknown: .unknownVPN
+            case .clear: cellular.map(CellularUse.cellular) ?? .noCellular
+            }
+        }
+    }
+
+    var route: EgressRoute {
+        switch self {
+        case .off: .off
+        case .onlyThroughVPN, .vpn, .unknownVPN: .follow
+        case .cellular(let index): .pin(index)
+        case .noCellular: .blocked
+        }
+    }
+
+    /// What the log says once it changes to this.
+    var logText: String {
+        switch self {
+        case .off: "off, devices follow this iPhone's connection"
+        case .onlyThroughVPN: "Only share through a VPN is on, so devices follow this iPhone's connection"
+        case .vpn: "a VPN is on, so devices follow this iPhone's connection"
+        case .unknownVPN: "can't tell whether a VPN is on, so devices follow this iPhone's connection, which can be the Wi-Fi"
+        case .cellular: "devices use it"
+        case .noCellular: "none, so devices have no internet through Tether"
+        }
+    }
+
+    /// The one interface cellular data goes through, by the cellular path monitor: none without a
+    /// satisfied path, or with two, which can be either data line.
+    static func interface(satisfied: Bool, indices: [Int]) -> UInt32? {
+        let found = Set(indices)
+        guard satisfied, found.count == 1, let index = found.first, index > 0 else { return nil }
+        return UInt32(index)
+    }
+
+    static func interface(_ path: NWPath) -> UInt32? {
+        interface(satisfied: path.status == .satisfied, indices: path.availableInterfaces.filter { $0.type == .cellular }.map(\.index))
+    }
 }

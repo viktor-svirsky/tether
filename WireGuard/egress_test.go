@@ -855,6 +855,44 @@ func TestADialThatOutlastsItsRouteIsReset(t *testing.T) {
 	}
 }
 
+// While a change waits for such a dial, the app's other calls go through: it makes them on the main
+// thread.
+func TestAChangeOfRouteHoldsUpNoOtherCall(t *testing.T) {
+	r := startEgress(t, egressFollow, 0)
+	dialing, release := make(chan struct{}), make(chan struct{})
+	r.s.mu.Lock()
+	r.s.dial = func(context.Context, string, string) (net.Conn, error) {
+		close(dialing)
+		<-release
+		return nil, errors.New("too late")
+	}
+	r.s.mu.Unlock()
+	mu.Lock()
+	server = r.s
+	mu.Unlock()
+	t.Cleanup(func() { mu.Lock(); server = nil; mu.Unlock() })
+	go r.s.dialTCP(r.s.ctx, netip.MustParseAddrPort("198.51.100.7:80"), func(bool) {})
+	<-dialing
+	d := r.decision(egressBlocked, 0)
+	js := fmt.Sprintf(`{"v":1,"run":%d,"generation":%d,"mode":"blocked","untilMs":%d}`, d.run, d.generation, (continuous() + time.Hour).Milliseconds())
+	changed := make(chan error, 1)
+	go func() { changed <- setEgress(js) }()
+	for r.s.egress.holds(r.s.egress.now()) { // until the change is under way
+		time.Sleep(time.Millisecond)
+	}
+	other := make(chan struct{})
+	go func() { mu.Lock(); mu.Unlock(); close(other) }() //nolint:staticcheck // what every call does first
+	select {
+	case <-other:
+	case <-time.After(dialWaitMax / 2):
+		t.Error("the change held up the other call")
+	}
+	close(release)
+	if err := <-changed; err != nil {
+		t.Error(err)
+	}
+}
+
 // DoH's pool dials go on past their lookup's end, but not past their route.
 func TestAChangeOfRouteEndsADoHDialLeftToThePool(t *testing.T) {
 	r := startEgress(t, egressFollow, 0)

@@ -169,7 +169,9 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertTrue(session.sharing)
         XCTAssertNil(session.wifiOffer)
         XCTAssertEqual(server.starts, ["192.168.8.2"])
-        XCTAssertEqual(server.lastWiFi, WiFiPermission(network: network, deadline: instant + HotspotSession.wifiGap))
+        // The server's own way out too, the iPhone's route with the cellular switch off (#507).
+        XCTAssertEqual(server.lastWiFi, WiFiPermission(network: network, deadline: instant + HotspotSession.wifiGap,
+                                                       egress: EgressDecision(run: 1, generation: 1, route: .off, deadline: nil)))
         XCTAssertTrue(sound.playing)
         XCTAssertEqual(endpoint, "Endpoint = 192.168.8.2:51820")
         let ready = try XCTUnwrap(session.wireGuardReady)

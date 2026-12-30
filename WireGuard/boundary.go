@@ -362,11 +362,14 @@ func setEgress(js string) error {
 		return err
 	}
 	mu.Lock()
-	defer mu.Unlock()
-	if server == nil {
+	s := server
+	mu.Unlock()
+	if s == nil {
 		return errors.New("not running")
 	}
-	return server.SetEgress(d)
+	// Without mu: ending what went out the old way can take a second, and every other call takes mu.
+	// A server closed meanwhile has nothing left to end, and the next one refuses this run's number.
+	return s.SetEgress(d)
 }
 
 // parseWiFi reads a configWiFi, "" for the hotspot, which is nil.
