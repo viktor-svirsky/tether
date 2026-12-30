@@ -16304,7 +16304,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir VPN açık, bu yüzden aygıtlar bu iPhone’un internet bağlantısını izler."
+            "value" : "Bir VPN açık, bu yüzden aygıtlar bu iPhone’un internet bağlantısını kullanır."
           }
         },
         "uk" : {
@@ -68464,7 +68464,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether VPN olup olmadığını denetleyemedi, bu yüzden aygıtlar bu iPhone’un internet bağlantısını izler ve Wi-Fi’yi kullanabilir."
+            "value" : "Tether VPN olup olmadığını denetleyemedi, bu yüzden aygıtlar bu iPhone’un internet bağlantısını kullanır; bu da Wi-Fi olabilir."
           }
         },
         "uk" : {
@@ -84712,7 +84712,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Используются сотовые данные этого iPhone, даже если в сети Wi-Fi есть интернет. Оператор берет плату за этот трафик. VPN по-прежнему используется, но Tether не может заметить любой VPN, а также заметить его в тот же миг, когда он включается."
+            "value" : "Используются сотовые данные этого iPhone, даже если в сети Wi-Fi есть интернет. Оператор берет плату за этот трафик. VPN по-прежнему используется, но Tether замечает не каждый VPN и не в тот же миг, когда он включается."
           }
         },
         "tr" : {
