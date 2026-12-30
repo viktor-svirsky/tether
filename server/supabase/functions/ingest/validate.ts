@@ -16,7 +16,9 @@ export const maxStackBytes = 44 * 1024;
 export const daysBack = 15;
 export const daysAhead = 1;
 
-const versionPattern = /^\d{1,3}\.\d{1,3}(\.\d{1,3})?$/;
+/// Tether's own versions, 1.x and 2.x. Inside another app, such as LiveContainer, reports could carry
+/// that app's version, like 3.8.0, and a repackaged Tether has its own. Raise it before Tether 3.
+const versionPattern = /^[12]\.\d{1,3}(\.\d{1,3})?$/;
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 const familyPattern = /^iPhone\d{1,2}$/;
 const binaryNamePattern = /^[A-Za-z0-9_+-]{1,64}(\.dylib)?$/;
