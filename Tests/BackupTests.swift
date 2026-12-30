@@ -65,6 +65,44 @@ final class BackupTests: XCTestCase {
         }
     }
 
+    // MARK: The total limit (#512)
+
+    /// The backup says the limit, or that there's none. One from before it says neither.
+    func testTheTotalLimitAndItsBeingOffAreInTheBackup() throws {
+        var setup = try setup()
+        var backup = document(setup)
+        XCTAssertEqual(backup.totalLimit, TetherBackup.TotalLimit(bytes: nil))
+        XCTAssertNil(try Backup.open(sealed(backup), passphrase: passphrase, kdf: CountingKDF().derive).setup().totalLimit)
+        setup.totalLimit = 20_000_000_000
+        backup = document(setup)
+        let opened = try Backup.open(sealed(backup), passphrase: passphrase, kdf: CountingKDF().derive)
+        XCTAssertEqual(opened, backup)
+        XCTAssertEqual(try opened.setup().totalLimit, 20_000_000_000)
+        XCTAssertEqual(opened.format, 1)
+
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(backup)) as? [String: Any])
+        json["totalLimit"] = [String: Any]()
+        let off = try JSONDecoder().decode(TetherBackup.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(off.totalLimit, TetherBackup.TotalLimit(bytes: nil))
+        json.removeValue(forKey: "totalLimit")
+        let old = try JSONDecoder().decode(TetherBackup.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(old.totalLimit)
+        XCTAssertNil(try old.setup().totalLimit)
+    }
+
+    /// The amounts `DataLimit` takes, and no other.
+    func testATotalLimitNobodyCouldTypeIsRefused() throws {
+        var backup = document(try setup())
+        for bytes in [0, DataLimit.minBytes - 1, 100_001_000_000_000] {
+            backup.totalLimit = TetherBackup.TotalLimit(bytes: bytes)
+            assertFails(.unreadable) { _ = try backup.setup() }
+        }
+        for bytes in [DataLimit.minBytes, 100_000_000_000_000] {
+            backup.totalLimit = TetherBackup.TotalLimit(bytes: bytes)
+            XCTAssertEqual(try backup.setup().totalLimit, bytes)
+        }
+    }
+
     // MARK: Round trip
 
     /// Sealed with the real PBKDF2 and opened again: the same devices, proxy and settings come back.

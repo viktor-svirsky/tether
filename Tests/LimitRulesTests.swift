@@ -66,4 +66,25 @@ final class LimitRulesTests: XCTestCase {
         let at = Date(timeIntervalSince1970: 1_000)
         XCTAssertEqual(LimitRules.timedPausesOver([device(paused: .byYou), device(paused: .atLimit), device()], at: at), [])
     }
+
+    // MARK: The total (#512)
+
+    private func total(_ limit: UInt64?, used: UInt64, lifted: Bool = false, nearTold: Bool = false) -> LimitRules.Action? {
+        LimitRules.total(limit: limit, used: used, lifted: lifted, nearTold: nearTold)
+    }
+
+    func testTheTotalGoesByADevicesArithmetic() {
+        XCTAssertNil(total(nil, used: 50 * gb))
+        XCTAssertNil(total(10 * gb, used: 9 * gb - 1))
+        XCTAssertEqual(total(10 * gb, used: 9 * gb), .near)
+        XCTAssertNil(total(10 * gb, used: 9 * gb, nearTold: true))
+        XCTAssertEqual(total(10 * gb, used: 10 * gb - 1, nearTold: true), nil)
+        XCTAssertEqual(total(10 * gb, used: 10 * gb, nearTold: true), .pauseAtLimit)
+        XCTAssertEqual(total(10 * gb, used: 30 * gb), .pauseAtLimit, "straight past both")
+    }
+
+    func testALiftedTotalAsksForNothing() {
+        XCTAssertNil(total(10 * gb, used: 12 * gb, lifted: true))
+        XCTAssertNil(total(10 * gb, used: 9 * gb, lifted: true), "nor told it's near")
+    }
 }

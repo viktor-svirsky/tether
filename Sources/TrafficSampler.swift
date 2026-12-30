@@ -110,11 +110,11 @@ extension HotspotSession {
     func watchedTraffic(_ snap: ServerSnapshot) -> TrafficTotals? {
         guard let id = deviceSpeed.watched else { return nil }
         if let proxy, proxy.id == id {
-            let status = ProxyStatus(proxy, stats: proxyStats, hotspotOn: running, keptOut: blockedWithoutVPN)
+            let status = ProxyStatus(proxy, stats: proxyStats, hotspotOn: running, keptOut: blockedWithoutVPN, totalBlocked: totalBlocked)
             return proxy.on && status.letsThrough ? snap.proxy.traffic : nil
         }
         guard let peer = wireGuardPeers.first(where: { $0.id == id }),
-              DeviceStatus(peer, connected: wireGuardConnected, keptOut: blockedWithoutVPN) == .connected else { return nil }
+              DeviceStatus(peer, connected: wireGuardConnected, keptOut: blockedWithoutVPN, totalBlocked: totalBlocked) == .connected else { return nil }
         return snap.peers[peer.address]?.traffic
     }
 }

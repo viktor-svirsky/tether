@@ -21,6 +21,14 @@ struct TetherBackup: Codable, Equatable {
     var proxy: Proxy?
     /// Nil leaves the settings here as they are.
     var settings: Settings?
+    /// The total limit (#512). Nil in a backup from before there was one, which leaves this
+    /// iPhone's as it is.
+    var totalLimit: TotalLimit?
+
+    struct TotalLimit: Codable, Equatable {
+        /// Per month, in bytes. Nil turns it off.
+        var bytes: UInt64?
+    }
 
     struct Device: Codable, Equatable {
         var id: UUID
@@ -66,6 +74,7 @@ struct TetherBackup: Codable, Equatable {
         }
         proxy = setup.proxy.map { Proxy(id: $0.id, on: $0.on, pause: $0.pauseWithoutSchedule(at: made), limit: $0.limit, schedule: $0.schedule) }
         self.settings = settings
+        totalLimit = TotalLimit(bytes: setup.totalLimit)
     }
 
     /// The setup it restores, without a ready device, once every value makes sense: the keys are
@@ -75,7 +84,9 @@ struct TetherBackup: Codable, Equatable {
         guard format >= 1,
               serverPrivateKey.count == 32,
               (try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: serverPrivateKey)) != nil,
-              devices.count <= 253 else { throw Backup.Failure.unreadable }
+              devices.count <= 253,
+              totalLimit?.bytes.map({ $0 >= DataLimit.minBytes && Double($0) <= DataLimit.maxGB * 1e9 }) ?? true
+        else { throw Backup.Failure.unreadable }
         let serverPublicKey = WireGuardSetup.publicKey(of: serverPrivateKey)
         let addresses = Set((2...254).map { WireGuardSetup.subnet + String($0) })
         var ids = Set(proxy.map { [$0.id] } ?? [])
@@ -99,7 +110,17 @@ struct TetherBackup: Codable, Equatable {
                                        schedule: try checked(device.schedule))
         }
         return WireGuardSetup(serverPrivateKey: serverPrivateKey, peers: peers,
-                              proxy: try proxy.map { WireGuardSetup.Proxy(id: $0.id, on: $0.on, paused: $0.pause, limit: $0.limit, schedule: try checked($0.schedule)) })
+                              proxy: try proxy.map { WireGuardSetup.Proxy(id: $0.id, on: $0.on, paused: $0.pause, limit: $0.limit, schedule: try checked($0.schedule)) },
+                              totalLimit: totalLimit?.bytes)
+    }
+
+    /// The total limit a restore would change here (#512), for the restore sheet, nil for none. A new
+    /// one that `used` already reaches lets nothing through at once, and the row says so.
+    func totalLimitChange(from current: UInt64?, used: UInt64) -> Settings.Change? {
+        guard let totalLimit, totalLimit.bytes != current else { return nil }
+        var new = DataLimit.label(totalLimit.bytes)
+        if totalLimit.bytes.map({ used >= $0 }) == true { new = String(localized: "\(new). Nothing gets through", bundle: Copy.bundle) }
+        return Settings.Change(title: Copy.totalLimit, old: DataLimit.label(current), new: new, id: Copy.inEnglish { Copy.totalLimit })
     }
 
     /// A device here, or the proxy, that can't connect after a restore, and why (#388). The restore

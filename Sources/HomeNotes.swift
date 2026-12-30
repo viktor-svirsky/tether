@@ -77,7 +77,7 @@ private struct HomeNoteRow: View {
         } icon: {
             // A warning's mark in ink like every other warning's, a note's in the secondary colour (#412).
             Image(systemName: icon)
-                .foregroundStyle(note.isNote ? Theme.secondary : Theme.ink)
+                .foregroundStyle(quiet ? Theme.secondary : Theme.ink)
                 .accessibilityHidden(true) // the words say it, and iOS 26 would read the symbol
         }
         // The mark on the first line, and the words in the warnings' size (#412). The links set their own.
@@ -103,10 +103,19 @@ private struct HomeNoteRow: View {
         link(Copy.notNow, id: "\(note.id).notNow") { model.dismiss(note) }
     }
 
+    /// A note, or the total limit's line (#512): a mark in the secondary colour.
+    private var quiet: Bool {
+        switch note {
+        case .totalNear, .totalLifted: true
+        default: note.isNote
+        }
+    }
+
     private var icon: String {
         switch note {
         case .lowBattery: "battery.25percent"
         case .staleConfig, .expiry: "exclamationmark.triangle.fill"
+        case .totalNear, .totalLifted: "gauge.with.needle"
         case .lastStop: "stop.circle"
         case .stopIgnored: "hand.raised"
         case .offerNotifications: "bell"

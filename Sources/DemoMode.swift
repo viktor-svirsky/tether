@@ -96,6 +96,10 @@ enum DemoScenario: String, CaseIterable {
     /// Three devices against their limits (M2): the iPad near its 10 GB, connected, the Windows PC
     /// paused at its 5 GB, and a Pixel resumed over its 1 GB, connected.
     case limits
+    /// Like `sharing`, near a 3.3 GB total limit (#512) with the iPad's 3.12 GB.
+    case totalNear
+    /// Like `sharing`, past a 3 GB total limit, so nothing gets through.
+    case totalBlocked
     /// Like `sharing`, with every warning and a note on Home at once (M13): the battery at the stop
     /// level, a stale config, two days before this build stops opening, and the last stop.
     case manyWarnings
@@ -210,6 +214,8 @@ struct DemoState {
         // -demoDownSpeed sets another, for a test of a wide peak (#406). At most 200 Mbit/s: the 30 s
         // of history it seeds come out of the iPad's 600 MB today, which a faster one would overrun.
         let chosen = UserDefaults.standard.double(forKey: "demoDownSpeed")
+        // Nothing gets through at the total limit.
+        guard scenario != .totalBlocked else { return }
         downSpeed = chosen > 0 ? min(chosen, 200_000_000) : 3_200_000
         upSpeed = 400_000
     }
@@ -218,7 +224,7 @@ struct DemoState {
     func secrets() -> SecretStore {
         let secrets = InMemorySecrets()
         switch scenario {
-        case .sharing, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
+        case .sharing, .totalNear, .totalBlocked, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
              .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
@@ -236,6 +242,7 @@ struct DemoState {
                 if let pixel = setup.addPeer(name: "Pixel") { setup.limitPeer(pixel.id, 1_000_000_000) }
             }
             if Self.proxyOn.contains(scenario) { setup.turnProxy(on: true) }
+            setup.totalLimit = scenario == .totalNear ? 3_300_000_000 : scenario == .totalBlocked ? 3_000_000_000 : nil
             secrets.data = try? JSONEncoder().encode(setup) // no ready device yet: loading makes and saves one
         case .wireGuardNeedsReset:
             secrets.data = Data("not a WireGuard setup".utf8) // undecodable, like a setup from a newer version
@@ -283,7 +290,7 @@ struct DemoState {
     /// session shows the iPad paused instead. In `limits` the Pixel's is up too.
     var connected: Set<String> {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
-        return ([.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
+        return ([.sharing, .totalNear, .totalBlocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
                  .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
                  .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
@@ -522,6 +529,8 @@ struct DemoState {
                 used.bytesDown -= second.bytesDown
             }
             server.peerTraffic[ipad.address] = used
+            // The server's totals hold the iPad's, so the total in Settings agrees with its screen.
+            server.totals = used
             session.deviceSpeed.readAsIfOpen(ipad.id)
         }
         clock.now = clock.now.addingTimeInterval(-29)

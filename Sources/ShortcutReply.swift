@@ -22,6 +22,8 @@ enum ShortcutReply {
         var keptAlive = true
         /// Only share through a VPN is on and no VPN is, so no device gets through.
         var blockedWithoutVPN = false
+        /// The total limit is reached (#512): the day the count starts over, like "December 1".
+        var totalBlockedUntil: String?
         /// Stop Tether just ended sharing on a Wi-Fi network, see `HotspotSession.shortcutStop`.
         var wifiStopped = false
         /// What Stop Tether gives back.
@@ -36,7 +38,8 @@ enum ShortcutReply {
         if !keptAlive { return WidgetProblem.cantStay.text }
         if state.running { return status(state) }
         let minutes = Int(KeepAlivePolicy.grace / 60)
-        return String(localized: "Tether is ready. It starts sharing when a device joins Personal Hotspot in the next \(minutes) minutes.", bundle: Copy.bundle)
+        let ready = String(localized: "Tether is ready. It starts sharing when a device joins Personal Hotspot in the next \(minutes) minutes.", bundle: Copy.bundle)
+        return state.totalBlockedUntil.map { Copy.sentences(ready, Copy.totalReached(until: $0)) } ?? ready
     }
 
     /// After Start Tether below the battery level, not charging, see `HotspotSession.startRefusedAtLowBattery`.
@@ -67,6 +70,8 @@ enum ShortcutReply {
         if state.unplugged { return String(localized: "Tether stopped sharing when the iPhone was unplugged. Plug it in and run Start Tether, or open Tether, to share again.", bundle: Copy.bundle) }
         if state.lowBattery { return String(localized: "Tether stopped sharing at low battery. Open Tether to share again.", bundle: Copy.bundle) }
         if state.idleStopped { return String(localized: "Tether stopped sharing while idle. Open it, or run Start Tether, to share again.", bundle: Copy.bundle) }
+        // Hotspot or not: nothing would get through once a device joins.
+        if let resets = state.totalBlockedUntil { return Copy.totalReached(until: resets) }
         // iOS makes the hotspot's network only while a device is on it, so no device and the hotspot off look the same.
         guard state.running else { return String(localized: "Tether is waiting for a device on the hotspot.", bundle: Copy.bundle) }
         if state.blockedWithoutVPN { return String(localized: "No VPN is on, so Tether keeps every device out until one is.", bundle: Copy.bundle) }
@@ -88,10 +93,11 @@ enum ShortcutReply {
 
     /// After List Tether Devices: one line each, in the words of the device rows. Nil for a saved list
     /// that can't be read now.
-    static func devices(_ devices: [Device]?) -> String {
+    static func devices(_ devices: [Device]?, totalBlockedUntil: String? = nil) -> String {
         guard let devices else { return unreadable }
         guard !devices.isEmpty else { return String(localized: "Tether has no devices yet. Add one in Tether.", bundle: Copy.bundle) }
-        return devices.map { String(localized: "\($0.name): \($0.status)", bundle: Copy.bundle) }.joined(separator: "\n")
+        let lines = devices.map { String(localized: "\($0.name): \($0.status)", bundle: Copy.bundle) }
+        return ([totalBlockedUntil.map { Copy.totalReached(until: $0) }].compactMap { $0 } + lines).joined(separator: "\n")
     }
 
     /// After Pause Tether Device. `until` is when the pause ends, as the row says it, nil for one
@@ -103,10 +109,20 @@ enum ShortcutReply {
         return wasPaused ? String(localized: "\(name) was already paused. It's now paused until \(until).", bundle: Copy.bundle) : String(localized: "\(name) is paused until \(until).", bundle: Copy.bundle)
     }
 
-    /// After Resume Tether Device.
-    static func resumed(_ name: String) -> String { String(localized: "\(name) can connect again.", bundle: Copy.bundle) }
+    /// After Resume Tether Device. At the total limit (#512) it isn't back, and no action lifts that.
+    static func resumed(_ name: String, totalBlockedUntil: String? = nil) -> String {
+        guard let totalBlockedUntil else { return String(localized: "\(name) can connect again.", bundle: Copy.bundle) }
+        return Copy.sentences(String(localized: "\(name) isn't paused any more.", bundle: Copy.bundle), stillBlocked(until: totalBlockedUntil))
+    }
 
-    static func notPaused(_ name: String) -> String { String(localized: "\(name) isn't paused.", bundle: Copy.bundle) }
+    static func notPaused(_ name: String, totalBlockedUntil: String? = nil) -> String {
+        let reply = String(localized: "\(name) isn't paused.", bundle: Copy.bundle)
+        return totalBlockedUntil.map { Copy.sentences(reply, stillBlocked(until: $0)) } ?? reply
+    }
+
+    private static func stillBlocked(until resets: String) -> String {
+        String(localized: "The total data limit still blocks everything until \(resets). To lift it, open Tether.", bundle: Copy.bundle)
+    }
 
     /// The saved devices can't be read now: before the first unlock after a restart, or saved by a
     /// version this one can't read. Tether's screen says which.

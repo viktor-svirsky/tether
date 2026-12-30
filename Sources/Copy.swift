@@ -58,6 +58,19 @@ enum Copy {
 
     /// The label for a device's or the proxy's monthly cap (M4).
     static var dataLimit: String { String(localized: "Data limit", bundle: bundle) }
+    /// The monthly limit on everything through Tether (#512): its row in Settings and in a restore.
+    static var totalLimit: String { String(localized: "Total limit", bundle: bundle) }
+    /// A device's or the proxy's row while the total limit is reached.
+    static var keptOutTotal: String { String(localized: "Kept out, total limit", bundle: bundle) }
+    /// `resets` is the day the count starts over, like "December 1".
+    static func totalReached(until resets: String) -> String {
+        String(localized: "The total data limit is reached, so nothing gets through until \(resets).", bundle: bundle)
+    }
+    /// The same beside a device's or the proxy's own pause.
+    static func totalAlso(until resets: String) -> String {
+        String(localized: "The total data limit also keeps it out until \(resets).", bundle: bundle)
+    }
+
     /// A device's or the proxy's repeating pause (#347): its row and sheet.
     static var scheduleTitle: String { String(localized: "Schedule", bundle: bundle) }
     /// The proxy while no connection is open on it (M4).

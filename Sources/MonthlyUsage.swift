@@ -11,7 +11,7 @@ import Foundation
 /// counts as all new. Those last values aren't saved: after a relaunch the first read counts in full.
 ///
 /// It also keeps when each device last connected (#73), saved the same way, since the server
-/// forgets its handshakes when it stops.
+/// forgets its handshakes when it stops, and the total of all traffic per period, for its limit (#512).
 struct MonthlyUsage: Codable, Equatable {
     /// A day on the calendar, in the time zone of the read. A period starts at the start of one and
     /// is known by it.
@@ -80,6 +80,17 @@ struct MonthlyUsage: Codable, Equatable {
         var nearTold: Day?
     }
 
+    /// What the total limit has done this period, see `HotspotSession.followTotalLimit`, like `Marks`.
+    struct TotalMarks: Codable, Equatable {
+        /// The limit in bytes they're for: they don't count for another one.
+        var limit: UInt64
+        /// The block was lifted until the count resets.
+        var lifted: Day?
+        /// Told it's near the limit, and that it reached it.
+        var nearTold: Day?
+        var reachedTold: Day?
+    }
+
     static let key = "usage.monthly"
 
     /// The day the periods start on, as last followed, see `setResetDay`.
@@ -96,11 +107,17 @@ struct MonthlyUsage: Codable, Equatable {
     private var lastHandshakes: [UUID: Date] = [:]
     /// Each device's counters at the last read, in this launch only.
     private var seen: [UUID: TrafficTotals] = [:]
+    /// All traffic through Tether, the devices' and the proxy's, removed ones' too, from the server's
+    /// totals. Nil only in usage saved before there was one, until `seedTotal`.
+    private var total: Device?
+    private var totalMarks: TotalMarks?
+    /// The server's totals at the last read, in this launch only.
+    private var seenTotal = TrafficTotals()
     /// The last handshake read while each device was paused, in this launch only: the server forgets
     /// it when it stops.
     private var pausedHandshakes: [UUID: Date] = [:]
 
-    private enum CodingKeys: String, CodingKey { case resetDay, changed, beforeChanged, devices, marks, lastHandshakes }
+    private enum CodingKeys: String, CodingKey { case resetDay, changed, beforeChanged, devices, marks, lastHandshakes, total, totalMarks }
 
     init(resetDay: ResetDay = .default) {
         self.resetDay = resetDay
@@ -116,6 +133,8 @@ struct MonthlyUsage: Codable, Equatable {
         devices = try container.decode([UUID: Device].self, forKey: .devices)
         marks = try container.decodeIfPresent([UUID: Marks].self, forKey: .marks) ?? [:]
         lastHandshakes = try container.decodeIfPresent([UUID: Date].self, forKey: .lastHandshakes) ?? [:]
+        total = try container.decodeIfPresent(Device.self, forKey: .total)
+        totalMarks = try container.decodeIfPresent(TotalMarks.self, forKey: .totalMarks)
     }
 
     /// Adds what each device's counters grew by since the last read to the period of `date`, and
@@ -143,25 +162,44 @@ struct MonthlyUsage: Codable, Equatable {
         let current = period(of: date, calendar: calendar).start
         var all: [UUID: TrafficTotals] = [:]
         for (id, now) in counts {
-            let before = seen[id] ?? TrafficTotals()
+            let added = Self.growth(from: seen[id], to: now)
             seen[id] = now
-            let startedOver = now.bytesUp < before.bytesUp || now.bytesDown < before.bytesDown
-            let added = startedOver ? now : TrafficTotals(bytesUp: now.bytesUp - before.bytesUp, bytesDown: now.bytesDown - before.bytesDown)
             guard added != TrafficTotals() else { continue }
             all[id] = added
-            var device = devices[id] ?? Device(period: current, thisMonth: TrafficTotals(), lastMonth: TrafficTotals())
-            if current == device.period {
-                device.thisMonth += added
-            } else if current > device.period {
-                device.lastMonth = device.period >= start(before: current, calendar: calendar) ? device.thisMonth : TrafficTotals()
-                device.thisMonth = added
-                device.period = current
-            } else if current >= start(before: device.period, calendar: calendar) {
-                device.lastMonth += added // the clock went back across a reset: never roll back
-            }
-            devices[id] = device
+            devices[id] = adding(added, to: devices[id], in: current, calendar: calendar)
         }
         return all
+    }
+
+    /// Adds what the server's totals grew by to the total, as `record` does for each device. They
+    /// hold the proxy's bytes and keep a removed device's, so nothing is added to or taken from them.
+    mutating func recordTotal(_ now: TrafficTotals, at date: Date, calendar: Calendar) {
+        let added = Self.growth(from: seenTotal, to: now)
+        seenTotal = now
+        guard added != TrafficTotals() else { return }
+        total = adding(added, to: total, in: period(of: date, calendar: calendar).start, calendar: calendar)
+    }
+
+    /// What a counter grew by since `before`, all of it when it started over.
+    private static func growth(from before: TrafficTotals?, to now: TrafficTotals) -> TrafficTotals {
+        let before = before ?? TrafficTotals()
+        let startedOver = now.bytesUp < before.bytesUp || now.bytesDown < before.bytesDown
+        return startedOver ? now : TrafficTotals(bytesUp: now.bytesUp - before.bytesUp, bytesDown: now.bytesDown - before.bytesDown)
+    }
+
+    /// The count with `added` in the period that starts on `current`.
+    private func adding(_ added: TrafficTotals, to count: Device?, in current: Day, calendar: Calendar) -> Device {
+        var device = count ?? Device(period: current, thisMonth: TrafficTotals(), lastMonth: TrafficTotals())
+        if current == device.period {
+            device.thisMonth += added
+        } else if current > device.period {
+            device.lastMonth = device.period >= start(before: current, calendar: calendar) ? device.thisMonth : TrafficTotals()
+            device.thisMonth = added
+            device.period = current
+        } else if current >= start(before: device.period, calendar: calendar) {
+            device.lastMonth += added // the clock went back across a reset: never roll back
+        }
+        return device
     }
 
     /// The device's counters start again from zero elsewhere: a new config gave it a new key and
@@ -172,7 +210,11 @@ struct MonthlyUsage: Codable, Equatable {
 
     /// This period and the last as of `date`, so a period that ended with no read since shows right.
     func of(_ id: UUID, at date: Date, calendar: Calendar) -> Usage {
-        guard let device = devices[id] else { return Usage() }
+        usage(devices[id], at: date, calendar: calendar)
+    }
+
+    private func usage(_ count: Device?, at date: Date, calendar: Calendar) -> Usage {
+        guard let device = count else { return Usage() }
         let current = period(of: date, calendar: calendar).start
         if current <= device.period { return Usage(thisMonth: device.thisMonth, lastMonth: device.lastMonth) }
         let last = device.period >= start(before: current, calendar: calendar)
@@ -245,6 +287,57 @@ struct MonthlyUsage: Codable, Equatable {
         seen = seen.filter { ids.contains($0.key) }
     }
 
+    // MARK: The total
+
+    var hasTotal: Bool { total != nil }
+
+    /// All traffic this period and the last as of `date`, like `of`.
+    func total(at date: Date, calendar: Calendar) -> Usage {
+        usage(total, at: date, calendar: calendar)
+    }
+
+    /// Usage saved before there was a total starts it from what's known of this period: for each
+    /// device, the month's count or its days, whichever has more, and a removed one's days. They
+    /// count the same bytes, so never both. Before `keep(only:)` drops anything.
+    mutating func seedTotal(_ history: UsageHistory?, at date: Date, calendar: Calendar) {
+        guard total == nil else { return }
+        let current = period(of: date, calendar: calendar)
+        var days: [UUID: TrafficTotals] = [:]
+        if let history, let start = current.start.start(in: calendar), let end = current.end.start(in: calendar) {
+            let first = Stats.day(start, in: calendar.timeZone), after = Stats.day(end, in: calendar.timeZone)
+            for row in history.rows where row.day >= first && row.day < after { days[row.device, default: TrafficTotals()] += row.used }
+        }
+        var sum = TrafficTotals()
+        for id in Set(devices.keys).union(days.keys) {
+            let month = of(id, at: date, calendar: calendar).thisMonth, byDay = days[id] ?? TrafficTotals()
+            sum += month.total >= byDay.total ? month : byDay
+        }
+        total = Device(period: current.start, thisMonth: sum, lastMonth: TrafficTotals())
+    }
+
+    /// The period the total's marks hold in: the running one, or the later one the total is in
+    /// already after the clock was set back.
+    private func totalPeriod(at date: Date, calendar: Calendar) -> Day {
+        let current = period(of: date, calendar: calendar).start
+        return max(current, total?.period ?? current)
+    }
+
+    func totalMarked(_ mark: KeyPath<TotalMarks, Day?>, for limit: UInt64, at date: Date, calendar: Calendar) -> Bool {
+        guard let totalMarks, totalMarks.limit == limit else { return false }
+        return totalMarks[keyPath: mark] == totalPeriod(at: date, calendar: calendar)
+    }
+
+    mutating func markTotal(_ mark: WritableKeyPath<TotalMarks, Day?>, for limit: UInt64, at date: Date, calendar: Calendar) {
+        var marks = totalMarks.flatMap { $0.limit == limit ? $0 : nil } ?? TotalMarks(limit: limit)
+        marks[keyPath: mark] = totalPeriod(at: date, calendar: calendar)
+        totalMarks = marks
+    }
+
+    /// A new total limit starts over, like `clearMarks`.
+    mutating func clearTotalMarks() {
+        totalMarks = nil
+    }
+
     // MARK: The limit's marks
 
     func resumedOver(_ id: UUID, at date: Date, calendar: Calendar) -> Bool {
@@ -280,6 +373,6 @@ struct MonthlyUsage: Codable, Equatable {
     static func == (a: MonthlyUsage, b: MonthlyUsage) -> Bool {
         a.resetDay == b.resetDay && a.changed == b.changed && a.beforeChanged == b.beforeChanged
             && a.devices == b.devices && a.marks == b.marks
-            && a.lastHandshakes == b.lastHandshakes
+            && a.lastHandshakes == b.lastHandshakes && a.total == b.total && a.totalMarks == b.totalMarks
     }
 }

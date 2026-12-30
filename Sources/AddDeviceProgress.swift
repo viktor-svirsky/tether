@@ -19,6 +19,9 @@ struct AddDeviceProgress: Equatable {
     let joined: Step
     let config: Step
     let tunnel: Step
+    /// Listed with its config while the total limit is reached (#512): it can't connect, so the
+    /// sheet ends there, saying so. A paused one ends by its pause.
+    let heldByTotal: Bool
 
     var finished: Bool { tunnel == .done }
 
@@ -33,13 +36,14 @@ struct AddDeviceProgress: Equatable {
     var heldByPause: Bool { !finished && device?.paused != nil }
     /// The sheet keeps the screen on until then: the page hands out the config only while Tether is
     /// on screen, and a locked iPhone isn't.
-    var keepsScreenAwake: Bool { !finished }
+    var keepsScreenAwake: Bool { !finished && !heldByTotal }
 
     /// What VoiceOver says when steps tick off by themselves since `old`, nil when none did. Otherwise
     /// a VoiceOver user doesn't hear the sheet move on (#175). A scan ticks the last three steps at
     /// once, and the connection says it all.
     func announcement(after old: AddDeviceProgress) -> String? {
         if finished, !old.finished, let device { return String(localized: "\(device.name) is connected", bundle: Copy.bundle) }
+        if heldByTotal, !old.heldByTotal, let device { return String(localized: "\(device.name) is set up, but the total data limit keeps it out", bundle: Copy.bundle) }
         // The sheet ends there, so its pause says it all.
         if heldByPause, !old.heldByPause, let device { return String(localized: "\(device.name) is paused, so it can't connect yet", bundle: Copy.bundle) }
         let before = old.steps, now = steps
@@ -50,12 +54,20 @@ struct AddDeviceProgress: Equatable {
         return String(localized: "Steps \(others) and \(last) done", bundle: Copy.bundle)
     }
 
-    init(ready: WireGuardSetup.Peer.ID?, peers: [WireGuardSetup.Peer], connected: Set<String>, hotspotOn: Bool, wiFi: Bool = false) {
+    /// Under the end of the sheet's steps at the total limit (#512).
+    static func totalEnd(replacing: Bool, until resets: String) -> String {
+        let has = replacing ? String(localized: "It has its new config.", bundle: Copy.bundle) : String(localized: "It has its config.", bundle: Copy.bundle)
+        return Copy.sentences(has, Copy.totalReached(until: resets))
+    }
+
+    init(ready: WireGuardSetup.Peer.ID?, peers: [WireGuardSetup.Peer], connected: Set<String>, hotspotOn: Bool, wiFi: Bool = false,
+         totalBlocked: Bool = false) {
         device = ready.flatMap { id in peers.first { $0.id == id } }
         let isConnected = device.map { connected.contains($0.address) } ?? false
         config = device == nil ? .toDo : .done
         joined = wiFi ? config : hotspotOn || isConnected ? .done : .toDo
         tunnel = isConnected ? .done : device == nil ? .toDo : .waiting
+        heldByTotal = totalBlocked && !isConnected && device != nil && device?.paused == nil
     }
 }
 

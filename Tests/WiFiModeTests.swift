@@ -108,6 +108,20 @@ final class WiFiModeTests: XCTestCase {
         ConfigPage.Request(Data("GET \(path) HTTP/1.1\r\nHost: 192.168.8.2\r\n\r\n".utf8), hosts: ["192.168.8.2"])
     }
 
+    /// What goes over Wi-Fi counts for the total limit too, and stops at it (#512).
+    func testTheTotalLimitCountsAndBlocksOnWiFiToo() throws {
+        var setup = WireGuardSetup.new()
+        _ = setup.addPeer(name: "iPad")
+        makeSession(saved: setup)
+        try share()
+        XCTAssertTrue(session.setTotalLimit(1_000))
+        XCTAssertEqual(server.lastSetup?.peers.map(\.paused), [nil])
+        server.totals = TrafficTotals(bytesUp: 0, bytesDown: 1_000)
+        session.sampleTraffic()
+        XCTAssertTrue(session.totalBlocked)
+        XCTAssertEqual(server.lastSetup?.peers.map(\.paused), [.byYou])
+    }
+
     // MARK: Offer and approval
 
     /// iOS can suspend Tether between the check and the start: the permission counts from the check,

@@ -265,7 +265,21 @@ struct DataLimitChoice {
     let paused: WireGuardSetup.Pause?
     let used: UInt64
     let resets: String
+    /// The limit on everything through Tether (#512), with no name and nothing to pause.
+    var total = false
     let set: (UInt64?) -> Void
+
+    var title: String { total ? Copy.totalLimit : Copy.dataLimit }
+
+    /// What to ask before a limit that lets nothing more through at once.
+    func question(_ new: UInt64) -> (title: String, message: String, confirm: String) {
+        if total {
+            let question = LimitRules.TotalQuestion(used: used, limit: new, resets: resets)
+            return (question.title, question.message, LimitRules.TotalQuestion.confirm)
+        }
+        let question = LimitRules.PausesNowQuestion(name: name, used: used, limit: new, resets: resets)
+        return (question.title, question.message, LimitRules.PausesNowQuestion.confirm)
+    }
 
     /// A picked or typed limit: set at once, or asked about first when it would pause it now (L1).
     func choose(_ new: UInt64?, _ questions: inout LimitQuestions) {
@@ -299,7 +313,7 @@ struct DataLimitPicker: View {
                 }
             }
         } label: {
-            DashLabel(Copy.dataLimit)
+            DashLabel(choice.title)
         }
         .pickerStyle(.menu)
         .tint(Theme.secondary)
@@ -311,7 +325,7 @@ extension View {
     /// The alert that asks for a typed amount, and the one before a limit that pauses it at once
     /// (L1). On the list, not on the menu's row, where a List can drop them.
     func dataLimitQuestions(_ questions: Binding<LimitQuestions>, _ choice: DataLimitChoice) -> some View {
-        alert("Data limit", isPresented: questions.typing) {
+        alert(choice.title, isPresented: questions.typing) {
             TextField("GB", text: questions.typed)
                 .keyboardType(.decimalPad)
             Button("Set") {
@@ -323,15 +337,13 @@ extension View {
         } message: {
             Text("Per month, both ways, in GB.")
         }
-        .alert(questions.wrappedValue.confirming.map {
-            LimitRules.PausesNowQuestion(name: choice.name, used: choice.used, limit: $0, resets: choice.resets).title
-        } ?? "", isPresented: Binding(get: { questions.wrappedValue.confirming != nil },
+        .alert(questions.wrappedValue.confirming.map { choice.question($0).title } ?? "", isPresented: Binding(get: { questions.wrappedValue.confirming != nil },
                                       set: { if !$0 { questions.wrappedValue.confirming = nil } }),
         presenting: questions.wrappedValue.confirming) { limit in
-            Button(LimitRules.PausesNowQuestion.confirm, role: .destructive) { choice.set(limit) }
+            Button(choice.question(limit).confirm, role: .destructive) { choice.set(limit) }
             Button("Cancel", role: .cancel) {}
         } message: { limit in
-            Text(LimitRules.PausesNowQuestion(name: choice.name, used: choice.used, limit: limit, resets: choice.resets).message)
+            Text(choice.question(limit).message)
         }
     }
 }

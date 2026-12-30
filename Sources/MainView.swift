@@ -11,6 +11,8 @@ struct MainView: View {
     @State private var confirming: WiFiOffer?
     /// The device whose screen "How to set it" opens.
     @State private var howTo: WireGuardSetup.Peer?
+    /// The total limit's lift being confirmed (#512).
+    @State private var lifting: TotalLift?
     /// A device's screen or the proxy's is pushed on Home.
     @State private var pushedAway = false
     /// The Settings button grows with the text size, so the dots stay inside its tap area.
@@ -35,11 +37,11 @@ struct MainView: View {
                devices: model.wireGuardPeers.map {
                    var hasher = Hasher()
                    hasher.combine($0.id)
-                   hasher.combine(DeviceStatus($0, connected: model.wireGuardConnected, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily).hashKey)
+                   hasher.combine(DeviceStatus($0, connected: model.wireGuardConnected, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily, totalBlocked: model.totalBlocked).hashKey)
                    hasher.combine(model.limitStanding(of: $0.id).hashValue)
                    return hasher.finalize()
                },
-               proxy: model.shownProxy.map { ProxyStatus($0, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily).look.hashKey },
+               proxy: model.shownProxy.map { ProxyStatus($0, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily, totalBlocked: model.totalBlocked).look.hashKey },
                wifi: [model.onWiFi, model.wifiOffer != nil, model.wifiStopped != nil])
     }
 
@@ -47,6 +49,8 @@ struct MainView: View {
     private var sharing: Bool {
         switch model.homeStatus {
         case .sharing, .keptOut: true
+        // It shows with the hotspot off too.
+        case .totalReached: model.sharing
         default: false
         }
     }
@@ -86,7 +90,7 @@ struct MainView: View {
                     }
                     // In the same section, so no section gap opens between TETHER and the title.
                     StatusCard(model: model, covered: covered, addDevice: { addingDevice = true },
-                               shareWiFi: { confirming = model.wifiOffer }) { showSettings = true }
+                               shareWiFi: { confirming = model.wifiOffer }, askLift: { lifting = $0 }) { showSettings = true }
                     WiFiAddressView(model: model) { howTo = $0 }
                 }
                 .paperRow()
@@ -98,7 +102,7 @@ struct MainView: View {
                 if !model.wireGuardPeers.isEmpty || model.shownProxy != nil || !model.notUsingTether.isEmpty {
                     Section {
                         ForEach(model.wireGuardPeers) { peer in
-                            let status = DeviceStatus(peer, connected: model.wireGuardConnected, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily)
+                            let status = DeviceStatus(peer, connected: model.wireGuardConnected, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily, totalBlocked: model.totalBlocked)
                             NavigationLink { DeviceView(model: model, peer: peer) } label: {
                                 HomeDeviceRow(name: peer.name, status: status,
                                               state: status.label(now: model.clockNow, standing: model.limitStanding(of: peer.id)),
@@ -181,6 +185,14 @@ struct MainView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
+            // On the list, not on the card's row, where a List can drop it.
+            .alert(LimitRules.LiftQuestion(resets: "").title, isPresented: Binding(get: { lifting != nil }, set: { if !$0 { lifting = nil } }),
+                   presenting: lifting) { lift in
+                Button(LimitRules.LiftQuestion.confirm) { model.liftTotalLimit(lift.limit, in: lift.period) }
+                Button("Cancel", role: .cancel) {}
+            } message: { lift in
+                Text(LimitRules.LiftQuestion(resets: lift.resets).message)
+            }
             .sheet(isPresented: $showSettings) { SettingsView(model: model) }
             .sheet(isPresented: $addingDevice) { AddDeviceSheet(model: model) }
             .sheet(item: $confirming) { WiFiConfirmSheet(model: model, offer: $0) }
@@ -230,7 +242,7 @@ extension MainView {
     /// The proxy's row under the devices (#78), once it's on: like a device's, with how many
     /// connections are open in place of Connected.
     private func proxyRow(_ proxy: WireGuardSetup.Proxy) -> some View {
-        let status = ProxyStatus(proxy, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily)
+        let status = ProxyStatus(proxy, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily, totalBlocked: model.totalBlocked)
         return NavigationLink { ProxyView(model: model) } label: {
             HomeDeviceRow(name: ProxyStatus.title, status: status.look, state: status.label(now: model.clockNow),
                           used: Format.used(model.usage(of: proxy.id).thisMonth.total, model.usagePeriod, limit: proxy.limit))
@@ -248,6 +260,7 @@ private extension DeviceStatus {
         case .notConnected: 1
         case .paused: 2
         case .keptOut: 3
+        case .totalBlocked: 4
         }
     }
 }
@@ -583,6 +596,8 @@ struct StatusCard: View {
     /// The stopped card's buttons, see `WiFiStoppedView`.
     var addDevice: () -> Void = {}
     var shareWiFi: () -> Void = {}
+    /// The total limit's Lift button (#512), which asks first.
+    var askLift: (TotalLift) -> Void = { _ in }
     /// Opens Tether's Settings sheet, the way to Only share through a VPN while it keeps the devices out.
     var openSettings: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -664,6 +679,8 @@ struct StatusCard: View {
                     .liveCard()
                 case .keptOut:
                     keptOut
+                case let .totalReached(resets, _):
+                    totalReached(resets: resets)
                 case .waiting:
                     if let why = model.wifiStopped {
                         WiFiStoppedView(model: model, why: why, add: addDevice, share: shareWiFi)
@@ -685,6 +702,24 @@ struct StatusCard: View {
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: headline)
+    }
+
+    /// The total limit is reached (#512): the way to lift it, and that there's no VPN either.
+    private func totalReached(resets: String) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let vpn = status.body {
+                Text(vpn)
+                    .font(.callout)
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("status.totalVPN")
+            }
+            Button(LimitRules.LiftQuestion.confirm) {
+                if let limit = model.totalLimit { askLift(TotalLift(limit: limit, period: model.totalPeriod, resets: resets)) }
+            }
+            .buttonStyle(InkCapsuleButtonStyle(outlined: true))
+            .accessibilityIdentifier("status.lift")
+        }
     }
 
     /// Only share through a VPN keeps every device out (H1): what to do, and the way to the switch.
@@ -709,6 +744,13 @@ struct StatusCard: View {
         .font(.callout)
         .foregroundStyle(Theme.ink)
     }
+}
+
+/// What the lift's confirmation shows, and lifts: nothing once the limit or the count has changed.
+struct TotalLift {
+    let limit: UInt64
+    let period: DateInterval
+    let resets: String
 }
 
 #Preview("Main screen") {

@@ -15,9 +15,10 @@ final class DemoScenarioTests: XCTestCase {
                                                     .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig,
                                                     .notUsingTether, .vpnIPv4Only, .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
-                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable, .wifiSharing, .wifiNamed, .wifiInternet]
+                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable, .wifiSharing, .wifiNamed, .wifiInternet, .totalNear]
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
-                                              .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceNoAddress, .addDeviceConnects]
+                                              .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceNoAddress, .addDeviceConnects,
+                                              .totalBlocked]
 
     /// Only its own demo has a device on the hotspot that isn't using Tether. The iPad answers the
     /// knock too, from where its handshake comes, so it isn't listed (#109).
@@ -181,6 +182,24 @@ final class DemoScenarioTests: XCTestCase {
         XCTAssertTrue(session.overLimit(pixel.id))
         XCTAssertEqual(session.shortcutDevices()?.map(\.status),
                        ["Connected, near its limit", "Paused at its limit", "Connected, over its limit"])
+    }
+
+    /// `totalNear` and `totalBlocked` are the iPad's 3.12 GB against a 3.3 and a 3 GB total limit (#512).
+    func testTheTotalLimitDemosAreNearItAndAtIt() throws {
+        _ = DemoState(.sharing).settingsDefaults() // empty, as at a launch
+        for scenario in DemoScenario.allCases {
+            let session = DemoState(scenario).makeSession()
+            XCTAssertEqual(session.totalBlocked, scenario == .totalBlocked, "\(scenario)")
+            XCTAssertEqual(session.totalLimit, scenario == .totalBlocked ? 3_000_000_000 : scenario == .totalNear ? 3_300_000_000 : nil, "\(scenario)")
+        }
+        let near = DemoState(.totalNear).makeSession()
+        XCTAssertEqual(near.totalUsage.thisMonth.total, 3_120_000_000, "what the iPad's screen says")
+        XCTAssertEqual(LimitStanding(used: near.totalUsage.thisMonth.total, limit: near.totalLimit), .near)
+        XCTAssertEqual(near.wireGuardConnected, ["10.7.0.2"])
+        let blocked = DemoState(.totalBlocked).makeSession()
+        XCTAssertEqual(blocked.shortcutDevices()?.map(\.status), ["Kept out, total limit", "Kept out, total limit"])
+        XCTAssertTrue(blocked.liftTotalLimit(3_000_000_000, in: blocked.period))
+        XCTAssertEqual(blocked.wireGuardConnected, ["10.7.0.2"], "the iPad is back once it's lifted")
     }
 
     /// `manyWarnings`: the battery at the stop level, a stale config and a last stop at once.

@@ -62,7 +62,8 @@ struct AddDeviceSheet: View {
     }
 
     private var progress: AddDeviceProgress {
-        follow.progress(peers: model.wireGuardPeers, connected: model.wireGuardConnected, hotspotOn: model.running, wiFi: model.onWiFi)
+        follow.progress(peers: model.wireGuardPeers, connected: model.wireGuardConnected, hotspotOn: model.running, wiFi: model.onWiFi,
+                        totalBlocked: model.totalBlocked)
     }
 
     var body: some View {
@@ -207,7 +208,7 @@ struct AddDeviceSheet: View {
         let steps = progress.steps
         return ScrollViewReader { scroll in ScrollView {
             VStack(spacing: 24) {
-                stepCount(progress.heldByPause ? nil : progress.current, of: 4)
+                stepCount(progress.heldByPause || progress.heldByTotal ? nil : progress.current, of: 4)
                 // Above the steps: a device scanned first would only learn after that it can't work.
                 if model.localNetworkDenied && !progress.finished {
                     localNetworkWarning
@@ -216,6 +217,8 @@ struct AddDeviceSheet: View {
                         .background(Theme.box)
                         .transition(.opacity)
                 }
+                // The end below says it once it's held there.
+                if model.totalBlocked && !showsEnd(progress) { totalWarning }
                 VStack(spacing: 0) {
                     if model.onWiFi {
                         // Install first: the network may have no internet to install it from once joined.
@@ -262,6 +265,9 @@ struct AddDeviceSheet: View {
                                 .font(.subheadline)
                                 .foregroundStyle(LocalNetworkWarning.text)
                                 .accessibilityIdentifier("add.stale")
+                        case _ where model.totalBlocked:
+                            note(String(localized: "Turn it on there too. It won't connect while the total limit is reached.", bundle: Copy.bundle))
+                                .accessibilityIdentifier("add.turnOnTotal")
                         case (.waiting, let device?): note(String(localized: "Waiting for \(device.name) to connect", bundle: Copy.bundle))
                         default:
                             note(model.onWiFi ? String(localized: "This ticks off by itself. Nothing happening? Some Wi-Fi keeps devices apart: use the hotspot there.", bundle: Copy.bundle)
@@ -286,6 +292,7 @@ struct AddDeviceSheet: View {
             .animation(motion, value: kind)
             .animation(motion, value: model.localNetworkDenied)
             .animation(motion, value: model.staleConfigShown)
+            .animation(motion, value: model.totalBlocked)
         }
         .paperBackground()
         // Under Done's inset, not over it. Gone when the page goes: its timer stops with the page.
@@ -332,17 +339,19 @@ struct AddDeviceSheet: View {
 
     /// The end of the steps, with Done: connected once, or held by a pause it kept, which would
     /// otherwise wait for ever.
-    private func showsEnd(_ progress: AddDeviceProgress) -> Bool { naming.device != nil || progress.heldByPause }
+    private func showsEnd(_ progress: AddDeviceProgress) -> Bool { naming.device != nil || progress.heldByPause || progress.heldByTotal }
 
     /// Once it connects: that it did, and its name to type. A device given a new config keeps its name,
-    /// and its old tunnel is still in WireGuard on it. A paused one ends at Paused instead.
+    /// and its old tunnel is still in WireGuard on it. A paused one ends at Paused instead, and at
+    /// the total limit nothing says it works.
     private func end(_ progress: AddDeviceProgress) -> some View {
         let paused = naming.device == nil && progress.heldByPause
+        let total = model.totalBlocked
         return VStack(spacing: 14) {
             // The live dot says it in colour, and the word says it to everyone. Paused has an empty ring.
             HStack(spacing: 12) {
                 ZStack {
-                    if paused {
+                    if paused || total {
                         Circle().strokeBorder(Theme.secondary, lineWidth: 1.5)
                     } else {
                         Circle().fill(Theme.live)
@@ -350,13 +359,14 @@ struct AddDeviceSheet: View {
                 }
                 .frame(width: 12, height: 12)
                 .accessibilityHidden(true)
-                Text(paused ? "Paused" : "Connected")
+                (total && !paused ? Text(Copy.keptOutTitle) : Text(paused ? "Paused" : "Connected"))
                     .accessibilityIdentifier("add.result")
             }
             .font(Self.titleFont)
-            Text(!paused ? "It uses this iPhone's data now."
-                 : replacing == nil ? "It has its config. It connects once it's resumed: tap it under Devices, then Resume."
-                 : "It has its new config. It connects once it's resumed: tap it under Devices, then Resume.")
+            (total ? Text(AddDeviceProgress.totalEnd(replacing: replacing != nil, until: model.nextResetDay))
+                   : Text(!paused ? "It uses this iPhone's data now."
+                          : replacing == nil ? "It has its config. It connects once it's resumed: tap it under Devices, then Resume."
+                          : "It has its new config. It connects once it's resumed: tap it under Devices, then Resume."))
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
@@ -368,7 +378,7 @@ struct AddDeviceSheet: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("add.oldTunnel")
-            } else if !paused {
+            } else if naming.device != nil {
                 nameField
             }
         }
@@ -465,6 +475,16 @@ struct AddDeviceSheet: View {
                 .accessibilityIdentifier("add.localNetwork.title")
             LocalNetworkWarning(id: "add.localNetwork")
         }
+    }
+
+    /// Above the steps at the total limit (#512): set it up, but don't expect it to work yet.
+    private var totalWarning: some View {
+        WarningLabel(Copy.totalReached(until: model.nextResetDay))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Theme.box)
+            .accessibilityIdentifier("add.total")
+            .transition(.opacity)
     }
 
     private func installNote(_ text: Text, done: Bool) -> some View {
@@ -742,7 +762,8 @@ struct AddDeviceSheet: View {
     /// ticks off once a page goes through it, see `ProxyProgress`, and the steps end like the WireGuard
     /// ones, with Done (L3).
     private var proxySteps: some View {
-        let working = proxyProgress?.working == true
+        let total = model.totalBlocked
+        let working = proxyProgress?.working == true && !total
         let hotspot = model.running
         let blocked = ProxyStatus.blocked(model.proxy)
         return ScrollView {
@@ -764,6 +785,7 @@ struct AddDeviceSheet: View {
                         .accessibilityIdentifier("add.proxy.problem")
                         .transition(.opacity)
                 }
+                if total { totalWarning }
                 VStack(spacing: 0) {
                     StepRow(number: 1, of: 3, mark: hotspot ? .done : .current, lineDone: hotspot,
                             title: String(localized: "Join this iPhone's hotspot", bundle: Copy.bundle), id: "add.proxy.step1") {
@@ -784,10 +806,10 @@ struct AddDeviceSheet: View {
                                 .transition(.opacity)
                         }
                     }
-                    StepRow(number: 3, of: 3, mark: working ? .done : hotspot && blocked == nil ? .waiting : .later, lineDone: nil,
+                    StepRow(number: 3, of: 3, mark: working ? .done : hotspot && blocked == nil && !total ? .waiting : .later, lineDone: nil,
                             title: String(localized: "Open a page on it", bundle: Copy.bundle), id: "add.proxy.step3") {
-                        // Nothing while it's off or paused: step 2 says why.
-                        if working || blocked == nil {
+                        // Nothing while it's off or paused: step 2 says why. At the total limit, the top does.
+                        if working || blocked == nil && !total {
                             note(working ? String(localized: "Working", bundle: Copy.bundle) : String(localized: "Waiting for the first page", bundle: Copy.bundle))
                                 .accessibilityIdentifier("add.proxy.result")
                         }
@@ -807,6 +829,7 @@ struct AddDeviceSheet: View {
             .animation(motion, value: blocked)
             .animation(motion, value: model.localNetworkDenied)
             .animation(motion, value: model.proxyProblem)
+            .animation(motion, value: total)
         }
         .paperBackground()
         .copiedToast($copied, id: "add.copied")
@@ -833,20 +856,21 @@ struct AddDeviceSheet: View {
         .onChange(of: model.proxyStats) { _, stats in
             let was = proxyProgress?.working
             proxyProgress?.follow(stats)
-            if was == false, proxyProgress?.working == true { AccessibilityNotification.Announcement(String(localized: "The proxy is working", bundle: Copy.bundle)).post() }
+            if was == false, proxyProgress?.working == true, !model.totalBlocked { AccessibilityNotification.Announcement(String(localized: "The proxy is working", bundle: Copy.bundle)).post() }
         }
     }
 
     /// Why the proxy can't carry a page yet, and the button that turns it on or resumes it. At its data
     /// limit there's no button: Resume is on its screen, where its use shows.
     private func proxyBlocked(_ blocked: ProxyStatus.Blocked) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(blocked.text)
+        let (text, button) = model.totalBlocked ? blocked.underTotal() : (blocked.text, blocked.button)
+        return VStack(alignment: .leading, spacing: 14) {
+            Text(text)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("add.proxy.blocked")
-            if let button = blocked.button {
+            if let button {
                 Button(button) { model.setProxy(on: true) }
                     .buttonStyle(InkCapsuleButtonStyle())
                     .accessibilityIdentifier("add.proxy.turnOn")

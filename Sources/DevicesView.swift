@@ -23,7 +23,7 @@ struct DeviceView: View {
 
     /// The saved device, so a new name shows at once.
     private var current: WireGuardSetup.Peer { model.wireGuardPeers.first { $0.id == peer.id } ?? peer }
-    private var status: DeviceStatus { DeviceStatus(current, connected: model.wireGuardConnected, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily) }
+    private var status: DeviceStatus { DeviceStatus(current, connected: model.wireGuardConnected, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily, totalBlocked: model.totalBlocked) }
     /// A change to this device that couldn't be saved.
     private var problem: String? { model.wireGuardDeviceProblem.flatMap { $0.device == peer.id ? $0.text : nil } }
 
@@ -31,6 +31,8 @@ struct DeviceView: View {
     /// while it's used are not in it: their texts roll on their own, see `deviceScreenChange`.
     private struct Rows: Equatable {
         let status: DeviceStatus
+        /// Changes a paused device's line (#512).
+        let totalBlocked: Bool
         let problem: String?
         let newConfig: HotspotSession.NewConfig?
         let connectsFrom: Bool
@@ -41,7 +43,7 @@ struct DeviceView: View {
     }
 
     private var rows: Rows {
-        Rows(status: status, problem: problem, newConfig: model.newConfig(current),
+        Rows(status: status, totalBlocked: model.totalBlocked, problem: problem, newConfig: model.newConfig(current),
              connectsFrom: status == .connected && model.connectsFrom(of: peer.id) != nil,
              limited: current.limit != nil, used: model.usage(of: peer.id).thisMonth.total > 0,
              overLimit: model.overLimit(peer.id), wifi: model.onWiFi)
@@ -89,7 +91,7 @@ struct DeviceView: View {
                             .foregroundStyle(Theme.ink)
                             .deviceScreenChange(status.title(now: model.clockNow), reduceMotion: reduceMotion)
                             .accessibilityIdentifier("device.status")
-                        if let detail = status.detail(resets: model.nextResetDay, period: model.usagePeriod) {
+                        if let detail = status.detail(resets: model.nextResetDay, period: model.usagePeriod, totalBlocked: model.totalBlocked) {
                             Text(detail)
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.secondary)
@@ -304,6 +306,7 @@ struct DeviceStatusLabel: View {
                 case .notConnected: Image(systemName: "circle.dashed").foregroundStyle(.secondary)
                 case .paused: Image(systemName: "pause.circle.fill").foregroundStyle(.orange)
                 case .keptOut: Image(systemName: "lock.shield").foregroundStyle(.orange)
+                case .totalBlocked: Image(systemName: "pause.circle.fill").foregroundStyle(.orange)
                 }
             }
             .accessibilityHidden(true)

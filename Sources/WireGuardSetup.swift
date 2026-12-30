@@ -295,6 +295,10 @@ struct WireGuardSetup: Codable, Equatable {
     /// connects it joins `peers`, without its private key, and a new one takes its place. Nil only in a
     /// setup saved before there was one, or with all 253 addresses taken.
     var ready: Ready?
+    /// The limit per month in bytes on everything through Tether, devices and proxy (#512), see
+    /// `HotspotSession.totalBlocked`. Nil for none. A release before it, installed over this one,
+    /// drops it.
+    var totalLimit: UInt64?
     /// A restore saved here whose settings and usage may not be yet (#388), see `PendingRestore`. Nil
     /// almost always. A release before it, installed over this one, drops it: a restore cut off
     /// before then keeps the settings it had.
@@ -325,6 +329,8 @@ struct WireGuardSetup: Codable, Equatable {
         /// in the usage the restore saves, not with the count from before the removal, which may
         /// still be on disk when the restore is cut off.
         var clearUsage: [UUID] = []
+        /// The restore changed the total limit: what was lifted or told for the old one goes.
+        var clearTotalMarks = false
     }
 
     /// Everyone the server can let in: the devices, and whoever scans the QR code next.
@@ -477,8 +483,9 @@ struct WireGuardSetup: Codable, Equatable {
     }
 
     /// Turns the proxy on, the first time with a new id, or off. On again lets it carry: a pause by
-    /// you would leave Add a device waiting for a page that can't load. One at its limit stays paused.
-    mutating func turnProxy(on: Bool) {
+    /// you would leave Add a device waiting for a page that can't load. One at its limit stays paused,
+    /// and so does a paused one without `resume`.
+    mutating func turnProxy(on: Bool, resume: Bool = true) {
         guard on else {
             proxy?.on = false
             return
@@ -488,7 +495,7 @@ struct WireGuardSetup: Codable, Equatable {
         // this is a resume.
         if proxy?.on != true { next.applied = nil }
         next.on = true
-        if next.paused?.byPerson == true {
+        if resume, next.paused?.byPerson == true {
             next.paused = nil
             next.applied?.override()
         }
@@ -633,13 +640,14 @@ extension WireGuardSetup {
         peers = try container.decode([Peer].self, forKey: .peers)
         proxy = try container.decodeIfPresent(Proxy.self, forKey: .proxy)
         ready = try container.decodeIfPresent(Ready.self, forKey: .ready)
+        totalLimit = try container.decodeIfPresent(UInt64.self, forKey: .totalLimit)
         pendingRestore = try? container.decodeIfPresent(PendingRestore.self, forKey: .pendingRestore)
     }
 }
 
 extension WireGuardSetup.PendingRestore {
-    /// As synthesized, except that `clearUsage`, added after the record was first saved (#396), may
-    /// be missing: such a record still finishes its restore, with no usage to clear.
+    /// As synthesized, except that `clearUsage` (#396) and `clearTotalMarks` (#512), added after the
+    /// record was first saved, may be missing: such a record still finishes its restore.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
@@ -648,6 +656,7 @@ extension WireGuardSetup.PendingRestore {
         settings = try container.decodeIfPresent(TetherBackup.Settings.self, forKey: .settings)
         clearMarks = try container.decode([UUID].self, forKey: .clearMarks)
         clearUsage = try container.decodeIfPresent([UUID].self, forKey: .clearUsage) ?? []
+        clearTotalMarks = try container.decodeIfPresent(Bool.self, forKey: .clearTotalMarks) ?? false
     }
 }
 
@@ -860,6 +869,12 @@ final class WireGuardDevices {
         change { $0 = next }
     }
 
+    /// See `WireGuardSetup.totalLimit`. False when it couldn't be saved, and then nothing changes.
+    @discardableResult
+    func limitTotal(_ limit: UInt64?) -> Bool {
+        change { $0.totalLimit = limit }
+    }
+
     /// False when the change couldn't be saved, and then nothing changes.
     @discardableResult
     func rename(_ id: WireGuardSetup.Peer.ID, to name: String) -> Bool {
@@ -905,11 +920,11 @@ final class WireGuardDevices {
 
     /// See `WireGuardSetup.turnProxy`. False when it couldn't be saved, and then nothing changes.
     @discardableResult
-    func proxy(on: Bool, at now: Date = Date(), calendar: Calendar = .current) -> Bool {
+    func proxy(on: Bool, at now: Date = Date(), calendar: Calendar = .current, resume: Bool = true) -> Bool {
         change {
             // Already on, this is a resume, see `followSchedule`.
-            if on, let proxy = $0.proxy, proxy.on { $0.followSchedule(of: proxy.id, at: now, calendar: calendar) }
-            $0.turnProxy(on: on)
+            if on, resume, let proxy = $0.proxy, proxy.on { $0.followSchedule(of: proxy.id, at: now, calendar: calendar) }
+            $0.turnProxy(on: on, resume: resume)
         }
     }
 

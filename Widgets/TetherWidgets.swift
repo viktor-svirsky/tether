@@ -75,7 +75,7 @@ struct StatusView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Image(systemName: icon)
                         .font(.title2)
-                        .foregroundStyle(state.sharing && !state.blockedWithoutVPN ? .green : .secondary)
+                        .foregroundStyle(state.sharing && !state.blockedWithoutVPN && !state.pausedAtTotal ? .green : .secondary)
                     Text(state.title).font(.headline)
                     Text(state.detail).font(.caption).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
@@ -87,7 +87,7 @@ struct StatusView: View {
                 if family == .systemMedium {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(state.connected.prefix(4)) { Label($0.name, systemImage: "laptopcomputer").font(.caption).privacySensitive() }
-                        if state.connected.isEmpty, state.sharing { Text("No device connected").font(.caption).foregroundStyle(.secondary) }
+                        if state.connected.isEmpty, state.sharing, !state.pausedAtTotal { Text("No device connected").font(.caption).foregroundStyle(.secondary) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -96,6 +96,7 @@ struct StatusView: View {
     }
 
     private var icon: String {
+        if state.pausedAtTotal { return "pause.circle" }
         if state.sharing, state.blockedWithoutVPN { return "lock.shield" }
         return state.sharing ? "link.circle.fill" : "link.circle"
     }
@@ -105,18 +106,28 @@ struct StatusView: View {
 
 struct TetherControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "TetherControl", provider: Provider()) { awake in
-            ControlWidgetToggle("Tether", isOn: awake, action: SetSharingIntent()) { on in
-                Label(on ? "On" : "Off", systemImage: on ? "link.circle.fill" : "link.circle")
+        StaticControlConfiguration(kind: "TetherControl", provider: Provider()) { value in
+            // On is awake, paused at the total limit or not: the toggle still starts and stops.
+            ControlWidgetToggle("Tether", isOn: value.awake, action: SetSharingIntent()) { on in
+                Label(on ? value.paused ? "Paused" : "On" : "Off",
+                      systemImage: on ? value.paused ? "pause.circle.fill" : "link.circle.fill" : "link.circle")
             }
         }
         .displayName("Tether")
         .description("Start or stop Tether.")
     }
 
+    struct Value {
+        var awake: Bool
+        var paused: Bool
+    }
+
     struct Provider: ControlValueProvider {
-        var previewValue: Bool { false }
-        func currentValue() async throws -> Bool { WidgetState.load().awake }
+        var previewValue: Value { Value(awake: false, paused: false) }
+        func currentValue() async throws -> Value {
+            let state = WidgetState.load()
+            return Value(awake: state.awake, paused: state.pausedAtTotal)
+        }
     }
 }
 
@@ -126,9 +137,9 @@ struct TetherLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TetherActivityAttributes.self) { context in
             HStack {
-                Image(systemName: context.state.blockedWithoutVPN ? "lock.shield" : "link.circle.fill")
+                Image(systemName: context.state.totalBlocked ? "pause.circle.fill" : context.state.blockedWithoutVPN ? "lock.shield" : "link.circle.fill")
                     .font(.title2)
-                    .foregroundStyle(context.state.blockedWithoutVPN ? .orange : .green)
+                    .foregroundStyle(context.state.totalBlocked || context.state.blockedWithoutVPN ? .orange : .green)
                 VStack(alignment: .leading) {
                     Text(context.isStale ? WidgetProblem.unknown.text : headline(context.state)).font(.headline)
                     if !context.isStale {
@@ -142,7 +153,8 @@ struct TetherLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label("Tether", systemImage: "link.circle.fill").foregroundStyle(.green)
+                    Label("Tether", systemImage: context.state.totalBlocked ? "pause.circle.fill" : "link.circle.fill")
+                        .foregroundStyle(context.state.totalBlocked ? .orange : .green)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if !context.isStale, context.state.vpn { Text("VPN").font(.caption.bold()) }
@@ -152,21 +164,28 @@ struct TetherLiveActivity: Widget {
                         .font(.caption).privacySensitive()
                 }
             } compactLeading: {
-                Image(systemName: "link").foregroundStyle(.green)
+                mark(context.state)
             } compactTrailing: {
                 // Not a count nobody has stood by since: Tether may be gone, see `activityFreshFor`.
                 Text(context.isStale ? "?" : "\(context.state.count)")
             } minimal: {
-                Image(systemName: "link").foregroundStyle(.green)
+                mark(context.state)
             }
         }
     }
 
+    /// The Dynamic Island's small mark.
+    private func mark(_ state: TetherActivityAttributes.ContentState) -> some View {
+        Image(systemName: state.totalBlocked ? "pause.fill" : "link").foregroundStyle(state.totalBlocked ? .orange : .green)
+    }
+
     private func headline(_ state: TetherActivityAttributes.ContentState) -> String {
-        WidgetState.activityHeadline(sharing: state.sharing, count: state.count, blockedWithoutVPN: state.blockedWithoutVPN, problem: state.problem)
+        WidgetState.activityHeadline(sharing: state.sharing, count: state.count, blockedWithoutVPN: state.blockedWithoutVPN,
+                                     totalBlocked: state.totalBlocked, problem: state.problem)
     }
 
     private func names(_ state: TetherActivityAttributes.ContentState) -> String {
-        WidgetState.activityLine(sharing: state.sharing, count: state.count, names: state.connected, problem: state.problem)
+        WidgetState.activityLine(sharing: state.sharing, count: state.count, names: state.connected,
+                                 totalBlocked: state.totalBlocked, problem: state.problem)
     }
 }

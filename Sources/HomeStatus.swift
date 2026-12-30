@@ -8,18 +8,25 @@ enum HomeStatus: Equatable {
     /// WireGuard isn't running, see `WireGuardProblem`. The saved keys' problems show with the
     /// hotspot off too: until they're solved nothing can start.
     case problem(WireGuardProblem)
+    /// The total limit is reached (#512): nothing gets through until `resets`, or until it's lifted,
+    /// hotspot or not. `vpnLine` says a VPN is missing too.
+    case totalReached(resets: String, vpnLine: String?)
     /// Sharing, but Only share through a VPN keeps every device out while no VPN is on.
     case keptOut(onlyFamily: Interfaces.Family?)
     case sharing
     /// No device on the hotspot, which iOS makes look the same as the hotspot off.
     case waiting
 
-    /// Local Network off comes first, hotspot or not, then a reason WireGuard isn't running.
-    init(localNetworkDenied: Bool, problem: WireGuardProblem?, sharing: Bool, blockedWithoutVPN: Bool, onlyFamily: Interfaces.Family?) {
+    /// Local Network off comes first, hotspot or not, then a reason WireGuard isn't running, then
+    /// the total limit. `totalBlockedUntil` is when the count resets, while that limit blocks.
+    init(localNetworkDenied: Bool, problem: WireGuardProblem?, sharing: Bool, blockedWithoutVPN: Bool, onlyFamily: Interfaces.Family?,
+         totalBlockedUntil: String? = nil) {
         if localNetworkDenied {
             self = .localNetworkOff
         } else if let problem {
             self = .problem(problem)
+        } else if let totalBlockedUntil {
+            self = .totalReached(resets: totalBlockedUntil, vpnLine: blockedWithoutVPN ? VPNText.keptOutLine(onlyFamily: onlyFamily) : nil)
         } else if sharing {
             self = blockedWithoutVPN ? .keptOut(onlyFamily: onlyFamily) : .sharing
         } else {
@@ -32,6 +39,7 @@ enum HomeStatus: Equatable {
         case .localNetworkOff: String(localized: "Devices can't connect", bundle: Copy.bundle)
         case let .problem(problem): problem.title
         case .keptOut: Copy.keptOut
+        case .totalReached: String(localized: "Total limit reached", bundle: Copy.bundle)
         case .sharing: String(localized: "Sharing", bundle: Copy.bundle)
         case .waiting: Copy.waitingForDevice
         }
@@ -44,15 +52,19 @@ enum HomeStatus: Equatable {
         case .localNetworkOff: String(localized: "Local Network is off for Tether", bundle: Copy.bundle)
         case let .problem(problem): problem.line
         case let .keptOut(family): VPNText.keptOutLine(onlyFamily: family)
+        case let .totalReached(resets, _): String(localized: "Nothing gets through until \(resets).", bundle: Copy.bundle)
         case .sharing, .waiting: nil
         }
     }
 
     /// The text under the line, only while the devices are kept out: what to do, before the link to
-    /// Settings (`Copy.openTetherSettings`).
+    /// Settings (`Copy.openTetherSettings`). At the total limit, that there's no VPN either.
     var body: String? {
-        if case let .keptOut(family) = self { return VPNText.blocked(onlyFamily: family) }
-        return nil
+        switch self {
+        case let .keptOut(family): VPNText.blocked(onlyFamily: family)
+        case let .totalReached(_, vpnLine): vpnLine
+        default: nil
+        }
     }
 
     /// The live dot and the speeds: only while something can get through.
@@ -92,6 +104,9 @@ enum HomeNote: Equatable, Identifiable {
     case staleConfig
     /// This build stops opening soon, see `AppExpiry.warning`.
     case expiry(String)
+    /// Near the total limit, or lifted past it (#512), see `total`.
+    case totalNear(String)
+    case totalLifted(String)
     case lastStop(LastStop)
     case stopIgnored
     /// Notifications were never asked about, and Tether has something to tell (M7).
@@ -105,6 +120,8 @@ enum HomeNote: Equatable, Identifiable {
         case .lowBattery: "battery.low"
         case .staleConfig: "stale.warning"
         case .expiry: "app.expiry"
+        case .totalNear: "total.near"
+        case .totalLifted: "total.lifted"
         case .lastStop: "note.lastStop"
         case .stopIgnored: "note.stopIgnored"
         case .offerNotifications: "note.notifications"
@@ -118,20 +135,30 @@ enum HomeNote: Equatable, Identifiable {
         case .lowBattery: 0
         case .staleConfig: 1
         case .expiry: 2
-        case .lastStop: 3
-        case .stopIgnored: 4
-        case .offerNotifications: 5
-        case .statsOn: 6
+        case .totalNear, .totalLifted: 3
+        case .lastStop: 4
+        case .stopIgnored: 5
+        case .offerNotifications: 6
+        case .statsOn: 7
         }
     }
 
     /// A note has "Got it", or for notifications "Allow notifications" and "Not now". A warning goes
     /// by itself once it's no longer true.
-    var isNote: Bool { rank >= 3 }
+    var isNote: Bool { rank >= 4 }
+
+    /// The total limit's quiet line (#512): near it, or lifted. While it blocks, the status card
+    /// says so.
+    static func total(limit: UInt64?, used: UInt64, lifted: Bool, blocked: Bool, period: Format.Period, resets: String) -> HomeNote? {
+        guard let limit, !blocked else { return nil }
+        if lifted { return .totalLifted(String(localized: "The total limit is lifted until \(resets).", bundle: Copy.bundle)) }
+        guard LimitStanding(used: used, limit: limit) != .under else { return nil }
+        return .totalNear(String(localized: "Near the total limit: \(Format.amount(used, of: limit, period)).", bundle: Copy.bundle))
+    }
 
     func text(now: Date, calendar: Calendar, locale: Locale = .current) -> String {
         switch self {
-        case let .lowBattery(text), let .expiry(text): text
+        case let .lowBattery(text), let .expiry(text), let .totalNear(text), let .totalLifted(text): text
         case .staleConfig:
             String(localized: "A device is trying to connect with a config that no longer works. Delete its tunnel in WireGuard, then add the device again.", bundle: Copy.bundle)
         case let .lastStop(stop): stop.text(now: now, calendar: calendar, locale: locale)

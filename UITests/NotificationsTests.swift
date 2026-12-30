@@ -47,7 +47,7 @@ final class NotificationsTests: TetherUITestCase {
         XCTAssertEqual(toggle("idleStopped").label, "Sharing stops while idle")
         XCTAssertEqual(toggle("lowBattery").label, "Sharing stops at low battery")
         XCTAssertEqual(toggle("expiring").label, "Tether stops opening soon")
-        XCTAssertEqual(toggle("limit").label, "A device nears or reaches its limit")
+        XCTAssertEqual(toggle("limit").label, "A data limit is near or reached")
         XCTAssertEqual(label(of: "notices.footer"), "Only while Tether is in the background. While it's open, you see it on screen.")
         assertNowhere(element("notices.allow"), element("notices.denied"))
     }
