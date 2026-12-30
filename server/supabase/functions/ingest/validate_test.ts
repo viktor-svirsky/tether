@@ -80,6 +80,12 @@ Deno.test("the source fields must look like the app's", () => {
   const bad: Record<string, unknown>[] = [
     { app_version: "1.15 (42)" },
     { app_version: "10.0.0.1" },
+    // LiveContainer's own versions and a repackaged Tether's, seen on the server in December 2026.
+    { app_version: "3.8.0" },
+    { app_version: "3.8.16" },
+    { app_version: "5.6.1" },
+    { app_version: "0.9" },
+    { app_version: "10.0" },
     { app_version: 1.15 },
     { ios_major: 25 },
     { ios_major: 41 },
@@ -98,6 +104,7 @@ Deno.test("the source fields must look like the app's", () => {
   for (const change of bad) {
     assert.equal(validateRow(crash(change), today), null, JSON.stringify(change));
   }
+  assert.notEqual(validateRow(crash({ app_version: "2.0.0" }), today), null, "the next major version is in");
   assert.notEqual(validateRow(crash({ day: "2026-10-02" }), today), null, "15 days back is still in");
   assert.notEqual(validateRow(crash({ day: "2026-10-18" }), today), null, "a day ahead is still in");
 });
