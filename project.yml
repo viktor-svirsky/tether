@@ -87,6 +87,10 @@ targets:
       path: Sources/Info.plist
       properties:
         UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         NSSupportsLiveActivities: true
         TetherAppGroup: group.$(APP_BUNDLE_ID)
         NSBonjourServices: [_tether._tcp] # see LocalNetworkCheck

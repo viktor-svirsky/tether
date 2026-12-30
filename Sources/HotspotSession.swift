@@ -1893,7 +1893,7 @@ final class HotspotSession {
                 return ConfigPage.page(.noConfig, status: .unavailable, language: language)
             }
             log("WireGuard: \(client) downloaded the config from the page")
-            if let id = replacing { monthlyUsage.newCounters(id) }
+            if let id = replacing { monthlyUsage.newCounters(id, from: ready.id) }
             replacing = nil
             wireGuardPeersChanged()
             // By its address: a device given a new config keeps its own id, not the code's.
@@ -2087,7 +2087,7 @@ final class HotspotSession {
         let named = codeGiven.flatMap { $0.key == ready.publicKey && !$0.mixed && HostName.isName($0.host) && (reachedAt.contains(":") || onWiFi) ? $0.host : nil }
         guard devices.claimReady(address: ready.address, host: named ?? reachedAt, replacing: replacing, overWiFi: onWiFi) else { return }
         log(replacing == nil ? "WireGuard: a new device connected with the QR code" : "WireGuard: a device connected with its new config")
-        if let id = replacing { monthlyUsage.newCounters(id) }
+        if let id = replacing { monthlyUsage.newCounters(id, from: ready.id) }
         replacing = nil
         wireGuardPeersChanged()
     }

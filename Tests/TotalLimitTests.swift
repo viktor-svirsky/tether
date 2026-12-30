@@ -698,6 +698,40 @@ final class TotalLimitTests: XCTestCase {
         XCTAssertEqual(total, 1_000)
     }
 
+    /// Nor does what a new config used before it could be saved count twice: once under the code's
+    /// id, and in full under the device's.
+    func testANewConfigSavedLateBeforeTheHistoryIsReadCountsOnce() throws {
+        fresh()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TotalLimitTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("usage-history.json")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var setup = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(setup.addPeer(name: "iPad"))
+        secrets.data = try JSONEncoder().encode(setup)
+        history = UsageHistoryStore(url: url)
+        launch()
+        session.openAddWindow(replacing: ipad.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        secrets.savesFail = true
+        server.connected = [ready.address]
+        server.peerTraffic = [ready.address: TrafficTotals(bytesUp: 0, bytesDown: 300)]
+        used(300)
+        XCTAssertEqual(total, 300)
+        secrets.savesFail = false
+        used(300)
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.map(\.address), [ready.address], "claimed")
+        XCTAssertEqual(session.usage(of: ipad.id).thisMonth.total, 300)
+        XCTAssertEqual(total, 300)
+        session.saveUsage()
+        launch()
+        XCTAssertEqual(total, 300)
+        try FileManager.default.removeItem(at: url)
+        session.watch()
+        XCTAssertEqual(total, 300)
+    }
+
     /// The same with the setup readable at launch.
     func testAnUpgradeStartsTheTotalAtLaunch() throws {
         _ = try iPad()

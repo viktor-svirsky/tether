@@ -30,11 +30,13 @@ final class AddDeviceTests: TetherUITestCase {
             XCTAssertTrue(titleElement.waitForExistence(timeout: 5))
             waitUntilStill(titleElement)
             let title = titleElement.frame
+            // Open in landscape the iPhone Duo has the button in the right column, a list's margin past the middle.
+            let twoColumns = paneCount == 2 && app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height
             let button = reveal(element("add.open"))
             waitUntilStill(button)
-            let capsule = try drawnEdges(at: button.frame.midY)
+            let capsule = try drawnEdges(at: button.frame.midY, rightColumn: twoColumns)
             let window = app.windows.firstMatch.frame
-            XCTAssertEqual(capsule.minX, title.minX, accuracy: 1, "\(scenario): its left edge")
+            XCTAssertEqual(capsule.minX, twoColumns ? window.midX + 20 : title.minX, accuracy: 1, "\(scenario): its left edge")
             XCTAssertEqual(window.maxX - trailingInset - capsule.maxX, title.minX - window.minX, accuracy: 1, "\(scenario): its right edge")
             app.terminate()
         }
@@ -42,8 +44,8 @@ final class AddDeviceTests: TetherUITestCase {
 
     /// Where the drawing starts and ends across the screen at `y`, in points: the first and last pixel
     /// that stands out from the paper at the screen's edges, which only the dot grid's faint dots share.
-    private func drawnEdges(at y: CGFloat) throws -> (minX: CGFloat, maxX: CGFloat) {
-        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+    private func drawnEdges(at y: CGFloat, rightColumn: Bool) throws -> (minX: CGFloat, maxX: CGFloat) {
+        let image = try XCTUnwrap(screenImage())
         let scale = CGFloat(image.width) / app.windows.firstMatch.frame.width
         let line = try XCTUnwrap(image.cropping(to: CGRect(x: 0, y: (y * scale).rounded(), width: CGFloat(image.width), height: 1)))
         let px = try XCTUnwrap(ContrastReading.pixels(line))
@@ -51,7 +53,7 @@ final class AddDeviceTests: TetherUITestCase {
         let edge = Int(8 * scale)
         let counts = Dictionary((px.prefix(edge) + px.suffix(edge)).map { ($0, 1) }, uniquingKeysWith: +)
         let paper = try XCTUnwrap(counts.max { $0.value < $1.value }?.key)
-        let drawn = px.indices.filter { ContrastReading.contrast(px[$0], paper) >= 3 }
+        let drawn = px.indices.filter { (!rightColumn || $0 >= px.count / 2) && ContrastReading.contrast(px[$0], paper) >= 3 }
         let first = try XCTUnwrap(drawn.first, "nothing drawn at y \(y)"), last = try XCTUnwrap(drawn.last)
         return (CGFloat(first) / scale, CGFloat(last + 1) / scale)
     }
@@ -87,9 +89,9 @@ final class AddDeviceTests: TetherUITestCase {
         XCTAssertEqual(value(of: element("add.step4")), "")
         XCTAssertTrue(text(containing: "In WireGuard, turn on the tunnel you just added. This ticks off by itself when it connects.").exists)
         XCTAssertEqual(label(of: "add.hotspotPath"), Copy.hotspotPath)
-        XCTAssertTrue(app.segmentedControls.buttons["iPhone, iPad"].isSelected, "an iPhone or iPad first")
-        XCTAssertTrue(app.segmentedControls.buttons["Android"].exists)
-        XCTAssertTrue(app.segmentedControls.buttons["Computer"].exists)
+        XCTAssertTrue(addDeviceKind(.phone).isSelected, "an iPhone or iPad first")
+        XCTAssertTrue(addDeviceKind(.android).exists)
+        XCTAssertTrue(addDeviceKind(.computer).exists)
         XCTAssertEqual(element("add.qr").label, "QR code for the next device")
         XCTAssertEqual(reveal(element("add.scan")).label, "In WireGuard, tap + and Create from QR code.")
         // It stops working later (#29), and nothing else would say so (#91).
@@ -102,7 +104,7 @@ final class AddDeviceTests: TetherUITestCase {
     func testAComputerOrRouterGetsTheAddressAndTheFile() {
         launch(.waiting)
         openAddDevice()
-        app.segmentedControls.buttons["Computer"].tap()
+        reveal(addDeviceKind(.computer)).tap()
         XCTAssertEqual(label(of: "add.step3"), "Step 3 of 4, Get the file into WireGuard")
         XCTAssertEqual(reveal(element("add.laptop")).label, "Open this in the computer's browser while Tether is on screen:")
         let address = reveal(element("add.address"))
@@ -124,7 +126,7 @@ final class AddDeviceTests: TetherUITestCase {
     func testAndroidGetsItsOwnCodeAndTheFile() throws {
         launch(.waiting)
         openAddDevice()
-        app.segmentedControls.buttons["Android"].tap()
+        reveal(addDeviceKind(.android)).tap()
         waitForScanLine("In WireGuard, tap + and Scan from QR code.")
         XCTAssertEqual(label(of: "add.step3"), "Step 3 of 4, Scan the code with WireGuard")
         XCTAssertEqual(element("add.qr").label, "QR code for the next device")
@@ -139,13 +141,13 @@ final class AddDeviceTests: TetherUITestCase {
     /// screen, the way a camera reads it.
     func testAndroidsCodeHasTheIPv4AddressOnAnIPv6Hotspot() throws {
         launch(.addDeviceComputerIPv6)
-        let phone = app.segmentedControls.buttons["iPhone, iPad"]
+        let phone = addDeviceKind(.phone)
         XCTAssertTrue(phone.waitForExistence(timeout: 5))
         reveal(phone).tap()
         waitForScanLine("In WireGuard, tap + and Create from QR code.")
         let others = try scannedCode()
         XCTAssertTrue(others.contains("Endpoint = [2001:db8:9e74:4eaa:459:5cd0:7ec7:f792]:51820"), others)
-        reveal(app.segmentedControls.buttons["Android"]).tap()
+        reveal(addDeviceKind(.android)).tap()
         waitForScanLine("In WireGuard, tap + and Scan from QR code.")
         let android = try scannedCode()
         XCTAssertTrue(android.contains("Endpoint = 172.20.10.1:51820"), android)
@@ -157,7 +159,7 @@ final class AddDeviceTests: TetherUITestCase {
         launch(.addDeviceNoAddress)
         XCTAssertEqual(reveal(element("add.joinFirst")).label, "It shows up here once the device is on the hotspot.")
         assertNowhere(element("add.qr"), element("add.share"))
-        reveal(app.segmentedControls.buttons["Android"]).tap()
+        reveal(addDeviceKind(.android)).tap()
         waitForScanLine("In WireGuard, tap + and Scan from QR code.")
         let android = try scannedCode()
         XCTAssertTrue(android.contains("Endpoint = 172.20.10.1:51820"), android)
@@ -363,7 +365,8 @@ final class AddDeviceTests: TetherUITestCase {
         XCTAssertEqual(field.label, "Name")
         XCTAssertEqual(field.value as? String, "iPad")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up for the name")
-        assertNowhere(text(containing: "rename it"), message: "it's named here now")
+        // The sheet isn't lazy, so this needs no scrolling, which would drag Home behind the sheet.
+        XCTAssertFalse(text(containing: "rename it").exists, "it's named here now")
         assertNameBoxAboveDone()
         try audit(only: "add.")
         element("add.done").tap()

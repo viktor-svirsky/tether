@@ -216,8 +216,10 @@ struct MonthlyUsage: Codable, Equatable {
 
     /// The device's counters start again from zero elsewhere: a new config gave it a new key and
     /// address (M1). Its next read counts in full, whether it's bigger than the old counter or not.
-    mutating func newCounters(_ id: UUID) {
+    /// So what the new config's `code` counted, before it could be saved as this device, goes.
+    mutating func newCounters(_ id: UUID, from code: UUID? = nil) {
         seen[id] = nil
+        if let code { devices[code] = nil }
     }
 
     /// This period and the last as of `date`, so a period that ended with no read since shows right.

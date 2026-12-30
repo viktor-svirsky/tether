@@ -35,13 +35,7 @@ final class RegionAndOrientationTests: TetherUITestCase {
     /// The main screen still works turned sideways: the card says it shares and a device row can be tapped.
     func testTheMainScreenWorksInLandscape() throws {
         launch(.sharing)
-        XCUIDevice.shared.orientation = .landscapeLeft
-        // The app turned too, not only the device: its window is wider than tall.
-        let window = app.windows.firstMatch
-        let turned = expectation(for: NSPredicate { _, _ in window.frame.width > window.frame.height }, evaluatedWith: window)
-        let result = XCTWaiter().wait(for: [turned], timeout: 5)
-        if result != .completed, onIPhoneDuo { throw XCTSkip("the iPhone Duo simulator doesn't turn") }
-        XCTAssertEqual(result, .completed, "still portrait: \(window.frame)")
+        try turn(to: .landscapeLeft)
         XCTAssertEqual(label(of: "status.title"), "Sharing")
         XCTAssertTrue(element("traffic.download").exists)
         // `reveal` drags by the list's portrait frame, so plain swipes here. Slow ones: a fling on a
@@ -49,5 +43,38 @@ final class RegionAndOrientationTests: TetherUITestCase {
         let ipad = element("device.iPad")
         for _ in 0..<6 where !ipad.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(ipad.isHittable, "the device rows can be reached sideways")
+    }
+
+    func testTurningThePhoneKeepsTheNameBeingTyped() throws {
+        launch(.addDeviceDone)
+        let field = app.textFields["add.name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        waitUntilStill(field)
+        field.typeText("Living room")
+
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight, .portrait] {
+            try turn(to: orientation)
+            XCTAssertEqual(field.value as? String, "Living room")
+            XCTAssertTrue(element("add.done").isHittable)
+        }
+
+        element("add.done").tap()
+        waitUntilGone(element("add.step1"))
+        XCTAssertTrue(reveal(element("device.Living room")).exists)
+    }
+
+    /// Turns the device and waits until the app's window has its new shape: the app turned too.
+    private func turn(to orientation: UIDeviceOrientation) throws {
+        XCUIDevice.shared.orientation = orientation
+        let window = app.windows.firstMatch
+        let resized = expectation(for: NSPredicate { _, _ in
+            orientation.isLandscape ? window.frame.width > window.frame.height : window.frame.height > window.frame.width
+        }, evaluatedWith: window)
+        let result = XCTWaiter().wait(for: [resized], timeout: 5)
+        if result != .completed, onIPhoneDuo {
+            throw XCTSkip("XCUITest cannot rotate this iPhone Duo simulator. Use the Duo display checks in TESTING.md.")
+        }
+        XCTAssertEqual(result, .completed, "the window did not resize for \(orientation.rawValue): \(window.frame)")
     }
 }
