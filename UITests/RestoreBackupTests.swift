@@ -105,8 +105,10 @@ final class RestoreBackupTests: TetherUITestCase {
         open(.restoreBackupNewDevice, with: passphrase)
         XCTAssertTrue(element("restore.made").waitForExistence(timeout: 10), "no preview")
         XCTAssertTrue(reveal(element("restore.cutOff.Windows PC")).exists)
-        assertNowhere(element("restore.cutOff.Device"), message: "not connected yet as far as Tether knows")
-        reveal(element("restore.restore")).tap()
+        let restore = reveal(element("restore.restore"))
+        // Its row would be right above the button. Not `assertNowhere`: scrolling back to the top closes the sheet.
+        XCTAssertFalse(element("restore.cutOff.Device").exists, "not connected yet as far as Tether knows")
+        restore.tap()
         let message = text(containing: "Tether uses the backup's keys and settings.")
         XCTAssertTrue(message.waitForExistence(timeout: 5), "it asks first")
         XCTAssertTrue(message.label.contains("iPad and Windows PC stop connecting."), message.label)

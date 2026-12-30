@@ -267,13 +267,13 @@ class TetherUITestCase: XCTestCase {
     }
 
     /// Back to the screen named `title`, through the back button. That's on the navigation bar, named
-    /// after the screen it goes back to. On the iPhone Duo (iOS 27.1) it floats beside the screen
-    /// instead, outside the bar, named only by its identifier BackButton, and the bar's one button is
-    /// then the title. That fallback waits for BackButton to go, so it's only for going back to a
+    /// after the screen it goes back to. On iOS 27 it can say only Back (seen on the iPhone 18 Pro),
+    /// and on the iPhone Duo it floats beside the screen, outside the bar: both have the identifier
+    /// BackButton. That fallback waits for BackButton to go, so it's only for going back to a
     /// screen without a back button: Home, or the first screen of a sheet.
     func goBack(to title: String, file: StaticString = #filePath, line: UInt = #line) {
         let inBar = app.navigationBars.buttons[title]
-        let back = onIPhoneDuo && !inBar.exists ? app.buttons["BackButton"] : inBar
+        let back = inBar.exists ? inBar : app.buttons["BackButton"]
         back.tap()
         waitUntilGone(back, file: file, line: line)
     }
