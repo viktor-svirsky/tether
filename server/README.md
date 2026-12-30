@@ -130,14 +130,14 @@ and truncate its tables.**
 4. `supabase db push --linked`. In the SQL editor, `select jobname, schedule, active from cron.job`
    shows the retention jobs, the new one among them.
 5. `supabase functions deploy ingest`
-6. Send a batch with a row of each kind, under a version no release or test has, `999.999.999`, dated
+6. Send a batch with a row of each kind, under a version no release or test has, `1.999.999`, dated
    today. First check that no table holds it: each `select count(*) from public.<table> where
-   app_version = '999.999.999'` answers 0.
+   app_version = '1.999.999'` answers 0.
 
    ```sh
    body=$(jq -c --arg day "$(date -u +%F)" '
      def zeros($keys): $keys | split(" ") | map({(.): 0}) | add;
-     {day: $day, app_version: "999.999.999", ios_major: 26, iphone_family: "iPhone17"} as $source
+     {day: $day, app_version: "1.999.999", ios_major: 26, iphone_family: "iPhone17"} as $source
      | .rows |= map(. + $source)
      | .rows += [
          $source + {type: "diagnostic", kind: "launch"},
@@ -154,10 +154,10 @@ and truncate its tables.**
    `"inserted":0` and `"repeated":4`. Then delete the rows in the SQL editor:
 
    ```sql
-   delete from public.diagnostics where app_version = '999.999.999';
-   delete from public.daily_exits where app_version = '999.999.999';
-   delete from public.sessions where app_version = '999.999.999';
-   delete from public.days where app_version = '999.999.999';
+   delete from public.diagnostics where app_version = '1.999.999';
+   delete from public.daily_exits where app_version = '1.999.999';
+   delete from public.sessions where app_version = '1.999.999';
+   delete from public.days where app_version = '1.999.999';
    ```
 
 7. Release the app. The next day, `select * from cron.job_run_details order by start_time desc limit 5`
