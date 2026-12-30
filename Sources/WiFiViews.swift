@@ -38,6 +38,13 @@ struct WiFiConfirmSheet: View {
     @ObservedObject var model: Model
     let offer: WiFiOffer
     @Environment(\.dismiss) private var dismiss
+    @AppStorage private var useCellular: Bool
+
+    init(model: Model, offer: WiFiOffer) {
+        self.model = model
+        self.offer = offer
+        _useCellular = AppStorage(wrappedValue: false, HotspotSession.useCellularKey, store: model.settingsDefaults)
+    }
 
     var body: some View {
         NavigationStack {
@@ -47,7 +54,8 @@ struct WiFiConfirmSheet: View {
                         .font(.system(.largeTitle, weight: .light))
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("wifi.confirm.title")
-                    Text(devices)
+                    // Under Only share through a VPN the switch changes nothing.
+                    Text(CellularText.devices(model.wireGuardPeers.count, cellularOnly: useCellular && !model.onlyThroughVPN))
                         .accessibilityIdentifier("wifi.confirm.devices")
                     Text("Others on it may see this iPhone. Only devices with your WireGuard codes get through. Share on a network you trust.")
                         .accessibilityIdentifier("wifi.confirm.others")
@@ -57,6 +65,7 @@ struct WiFiConfirmSheet: View {
                             .liveCard()
                             .accessibilityIdentifier("wifi.confirm.vpn")
                     }
+                    CellularSwitch(model: model)
                     Text("Stops if this iPhone leaves the Wi-Fi or its address changes.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondary)
@@ -95,12 +104,40 @@ struct WiFiConfirmSheet: View {
             if now != offer { dismiss() }
         }
     }
+}
 
-    private var devices: String {
-        let count = model.wireGuardPeers.count
-        return count == 0
-            ? String(localized: "The devices you add can use this iPhone's cellular data. If the Wi-Fi has its own internet, they use that instead.", bundle: Copy.bundle)
-            : String(localized: "Your \(count) devices can use this iPhone's cellular data. If the Wi-Fi has its own internet, they use that instead.", bundle: Copy.bundle)
+/// The cellular data switch (#507), in the confirmation and on the Wi-Fi card. It counts at once.
+private struct CellularSwitch: View {
+    let model: Model
+    /// Where the devices' traffic goes, on the card while sharing, see `CellularText.state`.
+    var state: String?
+    @AppStorage private var on: Bool
+
+    init(model: Model, state: String? = nil) {
+        self.model = model
+        self.state = state
+        _on = AppStorage(wrappedValue: false, HotspotSession.useCellularKey, store: model.settingsDefaults)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: $on) { DashLabel(Copy.useCellularSetting) }
+                .toggleStyle(.ink)
+                .onChange(of: on) { model.checkCellular() }
+                .accessibilityIdentifier("wifi.cellular")
+            if let state {
+                Text(state)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink)
+                    .padding(.bottom, 4)
+                    .accessibilityIdentifier("wifi.cellular.state")
+            }
+            Text(CellularText.help)
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondary)
+                .accessibilityIdentifier("wifi.cellular.help")
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -161,6 +198,9 @@ struct WiFiAddressView: View {
                         .accessibilityIdentifier("wifi.addedBefore")
                     howTo
                 }
+                CellularSwitch(model: model, state: CellularText.state(model.cellularUse, keptOut: model.blockedWithoutVPN || model.totalBlocked))
+                    .foregroundStyle(Theme.ink)
+                    .padding(.top, 12)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 12)

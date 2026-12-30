@@ -16221,6 +16221,118 @@
         }
       }
     },
+    "A VPN is on, so devices follow this iPhone's internet connection." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يوجد VPN قيد التشغيل، لذا تتبع الأجهزة اتصال الإنترنت على هذا الـ iPhone."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN চালু আছে, তাই ডিভাইসগুলো এই iPhone-এর ইন্টারনেট সংযোগ ব্যবহার করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein VPN ist aktiv, daher nutzen die Geräte die Internetverbindung dieses iPhone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay una VPN activa, así que los dispositivos usan la conexión a internet de este iPhone."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un VPN est activé, les appareils suivent donc la connexion Internet de cet iPhone."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN चालू है, इसलिए डिवाइस इस iPhone के इंटरनेट कनेक्शन का इस्तेमाल करते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN aktif, jadi perangkat mengikuti koneksi internet iPhone ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una VPN è attiva, quindi i dispositivi seguono la connessione internet di questo iPhone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPNがオンのため、デバイスはこのiPhoneのインターネット接続をそのまま使います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN이 켜져 있어 기기가 이 iPhone의 인터넷 연결을 따릅니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN jest włączony, więc urządzenia korzystają z połączenia internetowego tego iPhone’a."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma VPN está ativada, então os dispositivos usam a conexão de internet deste iPhone."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN включен, поэтому устройства используют то же подключение к интернету, что и этот iPhone."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir VPN açık, bu yüzden aygıtlar bu iPhone’un internet bağlantısını izler."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN увімкнено, тому пристрої використовують те саме підключення до інтернету, що й цей iPhone."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN đang bật, nên các thiết bị đi theo kết nối internet của iPhone này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN 已开启，因此设备沿用此 iPhone 的互联网连接。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN 已開啟，因此裝置沿用這部 iPhone 的網際網路連線。"
+          }
+        }
+      }
+    },
     "A data limit is near or reached" : {
       "localizations" : {
         "ar" : {
@@ -21074,6 +21186,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "電信業者可能會延遲或丟棄 ping，因此這裡顯示遺失不一定代表資料遺失。"
+          }
+        }
+      }
+    },
+    "Cellular data isn't available, so devices have no internet through Tether." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "البيانات الخلوية غير متاحة، لذا لا يصل الإنترنت إلى الأجهزة عبر Tether."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "সেলুলার ডেটা পাওয়া যাচ্ছে না, তাই ডিভাইসগুলো Tether দিয়ে ইন্টারনেট পাচ্ছে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mobile Daten sind nicht verfügbar, daher haben die Geräte über Tether kein Internet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los datos móviles no están disponibles, así que los dispositivos no tienen internet a través de Tether."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les données cellulaires ne sont pas disponibles, les appareils n’ont donc pas Internet via Tether."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "मोबाइल डेटा उपलब्ध नहीं है, इसलिए डिवाइस को Tether से इंटरनेट नहीं मिलता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data seluler tidak tersedia, jadi perangkat tidak mendapat internet lewat Tether."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I dati cellulare non sono disponibili, quindi i dispositivi non hanno internet tramite Tether."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モバイル通信が利用できないため、デバイスはTether経由でインターネットに接続できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "셀룰러 데이터를 사용할 수 없어 기기가 Tether를 통해 인터넷에 연결할 수 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dane komórkowe są niedostępne, więc urządzenia nie mają internetu przez Tether."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os dados celulares não estão disponíveis, então os dispositivos ficam sem internet pelo Tether."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сотовые данные недоступны, поэтому у устройств нет интернета через Tether."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hücresel veri kullanılamıyor, bu yüzden aygıtların Tether üzerinden interneti yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стільникові дані недоступні, тому пристрої не мають інтернету через Tether."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có dữ liệu di động, nên các thiết bị không có internet qua Tether."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "蜂窝数据不可用，因此设备无法通过 Tether 上网。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法使用行動數據，因此裝置無法透過 Tether 上網。"
           }
         }
       }
@@ -27513,6 +27737,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定為使用其伺服器和連接埠的裝置會失去連線，設定為使用其 URL 的裝置可能改為直接連線。其用量和上限會保留。"
+          }
+        }
+      }
+    },
+    "Devices use this iPhone's cellular data." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تستخدم الأجهزة البيانات الخلوية على هذا الـ iPhone."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ডিভাইসগুলো এই iPhone-এর সেলুলার ডেটা ব্যবহার করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Geräte nutzen die mobilen Daten dieses iPhone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los dispositivos usan los datos móviles de este iPhone."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les appareils utilisent les données cellulaires de cet iPhone."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "डिवाइस इस iPhone का मोबाइल डेटा इस्तेमाल करते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perangkat memakai data seluler iPhone ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I dispositivi usano i dati cellulare di questo iPhone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デバイスはこのiPhoneのモバイル通信を使っています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기가 이 iPhone의 셀룰러 데이터를 사용합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urządzenia używają danych komórkowych tego iPhone’a."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os dispositivos usam os dados celulares deste iPhone."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройства используют сотовые данные этого iPhone."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aygıtlar bu iPhone’un hücresel verisini kullanıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пристрої використовують стільникові дані цього iPhone."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các thiết bị đang dùng dữ liệu di động của iPhone này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设备正在使用此 iPhone 的蜂窝数据。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "裝置正在使用這部 iPhone 的行動數據。"
           }
         }
       }
@@ -68045,6 +68381,118 @@
         }
       }
     },
+    "Tether couldn't check for a VPN, so devices follow this iPhone's internet connection and may use the Wi-Fi." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر على Tether التحقق من وجود VPN، لذا تتبع الأجهزة اتصال الإنترنت على هذا الـ iPhone، وقد تستخدم شبكة Wi-Fi."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether VPN আছে কি না যাচাই করতে পারেনি, তাই ডিভাইসগুলো এই iPhone-এর ইন্টারনেট সংযোগ ব্যবহার করে এবং Wi-Fi দিয়ে যেতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether konnte nicht prüfen, ob ein VPN aktiv ist. Die Geräte nutzen daher die Internetverbindung dieses iPhone und möglicherweise das WLAN."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether no ha podido comprobar si hay una VPN, así que los dispositivos usan la conexión a internet de este iPhone y pueden salir por la Wi-Fi."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether n’a pas pu vérifier la présence d’un VPN, les appareils suivent donc la connexion Internet de cet iPhone et peuvent passer par le Wi-Fi."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether VPN की जाँच नहीं कर सका, इसलिए डिवाइस इस iPhone के इंटरनेट कनेक्शन का इस्तेमाल करते हैं और वाई-फ़ाई से जा सकते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether tidak bisa memeriksa VPN, jadi perangkat mengikuti koneksi internet iPhone ini dan bisa memakai Wi-Fi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether non ha potuto verificare se c’è una VPN, quindi i dispositivi seguono la connessione internet di questo iPhone e possono passare dal Wi-Fi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TetherはVPNの有無を確認できなかったため、デバイスはこのiPhoneのインターネット接続をそのまま使い、通信がWi-Fiを経由する場合があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether가 VPN을 확인하지 못해 기기가 이 iPhone의 인터넷 연결을 따르며 Wi-Fi를 사용할 수 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether nie mógł sprawdzić, czy działa VPN, więc urządzenia korzystają z połączenia internetowego tego iPhone’a i mogą łączyć się przez Wi‑Fi."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Tether não conseguiu verificar se há uma VPN, então os dispositivos usam a conexão de internet deste iPhone e podem sair pelo Wi-Fi."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether не удалось проверить, включен ли VPN, поэтому устройства используют то же подключение к интернету, что и этот iPhone, и их трафик может идти через Wi-Fi."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether VPN olup olmadığını denetleyemedi, bu yüzden aygıtlar bu iPhone’un internet bağlantısını izler ve Wi-Fi’yi kullanabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether не вдалося перевірити, чи ввімкнено VPN, тому пристрої використовують те саме підключення до інтернету, що й цей iPhone, і їхній трафік може йти через Wi-Fi."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether không kiểm tra được VPN, nên các thiết bị đi theo kết nối internet của iPhone này và có thể đi qua Wi-Fi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether 无法检查是否开启了 VPN，因此设备沿用此 iPhone 的互联网连接，可能会走无线局域网。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether 無法檢查是否開啟了 VPN，因此裝置沿用這部 iPhone 的網際網路連線，可能會走 Wi-Fi。"
+          }
+        }
+      }
+    },
     "Tether couldn't keep running in the background. Open it once." : {
       "localizations" : {
         "ar" : {
@@ -74758,6 +75206,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此處的裝置已有變動。請檢查列表，然後再點一下「回復」。"
+          }
+        }
+      }
+    },
+    "The devices you add can use this iPhone's cellular data." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكن للأجهزة التي تضيفها استخدام البيانات الخلوية على هذا الـ iPhone."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "আপনি যেসব ডিভাইস যোগ করবেন, সেগুলো এই iPhone-এর সেলুলার ডেটা ব্যবহার করতে পারবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geräte, die du hinzufügst, können die mobilen Daten dieses iPhone nutzen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los dispositivos que añadas pueden usar los datos móviles de este iPhone."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les appareils que vous ajoutez peuvent utiliser les données cellulaires de cet iPhone."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आप जो डिवाइस जोड़ते हैं, वे इस iPhone का मोबाइल डेटा इस्तेमाल कर सकते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perangkat yang Anda tambahkan bisa memakai data seluler iPhone ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I dispositivi che aggiungi possono usare i dati cellulare di questo iPhone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加したデバイスはこのiPhoneのモバイル通信を使えます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가한 기기는 이 iPhone의 셀룰러 데이터를 사용할 수 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dodane urządzenia mogą używać danych komórkowych tego iPhone’a."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os dispositivos que você adicionar podem usar os dados celulares deste iPhone."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавленные вами устройства смогут использовать сотовые данные этого iPhone."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eklediğiniz aygıtlar bu iPhone’un hücresel verisini kullanabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додані вами пристрої зможуть використовувати стільникові дані цього iPhone."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các thiết bị bạn thêm có thể dùng dữ liệu di động của iPhone này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你添加的设备可以使用此 iPhone 的蜂窝数据。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你新增的裝置可以使用這部 iPhone 的行動數據。"
           }
         }
       }
@@ -83627,6 +84187,230 @@
         }
       }
     },
+    "Use cellular data" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استخدام البيانات الخلوية"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "সেলুলার ডেটা ব্যবহার করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mobile Daten verwenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar datos móviles"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser les données cellulaires"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "मोबाइल डेटा इस्तेमाल करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pakai data seluler"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa dati cellulare"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モバイル通信を使う"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "셀룰러 데이터 사용"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Używaj danych komórkowych"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar dados celulares"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать сотовые данные"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hücresel veriyi kullan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Використовувати стільникові дані"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng dữ liệu di động"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用蜂窝数据"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用行動數據"
+          }
+        }
+      }
+    },
+    "Use cellular data over Wi-Fi" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استخدام البيانات الخلوية عند المشاركة عبر Wi-Fi"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi দিয়ে শেয়ার করার সময় সেলুলার ডেটা ব্যবহার করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Teilen über WLAN mobile Daten verwenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar datos móviles al compartir por Wi-Fi"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser les données cellulaires pour le partage en Wi-Fi"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वाई-फ़ाई से शेयर करते समय मोबाइल डेटा इस्तेमाल करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pakai data seluler saat berbagi lewat Wi-Fi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa dati cellulare quando condividi tramite Wi-Fi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fiで共有するときにモバイル通信を使う"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi로 공유할 때 셀룰러 데이터 사용"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Używaj danych komórkowych przy udostępnianiu przez Wi‑Fi"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar dados celulares ao compartilhar por Wi-Fi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать сотовые данные при раздаче по Wi-Fi"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi üzerinden paylaşırken hücresel veriyi kullan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Використовувати стільникові дані під час роздавання через Wi-Fi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng dữ liệu di động khi chia sẻ qua Wi-Fi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过无线局域网共享时使用蜂窝数据"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "透過 Wi-Fi 分享時使用行動數據"
+          }
+        }
+      }
+    },
     "Use the proxy" : {
       "localizations" : {
         "ar" : {
@@ -83847,6 +84631,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "透過 Wi-Fi 使用這部 %@"
+          }
+        }
+      }
+    },
+    "Uses this iPhone's cellular data even when the Wi-Fi has internet. Your carrier's data charges apply. A VPN stays in use, but Tether can't notice every VPN, or one the instant it starts." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تُستخدم البيانات الخلوية على هذا الـ iPhone حتى عندما يتوفر إنترنت على شبكة Wi-Fi. تسري رسوم البيانات لدى شركة الاتصالات. يبقى VPN مستخدمًا، لكن لا يستطيع Tether اكتشاف كل VPN، ولا اكتشافه لحظة تشغيله."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi-তে ইন্টারনেট থাকলেও এই iPhone-এর সেলুলার ডেটা ব্যবহার করা হয়। আপনার ক্যারিয়ারের ডেটা চার্জ প্রযোজ্য। VPN ব্যবহার হতে থাকে, তবে Tether সব VPN, বা চালু হওয়ার মুহূর্তেই কোনো VPN, শনাক্ত করতে পারে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwendet die mobilen Daten dieses iPhone, auch wenn das WLAN Internet hat. Dafür fallen die Datengebühren deines Anbieters an. Ein VPN wird weiter verwendet, aber Tether kann nicht jedes VPN erkennen und auch keines in dem Moment, in dem es startet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa los datos móviles de este iPhone aunque la Wi-Fi tenga internet. Tu operador te cobra esos datos. La VPN se sigue usando, pero Tether no puede detectar todas las VPN, ni una en el instante en que se activa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilise les données cellulaires de cet iPhone même si le Wi-Fi a Internet. Votre opérateur facture ces données. Un VPN reste utilisé, mais Tether ne peut pas détecter tous les VPN, ni un VPN à l’instant où il démarre."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वाई-फ़ाई में इंटरनेट होने पर भी इस iPhone का मोबाइल डेटा इस्तेमाल होता है। आपका कैरियर डेटा का शुल्क लेता है। VPN का इस्तेमाल जारी रहता है, पर Tether हर VPN को, या चालू होते ही किसी VPN को, नहीं पहचान सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memakai data seluler iPhone ini walaupun Wi-Fi-nya punya internet. Biaya data dari operator Anda berlaku. VPN tetap dipakai, tetapi Tether tidak bisa mendeteksi semua VPN, atau mendeteksinya tepat saat VPN menyala."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa i dati cellulare di questo iPhone anche quando il Wi-Fi ha internet. Si applicano i costi dati del tuo operatore. Una VPN resta in uso, ma Tether non può rilevare ogni VPN, né rilevarne una nell’istante in cui si attiva."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fiにインターネット接続があっても、このiPhoneのモバイル通信を使います。通信事業者のデータ通信料がかかります。VPNは引き続き使われますが、TetherはすべてのVPNを検知できるわけではなく、VPNがオンになった瞬間に検知することもできません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi에 인터넷이 있어도 이 iPhone의 셀룰러 데이터를 사용합니다. 통신사의 데이터 요금이 부과됩니다. VPN은 계속 사용되지만, Tether가 모든 VPN을 알아챌 수는 없으며 VPN이 켜지는 순간 알아챌 수도 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Używane są dane komórkowe tego iPhone’a, nawet gdy sieć Wi‑Fi ma internet. Operator nalicza opłaty za te dane. VPN nadal jest używany, ale Tether nie potrafi wykryć każdego VPN ani wykryć go w chwili włączenia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa os dados celulares deste iPhone mesmo quando o Wi-Fi tem internet. A sua operadora cobra pelos dados. A VPN continua em uso, mas o Tether não consegue perceber toda VPN, nem uma no instante em que ela é ativada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Используются сотовые данные этого iPhone, даже если в сети Wi-Fi есть интернет. Оператор берет плату за этот трафик. VPN по-прежнему используется, но Tether не может заметить любой VPN, а также заметить его в тот же миг, когда он включается."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi’de internet olsa bile bu iPhone’un hücresel verisi kullanılır. Operatörünüzün veri ücretleri geçerlidir. VPN kullanılmaya devam eder, ancak Tether her VPN’i fark edemez, bir VPN’i açıldığı anda da fark edemez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Використовуються стільникові дані цього iPhone, навіть якщо в мережі Wi-Fi є інтернет. Оператор стягує плату за цей трафік. VPN і далі використовується, але Tether не може помітити кожен VPN, а також помітити його тієї ж миті, коли він вмикається."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng dữ liệu di động của iPhone này ngay cả khi Wi-Fi có internet. Nhà mạng sẽ tính cước dữ liệu. VPN vẫn được dùng, nhưng Tether không thể phát hiện mọi VPN, hay phát hiện một VPN ngay lúc nó vừa bật."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即使该无线局域网可以上网，也使用此 iPhone 的蜂窝数据。运营商会收取流量费用。VPN 仍会使用，但 Tether 无法发现所有 VPN，也无法在 VPN 开启的瞬间发现它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即使這個 Wi-Fi 能上網，也使用這部 iPhone 的行動數據。電信業者會收取數據費用。VPN 仍會使用，但 Tether 無法偵測到所有 VPN，也無法在 VPN 開啟的瞬間偵測到它。"
           }
         }
       }
@@ -89011,6 +89907,376 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你於 %@透過小工具、控制中心或捷徑停止了分享。"
+          }
+        }
+      }
+    },
+    "Your %lld devices can use this iPhone's cellular data." : {
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "يمكن لأجهزتك الـ %lld استخدام البيانات الخلوية على هذا الـ iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "يمكن لأجهزتك الـ %lld استخدام البيانات الخلوية على هذا الـ iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "يمكن لجهازك استخدام البيانات الخلوية على هذا الـ iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "يمكن لأجهزتك الـ %lld استخدام البيانات الخلوية على هذا الـ iPhone."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "يمكن لجهازيك استخدام البيانات الخلوية على هذا الـ iPhone."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "لا توجد أجهزة لديك لاستخدام البيانات الخلوية على هذا الـ iPhone."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "আপনার %lld টি ডিভাইস এই iPhone-এর সেলুলার ডেটা ব্যবহার করতে পারে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "আপনার %lld টি ডিভাইস এই iPhone-এর সেলুলার ডেটা ব্যবহার করতে পারে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dein Gerät kann die mobilen Daten dieses iPhone nutzen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Deine %lld Geräte können die mobilen Daten dieses iPhone nutzen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your device can use this iPhone's cellular data."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your %lld devices can use this iPhone's cellular data."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tu dispositivo puede usar los datos móviles de este iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tus %lld dispositivos pueden usar los datos móviles de este iPhone."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Votre %lld appareil peut utiliser les données cellulaires de cet iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Vos %lld appareils peuvent utiliser les données cellulaires de cet iPhone."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "आपका %lld डिवाइस इस iPhone का मोबाइल डेटा इस्तेमाल कर सकता है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "आपके %lld डिवाइस इस iPhone का मोबाइल डेटा इस्तेमाल कर सकते हैं।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld perangkat Anda bisa memakai data seluler iPhone ini."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Il tuo dispositivo può usare i dati cellulare di questo iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "I tuoi %lld dispositivi possono usare i dati cellulare di questo iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld台のデバイスがこのiPhoneのモバイル通信を使えます。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "기기 %lld대가 이 iPhone의 셀룰러 데이터를 사용할 수 있습니다."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Twoje %lld urządzenia mogą używać danych komórkowych tego iPhone’a."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Twoich %lld urządzeń może używać danych komórkowych tego iPhone’a."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Twoje urządzenie może używać danych komórkowych tego iPhone’a."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Twoje %lld urządzenia mogą używać danych komórkowych tego iPhone’a."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Seu %lld dispositivo pode usar os dados celulares deste iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Seus %lld dispositivos podem usar os dados celulares deste iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваших устройства могут использовать сотовые данные этого iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваших устройств могут использовать сотовые данные этого iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваше устройство может использовать сотовые данные этого iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваших устройства могут использовать сотовые данные этого iPhone."
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Aygıtınız bu iPhone’un hücresel verisini kullanabilir."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld aygıtınız bu iPhone’un hücresel verisini kullanabilir."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваші пристрої можуть використовувати стільникові дані цього iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваших пристроїв можуть використовувати стільникові дані цього iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваш пристрій може використовувати стільникові дані цього iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ваших пристрою можуть використовувати стільникові дані цього iPhone."
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld thiết bị của bạn có thể dùng dữ liệu di động của iPhone này."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "你的 %lld 台设备可以使用此 iPhone 的蜂窝数据。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "你的 %lld 部裝置可以使用這部 iPhone 的行動數據。"
+                }
+              }
+            }
           }
         }
       }

@@ -110,6 +110,10 @@ enum Copy {
     static var lowBatterySetting: String { String(localized: "Stop sharing at low battery", bundle: bundle) }
     static var resetDaySetting: String { String(localized: "Data counts reset on", bundle: bundle) }
     static var onlyThroughVPNSetting: String { String(localized: "Only share through a VPN", bundle: bundle) }
+    /// Cellular data while sharing on Wi-Fi (#507): the switch there.
+    static var useCellularSetting: String { String(localized: "Use cellular data", bundle: bundle) }
+    /// The same switch in a restore's list, away from the Wi-Fi screens.
+    static var useCellularChange: String { String(localized: "Use cellular data over Wi-Fi", bundle: bundle) }
     static var dnsSetting: String { String(localized: "DNS", bundle: bundle) }
     /// Under the Your devices header it reads as one sentence, its verb saying what on does (#413).
     /// iOS's own switch is "Local Network" (M3).

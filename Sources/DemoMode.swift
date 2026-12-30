@@ -135,6 +135,14 @@ enum DemoScenario: String, CaseIterable {
     case wifiNamed
     /// Like `wifiSharing`, and the iPhone's internet goes out over that network, not cellular.
     case wifiInternet
+    /// Like `wifiInternet`, with cellular data on (#507), so the devices go out over cellular.
+    case wifiCellular
+    /// Like `wifiSharing`, with cellular data on and a VPN, so the devices follow the iPhone's connection.
+    case wifiCellularVPN
+    /// Like `wifiInternet`, with cellular data on where Tether can't tell whether a VPN is on.
+    case wifiCellularUnknownVPN
+    /// Like `wifiInternet`, with cellular data on and none there, so the devices have no internet.
+    case wifiNoCellular
     /// Like `wifiSharing`, and then the iPhone joined another network, which ended it.
     case wifiLeft
     /// Like `wifiSharing`, and then the network gave the iPhone another address, which ended it.
@@ -143,7 +151,10 @@ enum DemoScenario: String, CaseIterable {
     case wifiInterrupted
 
     /// The demos on a Wi-Fi network instead of the hotspot.
-    var onWiFi: Bool { [.wifiWaiting, .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted].contains(self) }
+    var onWiFi: Bool { [.wifiWaiting, .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted].contains(self) || useCellular }
+
+    /// The demos with the cellular data switch on.
+    var useCellular: Bool { [.wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular].contains(self) }
 
     static let argument = "-TetherDemo"
 
@@ -228,7 +239,8 @@ struct DemoState {
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
              .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
-             .wifiWaiting, .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted:
+             .wifiWaiting, .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted,
+             .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular:
             var setup = WireGuardSetup.new()
             let ipad = setup.addPeer(name: "iPad")
             if scenario == .paused, let ipad { setup.pausePeer(ipad.id, .byYou) }
@@ -293,7 +305,8 @@ struct DemoState {
         return ([.sharing, .totalNear, .totalBlocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
                  .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
-                 .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
+                 .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted,
+                 .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
 
     /// The demos with the proxy on.
@@ -354,6 +367,7 @@ struct DemoState {
     /// the last stop. Set or cleared for every scenario, so one doesn't leak into the next in a test run.
     private func seedSettings(_ settings: UserDefaults) {
         settings.set(scenario == .vpnBlocked, forKey: HotspotSession.onlyThroughVPNKey)
+        settings.set(scenario.useCellular, forKey: HotspotSession.useCellularKey)
         if let lastStop { lastStop.save(to: settings) } else { LastStop.clear(in: settings) }
     }
 
@@ -465,12 +479,17 @@ struct DemoState {
                                      hostName: scenario == .wifiNamed ? FakeHostName() : nil,
                                      radio: { "CTRadioAccessTechnologyNR" },
                                      // A demo never has a VPN, so the switch in Settings keeps its devices out.
-                                     internetVPN: { [scenario] in Interfaces.Reading(onlyFamily: scenario == .vpnIPv4Only ? .ipv4 : nil) },
-                                     internetLeaves: { [scenario] _ in scenario == .wifiInternet },
+                                     internetVPN: { [scenario] in Interfaces.Reading(vpn: scenario == .wifiCellularVPN ? "utun4" : nil,
+                                                                                     onlyFamily: scenario == .vpnIPv4Only ? .ipv4 : nil) },
+                                     internetLeaves: { [scenario] _ in [.wifiInternet, .wifiCellular, .wifiCellularUnknownVPN, .wifiNoCellular].contains(scenario) },
                                      onlyThroughVPN: { UserDefaults(suiteName: Self.settingsSuite)!.bool(forKey: HotspotSession.onlyThroughVPNKey) },
+                                     useCellular: { UserDefaults(suiteName: Self.settingsSuite)!.bool(forKey: HotspotSession.useCellularKey) },
+                                     pinReading: { [scenario] in scenario == .wifiCellularVPN ? .detected : scenario == .wifiCellularUnknownVPN ? .unknown : .clear },
                                      wifiNetworks: { wifi.networks }, clock: { instant }, log: log)
         session.syncWithHotspot()
         if scenario.onWiFi {
+            // Cellular data too, on any of them, so a switch turned on in one says it uses it.
+            session.cellularPathChanged(scenario == .wifiNoCellular ? nil : 3)
             wifi.join(session)
             if scenario != .wifiWaiting, let offer = session.wifiOffer { session.approveWiFi(offer) }
         }

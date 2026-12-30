@@ -159,6 +159,14 @@ enum CellularUse: Equatable, Sendable {
         }
     }
 
+    /// The devices' traffic doesn't go by the iPhone's own route: it's pinned to cellular, or nowhere.
+    var leavesItsRoute: Bool {
+        switch route {
+        case .off, .follow: false
+        case .pin, .blocked: true
+        }
+    }
+
     /// What the log says once it changes to this.
     var logText: String {
         switch self {
@@ -181,5 +189,38 @@ enum CellularUse: Equatable, Sendable {
 
     static func interface(_ path: NWPath) -> UInt32? {
         interface(satisfied: path.status == .satisfied, indices: path.availableInterfaces.filter { $0.type == .cellular }.map(\.index))
+    }
+}
+
+/// What the screens say about cellular data on Wi-Fi (#507).
+enum CellularText {
+    /// Under the switch.
+    static var help: String { String(localized: "Uses this iPhone's cellular data even when the Wi-Fi has internet. Your carrier's data charges apply. A VPN stays in use, but Tether can't notice every VPN, or one the instant it starts.", bundle: Copy.bundle) }
+
+    /// The Wi-Fi card's line while the switch is on, nil where there's nothing to say: it's off, or
+    /// the devices are kept out, which the status card says.
+    static func state(_ use: CellularUse, keptOut: Bool) -> String? {
+        guard !keptOut else { return nil }
+        return switch use {
+        case .off: nil
+        // Under Only share through a VPN, devices that get through do so with a VPN on.
+        case .onlyThroughVPN, .vpn: String(localized: "A VPN is on, so devices follow this iPhone's internet connection.", bundle: Copy.bundle)
+        case .unknownVPN: String(localized: "Tether couldn't check for a VPN, so devices follow this iPhone's internet connection and may use the Wi-Fi.", bundle: Copy.bundle)
+        case .cellular: String(localized: "Devices use this iPhone's cellular data.", bundle: Copy.bundle)
+        case .noCellular: String(localized: "Cellular data isn't available, so devices have no internet through Tether.", bundle: Copy.bundle)
+        }
+    }
+
+    /// The confirmation's line about the devices' internet. With `cellularOnly`, the Wi-Fi's own isn't
+    /// what they get.
+    static func devices(_ count: Int, cellularOnly: Bool) -> String {
+        if cellularOnly {
+            return count == 0
+                ? String(localized: "The devices you add can use this iPhone's cellular data.", bundle: Copy.bundle)
+                : String(localized: "Your \(count) devices can use this iPhone's cellular data.", bundle: Copy.bundle)
+        }
+        return count == 0
+            ? String(localized: "The devices you add can use this iPhone's cellular data. If the Wi-Fi has its own internet, they use that instead.", bundle: Copy.bundle)
+            : String(localized: "Your \(count) devices can use this iPhone's cellular data. If the Wi-Fi has its own internet, they use that instead.", bundle: Copy.bundle)
     }
 }

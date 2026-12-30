@@ -60,6 +60,8 @@ struct TetherBackup: Codable, Equatable {
         var dnsOther: String?
         var dnsControlD: String?
         var localNetworks: Bool?
+        /// Cellular data while sharing on Wi-Fi (#507).
+        var wifiUseCellular: Bool?
         /// By `NoticeKind` raw value.
         var notify: [String: Bool]?
     }
@@ -197,6 +199,7 @@ extension TetherBackup.Settings {
         dnsOther = defaults.string(forKey: DNSChoice.otherKey) ?? ""
         dnsControlD = defaults.string(forKey: DNSChoice.controlDKey) ?? ""
         localNetworks = LocalNetworks.allowed(in: defaults)
+        wifiUseCellular = defaults.bool(forKey: HotspotSession.useCellularKey)
         notify = Dictionary(uniqueKeysWithValues: NoticeKind.allCases.map { ($0.rawValue, $0.isOn(in: defaults)) })
     }
 
@@ -257,6 +260,7 @@ extension TetherBackup.Settings {
         add(Copy.lowBatterySetting, here.lowBatteryStop ?? 0, next.lowBatteryStop) { (LowBatteryStop.Level(rawValue: $0) ?? .default).label }
         add(Copy.resetDaySetting, here.resetDay ?? 0, next.resetDay) { (ResetDay($0) ?? .default).label }
         add(Copy.onlyThroughVPNSetting, here.onlyThroughVPN ?? false, next.onlyThroughVPN) { $0 ? (vpn ? String(localized: "On", bundle: Copy.bundle) : String(localized: "On. \(Copy.keptOut)", bundle: Copy.bundle)) : String(localized: "Off", bundle: Copy.bundle) }
+        add(Copy.useCellularChange, here.wifiUseCellular ?? false, next.wifiUseCellular, onOff)
         let dnsHere = DNS(choice: here.dns, other: here.dnsOther, controlD: here.dnsControlD)
         let dnsNext = next.dns != nil || next.dnsOther != nil || next.dnsControlD != nil
             ? DNS(choice: next.dns ?? here.dns, other: next.dnsOther ?? here.dnsOther, controlD: next.dnsControlD ?? here.dnsControlD) : nil
@@ -296,6 +300,7 @@ extension TetherBackup.Settings {
         if let dnsOther { defaults.set(dnsOther, forKey: DNSChoice.otherKey) }
         if let dnsControlD { defaults.set(dnsControlD, forKey: DNSChoice.controlDKey) }
         if let localNetworks { defaults.set(localNetworks, forKey: LocalNetworks.key) }
+        if let wifiUseCellular { defaults.set(wifiUseCellular, forKey: HotspotSession.useCellularKey) }
         for kind in NoticeKind.allCases {
             if let on = saved.notify?[kind.rawValue] { defaults.set(on, forKey: kind.key) }
         }

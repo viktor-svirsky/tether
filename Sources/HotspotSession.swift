@@ -395,8 +395,10 @@ final class HotspotSession {
     /// The internet's route leaves from this iPhone's address there, see `Interfaces.internetLeaves`.
     private let internetLeaves: (String) -> Bool
     /// Sharing on a Wi-Fi network while the iPhone's own internet goes out over it, so the devices'
-    /// does too, not over cellular. Read with `checkVPN` and when sharing starts or stops.
-    private(set) var internetOverWiFi = false { willSet { willChange() } }
+    /// does too, not over cellular. Not while cellular data takes theirs off that route (#507).
+    var internetOverWiFi: Bool { routeOverWiFi && !cellularUse.leavesItsRoute }
+    /// The iPhone's own route alone, read with `checkVPN` and when sharing starts or stops.
+    private var routeOverWiFi = false { willSet { willChange() } }
     /// `checkVPN` ran once, so `vpnInterface` is a reading and not the nil it starts as.
     private var vpnRead = false
     /// Settings > Only share through a VPN, read each time, like the idle stop.
@@ -1184,9 +1186,9 @@ final class HotspotSession {
 
     private func checkInternetRoute() {
         let over = if case let .wifi(network) = mode { internetLeaves(network.address) } else { false }
-        guard over != internetOverWiFi else { return }
-        log(over ? "the internet goes out over the Wi-Fi network, not cellular" : "the internet no longer goes out over a shared Wi-Fi network")
-        internetOverWiFi = over
+        guard over != routeOverWiFi else { return }
+        log(over ? "this iPhone's internet goes out over the Wi-Fi network, not cellular" : "this iPhone's internet no longer goes out over a shared Wi-Fi network")
+        routeOverWiFi = over
     }
 
     /// Reads whether the internet goes out through a VPN, and with Only share through a VPN on, lets

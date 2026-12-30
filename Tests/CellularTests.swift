@@ -103,6 +103,53 @@ final class CellularUseTests: XCTestCase {
         }
     }
 
+    func testEachStateSaysWhereTheDevicesGo() {
+        let vpn = "A VPN is on, so devices follow this iPhone's internet connection."
+        let lines: [(CellularUse, String?)] = [
+            (.off, nil),
+            (.cellular(3), "Devices use this iPhone's cellular data."),
+            (.vpn, vpn),
+            (.onlyThroughVPN, vpn),
+            (.unknownVPN, "Tether couldn't check for a VPN, so devices follow this iPhone's internet connection and may use the Wi-Fi."),
+            (.noCellular, "Cellular data isn't available, so devices have no internet through Tether."),
+        ]
+        for (use, line) in lines {
+            XCTAssertEqual(CellularText.state(use, keptOut: false), line, "\(use)")
+        }
+    }
+
+    /// Kept out, by Only share through a VPN or the total limit, the status card says why, and no
+    /// line here says where their traffic goes.
+    func testKeptOutDevicesGetNoLine() {
+        for use in [CellularUse.off, .onlyThroughVPN, .vpn, .unknownVPN, .cellular(3), .noCellular] {
+            XCTAssertNil(CellularText.state(use, keptOut: true), "\(use)")
+        }
+    }
+
+    func testTheSwitchSaysWhatItDoesAndWhatItCant() {
+        XCTAssertEqual(Copy.useCellularSetting, "Use cellular data")
+        XCTAssertEqual(CellularText.help, "Uses this iPhone's cellular data even when the Wi-Fi has internet. Your carrier's data charges apply. A VPN stays in use, but Tether can't notice every VPN, or one the instant it starts.")
+    }
+
+    /// With cellular data used, the Wi-Fi's own internet isn't what the devices get.
+    func testTheQuestionSaysTheWiFisInternetIsUsedOnlyWithoutCellularData() {
+        XCTAssertEqual(CellularText.devices(0, cellularOnly: false),
+                       "The devices you add can use this iPhone's cellular data. If the Wi-Fi has its own internet, they use that instead.")
+        XCTAssertEqual(CellularText.devices(2, cellularOnly: false),
+                       "Your 2 devices can use this iPhone's cellular data. If the Wi-Fi has its own internet, they use that instead.")
+        XCTAssertEqual(CellularText.devices(1, cellularOnly: false),
+                       "Your device can use this iPhone's cellular data. If the Wi-Fi has its own internet, it uses that instead.")
+        XCTAssertEqual(CellularText.devices(0, cellularOnly: true), "The devices you add can use this iPhone's cellular data.")
+        XCTAssertEqual(CellularText.devices(1, cellularOnly: true), "Your device can use this iPhone's cellular data.")
+        XCTAssertEqual(CellularText.devices(2, cellularOnly: true), "Your 2 devices can use this iPhone's cellular data.")
+    }
+
+    /// Only the pin and the block take the devices' traffic off the iPhone's own route.
+    func testOnlyCellularAndNoneLeaveTheIPhonesRoute() {
+        XCTAssertEqual([CellularUse.off, .onlyThroughVPN, .vpn, .unknownVPN, .cellular(3), .noCellular].map(\.leavesItsRoute),
+                       [false, false, false, false, true, true])
+    }
+
     func testEachUsesItsRoute() {
         XCTAssertEqual(CellularUse.off.route, .off)
         XCTAssertEqual(CellularUse.onlyThroughVPN.route, .follow)
@@ -127,6 +174,7 @@ final class CellularSessionTests: XCTestCase {
     private var pin = Interfaces.PinReading.clear
     private var dataLine: String? = "0000000100000001"
     private var instant = ContinuousClock.now
+    private var leavesFrom: String?
     private var logged: [String] = []
     private var watched: [Bool] = []
 
@@ -142,6 +190,7 @@ final class CellularSessionTests: XCTestCase {
         session = HotspotSession(devices: devices, server: server, keepAlive: FakeSound(), page: FakePage(),
                                  sceneActive: sceneActive, hotspotAddress: { [unowned self] in address },
                                  internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn) },
+                                 internetLeaves: { [unowned self] in leavesFrom == $0 },
                                  onlyThroughVPN: { [unowned self] in onlyThroughVPN },
                                  useCellular: { [unowned self] in useCellular }, pinReading: { [unowned self] in pin },
                                  dataLine: { [unowned self] in dataLine },
@@ -425,6 +474,26 @@ final class CellularSessionTests: XCTestCase {
         XCTAssertGreaterThan(start.run, before.run)
         XCTAssertGreaterThan(start.generation, before.generation)
         XCTAssertEqual(watched, [true, false, true])
+    }
+
+    /// The iPhone's internet goes out over the Wi-Fi, but the devices' doesn't while it's pinned to
+    /// cellular data or blocked, so the screen doesn't say it does.
+    func testTheInternetOverWiFiIsNotSaidWhileTheDevicesDontGoThatWay() throws {
+        leavesFrom = network.address
+        try sharePinned()
+        XCTAssertFalse(session.internetOverWiFi, "cellular data")
+        session.cellularPathChanged(nil)
+        XCTAssertEqual(session.cellularUse, .noCellular)
+        XCTAssertFalse(session.internetOverWiFi, "no internet at all")
+        pin = .unknown
+        session.checkCellular()
+        XCTAssertTrue(session.internetOverWiFi, "the iPhone's route again")
+        pin = .clear
+        session.cellularPathChanged(3)
+        XCTAssertFalse(session.internetOverWiFi)
+        useCellular = false
+        session.checkCellular()
+        XCTAssertTrue(session.internetOverWiFi, "the switch off")
     }
 
     /// The Wi-Fi approval comes first: a server on a network left while Tether was suspended is told nothing.
