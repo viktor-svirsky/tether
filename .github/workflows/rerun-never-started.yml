@@ -1,4 +1,4 @@
-# Reruns a CI run whose job GitHub cancelled because no macos-26 runner ever started it (#87). Such a
+# Reruns a CI run whose job GitHub cancelled because no Mac runner ever started it (#87). Such a
 # job ends after 15 minutes with no steps and no log, the run ends as a failure, and it passes when
 # run again with no change.
 name: Rerun CI that never started

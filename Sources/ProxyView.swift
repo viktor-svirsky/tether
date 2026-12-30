@@ -119,6 +119,7 @@ struct ProxyView: View {
             }
             .paperRow()
         }
+        .copiedToast($copied, id: "proxy.copied")
         .paperList()
         .tint(Theme.ink)
         // Closer than a grouped list's gaps, like the board's rows.
@@ -126,7 +127,6 @@ struct ProxyView: View {
         // Room under Turn off, so the Copied capsule does not cover it (L4).
         .contentMargins(.bottom, 52 + copiedLine, for: .scrollContent)
         .animation(PaperMotion.change(reduceMotion: reduceMotion), value: rows(servers: servers.count))
-        .copiedToast($copied, id: "proxy.copied")
         .watchesSpeed(model.deviceSpeed, of: proxy.id)
         .navigationTitle(ProxyStatus.title)
         .navigationBarTitleDisplayMode(.inline)

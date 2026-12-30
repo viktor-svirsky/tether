@@ -1,7 +1,6 @@
 # Actions > UI tests > Run workflow. The full XCUITest suite takes about four hours, so it
-# runs on demand and not on every push. It runs on the newest iOS GitHub's runners have. Tether
-# supports iOS 26 and later, and iOS 27 isn't on the runners yet, so it needs a phone or a Mac with
-# that simulator (TESTING.md).
+# runs on demand and not on every push. It runs on iOS 26 and on iOS 27.2, built with the Xcode
+# that builds the release. Tether supports iOS 26 and later (TESTING.md).
 name: UI tests
 
 on:
@@ -34,6 +33,10 @@ jobs:
             xcode: "26.6"
             ios: "26.5"
             device: iPhone 17 Pro
+          - runner: xcode-27
+            xcode: "27.2"
+            ios: "27.2"
+            device: iPhone 18 Pro
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

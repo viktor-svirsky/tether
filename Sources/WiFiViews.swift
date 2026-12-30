@@ -81,6 +81,7 @@ struct WiFiConfirmSheet: View {
                 .background(Theme.paper)
                 .accessibilityIdentifier("wifi.start")
             }
+            .paperViewport()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .close) { dismiss() }

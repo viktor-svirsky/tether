@@ -4,6 +4,7 @@ struct MainView: View {
     @ObservedObject private var model = Model.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSize
 
     @State private var showSettings = false
     @State private var addingDevice = false
@@ -13,6 +14,12 @@ struct MainView: View {
     @State private var howTo: WireGuardSetup.Peer?
     /// A device's screen or the proxy's is pushed on Home.
     @State private var pushedAway = false
+    /// Set where a Duo's fold lies across Home, which then fills both panes.
+    @State private var panes: FoldPanes?
+    /// The notes past the first are showing, see `HomeNotesSection`. Here, so a fold keeps them open.
+    @State private var notesExpanded = false
+    /// The left column's width where Home has two, see `body`, or 0.
+    @State private var leftColumn: CGFloat = 0
     /// The Settings button grows with the text size, so the dots stay inside its tap area.
     @ScaledMetric(relativeTo: .title3) private var settingsSize: CGFloat = 44
 
@@ -58,125 +65,197 @@ struct MainView: View {
     /// through: only its Continue closes that.
     private var backupWaiting: RestoreFile.ID? { model.showsLocalNetworkIntro ? nil : model.openedBackup?.id }
 
-    var body: some View {
-        NavigationStack {
-            List {
-                // TETHER and the Settings button, outside any card.
-                Section {
-                    HStack {
-                        Text("Tether")
-                            .monoCaps()
-                            // iOS 27 puts the capitals in a text's label too. Read as written.
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Tether")
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("home.name")
-                        Spacer()
-                        Button { showSettings = true } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(Theme.ink)
-                                .frame(width: settingsSize, height: settingsSize)
-                                .contentShape(.rect)
-                        }
-                        // Plain, or a tap anywhere in the row opens Settings.
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Settings")
-                        .accessibilityIdentifier("settings.open")
-                    }
-                    // In the same section, so no section gap opens between TETHER and the title.
-                    StatusCard(model: model, covered: covered, addDevice: { addingDevice = true },
-                               shareWiFi: { confirming = model.wifiOffer }) { showSettings = true }
-                    WiFiAddressView(model: model) { howTo = $0 }
-                }
-                .paperRow()
-                .listRowInsets(.vertical, 0)
+    /// Paper over one edge's safe area.
+    private func paperStrip(_ edge: Edge, _ thickness: CGFloat) -> some View {
+        let top = edge == .top
+        return Theme.paper
+            .frame(width: top ? nil : thickness, height: top ? thickness : nil)
+            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                   alignment: top ? .top : edge == .leading ? .leading : .trailing)
+            .ignoresSafeArea(edges: Edge.Set(edge))
+    }
 
-                // The status card says what keeps the devices out. The rest is here, in one order.
-                HomeNotesSection(model: model)
-
-                if !model.wireGuardPeers.isEmpty || model.shownProxy != nil || !model.notUsingTether.isEmpty {
-                    Section {
-                        ForEach(model.wireGuardPeers) { peer in
-                            let status = DeviceStatus(peer, connected: model.wireGuardConnected, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily)
-                            NavigationLink { DeviceView(model: model, peer: peer) } label: {
-                                HomeDeviceRow(name: peer.name, status: status,
-                                              state: status.label(now: model.clockNow, standing: model.limitStanding(of: peer.id)),
-                                              used: Format.used(model.usage(of: peer.id).thisMonth.total, model.usagePeriod, limit: peer.limit),
-                                              newConfig: model.newConfig(peer))
-                            }
-                            .navigationLinkIndicatorVisibility(.hidden)
-                            .accessibilityIdentifier("device.\(peer.name)")
-                        }
-                        if let proxy = model.shownProxy {
-                            proxyRow(proxy)
-                        }
-                        // Opens Add a device, to set that device up (#109).
-                        if !model.notUsingTether.isEmpty {
-                            Button { addingDevice = true } label: {
-                                // Underlined, like the app's other links, since it opens a sheet.
-                                Text(Format.notUsingTether(model.notUsingTether))
-                                    .font(.subheadline)
-                                    .underline()
-                                    .multilineTextAlignment(.leading)
-                                    .foregroundStyle(Theme.ink)
-                            }
-                            .accessibilityHint("Opens Add a device")
-                            .accessibilityIdentifier("devices.notUsingTether")
-                        }
-                    } header: {
-                        Text("Devices")
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(Theme.ink)
-                            .textCase(nil)
-                    }
-                    .paperRow()
-                }
-
-                // The stopped card has its own button. Without a code, the section says why.
-                if model.wifiStopped == nil || model.wireGuardReady == nil {
-                    AddDeviceSection(model: model, first: model.wireGuardPeers.isEmpty && model.shownProxy == nil) { addingDevice = true }
-                        .paperRow()
-                }
-
-                // Where it waits for the hotspot and there's a Wi-Fi network too.
-                if model.homeStatus == .waiting, model.wifiStopped == nil, model.wifiOffer != nil {
-                    WiFiOfferSection { confirming = model.wifiOffer }
-                }
-
-                // Only where the status card says Sharing, the same as measuring, see `HotspotSession.measureCarrier`.
-                // On Wi-Fi nothing is measured.
-                if model.homeStatus == .sharing, !model.onWiFi {
-                    CarrierSection(model: model)
-                }
-
-                // At the foot of the screen, like the board: turning the hotspot off is the switch. Kept
-                // out is sharing too. A sentence, not the board's mono capitals: it's an instruction (M11).
-                if model.onWiFi {
-                    WiFiStopSection { model.stopWiFi() }
-                } else if sharing {
-                    Section {
-                        Text(Copy.stopHint)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("status.stopHint")
-                    }
-                    .paperRow()
-                }
-            }
+    private func homeList(top: CGFloat = 4, @ViewBuilder content: () -> some View) -> some View {
+        List(content: content)
             .paperList()
             // TETHER near the top, like the board, not a grouped list's gap down.
-            .contentMargins(.top, 4, for: .scrollContent)
+            .contentMargins(.top, top, for: .scrollContent)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: change)
+    }
+
+    @ViewBuilder
+    private var statusSections: some View {
+        // TETHER and the Settings button, outside any card.
+        Section {
+            HStack {
+                Text("Tether")
+                    .monoCaps()
+                    // iOS 27 puts the capitals in a text's label too. Read as written.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Tether")
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("home.name")
+                Spacer()
+                Button { showSettings = true } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: settingsSize, height: settingsSize)
+                        .contentShape(.rect)
+                }
+                // Plain, or a tap anywhere in the row opens Settings.
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
+                .accessibilityIdentifier("settings.open")
+            }
+            // In the same section, so no section gap opens between TETHER and the title.
+            StatusCard(model: model, covered: covered, addDevice: { addingDevice = true },
+                       shareWiFi: { confirming = model.wifiOffer }) { showSettings = true }
+            WiFiAddressView(model: model) { howTo = $0 }
+        }
+        .paperRow()
+        .listRowInsets(.vertical, 0)
+
+        // The status card says what keeps the devices out. The rest is here, in one order.
+        HomeNotesSection(model: model, expanded: $notesExpanded)
+    }
+
+    @ViewBuilder
+    private var carrierSection: some View {
+        // Only where the status card says Sharing, the same as measuring, see `HotspotSession.measureCarrier`.
+        // On Wi-Fi nothing is measured.
+        if model.homeStatus == .sharing, !model.onWiFi {
+            CarrierSection(model: model)
+        }
+    }
+
+    @ViewBuilder
+    private func deviceSections(carrier: Bool = true) -> some View {
+        if !model.wireGuardPeers.isEmpty || model.shownProxy != nil || !model.notUsingTether.isEmpty {
+            Section {
+                ForEach(model.wireGuardPeers) { peer in
+                    let status = DeviceStatus(peer, connected: model.wireGuardConnected, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily)
+                    NavigationLink { DeviceView(model: model, peer: peer) } label: {
+                        HomeDeviceRow(name: peer.name, status: status,
+                                      state: status.label(now: model.clockNow, standing: model.limitStanding(of: peer.id)),
+                                      used: Format.used(model.usage(of: peer.id).thisMonth.total, model.usagePeriod, limit: peer.limit),
+                                      newConfig: model.newConfig(peer))
+                    }
+                    .navigationLinkIndicatorVisibility(.hidden)
+                    .accessibilityIdentifier("device.\(peer.name)")
+                }
+                if let proxy = model.shownProxy {
+                    proxyRow(proxy)
+                }
+                // Opens Add a device, to set that device up (#109).
+                if !model.notUsingTether.isEmpty {
+                    Button { addingDevice = true } label: {
+                        // Underlined, like the app's other links, since it opens a sheet.
+                        Text(Format.notUsingTether(model.notUsingTether))
+                            .font(.subheadline)
+                            .underline()
+                            .multilineTextAlignment(.leading)
+                            .foregroundStyle(Theme.ink)
+                    }
+                    .accessibilityHint("Opens Add a device")
+                    .accessibilityIdentifier("devices.notUsingTether")
+                }
+            } header: {
+                Text("Devices")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .textCase(nil)
+            }
+            .paperRow()
+        }
+
+        // The stopped card has its own button. Without a code, the section says why.
+        if model.wifiStopped == nil || model.wireGuardReady == nil {
+            AddDeviceSection(model: model, first: model.wireGuardPeers.isEmpty && model.shownProxy == nil) { addingDevice = true }
+                .paperRow()
+        }
+
+        // Where it waits for the hotspot and there's a Wi-Fi network too.
+        if model.homeStatus == .waiting, model.wifiStopped == nil, model.wifiOffer != nil {
+            WiFiOfferSection { confirming = model.wifiOffer }
+        }
+
+        if carrier { carrierSection }
+
+        // At the foot of the screen, like the board: turning the hotspot off is the switch. Kept
+        // out is sharing too. A sentence, not the board's mono capitals: it's an instruction (M11).
+        if model.onWiFi {
+            WiFiStopSection { model.stopWiFi() }
+        } else if sharing {
+            Section {
+                Text(Copy.stopHint)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("status.stopHint")
+            }
+            .paperRow()
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            // A ZStack, not a Group: a Group would give each layout its own fold probe and copy of the
+            // modifiers below.
+            ZStack {
+                if let panes {
+                    // Folded like a laptop: the status stands up, the devices and controls lie flat.
+                    VStack(spacing: panes.fold) {
+                        homeList { statusSections }
+                            .environment(\.shortPane, true)
+                            .frame(height: panes.top)
+                        homeList { deviceSections() }
+                    }
+                    .paperBackground(dots: false)
+                } else if leftColumn > 0, verticalSize == .regular {
+                    // Open in landscape: a column on each side of the fold, flat or folded like a book.
+                    HStack(spacing: 0) {
+                        // The carrier's numbers are about the sharing, so they sit under its graph.
+                        homeList {
+                            statusSections
+                            carrierSection
+                        }
+                        .frame(width: leftColumn)
+                        // Starts level with the status's title.
+                        homeList(top: settingsSize + 44) { deviceSections(carrier: false) }
+                    }
+                    .paperBackground(dots: false)
+                } else {
+                    homeList {
+                        statusSections
+                        deviceSections()
+                    }
+                }
+            }
+            .onFoldPanes { panes = $0 }
+            // The left column ends at the middle of the screen, where the fold is, not of the safe area.
+            // Only the Duo's inner display is this wide without being compact in height.
+            .onGeometryChange(for: CGFloat.self, of: { geometry in
+                let insets = geometry.safeAreaInsets
+                let width = geometry.size.width + insets.leading + insets.trailing
+                let height = geometry.size.height + insets.top + insets.bottom
+                return width > height && width >= 800 ? width / 2 - insets.leading : 0
+            }) { leftColumn = $0 }
             // TETHER above is the screen's name, so the bar stays hidden. It's still set, because the
             // screens pushed from here use it for their back button.
             .navigationTitle("Tether")
             .toolbar(.hidden, for: .navigationBar)
-            // With no bar, paper over the status bar, so what scrolls under it never shows behind the clock (#404).
-            .overlay(alignment: .top) {
+            // Home has no navigation bar. Keep the paper behind the clock wherever iOS puts it: on top, or
+            // on the Duo beside the page. An iPhone held sideways keeps its sides as they are.
+            .overlay {
                 GeometryReader { geometry in
-                    Theme.paper.frame(height: geometry.safeAreaInsets.top).ignoresSafeArea(edges: .top)
+                    let insets = geometry.safeAreaInsets
+                    let sides = verticalSize == .regular
+                    ZStack {
+                        paperStrip(.top, insets.top)
+                        paperStrip(.leading, sides ? insets.leading : 0)
+                        paperStrip(.trailing, sides ? insets.trailing : 0)
+                    }
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -357,11 +436,24 @@ struct HotspotSettingsLink: View {
                 .underline()
                 .multilineTextAlignment(.leading)
                 .foregroundStyle(Theme.ink)
+                // A taller tap target: on one line, as on the iPhone Duo's wide display, the text is too short.
+                // More below than above, where only 4 points separate it from the sentence.
+                .padding(.top, 4)
+                .padding(.bottom, 12)
+                .contentShape(.rect)
         }
         // Plain, or a tap anywhere in the card or the row opens Settings.
         .buttonStyle(.plain)
         .accessibilityHint("Opens Settings")
+        // Takes the padding back, so nothing around it moves.
+        .padding(.top, -4)
+        .padding(.bottom, -12)
     }
+}
+
+extension EnvironmentValues {
+    /// Home's status above a laptop fold, drawn tighter so the whole card shows there.
+    @Entry var shortPane = false
 }
 
 /// The last 30 seconds as one ink line for download, upload as faint dots every half second, and a red dot
@@ -384,7 +476,8 @@ struct SpeedHistoryGraph: View {
     @Environment(\.dynamicTypeSize) private var textSize
     /// Grows a little with the text, capped, so the line keeps its shape at the largest sizes.
     @ScaledMetric(relativeTo: .caption) private var scaledHeight: CGFloat = 104
-    private var height: CGFloat { min(scaledHeight, 160) }
+    @Environment(\.shortPane) private var shortPane
+    private var height: CGFloat { min(scaledHeight, 160) * (shortPane ? 0.7 : 1) }
 
     /// What's drawn: the samples and their scale.
     @State private var frame = SpeedLine.Frame()
@@ -589,6 +682,7 @@ struct StatusCard: View {
     /// The board's 52 points, growing with the text and capped so a long title still fits a few lines.
     @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 52
 
+    @Environment(\.shortPane) private var shortPane
     private var status: HomeStatus { model.homeStatus }
 
     /// Opens Settings at its main screen, where Personal Hotspot is near the top. Nothing goes
@@ -678,10 +772,10 @@ struct StatusCard: View {
                     }
                 }
             }
-            .padding(.top, hasBody ? 28 : 0)
+            .padding(.top, hasBody ? (shortPane ? 16 : 28) : 0)
             .transition(.opacity)
         }
-        .padding(.top, 36)
+        .padding(.top, shortPane ? 8 : 36)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: headline)

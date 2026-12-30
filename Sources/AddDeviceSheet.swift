@@ -168,6 +168,7 @@ struct AddDeviceSheet: View {
             .padding(.bottom, 24)
         }
         .paperBackground()
+        .paperViewport()
     }
 
     /// One answer, as a plain row on the paper that opens its steps: the title in ink, the detail in
@@ -314,6 +315,7 @@ struct AddDeviceSheet: View {
             } }
             .animation(motion, value: showsEnd(progress))
         }
+        .paperViewport()
         .navigationTitle(replacing.map { String(localized: "New config for \($0.name)", bundle: Copy.bundle) } ?? String(localized: "Use WireGuard", bundle: Copy.bundle))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { closeButton }
@@ -503,24 +505,7 @@ struct AddDeviceSheet: View {
             note(String(localized: "\(device.name) has it", bundle: Copy.bundle))
         } else if let ready = model.wireGuardReady {
             VStack(alignment: .leading, spacing: 14) {
-                if dynamicTypeSize.isAccessibilitySize {
-                    // A segmented control keeps its small text at every size, so here the kinds
-                    // are full-width buttons, one under the other (#176).
-                    kindButton(String(localized: "iPhone or iPad", bundle: Copy.bundle), .phone, id: "add.kind.phone")
-                    kindButton(String(localized: "Android", bundle: Copy.bundle), .android, id: "add.kind.android")
-                    // No router on Wi-Fi: its own VPN client may not connect over that network.
-                    kindButton(model.onWiFi ? String(localized: "Computer", bundle: Copy.bundle) : String(localized: "Computer or router", bundle: Copy.bundle),
-                               .computer, id: "add.kind.computer")
-                } else {
-                    // Short labels: the three segments share the width.
-                    Picker("Kind of device", selection: $kind) {
-                        Text("iPhone, iPad").tag(Kind.phone)
-                        Text("Android").tag(Kind.android)
-                        Text("Computer").tag(Kind.computer)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("add.kind")
-                }
+                kindPicker
                 // `wireGuardConfig` records where its code points, so not while Android's shows.
                 if let config = kind == .android ? model.androidConfig(for: ready) : model.wireGuardConfig(for: ready) {
                     let code = ReadyCode.for(config)
@@ -562,8 +547,41 @@ struct AddDeviceSheet: View {
         }
     }
 
-    /// One kind of device at accessibility sizes, filled when it's the one chosen. One button whose
-    /// style changes, so VoiceOver keeps its focus on it after a tap.
+    @ViewBuilder private var kindPicker: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            kindButtons
+        } else {
+            ViewThatFits(in: .horizontal) {
+                Picker("Kind of device", selection: $kind) {
+                    Text("iPhone, iPad").tag(Kind.phone)
+                    Text("Android").tag(Kind.android)
+                    Text("Computer").tag(Kind.computer)
+                }
+                .pickerStyle(.segmented)
+                // ViewThatFits goes by the ideal width. The picker's own is wider than a small iPhone's
+                // step column, 226 points with Display Zoom, where it fits fine squeezed, so only a narrower
+                // pane gets the buttons.
+                .frame(minWidth: 220, idealWidth: 220, maxWidth: .infinity)
+                .accessibilityIdentifier("add.kind")
+
+                kindButtons
+            }
+        }
+    }
+
+    private var kindButtons: some View {
+        VStack(spacing: 14) {
+            kindButton(String(localized: "iPhone or iPad", bundle: Copy.bundle), .phone, id: "add.kind.phone")
+            kindButton(String(localized: "Android", bundle: Copy.bundle), .android, id: "add.kind.android")
+            // No router on Wi-Fi: its own VPN client may not connect over that network.
+            kindButton(model.onWiFi ? String(localized: "Computer", bundle: Copy.bundle) : String(localized: "Computer or router", bundle: Copy.bundle),
+                       .computer, id: "add.kind.computer")
+        }
+    }
+
+    /// One kind of device where the segmented control can't be used (accessibility sizes, a narrow pane),
+    /// filled when it's the one chosen. One button whose style changes, so VoiceOver keeps its focus on it
+    /// after a tap.
     private func kindButton(_ title: String, _ value: Kind, id: String) -> some View {
         Button(title) { kind = value }
             .buttonStyle(KindButtonStyle(selected: kind == value))
@@ -825,6 +843,7 @@ struct AddDeviceSheet: View {
             } }
             .animation(motion, value: working)
         }
+        .paperViewport()
         .navigationTitle("Use the proxy")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { closeButton }

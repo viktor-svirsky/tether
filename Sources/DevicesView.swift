@@ -164,6 +164,7 @@ struct DeviceView: View {
                 }
                 .paperRow()
             }
+            .copiedToast($copied, id: "device.copied")
             .paperList()
             .tint(Theme.ink)
             // Closer than a grouped list's gaps, like the board's rows.
@@ -182,7 +183,6 @@ struct DeviceView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .paperBar()
-        .copiedToast($copied, id: "device.copied")
         .dataLimitQuestions($limitQuestions, limitChoice)
         .alert("Rename", isPresented: $renaming) {
             TextField("Name", text: $typedName)

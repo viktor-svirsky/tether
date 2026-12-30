@@ -105,7 +105,7 @@ jobs:
       group: release
       cancel-in-progress: false
       queue: max # the default keeps one waiting job and cancels it for the next
-    runs-on: macos-26
+    runs-on: xcode-27
     environment: release # waits for an approval, see the top
     timeout-minutes: 30
     permissions:
@@ -152,6 +152,7 @@ jobs:
           fetch-depth: 0 # the build number is the commit count, and the tags give the last version
       - uses: ./.github/actions/build-tools
         with:
+          xcode: "27.2"
           go-cache: false # a release builds from nothing restored from an earlier run (#428)
       - name: Pick the version
         id: version

@@ -51,11 +51,11 @@ struct DiagnosticsView: View {
             }
             .listStyle(.grouped)
             .listSectionSpacing(.compact)
+            .copiedToast($copied, id: "diagnostics.copied")
             .paperList()
             // Room under the last row, so "Copied" doesn't cover it.
             .contentMargins(.bottom, 52 + copiedLine, for: .scrollContent)
         }
-        .copiedToast($copied, id: "diagnostics.copied")
         .paperNavigationBar(String(localized: "Diagnostics", bundle: Copy.bundle))
     }
 
