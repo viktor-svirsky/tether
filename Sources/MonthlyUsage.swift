@@ -108,10 +108,15 @@ struct MonthlyUsage: Codable, Equatable {
     /// Each device's counters at the last read, in this launch only.
     private var seen: [UUID: TrafficTotals] = [:]
     /// All traffic through Tether, the devices' and the proxy's, removed ones' too, from the server's
-    /// totals. Nil until `seedTotal` starts it: the devices' counts stand in till then, see `total(at:calendar:)`.
+    /// totals. Nil until `seedTotal` starts it.
     private var total: Device?
-    /// What devices dropped before `seedTotal` had used, which it still has to count.
-    private var droppedUnseeded: [UUID: Device] = [:]
+    /// What the total has of each device in the period it started in, removed ones' too, until the
+    /// history can be read for the rest, see `seedTotal`.
+    private struct Unread: Codable, Equatable {
+        let period: Day
+        var devices: [UUID: TrafficTotals]
+    }
+    private var unread: Unread?
     private var totalMarks: TotalMarks?
     /// The server's totals at the last read, in this launch only.
     private var seenTotal = TrafficTotals()
@@ -119,7 +124,7 @@ struct MonthlyUsage: Codable, Equatable {
     /// it when it stops.
     private var pausedHandshakes: [UUID: Date] = [:]
 
-    private enum CodingKeys: String, CodingKey { case resetDay, changed, beforeChanged, devices, marks, lastHandshakes, total, droppedUnseeded, totalMarks }
+    private enum CodingKeys: String, CodingKey { case resetDay, changed, beforeChanged, devices, marks, lastHandshakes, total, unread, totalMarks }
 
     init(resetDay: ResetDay = .default) {
         self.resetDay = resetDay
@@ -136,7 +141,7 @@ struct MonthlyUsage: Codable, Equatable {
         marks = try container.decodeIfPresent([UUID: Marks].self, forKey: .marks) ?? [:]
         lastHandshakes = try container.decodeIfPresent([UUID: Date].self, forKey: .lastHandshakes) ?? [:]
         total = try container.decodeIfPresent(Device.self, forKey: .total)
-        droppedUnseeded = try container.decodeIfPresent([UUID: Device].self, forKey: .droppedUnseeded) ?? [:]
+        unread = try container.decodeIfPresent(Unread.self, forKey: .unread)
         totalMarks = try container.decodeIfPresent(TotalMarks.self, forKey: .totalMarks)
     }
 
@@ -170,13 +175,14 @@ struct MonthlyUsage: Codable, Equatable {
             guard added != TrafficTotals() else { continue }
             all[id] = added
             devices[id] = adding(added, to: devices[id], in: current, calendar: calendar)
+            if unread?.period == current { unread?.devices[id, default: TrafficTotals()] += added }
         }
         return all
     }
 
     /// Adds what the server's totals grew by to the total, as `record` does for each device. They
     /// hold the proxy's bytes and keep a removed device's, so nothing is added to or taken from them.
-    /// Before `seedTotal` there's nothing to add to: it counts these from the devices.
+    /// Before `seedTotal` there's nothing to add to: it takes these from the devices' months.
     mutating func recordTotal(_ now: TrafficTotals, at date: Date, calendar: Calendar) {
         let added = Self.growth(from: seenTotal, to: now)
         seenTotal = now
@@ -216,10 +222,8 @@ struct MonthlyUsage: Codable, Equatable {
 
     /// The device's counters start again from zero elsewhere: a new config gave it a new key and
     /// address (M1). Its next read counts in full, whether it's bigger than the old counter or not.
-    /// So what the new config's `code` counted, before it could be saved as this device, goes.
-    mutating func newCounters(_ id: UUID, from code: UUID? = nil) {
+    mutating func newCounters(_ id: UUID) {
         seen[id] = nil
-        if let code { devices[code] = nil }
     }
 
     /// This period and the last as of `date`, so a period that ended with no read since shows right.
@@ -294,15 +298,6 @@ struct MonthlyUsage: Codable, Equatable {
 
     /// Drops removed devices.
     mutating func keep(only ids: Set<UUID>) {
-        if total == nil {
-            droppedUnseeded.merge(devices.filter { !ids.contains($0.key) }) { before, now in
-                // Dropped before too, and back since: both count, of the later period.
-                guard before.period == now.period else { return before.period > now.period ? before : now }
-                var both = now
-                both.thisMonth += before.thisMonth
-                return both
-            }
-        }
         devices = devices.filter { ids.contains($0.key) }
         marks = marks.filter { ids.contains($0.key) }
         lastHandshakes = lastHandshakes.filter { ids.contains($0.key) }
@@ -312,40 +307,40 @@ struct MonthlyUsage: Codable, Equatable {
 
     // MARK: The total
 
-    var hasTotal: Bool { total != nil }
+    /// `seedTotal` still has something to do: start the total, or add the history's part.
+    var totalUnfinished: Bool { total == nil || unread != nil }
 
-    /// All traffic this period and the last as of `date`, like `of`. Before `seedTotal`, the sum of
-    /// the devices', without the days of those removed before.
+    /// All traffic this period and the last as of `date`, like `of`.
     func total(at date: Date, calendar: Calendar) -> Usage {
-        guard total == nil else { return usage(total, at: date, calendar: calendar) }
-        return Set(devices.keys).union(droppedUnseeded.keys).reduce(into: Usage()) { $0.thisMonth += unseeded($1, at: date, calendar: calendar) }
-    }
-
-    /// What the device used this period, also before it was dropped.
-    private func unseeded(_ id: UUID, at date: Date, calendar: Calendar) -> TrafficTotals {
-        var used = of(id, at: date, calendar: calendar).thisMonth
-        used += usage(droppedUnseeded[id], at: date, calendar: calendar).thisMonth
-        return used
+        usage(total, at: date, calendar: calendar)
     }
 
     /// Usage saved before there was a total starts it from what's known of this period: for each
     /// device, the month's count or its days, whichever has more, and a removed one's days. They
-    /// count the same bytes, so never both. Before `keep(only:)` drops anything.
-    mutating func seedTotal(_ history: UsageHistory, at date: Date, calendar: Calendar) {
-        guard total == nil else { return }
-        let current = period(of: date, calendar: calendar)
+    /// count the same bytes, so never both. It starts at once, before `keep(only:)` drops anything,
+    /// from the months: the limit can't wait for a `history` that can't be read yet, which then adds
+    /// what it has more, once.
+    mutating func seedTotal(_ history: UsageHistory?, at date: Date, calendar: Calendar) {
+        if total == nil {
+            let current = period(of: date, calendar: calendar).start
+            let months = devices.mapValues { usage($0, at: date, calendar: calendar).thisMonth }
+            total = Device(period: current, thisMonth: months.values.reduce(into: TrafficTotals()) { $0 += $1 }, lastMonth: TrafficTotals())
+            unread = Unread(period: current, devices: months)
+        }
+        guard let history, let known = unread else { return }
+        unread = nil
+        // A later period has none of those days.
+        guard total?.period == known.period, let start = known.period.start(in: calendar),
+              let end = period(of: start, calendar: calendar).end.start(in: calendar) else { return }
+        let first = Stats.day(start, in: calendar.timeZone), after = Stats.day(end, in: calendar.timeZone)
         var days: [UUID: TrafficTotals] = [:]
-        if let start = current.start.start(in: calendar), let end = current.end.start(in: calendar) {
-            let first = Stats.day(start, in: calendar.timeZone), after = Stats.day(end, in: calendar.timeZone)
-            for row in history.rows where row.day >= first && row.day < after { days[row.device, default: TrafficTotals()] += row.used }
+        for row in history.rows where row.day >= first && row.day < after { days[row.device, default: TrafficTotals()] += row.used }
+        for (id, byDay) in days {
+            let month = known.devices[id] ?? TrafficTotals()
+            guard byDay.total > month.total, let sum = total?.thisMonth else { continue }
+            total?.thisMonth = TrafficTotals(bytesUp: sum.bytesUp + byDay.bytesUp - month.bytesUp,
+                                             bytesDown: sum.bytesDown + byDay.bytesDown - month.bytesDown)
         }
-        var sum = TrafficTotals()
-        for id in Set(devices.keys).union(droppedUnseeded.keys).union(days.keys) {
-            let month = unseeded(id, at: date, calendar: calendar), byDay = days[id] ?? TrafficTotals()
-            sum += month.total >= byDay.total ? month : byDay
-        }
-        total = Device(period: current.start, thisMonth: sum, lastMonth: TrafficTotals())
-        droppedUnseeded = [:]
     }
 
     /// The period the total's marks hold in: the running one, or the later one the total is in
@@ -412,7 +407,7 @@ struct MonthlyUsage: Codable, Equatable {
     static func == (a: MonthlyUsage, b: MonthlyUsage) -> Bool {
         a.resetDay == b.resetDay && a.changed == b.changed && a.beforeChanged == b.beforeChanged
             && a.devices == b.devices && a.marks == b.marks
-            && a.lastHandshakes == b.lastHandshakes && a.total == b.total && a.droppedUnseeded == b.droppedUnseeded
+            && a.lastHandshakes == b.lastHandshakes && a.total == b.total && a.unread == b.unread
             && a.totalMarks == b.totalMarks
     }
 }

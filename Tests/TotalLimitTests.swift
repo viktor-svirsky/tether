@@ -660,7 +660,7 @@ final class TotalLimitTests: XCTestCase {
         history.add(TrafficTotals(bytesUp: 0, bytesDown: 70), to: removed, name: "Old", at: now, in: calendar.timeZone)
         secrets.failing = true
         launch()
-        XCTAssertFalse(MonthlyUsage.load(from: usageDefaults).hasTotal, "not before the devices are known")
+        XCTAssertEqual(MonthlyUsage.load(from: usageDefaults).total(at: now, calendar: calendar).thisMonth.total, 0, "not before the devices are known")
         secrets.failing = false
         session.syncWithHotspot()
         XCTAssertEqual(total, 170)
@@ -732,6 +732,41 @@ final class TotalLimitTests: XCTestCase {
         XCTAssertEqual(total, 300)
     }
 
+    /// The clock rules hold before the history can be read too: a round in the next period is enough
+    /// to end a lift, and what's used after the clock went back counts.
+    func testAClockSetBackBeforeTheHistoryIsReadRevivesNoLift() throws {
+        fresh()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TotalLimitTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("usage-history.json")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var setup = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(setup.addPeer(name: "iPad"))
+        setup.totalLimit = 1_000
+        secrets.data = try JSONEncoder().encode(setup)
+        var old = MonthlyUsage()
+        old.record([ipad.id: TrafficTotals(bytesUp: 0, bytesDown: 1_000)], at: now, calendar: calendar)
+        old.save(to: usageDefaults)
+        history = UsageHistoryStore(url: url)
+        launch()
+        XCTAssertTrue(session.totalBlocked)
+        try lift()
+        now = date(2026, 12, 1)
+        session.watch()
+        XCTAssertFalse(session.totalLifted)
+        launch()
+        now = date(2026, 11, 30)
+        session.watch()
+        XCTAssertFalse(session.totalLifted)
+        XCTAssertEqual(total, 0)
+        used(600)
+        XCTAssertEqual(total, 600)
+        try FileManager.default.removeItem(at: url)
+        history.add(TrafficTotals(bytesUp: 0, bytesDown: 5_000), to: ipad.id, name: "iPad", at: date(2026, 11, 9), in: calendar.timeZone)
+        session.watch()
+        XCTAssertEqual(total, 600, "the history's days are the earlier period's")
+    }
+
     /// The same with the setup readable at launch.
     func testAnUpgradeStartsTheTotalAtLaunch() throws {
         _ = try iPad()
@@ -747,7 +782,7 @@ final class TotalLimitTests: XCTestCase {
         XCTAssertEqual(MonthlyUsage.load(from: usageDefaults).total(at: now, calendar: calendar).thisMonth.total, 70)
     }
 
-    /// While the history can't be read the devices' months stand in, and it's asked again: a removed
+    /// While the history can't be read the total runs on the devices' months, and it's asked again: a removed
     /// device's days aren't lost, and what's used meanwhile counts once.
     func testAnUpgradeWaitsForAHistoryThatCantBeReadYet() throws {
         fresh()

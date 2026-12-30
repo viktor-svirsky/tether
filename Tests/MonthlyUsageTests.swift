@@ -327,19 +327,18 @@ final class MonthlyUsageTests: XCTestCase {
     func testTheTotalIsSavedAndUsageFromBeforeItHasNone() throws {
         var usage = MonthlyUsage()
         record(&usage, [ipad: t(0, 100)], date(2026, 11, 5))
-        XCTAssertFalse(usage.hasTotal)
+        XCTAssertTrue(usage.totalUnfinished)
         var with = usage
         with.seedTotal(UsageHistory(), at: date(2026, 11, 5), calendar: calendar)
         with.markTotal(\.lifted, for: 5, at: date(2026, 11, 5), calendar: calendar)
         XCTAssertNotEqual(with, usage, "a change to save")
         let back = try JSONDecoder().decode(MonthlyUsage.self, from: JSONEncoder().encode(with))
         XCTAssertEqual(back, with)
-        XCTAssertTrue(back.hasTotal)
+        XCTAssertFalse(back.totalUnfinished)
         XCTAssertEqual(total(back, date(2026, 11, 5)).thisMonth, t(0, 100))
         XCTAssertTrue(back.totalMarked(\.lifted, for: 5, at: date(2026, 11, 5), calendar: calendar))
         let old = try JSONDecoder().decode(MonthlyUsage.self, from: JSONEncoder().encode(usage))
-        XCTAssertFalse(old.hasTotal)
-        XCTAssertEqual(total(old, date(2026, 11, 5)).thisMonth, t(0, 100), "the devices' stand in")
+        XCTAssertTrue(old.totalUnfinished)
     }
 
     /// Seeded from what this period has for each device: the month's count or its days, whichever has
@@ -367,24 +366,32 @@ final class MonthlyUsageTests: XCTestCase {
         record(&last, [ipad: t(0, 100)], date(2026, 10, 16))
         last.seedTotal(UsageHistory(), at: date(2026, 11, 20), calendar: calendar)
         XCTAssertEqual(total(last, date(2026, 11, 20)).thisMonth, t(0, 0), "last period's doesn't count")
-        XCTAssertTrue(last.hasTotal, "not seeded again")
+        XCTAssertFalse(last.totalUnfinished, "not seeded again")
     }
 
-    /// Dropped, back from a backup and dropped again before the history could be read: both uses count,
-    /// and only this period's.
-    func testADeviceDroppedTwiceBeforeTheTotalStartsKeepsBothUses() {
+    /// The total runs before the history can be read. Read later, that adds only what the total lacks of
+    /// the period it started in, also for a device dropped, back from a backup and dropped again.
+    @MainActor
+    func testAHistoryReadLateAddsOnlyWhatTheTotalLacks() throws {
         var usage = MonthlyUsage()
         record(&usage, [ipad: t(0, 1_000)], date(2026, 11, 5))
+        usage.seedTotal(nil, at: date(2026, 11, 5), calendar: calendar)
+        XCTAssertTrue(usage.totalUnfinished)
         usage.keep(only: [])
         record(&usage, [ipad: t(0, 100)], date(2026, 11, 6))
-        XCTAssertEqual(total(usage, date(2026, 11, 6)).thisMonth, t(0, 1_100))
+        usage.recordTotal(t(0, 100), at: date(2026, 11, 6), calendar: calendar)
         usage.keep(only: [])
         XCTAssertEqual(total(usage, date(2026, 11, 7)).thisMonth, t(0, 1_100))
-        record(&usage, [ipad: t(0, 5)], date(2026, 12, 2))
-        usage.keep(only: [])
-        XCTAssertEqual(total(usage, date(2026, 12, 2)).thisMonth, t(0, 5))
-        usage.seedTotal(UsageHistory(), at: date(2026, 12, 2), calendar: calendar)
-        XCTAssertEqual(total(usage, date(2026, 12, 2)).thisMonth, t(0, 5))
+        usage = try JSONDecoder().decode(MonthlyUsage.self, from: JSONEncoder().encode(usage))
+        for (days, expected) in [(t(0, 900), t(0, 1_100)), (t(0, 1_100), t(0, 1_100)), (t(0, 1_300), t(0, 1_300))] {
+            var read = usage
+            read.seedTotal(try history([(ipad, date(2026, 11, 6), days)]), at: date(2026, 11, 7), calendar: calendar)
+            XCTAssertFalse(read.totalUnfinished)
+            XCTAssertEqual(total(read, date(2026, 11, 7)).thisMonth, expected)
+        }
+        usage.followTotalPeriod(at: date(2026, 12, 2), calendar: calendar)
+        usage.seedTotal(try history([(ipad, date(2026, 11, 6), t(0, 1_300))]), at: date(2026, 12, 2), calendar: calendar)
+        XCTAssertEqual(total(usage, date(2026, 12, 2)).thisMonth, t(0, 0), "not of the next period")
     }
 
     /// A mark holds for its amount and the total's period: the running one, or the one the total is in
