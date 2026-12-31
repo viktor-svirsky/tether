@@ -728,7 +728,8 @@ func TestADecisionThatRunsOutSendsNothingUntilTheNextOne(t *testing.T) {
 			if mode == egressPin {
 				index = interfaceIndex(t, "lo0")
 			}
-			r := startEgress(t, mode, index)
+			var timers deadlines // none fires: the refresher's look has to do
+			r := startEgressAfter(t, mode, index, timers.set)
 			h := r.holdFlows()
 			udp, datagrams := udpFarEnd(t, "udp4", "127.0.0.1:0")
 			plain := newPlain(t, 1)

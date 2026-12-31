@@ -504,6 +504,8 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(backup.changes(from: defaults, vpn: true), [change("Use cellular data over Wi-Fi", "On", "Off")])
         backup.apply(to: defaults)
         XCTAssertFalse(defaults.bool(forKey: HotspotSession.useCellularKey))
+        defaults.removeObject(forKey: HotspotSession.useCellularKey)
+        XCTAssertEqual(backup.changes(from: defaults, vpn: true), [], "never set is off")
     }
 
     /// Nothing that belongs to this iPhone goes in: the carrier address, the counts, the last stop.

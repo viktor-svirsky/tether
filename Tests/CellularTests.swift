@@ -52,6 +52,11 @@ final class CellularUseTests: XCTestCase {
         XCTAssertEqual(reading(ipv4: onWiFi, ipv6: .unknown), .unknown, "a route nothing is known about")
         XCTAssertEqual(reading(ipv4: .unknown, ipv6: .unknown), .unknown)
         XCTAssertEqual(reading(ipv4: .none, ipv6: .none), .unknown, "no route at all")
+        XCTAssertEqual(reading([], ipv4: .none, ipv6: .none), .unknown, "no address and no route")
+        for probe in Interfaces.internetProbes {
+            XCTAssertEqual(Interfaces.pinReading(addresses: interfaces) { $0 == probe ? .local("10.9.9.9") : onWiFi }, .unknown,
+                           "only \(probe) on an address no interface has")
+        }
         XCTAssertEqual(reading(ipv4: .none, ipv6: .local("2607:fb90:1234::5")), .unknown,
                        "IPv4 with no route for a moment, as when the network changes, could be a VPN's")
         XCTAssertEqual(reading(ipv4: .local("10.9.9.9"), ipv6: .none), .unknown, "an address on no interface")
