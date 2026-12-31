@@ -77,7 +77,8 @@ struct StatusView: View {
                         .font(.title2)
                         .foregroundStyle(state.sharing && !state.blockedWithoutVPN && !state.pausedAtTotal ? .green : .secondary)
                     Text(state.title).font(.headline)
-                    Text(state.detail).font(.caption).foregroundStyle(.secondary)
+                    // The small one has room for one line: smaller, a long reason still fits it.
+                    Text(state.detail).font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
                     Button(intent: SetSharingIntent(!state.awake, fromWidget: true)) {
                         Text(state.awake ? "Stop" : "Start").frame(maxWidth: .infinity)
