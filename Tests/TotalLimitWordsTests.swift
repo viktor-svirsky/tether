@@ -247,6 +247,8 @@ final class TotalLimitWordsTests: XCTestCase {
         XCTAssertEqual(backup(total: .some(nil)).totalLimitChange(from: five, used: 0)?.shown, "5 GB → None")
         XCTAssertEqual(backup(total: .some(five)).totalLimitChange(from: nil, used: 6_000_000_000)?.shown,
                        "None → 5 GB. Nothing gets through")
+        XCTAssertEqual(backup(total: .some(five)).totalLimitChange(from: nil, used: five)?.shown, "None → 5 GB. Nothing gets through")
+        XCTAssertEqual(backup(total: .some(five)).totalLimitChange(from: nil, used: five - 1)?.shown, "None → 5 GB")
         XCTAssertNil(backup(total: .some(five)).totalLimitChange(from: five, used: 6_000_000_000), "the same one")
         XCTAssertNil(backup(total: nil).totalLimitChange(from: five, used: 0), "a backup from before there was one")
     }

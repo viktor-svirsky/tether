@@ -267,6 +267,57 @@ final class TotalLimitTests: XCTestCase {
         XCTAssertTrue(session.totalBlocked, "a new period, the limit again")
     }
 
+    /// iOS can kill Tether at any time, so what was told and lifted is saved at once.
+    func testWhatWasToldAndLiftedHoldsAfterAKill() throws {
+        _ = try iPad()
+        XCTAssertTrue(session.setTotalLimit(1_000))
+        XCTAssertFalse(session.totalLifted)
+        used(1_000)
+        launch()
+        session.sampleTraffic()
+        XCTAssertTrue(session.totalBlocked)
+        XCTAssertEqual(told, [], "told before")
+        try lift()
+        launch()
+        session.sampleTraffic()
+        XCTAssertTrue(session.totalLifted)
+        XCTAssertFalse(session.totalBlocked)
+        XCTAssertTrue(session.setTotalLimit(nil))
+        XCTAssertFalse(session.totalLifted, "no limit")
+    }
+
+    /// So is the total's new period, with nothing used in it yet: a clock set back after a kill
+    /// revives no lift either.
+    func testANewPeriodHoldsAfterAKill() throws {
+        _ = try iPad()
+        XCTAssertTrue(session.setTotalLimit(1_000))
+        used(1_000)
+        try lift()
+        now = date(2026, 12, 2)
+        session.sampleTraffic()
+        launch()
+        now = date(2026, 11, 30)
+        session.sampleTraffic()
+        XCTAssertFalse(session.totalLifted)
+        XCTAssertEqual(session.totalPeriod.end, date(2027, 1, 1, 0))
+        used(1_000)
+        let alert = try XCTUnwrap(session.limitAlerts.last)
+        XCTAssertNil(alert.device)
+        XCTAssertFalse(alert.proxy)
+        XCTAssertEqual(alert.period, session.totalPeriod, "the total's own, not the clock's")
+        XCTAssertNotEqual(alert.period, session.period)
+    }
+
+    func testADevicesOwnAlertIsNotTheProxys() throws {
+        let ipad = try iPad()
+        XCTAssertTrue(session.setProxy(on: true))
+        XCTAssertTrue(session.setLimit(ipad.id, 1_000))
+        server.peerTraffic = [ipad.address: TrafficTotals(bytesUp: 0, bytesDown: 1_000)]
+        session.sampleTraffic()
+        XCTAssertEqual(session.limitAlerts.map(\.device), [ipad.id])
+        XCTAssertEqual(session.limitAlerts.map(\.proxy), [false])
+    }
+
     func testALiftNeedsTheLimitAndThePeriodAskedAbout() throws {
         _ = try iPad()
         XCTAssertTrue(session.setTotalLimit(1_000))
