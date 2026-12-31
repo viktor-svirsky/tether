@@ -318,6 +318,25 @@ final class TotalLimitTests: XCTestCase {
         XCTAssertEqual(session.limitAlerts.map(\.proxy), [false])
     }
 
+    /// Off and on again under the block, the schedule still knows its own pause, and lets go of it.
+    func testTheProxysSchedulePauseStaysItsOwnWhenTurnedOnBlocked() throws {
+        _ = try iPad()
+        XCTAssertTrue(session.setProxy(on: true))
+        let proxy = try XCTUnwrap(devices.setup.proxy?.id)
+        XCTAssertTrue(session.setTotalLimit(1_000))
+        XCTAssertTrue(session.setSchedule(proxy, WireGuardSetup.Schedule(days: Set(1...7), start: 11 * 60, end: 17 * 60)))
+        XCTAssertEqual(devices.setup.proxy?.paused, .until(date(2026, 11, 10, 17)))
+        used(1_000)
+        XCTAssertTrue(session.totalBlocked)
+        XCTAssertTrue(session.setProxy(on: false))
+        XCTAssertTrue(session.setProxy(on: true))
+        XCTAssertEqual(devices.setup.proxy?.paused, .until(date(2026, 11, 10, 17)))
+        XCTAssertTrue(session.setSchedule(proxy, nil))
+        XCTAssertNil(devices.setup.proxy?.paused, "its schedule's pause goes with it")
+        XCTAssertTrue(session.liftTotalLimit(1_000, in: session.totalPeriod))
+        XCTAssertEqual(server.lastSetup?.proxy?.paused, nil)
+    }
+
     func testALiftNeedsTheLimitAndThePeriodAskedAbout() throws {
         _ = try iPad()
         XCTAssertTrue(session.setTotalLimit(1_000))

@@ -492,8 +492,9 @@ struct WireGuardSetup: Codable, Equatable {
         }
         var next = proxy ?? Proxy()
         // Turned on anew, a window of its schedule that holds pauses it again (#347). Already on,
-        // this is a resume.
-        if proxy?.on != true { next.applied = nil }
+        // this is a resume. A schedule's own pause that stays has to stay its own, to go with it.
+        let kept = next.applied.map { !resume && $0.owns && next.paused == .until($0.end) } ?? false
+        if proxy?.on != true, !kept { next.applied = nil }
         next.on = true
         if resume, next.paused?.byPerson == true {
             next.paused = nil
