@@ -1045,6 +1045,24 @@ final class TotalLimitTests: XCTestCase {
         XCTAssertNil(session.shortcutState().totalBlockedUntil)
     }
 
+    /// The count started over since the last round: the action says so, not what that round saw.
+    func testShortcutsRightAfterTheResetSayNothingIsBlocked() throws {
+        let ipad = try iPad()
+        XCTAssertTrue(session.setTotalLimit(1_000))
+        for (n, ask) in ["state", "devices", "resume"].enumerated() {
+            used(1_000 * UInt64(n + 1))
+            XCTAssertTrue(session.totalBlocked, ask)
+            now = calendar.date(byAdding: .month, value: 1, to: now)!
+            session.syncWithHotspot()
+            switch ask {
+            case "state": XCTAssertNil(session.shortcutState().totalBlockedUntil)
+            case "devices": XCTAssertEqual(session.shortcutDevices()?.map(\.status), ["Connected"])
+            default: XCTAssertEqual(session.shortcutResume(ipad.id, named: "iPad"), ShortcutReply.notPaused("iPad", totalBlockedUntil: nil))
+            }
+            XCTAssertFalse(session.totalBlocked, ask)
+        }
+    }
+
     /// The status card doesn't say Sharing then, so nothing measures the carrier for its card.
     func testTheCarrierIsntMeasuredAtTheTotal() throws {
         _ = try iPad()

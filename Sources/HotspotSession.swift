@@ -1117,8 +1117,10 @@ final class HotspotSession {
         wireGuardPeersChanged()
     }
 
-    /// For the Shortcuts actions. Off screen the sampler doesn't run, so the connected devices are read now.
+    /// For the Shortcuts actions. Off screen the sampler doesn't run, so the connected devices are read now,
+    /// and the limits are followed first, here and below: the count can have reset since the last round.
     func shortcutState() -> ShortcutReply.State {
+        checkLimits()
         var connected = wireGuardConnected
         var proxyStats = proxyStats
         if running, server.running {
@@ -1152,6 +1154,7 @@ final class HotspotSession {
     /// Nil while the saved setup can't be read, before the first unlock after a restart, say.
     func shortcutDevices() -> [ShortcutReply.Device]? {
         guard devices.loaded else { return nil }
+        checkLimits()
         let connected = running && server.running ? unpaused(server.snapshot().connected) : []
         return devices.setup.peers.map {
             let status = DeviceStatus($0, connected: connected, keptOut: blockedWithoutVPN, onlyFamily: vpnOnlyFamily, totalBlocked: totalBlocked)
@@ -1175,6 +1178,7 @@ final class HotspotSession {
     /// Resume Tether Device (#310): what Resume on its screen does, and what to say.
     func shortcutResume(_ id: WireGuardSetup.Peer.ID, named name: String) -> String {
         guard devices.loaded else { return ShortcutReply.unreadable }
+        checkLimits()
         guard let peer = devices.setup.peers.first(where: { $0.id == id }) else { return ShortcutReply.gone(name) }
         guard peer.paused != nil else { return ShortcutReply.notPaused(peer.name, totalBlockedUntil: totalBlockedUntil) }
         resumeWireGuardDevice(id)
