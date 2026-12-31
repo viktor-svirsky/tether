@@ -352,6 +352,35 @@ final class CellularSessionTests: XCTestCase {
         XCTAssertEqual(routes, [.pin(3), .follow])
     }
 
+    /// On screen every round looks for a VPN again, not only when iOS says the network changed. Off
+    /// screen, with nothing hanging on it, only the first does.
+    func testAVPNIsSeenByTheNextRoundOnScreenOnly() {
+        makeSession()
+        session.syncWithHotspot()
+        XCTAssertNil(session.vpnInterface)
+        vpn = "utun5"
+        session.syncWithHotspot()
+        XCTAssertEqual(session.vpnInterface, "utun5")
+        session.leftScreen()
+        vpn = nil
+        session.syncWithHotspot()
+        XCTAssertEqual(session.vpnInterface, "utun5", "not looked at")
+
+        vpn = "utun6"
+        makeSession(sceneActive: false)
+        session.syncWithHotspot()
+        XCTAssertEqual(session.vpnInterface, "utun6", "the first round looks")
+    }
+
+    /// Once sharing stops nothing says cellular data, and iOS isn't asked about it any more.
+    func testStoppingForgetsCellular() throws {
+        try sharePinned()
+        session.stopWiFi()
+        XCTAssertEqual(session.cellularUse, .off)
+        XCTAssertFalse(session.watchesCellular)
+        XCTAssertEqual(watched.last, false)
+    }
+
     func testAChangeSeenByAnyEventIsToldAndLoggedOnce() throws {
         try sharePinned()
         pin = .detected

@@ -58,6 +58,12 @@ func (d *dialed) Close() error {
 // remote.
 func startEgress(t *testing.T, mode egressMode, index int) *egressRun {
 	t.Helper()
+	return startEgressAfter(t, mode, index, afterFunc)
+}
+
+// startEgressAfter is startEgress with the server's timers made by after.
+func startEgressAfter(t *testing.T, mode egressMode, index int, after func(time.Duration, func()) func() bool) *egressRun {
+	t.Helper()
 	r := &egressRun{t: t, k: &awakeClock{}, lo: interfaceIndex(t, "lo0"), en: interfaceIndex(t, "en0"), gen: 1}
 	wifi, err := newWiFiPolicy(r.lo, netip.MustParsePrefix("192.168.8.0/24"), r.k.now()+time.Hour, r.k.now)
 	if err != nil {
@@ -66,7 +72,7 @@ func startEgress(t *testing.T, mode egressMode, index int) *egressRun {
 	wifi.egress = egressDecision{run: 1, generation: 1, mode: mode, index: index, until: r.k.now() + routeLasts}
 	sPriv, sPub := keyPair(t)
 	cPriv, cPub := keyPair(t)
-	r.s, err = start([]netip.Addr{loopback}, 0, sPriv, net.InterfaceAddrs, time.Now, afterFunc, wifi)
+	r.s, err = start([]netip.Addr{loopback}, 0, sPriv, net.InterfaceAddrs, time.Now, after, wifi)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -546,6 +552,14 @@ func (r *egressRun) ended(h *heldFlows) {
 	if p := r.s.nat64.found.Load(); p != nil {
 		t.Errorf("the NAT64 prefix %v is kept", p)
 	}
+	if slices.Contains(r.cones(), h.cone) {
+		t.Error("the closed UDP port is still the device's")
+	}
+	r.s.pings.mu.Lock()
+	defer r.s.pings.mu.Unlock()
+	if n := len(r.s.pings.of); n != 0 {
+		t.Errorf("%d devices still count pings that wait", n)
+	}
 }
 
 func isTimeout(err error) bool {
@@ -752,6 +766,226 @@ func TestADecisionThatRunsOutSendsNothingUntilTheNextOne(t *testing.T) {
 	}
 }
 
+// deadlines are the timers a server set for its decisions' ends. They fire when a test says so.
+type deadlines struct {
+	mu     sync.Mutex
+	timers []*deadline
+}
+
+type deadline struct {
+	after   time.Duration
+	fire    func()
+	stopped bool
+}
+
+func (d *deadlines) set(after time.Duration, f func()) func() bool {
+	if after > routeLasts || after <= time.Second { // another timer: only the clock of the test moves these
+		return afterFunc(after, f)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	one := &deadline{after: after, fire: f}
+	d.timers = append(d.timers, one)
+	return func() bool {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		one.stopped = true
+		return true
+	}
+}
+
+// waiting is the timers not stopped, by when they fire.
+func (d *deadlines) waiting() (after []time.Duration, last func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, one := range d.timers {
+		if !one.stopped {
+			after, last = append(after, one.after), one.fire
+		}
+	}
+	return after, last
+}
+
+// Each decision has one timer, for its own deadline, which ends the route then and not before.
+func TestATimerEndsTheRouteAtItsDeadline(t *testing.T) {
+	var timers deadlines
+	r := startEgressAfter(t, egressPin, interfaceIndex(t, "lo0"), timers.set)
+	want := func(when string, after ...time.Duration) (fire func()) {
+		t.Helper()
+		got, fire := timers.waiting()
+		if !slices.Equal(got, after) {
+			t.Fatalf("%s the timers are %v, want %v", when, got, after)
+		}
+		return fire
+	}
+	want("from the start", routeLasts)
+	r.k.advance(2 * time.Second)
+	r.decide(egressPin, r.lo)
+	want("after a renewal", routeLasts)
+	if n := len(timers.timers); n != 2 {
+		t.Errorf("%d timers after a renewal, want one more", n)
+	}
+	r.decide(egressFollow, 0)
+	want("after a change", routeLasts)
+	r.decide(egressBlocked, 0)
+	want("while blocked")
+	r.decide(egressOff, 0)
+	want("with the switch off")
+	r.decide(egressPin, r.lo)
+	fire := want("pinned again", routeLasts)
+
+	h := r.holdFlows()
+	r.k.advance(2 * time.Second)
+	fire() // the clock it goes by ran ahead
+	fire = want("after one that came early", routeLasts-2*time.Second)
+	if h.cone.closed() || r.s.egress.now().blocked {
+		t.Fatal("the route ended before its deadline")
+	}
+	changed := r.s.egress.change()
+	r.k.advance(routeLasts)
+	fire()
+	r.ended(h)
+	over := r.s.egress.now()
+	if !over.blocked {
+		t.Error("the route that ran out is still in force")
+	}
+	select {
+	case <-changed:
+	default:
+		t.Error("what waits for a change isn't told")
+	}
+	r.s.expireEgress() // the refresher's
+	if r.s.egress.now() != over {
+		t.Error("it ended twice")
+	}
+
+	r.decide(egressPin, r.lo)
+	if got, _ := timers.waiting(); len(got) == 0 {
+		t.Error("no timer after a new decision")
+	}
+	r.s.Close()
+	for _, one := range timers.timers[len(timers.timers)-1:] {
+		if !one.stopped {
+			t.Error("the timer outlives the server")
+		}
+	}
+}
+
+// Past the deadline an open connection takes nothing more from its device, also before anything
+// has noticed.
+func TestPastTheDeadlineAnOpenConnectionSendsNothing(t *testing.T) {
+	var timers deadlines
+	r := startEgressAfter(t, egressPin, interfaceIndex(t, "lo0"), timers.set)
+	got := make(chan string, 1)
+	conn := connect(t, r.c, farEnd(t, func(far *net.TCPConn) {
+		b, _ := io.ReadAll(far)
+		got <- string(b)
+	}))
+	defer conn.Close()
+	if _, err := conn.Write([]byte("in time")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(scaled(100 * time.Millisecond)) // it's passed on
+	r.k.advance(routeLasts)
+	conn.Write([]byte(", late"))
+	select {
+	case b := <-got:
+		if b != "in time" {
+			t.Errorf("the far end got %q", b)
+		}
+	case <-time.After(fetchTimeout()):
+		t.Error("the connection is still open")
+	}
+}
+
+// What's closed by itself isn't kept for the route's end, and what's made too late is closed at once.
+func TestARouteHoldsOnlyWhatsOpen(t *testing.T) {
+	r := startEgress(t, egressPin, interfaceIndex(t, "lo0"))
+	route := r.s.egress.now()
+	open := func() int {
+		r.s.egress.mu.Lock()
+		defer r.s.egress.mu.Unlock()
+		return len(route.open)
+	}
+	before := open()
+	a, b := net.Pipe()
+	defer b.Close()
+	conn, err := r.s.onRoute(a, route)
+	if err != nil || open() != before+1 {
+		t.Fatalf("%d are kept, %v", open()-before, err)
+	}
+	conn.Close()
+	if n := open(); n != before {
+		t.Errorf("%d are kept after the close", n-before)
+	}
+	fakeSockets(r.s, func(int, netip.Addr) error { return errNoReply })
+	for range 2 { // the second takes the first one's place
+		conn, _ := r.s.listenPing(0)
+		if !r.s.usePingSocket(conn, route) {
+			t.Fatal("the server is closing")
+		}
+	}
+	if n := open(); n != before+1 {
+		t.Errorf("%d ping sockets are kept", n-before)
+	}
+
+	r.decide(egressFollow, 0)
+	var closed atomic.Bool
+	if _, ok := r.s.egress.keep(route, &closer{func() { closed.Store(true) }}); ok || !closed.Load() {
+		t.Errorf("made for a route that's over: kept %v, closed %v", ok, closed.Load())
+	}
+	c, d := net.Pipe()
+	defer d.Close()
+	if _, err := r.s.onRoute(c, route); !errors.Is(err, errNoEgress) {
+		t.Errorf("a connection for a route that's over: %v", err)
+	}
+}
+
+// Each of the DoH server's addresses is tried, all but the last for a short time only.
+func TestTheDoHServersAddressesAreTriedInTurn(t *testing.T) {
+	r := startEgress(t, egressPin, interfaceIndex(t, "lo0"))
+	var addrs []netip.Addr
+	var tried []string
+	var short []bool
+	var answers string // the address that answers
+	r.s.mu.Lock()
+	r.s.resolveScoped = func(context.Context, int, string) ([]netip.Addr, error) { return addrs, nil }
+	r.s.dial = func(ctx context.Context, _, address string) (net.Conn, error) {
+		tried = append(tried, address)
+		at, limited := ctx.Deadline()
+		short = append(short, limited && time.Until(at) <= dohAttempt)
+		if address != answers {
+			return nil, syscall.ECONNREFUSED
+		}
+		a, b := net.Pipe()
+		t.Cleanup(func() { b.Close() })
+		return a, nil
+	}
+	r.s.mu.Unlock()
+	route := r.s.egress.now()
+
+	if conn, err := r.s.dialDoH(r.s.ctx, route, "tcp", "dns.example:443"); err == nil || conn != nil {
+		t.Errorf("a name with no address: %v, %v", conn, err)
+	}
+	addrs = []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2"), netip.MustParseAddr("192.0.2.3")}
+	answers = "192.0.2.2:443"
+	conn, err := r.s.dialDoH(r.s.ctx, route, "tcp", "dns.example:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	if want := []string{"192.0.2.1:443", "192.0.2.2:443"}; !slices.Equal(tried, want) {
+		t.Errorf("tried %v, want %v", tried, want)
+	}
+	tried, short, answers = nil, nil, ""
+	if _, err := r.s.dialDoH(r.s.ctx, route, "tcp", "dns.example:443"); !errors.Is(err, syscall.ECONNREFUSED) {
+		t.Errorf("none answered: %v", err)
+	}
+	if !slices.Equal(short, []bool{true, true, false}) {
+		t.Errorf("tried %v, for a short time: %v", tried, short)
+	}
+}
+
 // The one that ran out, sent again with a new deadline, is taken: it's the same decision.
 func TestARunOutDecisionCanBeRenewedByItsNumber(t *testing.T) {
 	r := startEgress(t, egressFollow, 0)
@@ -798,12 +1032,15 @@ func TestOnlyANewerDecisionForThisRunIsTaken(t *testing.T) {
 	sameNumber.generation = r.gen - 1
 	otherRun := r.decision(egressFollow, 0)
 	otherRun.run = 2
+	sameElsewhere := r.decision(egressPin, r.en)
+	sameElsewhere.generation = r.gen - 3 // the one in force
 	late := r.decision(egressFollow, 0)
 	late.until = r.k.now()
 	for name, d := range map[string]egressDecision{
 		"an older one":                      old,
 		"an older one for the same route":   first,
 		"the same number for another route": sameNumber,
+		"the same number, other interface":  sameElsewhere,
 		"another run's":                     otherRun,
 		"one that ran out already":          late,
 		"a pin with no interface":           r.decision(egressPin, 0),
@@ -879,6 +1116,11 @@ func TestAChangeOfRouteHoldsUpNoOtherCall(t *testing.T) {
 	go func() { changed <- setEgress(js) }()
 	for r.s.egress.holds(r.s.egress.now()) { // until the change is under way
 		time.Sleep(time.Millisecond)
+	}
+	select {
+	case err := <-changed:
+		t.Fatalf("something could still go out until the change was over: %v", err)
+	default:
 	}
 	other := make(chan struct{})
 	go func() { mu.Lock(); mu.Unlock(); close(other) }() //nolint:staticcheck // what every call does first
