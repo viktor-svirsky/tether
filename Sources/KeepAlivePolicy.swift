@@ -39,6 +39,10 @@ enum KeepAlivePolicy {
         /// The media server is back. It only says so once the app uses audio again. The old player
         /// is dead but not nil, so playing it again fails quietly.
         case mediaServicesReset
+        /// The output went away. iOS stops the sound then and calls it no interruption: seen when
+        /// iPhone Mirroring ended, and headphones that disconnect post the same reason. The sound
+        /// plays again on the output that is left.
+        case outputChanged
     }
 
     enum AudioRestart {
@@ -52,7 +56,7 @@ enum KeepAlivePolicy {
     static func restart(after event: AudioEvent, started: Bool) -> AudioRestart? {
         guard started else { return nil }
         switch event {
-        case .interruptionBegan, .interruptionEnded, .mediaServicesLost: return .holdOn
+        case .interruptionBegan, .interruptionEnded, .mediaServicesLost, .outputChanged: return .holdOn
         case .mediaServicesReset: return .rebuild
         }
     }
@@ -100,6 +104,7 @@ final class KeepAliveRetry {
         let cause = switch event {
         case .mediaServicesLost: "the media services were lost"
         case .interruptionBegan: "the interruption began"
+        case .outputChanged: "the audio output changed"
         default: "the interruption"
         }
         return "keep-alive sound back after \(cause), \(tries) \(tries == 1 ? "try" : "tries")"

@@ -3,7 +3,8 @@ import UIKit
 
 /// Plays a looping silent sound so iOS keeps the app (and its listener) running in the background.
 /// It mixes with other audio, so music keeps playing. A phone call, Siri or an alarm interrupts it,
-/// and iOS does not resume it. When the interruption begins or ends, or the media services die, it
+/// and iOS does not resume it. Nor does it when the audio output goes away, with iPhone Mirroring or
+/// headphones. When the interruption begins or ends, the output goes, or the media services die, it
 /// asks iOS for background time and keeps starting the sound in it until it plays.
 /// Fine for a personally installed app. App Store review would reject it.
 /// `KeepAlivePolicy` says when it plays.
@@ -85,6 +86,12 @@ final class KeepAlive {
                     let options = info[AVAudioSessionInterruptionOptionKey] as? UInt
                     MainActor.assumeIsolated { self?.interrupted(type: type, reason: reason, options: options) }
                 },
+                center.addObserver(
+                    forName: AVAudioSession.routeChangeNotification, object: session, queue: .main
+                ) { [weak self] note in
+                    let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+                    MainActor.assumeIsolated { self?.outputChanged(reason: reason) }
+                },
                 // Apple doesn't say which object posts these, so they listen to any. The observers
                 // themselves live through a reset.
                 center.addObserver(
@@ -128,6 +135,11 @@ final class KeepAlive {
             restart(after: .interruptionEnded)
         default: break
         }
+    }
+
+    private func outputChanged(reason: UInt?) {
+        log("audio output changed (reason \(reason.map(String.init) ?? "none")), sound \(sounding ? "playing" : "silent")")
+        if !sounding { restart(after: .outputChanged) }
     }
 
     private func restart(after event: KeepAlivePolicy.AudioEvent) {

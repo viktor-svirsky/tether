@@ -21,7 +21,13 @@ final class KeepAliveAudioEventTests: XCTestCase {
         XCTAssertEqual(KeepAlivePolicy.restart(after: .mediaServicesLost, started: true), .holdOn)
     }
 
+    /// iPhone Mirroring that ends silences the sound with no interruption.
+    func testHoldsOnUntilTheSoundPlaysAfterTheOutputChanged() {
+        XCTAssertEqual(KeepAlivePolicy.restart(after: .outputChanged, started: true), .holdOn)
+    }
+
     func testAStoppedKeepAliveStaysStopped() {
+        XCTAssertNil(KeepAlivePolicy.restart(after: .outputChanged, started: false))
         XCTAssertNil(KeepAlivePolicy.restart(after: .interruptionBegan, started: false))
         XCTAssertNil(KeepAlivePolicy.restart(after: .interruptionEnded, started: false))
         XCTAssertNil(KeepAlivePolicy.restart(after: .mediaServicesLost, started: false))
