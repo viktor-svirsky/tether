@@ -214,6 +214,13 @@ func (s *Server) forwardTCP(r forwardRequest) {
 		return
 	}
 	defer untrackOut()
+	// A change of route since the dial may have looked for what to close before out was tracked. One
+	// from here on finds it.
+	if !lookups && !s.egress.holds(route) {
+		resetOut()
+		refuse()
+		return
+	}
 	ep, terr := r.CreateEndpoint(&wq)
 	if terr != nil {
 		resetOut()
@@ -248,8 +255,7 @@ func (s *Server) forwardTCP(r forwardRequest) {
 		return
 	}
 	defer untrackIn()
-	// The route can have changed since the dial, before this connection was tracked and could be
-	// closed with the rest.
+	// The route can have changed again before in was tracked and could be closed with the rest.
 	var up io.Writer = out
 	if s.egress != nil && !lookups {
 		if !s.egress.holds(route) {

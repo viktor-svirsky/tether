@@ -58,14 +58,17 @@ import (
 // otherFamily is how long the addresses of one family wait for the other's.
 const otherFamily = 300 * time.Millisecond
 
-// scopedLookup is host's IPv4 and IPv6 addresses as found on the interface index, -1 for this
-// device alone. It waits until ctx ends at most.
-func scopedLookup(ctx context.Context, index int, host string) ([]netip.Addr, error) {
+// scopedLookup is host's addresses as found on the interface index, -1 for this device alone: IPv4
+// and IPv6 ones for the network "ip", IPv6 ones for "ip6". It waits until ctx ends at most.
+func scopedLookup(ctx context.Context, index int, network, host string) ([]netip.Addr, error) {
 	name := C.CString(strings.TrimSuffix(host, ".") + ".") // whole, so no search domain is added
 	defer C.free(unsafe.Pointer(name))
 	asking, enough := context.WithCancel(ctx)
 	defer enough()
-	types := [2]C.uint16_t{C.kDNSServiceType_A, C.kDNSServiceType_AAAA}
+	types := []C.uint16_t{C.kDNSServiceType_A, C.kDNSServiceType_AAAA}
+	if network == "ip6" {
+		types = types[1:]
+	}
 	var found [2][]netip.Addr
 	var errs [2]error
 	var wg sync.WaitGroup

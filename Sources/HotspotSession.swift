@@ -778,12 +778,15 @@ final class HotspotSession {
         // A SIM swap that keeps the interface's index is the same route to the server, which would go
         // on with the old line's connections: blocked first, it ends them.
         let swapped = use == cellularUse && line != pinnedLine
+        // Nor does the server see a VPN found only now, as it follows the iPhone's route either way: what
+        // was opened before can be on the Wi-Fi, around the VPN.
+        let foundVPN = use == .vpn && (cellularUse == .unknownVPN || cellularUse == .off)
         pinnedLine = line
         decided(use)
         if swapped {
             log("cellular data: the data line changed, opening connections again")
-            send(.blocked, at: at)
         }
+        if swapped || foundVPN { send(.blocked, at: at) }
         send(use.route, at: at)
     }
 

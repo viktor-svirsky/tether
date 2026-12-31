@@ -133,7 +133,7 @@ type Server struct {
 	pings      pinger
 	listenPing func(index int) (net.PacketConn, error)
 	// resolveScoped looks a name up on one interface, see scoped.go. Tests swap it.
-	resolveScoped func(ctx context.Context, index int, host string) ([]netip.Addr, error)
+	resolveScoped func(ctx context.Context, index int, network, host string) ([]netip.Addr, error)
 	// probes are the server's own pings to the devices, see probe.go.
 	probes probes
 	// carrier is the server's own pings to the internet, see carrier.go. ownPing sends one of them,

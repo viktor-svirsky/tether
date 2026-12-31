@@ -463,7 +463,7 @@ func (s *Server) dialDoH(ctx context.Context, r *egressRoute, network, address s
 	} else {
 		looking, cancel := context.WithTimeout(ctx, lookupTimeout)
 		stop := context.AfterFunc(r.ctx, cancel)
-		addrs, err = s.resolveScoped(looking, r.index, host)
+		addrs, err = s.resolveScoped(looking, r.index, "ip", host)
 		stop()
 		cancel()
 		if err != nil {
@@ -492,9 +492,10 @@ func (s *Server) dialDoH(ctx context.Context, r *egressRoute, network, address s
 	return nil, err
 }
 
-// lookupNAT64On is lookupNAT64 asking on the interface index alone.
+// lookupNAT64On is lookupNAT64 asking on the interface index alone. IPv6 only: the name has IPv4
+// addresses everywhere, and their answer would cut a slower one with the prefix off.
 func (s *Server) lookupNAT64On(ctx context.Context, index int) (netip.Prefix, error) {
-	addrs, err := s.resolveScoped(ctx, index, "ipv4only.arpa")
+	addrs, err := s.resolveScoped(ctx, index, "ip6", "ipv4only.arpa")
 	if err != nil {
 		return netip.Prefix{}, err
 	}

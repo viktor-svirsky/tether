@@ -437,6 +437,32 @@ final class CellularSessionTests: XCTestCase {
         XCTAssertEqual(routes, [.follow, .follow, .pin(3)])
     }
 
+    /// A VPN found after a check that couldn't tell is the same route to the server, but what was opened
+    /// meanwhile can be on the Wi-Fi, around the VPN: blocked first ends it.
+    func testAVPNFoundLateEndsWhatWasOpenedBefore() throws {
+        try sharePinned()
+        pin = .unknown
+        session.checkCellular()
+        pin = .detected
+        session.checkCellular()
+        XCTAssertEqual(routes, [.follow, .blocked, .follow])
+        XCTAssertEqual(server.egress.map(\.generation), server.egress.map(\.generation).sorted())
+        XCTAssertEqual(session.cellularUse, .vpn)
+        session.checkCellular()
+        XCTAssertEqual(routes, [.follow, .blocked, .follow, .follow], "once")
+    }
+
+    func testTheSwitchTurnedOnWithAVPNEndsWhatWasOpenedBefore() throws {
+        useCellular = false
+        makeSession()
+        session.cellularPathChanged(3)
+        try share()
+        useCellular = true
+        pin = .detected
+        session.checkCellular()
+        XCTAssertEqual(routes, [.blocked, .follow])
+    }
+
     func testARefusedChangeStartsTheServerAgain() throws {
         try sharePinned()
         let run = try XCTUnwrap(server.lastWiFi?.egress?.run)

@@ -21,6 +21,9 @@ import (
 
 	"golang.org/x/net/icmp"
 	"golang.org/x/sys/unix"
+	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+	"gvisor.dev/gvisor/pkg/waiter"
 )
 
 // routeLasts is how long a decision lasts in these tests, on the permission's clock, which only
@@ -950,7 +953,7 @@ func TestTheDoHServersAddressesAreTriedInTurn(t *testing.T) {
 	var short []bool
 	var answers string // the address that answers
 	r.s.mu.Lock()
-	r.s.resolveScoped = func(context.Context, int, string) ([]netip.Addr, error) { return addrs, nil }
+	r.s.resolveScoped = func(context.Context, int, string, string) ([]netip.Addr, error) { return addrs, nil }
 	r.s.dial = func(ctx context.Context, _, address string) (net.Conn, error) {
 		tried = append(tried, address)
 		at, limited := ctx.Deadline()
@@ -1093,6 +1096,64 @@ func TestADialThatOutlastsItsRouteIsReset(t *testing.T) {
 	}
 }
 
+// creatingRequest is gVisor's request that says when the device's side is about to be made, which
+// waits for the device's ACK.
+type creatingRequest struct {
+	*tcp.ForwarderRequest
+	creating chan struct{}
+}
+
+func (r creatingRequest) CreateEndpoint(wq *waiter.Queue) (tcpip.Endpoint, tcpip.Error) {
+	close(r.creating)
+	return r.ForwarderRequest.CreateEndpoint(wq)
+}
+
+// A route that changes once the dial is done, but before its connection is kept with the others to
+// close, ends it without waiting for the device's ACK.
+func TestAChangeRightAfterADialEndsItBeforeTheDeviceAnswers(t *testing.T) {
+	r := startEgress(t, egressFollow, 0)
+	creating, done := make(chan struct{}), make(chan struct{})
+	r.s.forwarder = tcp.NewForwarder(r.s.stack, 0, 2*maxInFlight, func(req *tcp.ForwarderRequest) {
+		defer close(done)
+		r.s.forwardTCP(creatingRequest{req, creating})
+	})
+	far := farEnd(t, func(conn *net.TCPConn) { io.Copy(io.Discard, conn) })
+	dialed := make(chan struct{})
+	r.s.mu.Lock()
+	r.s.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := r.dial(ctx, network, address)
+		r.s.mu.Lock() // holds forwardTCP right after its dial, where it takes mu
+		close(dialed)
+		return conn, err
+	}
+	r.s.mu.Unlock()
+	go fetchBy(r.c, far, time.Now().Add(fetchTimeout()))
+	<-dialed
+	time.Sleep(scaled(50 * time.Millisecond))
+	changed := make(chan error, 1)
+	d := r.decision(egressBlocked, 0)
+	go func() { changed <- r.s.SetEgress(d) }()
+	// It waits for mu behind forwardTCP, and gets it before forwardTCP takes it again.
+	time.Sleep(scaled(50 * time.Millisecond))
+	r.s.mu.Unlock()
+	if err := <-changed; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(fetchTimeout()):
+		t.Fatal("the connection is still open")
+	}
+	select {
+	case <-creating:
+		t.Error("the device was answered for a connection on the old route")
+	default:
+	}
+	if conns := r.dials(); len(conns) != 1 || !conns[0].closed.Load() {
+		t.Errorf("%d connections made, want one, closed", len(conns))
+	}
+}
+
 // While a change waits for such a dial, the app's other calls go through: it makes them on the main
 // thread.
 func TestAChangeOfRouteHoldsUpNoOtherCall(t *testing.T) {
@@ -1182,9 +1243,9 @@ func TestWhilePinnedTheSystemsResolverIsNotAsked(t *testing.T) {
 	var mu sync.Mutex
 	var scoped []string
 	r.s.mu.Lock()
-	r.s.resolveScoped = func(_ context.Context, index int, host string) ([]netip.Addr, error) {
+	r.s.resolveScoped = func(_ context.Context, index int, network, host string) ([]netip.Addr, error) {
 		mu.Lock()
-		scoped = append(scoped, fmt.Sprintf("%s on %d", host, index))
+		scoped = append(scoped, fmt.Sprintf("%s %s on %d", network, host, index))
 		mu.Unlock()
 		if host == "ipv4only.arpa" {
 			return []netip.Addr{netip.MustParseAddr("192.0.0.170"), netip.MustParseAddr("2001:db8:64::c000:aa")}, nil
@@ -1210,7 +1271,7 @@ func TestWhilePinnedTheSystemsResolverIsNotAsked(t *testing.T) {
 		t.Errorf("NAT64 prefix %v, want the one found on the interface", p)
 	}
 	on := fmt.Sprint(" on ", r.lo)
-	for _, want := range []string{"example.com" + on, "other.test" + on, "ipv4only.arpa" + on} {
+	for _, want := range []string{"ip example.com" + on, "ip other.test" + on, "ip6 ipv4only.arpa" + on} {
 		if !slices.Contains(scoped, want) {
 			t.Errorf("%q wasn't asked: %v", want, scoped)
 		}
@@ -1224,7 +1285,7 @@ func TestWhilePinnedTheSystemsResolverIsNotAsked(t *testing.T) {
 func TestFollowingTheRouteNamesAreTheSystemsToFind(t *testing.T) {
 	asked := sentinel(t)
 	r := startEgress(t, egressFollow, 0)
-	r.s.resolveScoped = func(context.Context, int, string) ([]netip.Addr, error) {
+	r.s.resolveScoped = func(context.Context, int, string, string) ([]netip.Addr, error) {
 		t.Error("asked on an interface")
 		return nil, errors.New("no")
 	}
@@ -1241,7 +1302,7 @@ func TestWhileBlockedNothingIsLookedUp(t *testing.T) {
 	asked := sentinel(t)
 	r := startEgress(t, egressBlocked, 0)
 	var looked atomic.Int32
-	r.s.resolveScoped = func(context.Context, int, string) ([]netip.Addr, error) {
+	r.s.resolveScoped = func(context.Context, int, string, string) ([]netip.Addr, error) {
 		looked.Add(1)
 		return nil, errors.New("no")
 	}
@@ -1266,17 +1327,21 @@ func TestAScopedLookup(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	// -1 is this device alone, which needs no network.
-	got, err := scopedLookup(ctx, -1, "localhost")
+	got, err := scopedLookup(ctx, -1, "ip", "localhost")
 	if err != nil || !slices.Contains(got, loopback) || !slices.Contains(got, netip.IPv6Loopback()) {
 		t.Errorf("localhost on this device: %v, %v", got, err)
 	}
+	// IPv6 alone, for the NAT64 prefix: an IPv4 answer would cut a slower IPv6 one off.
+	if got, err := scopedLookup(ctx, -1, "ip6", "localhost"); err != nil || !slices.Equal(got, []netip.Addr{netip.IPv6Loopback()}) {
+		t.Errorf("localhost's IPv6 address on this device: %v, %v", got, err)
+	}
 	// lo0 has no DNS server, and no other one is asked for it.
-	if got, err := scopedLookup(ctx, interfaceIndex(t, "lo0"), "example.com"); err == nil {
+	if got, err := scopedLookup(ctx, interfaceIndex(t, "lo0"), "ip", "example.com"); err == nil {
 		t.Errorf("lo0 found %v", got)
 	}
 	over, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := scopedLookup(over, interfaceIndex(t, "en0"), "example.com"); !errors.Is(err, context.Canceled) {
+	if _, err := scopedLookup(over, interfaceIndex(t, "en0"), "ip", "example.com"); !errors.Is(err, context.Canceled) {
 		t.Errorf("a lookup called off: %v", err)
 	}
 }
