@@ -18,7 +18,7 @@ struct ProxyView: View {
 
     /// Off once turned off from here, until the screen goes.
     private var proxy: WireGuardSetup.Proxy { model.proxy ?? WireGuardSetup.Proxy(on: false) }
-    private var status: ProxyStatus { ProxyStatus(proxy, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily) }
+    private var status: ProxyStatus { ProxyStatus(proxy, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily, totalBlocked: model.totalBlocked) }
     /// A pause, limit or turn off that couldn't be saved.
     private var problem: String? {
         model.wireGuardDeviceProblem.flatMap { $0.device == proxy.id ? $0.text : nil } ?? model.proxyProblem
@@ -36,8 +36,10 @@ struct ProxyView: View {
         let overLimit: Bool
     }
 
+    private var detail: String? { status.detail(resets: model.totalBlockedUntil ?? model.nextResetDay, period: model.usagePeriod, totalBlocked: model.totalBlocked) }
+
     private func rows(servers: Int) -> Rows {
-        Rows(look: status.look, detail: status.detail(resets: model.nextResetDay, period: model.usagePeriod) != nil, problem: problem,
+        Rows(look: status.look, detail: detail != nil, problem: problem,
              servers: servers, limited: proxy.limit != nil, used: model.usage(of: proxy.id).thisMonth.total > 0, overLimit: model.overLimit(proxy.id))
     }
 
@@ -69,7 +71,7 @@ struct ProxyView: View {
                         // Read as the row it was, "Status, 2 connections open".
                         .accessibilityLabel("Status, \(title)")
                         .accessibilityIdentifier("proxy.status")
-                    if let detail = status.detail(resets: model.nextResetDay, period: model.usagePeriod) {
+                    if let detail {
                         Text(detail)
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondary)

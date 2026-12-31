@@ -29,6 +29,9 @@ struct SettingsView: View {
     @AppStorage private var onlyThroughVPN: Bool
     /// The sections whose help shows, by the id of their help text.
     @State private var helpShown: Set<String> = []
+    /// The Total limit menu's questions, and its last pick that couldn't be saved (#512).
+    @State private var totalQuestions = LimitQuestions()
+    @State private var totalFailed = false
     @State private var showDiagnostics = false
     @State private var showStats = false
     @State private var showNotifications = false
@@ -94,6 +97,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.done")
                 }
             }
+            .dataLimitQuestions($totalQuestions, totalChoice)
             .navigationDestination(isPresented: $showDiagnostics) { DiagnosticsView(model: model) }
             .navigationDestination(isPresented: $showNotifications) { NotificationsView(model: model) }
             .navigationDestination(isPresented: $showStats) { StatsView(model: model) }
@@ -229,6 +233,7 @@ struct SettingsView: View {
             .accessibilityIdentifier("sharing.resetDay")
             // The screens show the new dates as soon as Settings closes (#187).
             .onChange(of: resetDay) { model.resetDayChanged() }
+            total
             let usage = model.usageRow
             if usage == .ready {
                 ShareLink(item: UsageFile(model: model), preview: SharePreview("Tether data per day")) {
@@ -245,6 +250,40 @@ struct SettingsView: View {
             header(String(localized: "Data", bundle: Copy.bundle), help: "data.footer", info: "data")
         }
         .paperRow()
+    }
+
+    /// The limit on everything through Tether (#512): what went through this period, the limit, and
+    /// where it stands.
+    @ViewBuilder private var total: some View {
+        UsageCard(month: model.totalUsage.thisMonth, limit: model.totalLimit, period: model.totalUsagePeriod, resets: model.totalResetDay)
+            .accessibilityIdentifier("data.total")
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        if let line = totalLine {
+            Text(line)
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("data.totalState")
+        }
+        DataLimitPicker(choice: totalChoice, questions: $totalQuestions, id: "data.totalLimit")
+        Text("Counts uploads and downloads of all devices and the proxy, also over Wi-Fi, and of removed devices.")
+            .font(.footnote)
+            .foregroundStyle(Theme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        if totalFailed {
+            problem(String(localized: "The new limit couldn't be saved.", bundle: Copy.bundle))
+                .accessibilityIdentifier("data.totalProblem")
+        }
+    }
+
+    private var totalChoice: DataLimitChoice {
+        DataLimitChoice(name: "", limit: model.totalLimit, paused: nil, used: model.totalUsage.thisMonth.total,
+                        resets: model.totalResetDay, total: true) { totalFailed = !model.setTotalLimit($0) }
+    }
+
+    /// That it's reached, lifted or near, in the status card's and Home's words.
+    private var totalLine: String? {
+        model.totalBlockedUntil.map { Copy.totalReached(until: $0) } ?? model.totalNote.map { model.text(of: $0) }
     }
 
     static var dataHelp: String { String(localized: "Data counts start again on this day each month. Set it to your plan's billing day so the limits match your carrier.", bundle: Copy.bundle) }

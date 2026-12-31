@@ -108,6 +108,23 @@ final class Model: ObservableObject {
     var vpnInterface: String? { session.vpnInterface }
     var vpnOnlyFamily: Interfaces.Family? { session.vpnOnlyFamily }
     var blockedWithoutVPN: Bool { session.blockedWithoutVPN }
+    /// The limit on everything through Tether (#512), see `HotspotSession.setTotalLimit`.
+    var totalLimit: UInt64? { session.totalLimit }
+    var totalBlocked: Bool { session.totalBlocked }
+    var totalBlockedUntil: String? { session.totalBlockedUntil }
+    var totalUsage: MonthlyUsage.Usage { session.totalUsage }
+    func setTotalLimit(_ limit: UInt64?) -> Bool { session.setTotalLimit(limit) }
+    func liftTotalLimit(_ limit: UInt64, in period: DateInterval) { session.liftTotalLimit(limit, in: period) }
+    /// The count the total limit goes by, for the lift's confirmation.
+    var totalPeriod: DateInterval { session.totalPeriod }
+    /// When it starts over and how the screens call it, like `nextResetDay` and `usagePeriod`.
+    var totalResetDay: String { LimitAlert.day(session.totalPeriod.end, calendar: .current) }
+    var totalUsagePeriod: Format.Period { Format.period(session.totalPeriod, calendar: .current) }
+    /// Near the total limit or lifted past it, for Home and Settings, see `HomeNote.total`.
+    var totalNote: HomeNote? {
+        HomeNote.total(limit: totalLimit, used: totalUsage.thisMonth.total, lifted: session.totalLifted, blocked: totalBlocked,
+                       period: totalUsagePeriod, resets: totalResetDay)
+    }
     /// At or below the low battery level and not charging, see `HotspotSession.belowBatteryStop`.
     var belowBatteryStop: BelowBatteryStop? { session.belowBatteryStop }
     /// The last stop, until "Got it", see `HotspotSession.lastStop`.
@@ -139,7 +156,7 @@ final class Model: ObservableObject {
     /// What the status card says (H1, M9), see `HomeStatus`.
     var homeStatus: HomeStatus {
         HomeStatus(localNetworkDenied: localNetworkDenied, problem: wireGuardProblem, sharing: sharing,
-                   blockedWithoutVPN: blockedWithoutVPN, onlyFamily: vpnOnlyFamily)
+                   blockedWithoutVPN: blockedWithoutVPN, onlyFamily: vpnOnlyFamily, totalBlockedUntil: totalBlockedUntil)
     }
 
     /// The warnings and notes between the status card and Devices, unsorted: `HomeNote.fold` orders them (M13).
@@ -148,6 +165,7 @@ final class Model: ObservableObject {
         if sharing, let below = belowBatteryStop { notes.append(.lowBattery(below.text)) }
         if staleConfigShown { notes.append(.staleConfig) }
         if let expiryWarning { notes.append(.expiry(expiryWarning)) }
+        if let totalNote { notes.append(totalNote) }
         if let lastStop { notes.append(.lastStop(lastStop)) }
         if stopIgnored { notes.append(.stopIgnored) }
         // Only while it can still be answered: Allow in Settings answers it too.
@@ -173,7 +191,7 @@ final class Model: ObservableObject {
             // Only UserDefaults changes, so Home is told by hand. Answered is seen, however quickly.
             objectWillChange.send()
             stats.dismissNote()
-        case .lowBattery, .staleConfig, .expiry: break // they go once they're no longer true
+        case .lowBattery, .staleConfig, .expiry, .totalNear, .totalLifted: break // they go once they're no longer true
         }
     }
 
@@ -613,7 +631,7 @@ final class Model: ObservableObject {
                                                     sharing: session.sharing, devices: session.notifiedPeers,
                                                     connected: session.connectedNow, expires: expiry?.expires, installed: expiry?.created,
                                                     idleStopped: session.idleStopped, limitAlerts: session.limitAlerts,
-                                                    keptOut: session.blockedWithoutVPN))
+                                                    keptOut: session.keptOut))
         if notifier.wouldTell { offerNotices() }
         let alarm = closedAlarm.check(now: Date(), sharing: session.sharing, on: NoticeKind.closed.isOn(in: settingsDefaults))
         if alarm != .none { poster.queue(alarm) }
@@ -779,7 +797,8 @@ final class Model: ObservableObject {
         let cantStay: WidgetProblem? = session.running && !session.staysRunning ? .cantStay : nil
         return WidgetState(sharing: session.sharing && session.staysRunning, awake: session.awake, problem: session.wireGuardProblem?.widget ?? cantStay,
                            connected: session.connectedPeers.map { WidgetState.Device(id: $0.id, name: $0.name) },
-                           vpn: session.vpnInterface != nil, blockedWithoutVPN: session.blockedWithoutVPN)
+                           vpn: session.vpnInterface != nil, blockedWithoutVPN: session.blockedWithoutVPN,
+                           totalBlocked: session.totalBlocked ? true : nil)
     }
 
     private func reloadWidgets(_ state: WidgetState, redrawnByIOS button: WidgetButton?) {
@@ -897,7 +916,9 @@ final class Model: ObservableObject {
 
     /// The settings a restore of `backup` changes here (#388).
     func settingsChanges(by backup: TetherBackup) -> [TetherBackup.Settings.Change] {
-        backup.settings?.changes(from: settingsDefaults, vpn: vpnInterface != nil) ?? []
+        let changes = backup.settings?.changes(from: settingsDefaults, vpn: vpnInterface != nil) ?? []
+        let total = backup.totalLimitChange(from: totalLimit, used: totalUsage.thisMonth.total)
+        return changes + [total].compactMap { $0 }
     }
 
     /// See `HotspotSession.restore`. The settings are written where Settings reads them.
@@ -1139,13 +1160,13 @@ extension WidgetPublisher.ActivityState {
 extension LiveActivityFacts {
     init(_ content: TetherActivityAttributes.ContentState) {
         self.init(sharing: content.sharing, count: content.count, connected: content.connected, vpn: content.vpn,
-                  blockedWithoutVPN: content.blockedWithoutVPN, problem: content.problem)
+                  blockedWithoutVPN: content.blockedWithoutVPN, totalBlocked: content.totalBlocked, problem: content.problem)
     }
 }
 
 extension TetherActivityAttributes.ContentState {
     init(_ facts: LiveActivityFacts) {
         self.init(sharing: facts.sharing, count: facts.count, connected: facts.connected, vpn: facts.vpn,
-                  blockedWithoutVPN: facts.blockedWithoutVPN, problem: facts.problem)
+                  blockedWithoutVPN: facts.blockedWithoutVPN, totalBlocked: facts.totalBlocked, problem: facts.problem)
     }
 }

@@ -15,6 +15,8 @@ struct WidgetState: Codable, Equatable {
     var connected: [Device] = []
     var vpn = false
     var blockedWithoutVPN = false
+    /// The total limit is reached (#512). Optional: a state an older Tether wrote has none.
+    var totalBlocked: Bool?
 
     /// By its id, since two devices can have the same name.
     struct Device: Codable, Equatable, Identifiable {
@@ -75,16 +77,18 @@ struct WidgetState: Codable, Equatable {
 
     /// The Live Activity's headline. Waiting only while Tether waits for a device on the hotspot,
     /// not when WireGuard couldn't start.
-    static func activityHeadline(sharing: Bool, count: Int, blockedWithoutVPN: Bool, problem: WidgetProblem?) -> String {
+    static func activityHeadline(sharing: Bool, count: Int, blockedWithoutVPN: Bool, totalBlocked: Bool = false, problem: WidgetProblem?) -> String {
         if !sharing, problem != nil { return String(localized: "Not running", bundle: Copy.bundle) }
+        if totalBlocked { return String(localized: "Paused, total data limit reached", bundle: Copy.bundle) }
         guard sharing else { return Copy.waitingForDevice }
         if blockedWithoutVPN { return String(localized: "No VPN, devices kept out", bundle: Copy.bundle) }
         return count == 0 ? String(localized: "Sharing, no device connected", bundle: Copy.bundle) : String(localized: "Sharing with \(count) devices", bundle: Copy.bundle)
     }
 
     /// The line under it: the problem, or the names that fit (`activityNames`) and the count of the rest.
-    static func activityLine(sharing: Bool, count: Int, names: [String], problem: WidgetProblem?) -> String {
+    static func activityLine(sharing: Bool, count: Int, names: [String], totalBlocked: Bool = false, problem: WidgetProblem?) -> String {
         if let problem { return problem.text }
+        if totalBlocked { return String(localized: "Open Tether to lift it", bundle: Copy.bundle) }
         guard count > 0 else { return sharing ? Copy.noDeviceConnected : "" }
         let more = count - names.count
         guard more > 0 else { return names.joined(separator: ", ") }
@@ -99,8 +103,12 @@ struct WidgetState: Codable, Equatable {
         SharedGroup.defaults?.set(try? JSONEncoder().encode(self), forKey: Self.key)
     }
 
+    /// Paused by the total limit while Tether is sharing or waiting to.
+    var pausedAtTotal: Bool { totalBlocked == true && (sharing || awake && problem == nil) }
+
     /// "Sharing with 2 devices", "Waiting for the hotspot", "Stopped".
     var title: String {
+        if pausedAtTotal { return String(localized: "Paused", bundle: Copy.bundle) }
         if sharing, blockedWithoutVPN { return String(localized: "No VPN", bundle: Copy.bundle) }
         if sharing { return connected.isEmpty ? String(localized: "Sharing", bundle: Copy.bundle) : String(localized: "Sharing with \(connected.count)", bundle: Copy.bundle) }
         if problem == .noGroup { return String(localized: "No data", bundle: Copy.bundle) }
@@ -113,6 +121,7 @@ struct WidgetState: Codable, Equatable {
     /// VPN says "Devices kept out" when it matters. The VPN only while Tether is awake to have looked.
     var detail: String {
         if let problem, !sharing { return problem.text }
+        if pausedAtTotal { return String(localized: "Total data limit reached", bundle: Copy.bundle) }
         if sharing, blockedWithoutVPN { return Copy.keptOut }
         return awake && vpn ? String(localized: "Through a VPN", bundle: Copy.bundle) : ""
     }

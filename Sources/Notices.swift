@@ -12,7 +12,7 @@ enum NoticeKind: String, CaseIterable {
         case .sharingStopped: String(localized: "Sharing stops with a problem", bundle: Copy.bundle)
         case .idleStopped: String(localized: "Sharing stops while idle", bundle: Copy.bundle)
         case .lowBattery: String(localized: "Sharing stops at low battery", bundle: Copy.bundle)
-        case .limit: String(localized: "A device nears or reaches its limit", bundle: Copy.bundle)
+        case .limit: String(localized: "A data limit is near or reached", bundle: Copy.bundle)
         case .closed: String(localized: "iOS stops Tether in the background", bundle: Copy.bundle)
         case .expiring: String(localized: "Tether stops opening soon", bundle: Copy.bundle)
         }
@@ -38,12 +38,14 @@ struct Notice: Equatable {
     var logLine: String { "notice: \(kind.rawValue)" }
 }
 
-/// A device near its data limit (90%), or paused at it, see `HotspotSession.checkLimits`. Each is
-/// made once a period for a limit, so its `id` is told once.
+/// A device near its data limit (90%), or paused at it, see `HotspotSession.checkLimits`, or all of
+/// Tether's traffic near or at the total limit, see `followTotalLimit`. Each is made once a period for
+/// a limit, so its `id` is told once.
 struct LimitAlert: Equatable {
     enum Kind: String { case near, reached }
 
-    let device: WireGuardSetup.Peer.ID
+    /// Nil for the total.
+    let device: WireGuardSetup.Peer.ID?
     let name: String
     let kind: Kind
     /// Both ways this period, and the limit, in bytes.
@@ -56,11 +58,16 @@ struct LimitAlert: Equatable {
 
     var resets: Date { period.end }
 
-    var id: String { "\(kind.rawValue)-\(device)-\(Int(resets.timeIntervalSince1970))-\(limit)" }
+    var id: String {
+        // The total's by the period's start, which a new reset day leaves alone.
+        guard let device else { return "\(kind.rawValue)-total-\(Int(period.start.timeIntervalSince1970))-\(limit)" }
+        return "\(kind.rawValue)-\(device)-\(Int(resets.timeIntervalSince1970))-\(limit)"
+    }
 
     /// One notice per device, so "paused" takes the place of "near" in Notification Center.
     func notice(calendar: Calendar, locale: Locale = .current) -> Notice {
         let counted = Format.period(period, calendar: calendar, locale: locale)
+        guard let device else { return totalNotice(counted: counted, calendar: calendar, locale: locale) }
         let name = proxy ? ProxyStatus.title : name
         let title: String, body: String
         switch kind {
@@ -81,6 +88,27 @@ struct LimitAlert: Equatable {
             }
         }
         return Notice(kind: .limit, id: "limit-\(device)", title: title, body: body)
+    }
+
+    /// One notice for the total, so "reached" takes the place of "near".
+    private func totalNotice(counted: Format.Period, calendar: Calendar, locale: Locale) -> Notice {
+        let title: String, body: String
+        switch kind {
+        case .near:
+            title = String(localized: "Total data is near its limit", bundle: Copy.bundle)
+            body = switch counted {
+            case .thisMonth: String(localized: "Tether used \(Format.bytes(used)) of its \(Format.bytes(limit)) total limit this month.", bundle: Copy.bundle)
+            case let .since(day): String(localized: "Tether used \(Format.bytes(used)) of its \(Format.bytes(limit)) total limit since \(day).", bundle: Copy.bundle)
+            }
+        case .reached:
+            title = String(localized: "Total data limit reached", bundle: Copy.bundle)
+            let again = Self.day(resets, calendar: calendar, locale: locale)
+            body = switch counted {
+            case .thisMonth: String(localized: "Tether used \(Format.bytes(limit)) this month. Nothing goes through it until \(again), or until you lift the limit.", bundle: Copy.bundle)
+            case let .since(day): String(localized: "Tether used \(Format.bytes(limit)) since \(day). Nothing goes through it until \(again), or until you lift the limit.", bundle: Copy.bundle)
+            }
+        }
+        return Notice(kind: .limit, id: "limit-total", title: title, body: body)
     }
 
     /// "December 1" in the US, "1 December" in the UK: the day and the month, as the region writes them.
@@ -127,7 +155,7 @@ struct Notifier {
         var idleStopped: IdleStopped? = nil
         /// Devices near or at their data limit this month, see `LimitAlert`.
         var limitAlerts: [LimitAlert] = []
-        /// Only share through a VPN keeps every device out, see `HotspotSession.blockedWithoutVPN`.
+        /// Every device is kept out, see `HotspotSession.keptOut`.
         var keptOut = false
     }
 

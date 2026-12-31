@@ -173,6 +173,10 @@ final class HotspotSession {
     private(set) var limitAlerts: [LimitAlert] = [] { willSet { willChange() } }
     /// The HTTP proxy as saved: on or off, paused, its limit (#78). Nil until it's first turned on.
     private(set) var proxy: WireGuardSetup.Proxy? { willSet { willChange() } }
+    /// The limit per month on everything through Tether as saved, nil for none (#512).
+    private(set) var totalLimit: UInt64? { willSet { willChange() } }
+    /// That limit is reached and not lifted, so nothing gets through for anyone, see `followTotalLimit`.
+    private(set) var totalBlocked = false { willSet { willChange() } }
     /// What the server says about the proxy, read with the speeds, and by the watcher in the background.
     private(set) var proxyStats = ProxyStats() { willSet { willChange() } }
     /// The server's starts, for `ProxyStats.run`.
@@ -425,6 +429,7 @@ final class HotspotSession {
         hostName?.onChange = { [weak self] in self?.willChange() }
         checkPendingRestore() // before anything reads the settings or the marks
         publishSetup()
+        followTotalLimit()
         showSetupProblem() // from launch, before any device joins the hotspot
         page.respond = { [weak self] request, client, language in self?.pageResponse(request, from: client, language: language) ?? ConfigPage.notFound }
         page.onChange = { [weak self] in self?.pageChanged() }
@@ -442,7 +447,7 @@ final class HotspotSession {
 
     private func tell(_ event: StatsEvent) {
         guard let onStats else { return }
-        let peers = notifiedPeers
+        let peers = totalBlocked ? [] : notifiedPeers // none of them can drop or connect
         var connected: Set<WireGuardSetup.Peer.ID> = []
         if event == .round, sharing, !connectedFromAnEndedRun {
             let now = connectedNow
@@ -466,6 +471,7 @@ final class HotspotSession {
         syncWithHotspot()
         // On screen the sampler does this every second.
         if !sceneActive { readInBackground() }
+        seedTotalUsage()
         // Also with the hotspot off, so a device paused at its limit connects again when the count resets.
         checkLimits()
         tell(.round) // before a stop below, which forgets who was connected
@@ -744,16 +750,17 @@ final class HotspotSession {
         // A device on the proxy is using Tether too, but not one a paused proxy answers with 403. Only
         // data through it since the last check counts, not a connection open now: a Mac can hold a
         // tunnel open for push with nothing through it for hours (#286).
-        // Nor one the proxy refuses for want of a VPN. On a Wi-Fi network there's no proxy.
-        let proxyMoved = !onWiFi && proxy?.paused == nil && !blockedWithoutVPN && (idleProxyTraffic.map { $0 != proxyStats.traffic } ?? false)
+        // Nor one the proxy refuses for want of a VPN or at the total limit. On a Wi-Fi network there's no proxy.
+        let proxyMoved = !onWiFi && proxy?.paused == nil && !keptOut && (idleProxyTraffic.map { $0 != proxyStats.traffic } ?? false)
         idleProxyTraffic = proxyStats.traffic
         // A device paused for a set time with its tunnel up comes back when the time is up (#312), so it
         // counts as a connected one, and so does the proxy, on and paused for a set time: a paused proxy
         // shows no data, so who waits for it can't be told. Not one paused by you or at its limit, nor
         // a pause past its end that couldn't be saved as ended, which would hold sharing on for ever.
         let pending = { (pause: WireGuardSetup.Pause?) in pause?.until.map { $0 > now } ?? false }
-        let waiting = devices.setup.peers.contains { pending($0.paused) && tunnelsUp.contains($0.address) }
-            || !onWiFi && devices.setup.proxy.map { $0.on && pending($0.paused) } ?? false
+        // Under the total's block nobody comes back when their own pause ends.
+        let waiting = !totalBlocked && (devices.setup.peers.contains { pending($0.paused) && tunnelsUp.contains($0.address) }
+            || !onWiFi && devices.setup.proxy.map { $0.on && pending($0.paused) } ?? false)
         let connected = !connectedNow.isEmpty || proxyMoved || waiting
         guard idleStop.check(sharing: sharing, connected: connected, onScreen: !inBackground, after: after, now: now) else {
             return
@@ -856,6 +863,7 @@ final class HotspotSession {
         checkWiFi()
         guard mode != .off else { return } // the Wi-Fi approval ended just now
         let hosts = Self.hosts(for: host)
+        followTotalLimit() // a start lets nothing through at the total limit
         do {
             let (setup, dns, blockLocal) = (serverSetup, serverDNS, applyBlockLocal())
             // From the check, not from now: iOS can suspend Tether in between and wake it on another network.
@@ -863,6 +871,7 @@ final class HotspotSession {
             if case let .wifi(network) = mode { wifi = WiFiPermission(network: network, deadline: wifiLooked + Self.wifiGap) }
             try server.start(hosts: hosts, setup: setup, dns: dns, blockLocal: blockLocal, port: WireGuardSetup.port, wifi: wifi)
             serverRuns += 1
+            sentSetup = setup // or lifting a block this start had would look like no change
             carrierAsked = false // a new server has measured nothing
             carrierKnew = [:] // and numbers its series from 1 again
             // No page on a Wi-Fi network, nor what the card said of the carrier on the hotspot.
@@ -1022,7 +1031,8 @@ final class HotspotSession {
     }
 
     /// What the server lets in: the saved devices, and the ready one only while the add window is open.
-    /// With Only share through a VPN on and no VPN, all of them paused, and the proxy too.
+    /// With Only share through a VPN on and no VPN, or at the total limit, all of them paused, and the
+    /// proxy too.
     private var serverSetup: WireGuardSetup {
         var setup = devices.setup
         if !readyLetIn { setup.ready = nil }
@@ -1033,8 +1043,12 @@ final class HotspotSession {
         if let replacing, setup.ready?.paused == nil, let pause = setup.pause(of: replacing) { setup.ready?.paused = pause }
         // The ready one stays, paused like the rest: left out, a device scanning the code now would
         // look like one whose config no longer works.
-        return blockedWithoutVPN ? Self.pausingAll(setup) : setup
+        return keptOut ? Self.pausingAll(setup) : setup
     }
+
+    /// Nothing gets through for anyone, for want of a VPN or at the total limit. `Notifier` tells
+    /// nobody as gone or back for it.
+    var keptOut: Bool { blockedWithoutVPN || totalBlocked }
 
     /// The setup with every device, the ready one and the proxy paused.
     private static func pausingAll(_ setup: WireGuardSetup) -> WireGuardSetup {
@@ -1103,8 +1117,10 @@ final class HotspotSession {
         wireGuardPeersChanged()
     }
 
-    /// For the Shortcuts actions. Off screen the sampler doesn't run, so the connected devices are read now.
+    /// For the Shortcuts actions. Off screen the sampler doesn't run, so the connected devices are read now,
+    /// and the limits are followed first, here and below: the count can have reset since the last round.
     func shortcutState() -> ShortcutReply.State {
+        checkLimits()
         var connected = wireGuardConnected
         var proxyStats = proxyStats
         if running, server.running {
@@ -1112,12 +1128,16 @@ final class HotspotSession {
             connected = unpaused(snapshot.connected)
             proxyStats = snapshot.proxy
         }
-        let proxyInUse = proxy.map { ProxyStatus($0, stats: proxyStats, hotspotOn: running, keptOut: blockedWithoutVPN, onlyFamily: vpnOnlyFamily).inUse } ?? false
+        let proxyInUse = proxy.map { ProxyStatus($0, stats: proxyStats, hotspotOn: running, keptOut: blockedWithoutVPN, onlyFamily: vpnOnlyFamily, totalBlocked: totalBlocked).inUse } ?? false
         return ShortcutReply.State(running: running, connected: connected.count, problem: wireGuardProblem, proxyInUse: proxyInUse,
                                    idleStopped: idleStopped != nil, stoppedByYou: idleStopped?.byYou == true,
                                    lowBattery: idleStopped?.lowBattery != nil, unplugged: idleStopped?.lowBattery == .unplugged,
-                                   keptAlive: !running || keepAlive.sounding, blockedWithoutVPN: blockedWithoutVPN)
+                                   keptAlive: !running || keepAlive.sounding, blockedWithoutVPN: blockedWithoutVPN,
+                                   totalBlockedUntil: totalBlockedUntil)
     }
+
+    /// While the total limit blocks, the day the count starts over, like "December 1".
+    var totalBlockedUntil: String? { totalBlocked ? LimitAlert.day(totalPeriod.end, calendar: calendar) : nil }
 
     /// After `stop`, which may do nothing, see `Model.stopNow`: where Tether stands, for Stop Tether's
     /// answer.
@@ -1134,9 +1154,10 @@ final class HotspotSession {
     /// Nil while the saved setup can't be read, before the first unlock after a restart, say.
     func shortcutDevices() -> [ShortcutReply.Device]? {
         guard devices.loaded else { return nil }
+        checkLimits()
         let connected = running && server.running ? unpaused(server.snapshot().connected) : []
         return devices.setup.peers.map {
-            let status = DeviceStatus($0, connected: connected, keptOut: blockedWithoutVPN, onlyFamily: vpnOnlyFamily)
+            let status = DeviceStatus($0, connected: connected, keptOut: blockedWithoutVPN, onlyFamily: vpnOnlyFamily, totalBlocked: totalBlocked)
             return ShortcutReply.Device(id: $0.id, name: $0.name,
                                         status: status.label(now: now(), calendar: calendar, standing: limitStanding(of: $0.id)))
         }
@@ -1157,10 +1178,11 @@ final class HotspotSession {
     /// Resume Tether Device (#310): what Resume on its screen does, and what to say.
     func shortcutResume(_ id: WireGuardSetup.Peer.ID, named name: String) -> String {
         guard devices.loaded else { return ShortcutReply.unreadable }
+        checkLimits()
         guard let peer = devices.setup.peers.first(where: { $0.id == id }) else { return ShortcutReply.gone(name) }
-        guard peer.paused != nil else { return ShortcutReply.notPaused(peer.name) }
+        guard peer.paused != nil else { return ShortcutReply.notPaused(peer.name, totalBlockedUntil: totalBlockedUntil) }
         resumeWireGuardDevice(id)
-        return devices.setup.pause(of: id) == nil ? ShortcutReply.resumed(peer.name) : ShortcutReply.notSaved
+        return devices.setup.pause(of: id) == nil ? ShortcutReply.resumed(peer.name, totalBlockedUntil: totalBlockedUntil) : ShortcutReply.notSaved
     }
 
     /// On screen, or the sound sounds while the hotspot is on: without it iOS suspends Tether soon,
@@ -1303,7 +1325,7 @@ final class HotspotSession {
             log("WireGuard: the devices changed since the restore's warning, nothing restored")
             return .devicesChanged(cutOff)
         }
-        return restoreWireGuard(restored, settings: backup.settings) ? .restored : .notSaved
+        return restoreWireGuard(restored, settings: backup.settings, keepTotalLimit: backup.totalLimit == nil) ? .restored : .notSaved
     }
 
     /// Replaces the WireGuard setup with a backup's (#372), and the settings with `settings`, all at
@@ -1317,11 +1339,13 @@ final class HotspotSession {
     /// The proxy keeps this iPhone's id, so its count here goes on. A device kept by its key keeps
     /// where its config points as known here, newer than the backup's. Only over a setup that was read:
     /// with a locked Keychain the setup is a placeholder, and one this version can't decode a newer
-    /// Tether may read. False when nothing was restored.
+    /// Tether may read. With `keepTotalLimit`, for a backup that says nothing of the total limit,
+    /// this iPhone's stays. What it counted for the total always stays. False when nothing was restored.
     @discardableResult
-    func restoreWireGuard(_ restored: WireGuardSetup, settings: TetherBackup.Settings? = nil) -> Bool {
+    func restoreWireGuard(_ restored: WireGuardSetup, settings: TetherBackup.Settings? = nil, keepTotalLimit: Bool = false) -> Bool {
         guard devices.loaded else { return false }
         var next = restored
+        if keepTotalLimit { next.totalLimit = devices.setup.totalLimit }
         // The server's proxy counter has no id: under a new one it would all count again. A backup
         // without a proxy leaves this one, off.
         if devices.loaded, var here = devices.setup.proxy {
@@ -1338,7 +1362,8 @@ final class HotspotSession {
         let changedLimits = (next.peers.map(\.id) + [next.proxy?.id].compactMap { $0 }).filter { next.limit(of: $0) != before.limit(of: $0) }
         let pending = WireGuardSetup.PendingRestore(restoredAt: now(), timeZone: calendar.timeZone, settings: settings?.saved,
                                                     clearMarks: changedLimits,
-                                                    clearUsage: next.peers.map(\.id).filter { id in !before.peers.contains { $0.id == id } })
+                                                    clearUsage: next.peers.map(\.id).filter { id in !before.peers.contains { $0.id == id } },
+                                                    clearTotalMarks: next.totalLimit != before.totalLimit)
         do {
             try devices.restore(next, pending: pending)
         } catch {
@@ -1356,6 +1381,7 @@ final class HotspotSession {
         try? server.setPeers(WireGuardSetup(serverPrivateKey: Data(), peers: []), dns: serverDNS, blockLocal: applyBlockLocal())
         for peer in devices.setup.peers { monthlyUsage.newCounters(peer.id) }
         finishRestore(pending)
+        followTotalLimit() // also with no start to come
         checkVPN() // before the start, so Only share through a VPN keeps everyone out without one
         pageHandler.forget()
         addWindow = AddWindow()
@@ -1378,6 +1404,7 @@ final class HotspotSession {
     /// running it once does.
     private func finishRestore(_ pending: WireGuardSetup.PendingRestore) {
         for id in pending.clearMarks { monthlyUsage.clearMarks(id) }
+        if pending.clearTotalMarks { monthlyUsage.clearTotalMarks() }
         if let settingsDefaults { pending.settings?.apply(to: settingsDefaults) }
         var restoredIn = calendar
         if let timeZone = pending.timeZone { restoredIn.timeZone = timeZone }
@@ -1512,13 +1539,16 @@ final class HotspotSession {
     /// when it couldn't be saved: then nothing changes, and `proxyProblem` says so.
     @discardableResult
     func setProxy(on: Bool) -> Bool {
+        if on { checkLimits() } // the count can have reset since the last look
         let current = devices.setup.proxy
+        // Under the total's block, on again keeps a pause by you: a lift mustn't find it resumed.
+        let resume = !totalBlocked
         // Already so: Add a device opens on it again, say. On again still resumes a pause by you.
-        if (current?.on ?? false) == on, !(on && current?.paused?.byPerson == true) {
+        if (current?.on ?? false) == on, !(on && resume && current?.paused?.byPerson == true) {
             if proxyProblem != nil { proxyProblem = nil }
             return true
         }
-        guard devices.proxy(on: on, at: now(), calendar: calendar) else {
+        guard devices.proxy(on: on, at: now(), calendar: calendar, resume: resume) else {
             log("Proxy: turning it \(on ? "on" : "off") couldn't be saved")
             proxyProblem = on ? String(localized: "The proxy couldn't be turned on.", bundle: Copy.bundle) : String(localized: "The proxy couldn't be turned off.", bundle: Copy.bundle)
             return false
@@ -1566,6 +1596,13 @@ final class HotspotSession {
         return monthlyUsage.period(at: now(), calendar: calendar)
     }
 
+    /// The period the total's count is in, like `period`, but the later one after the clock was set
+    /// back: its end is when the total limit lets go, and a lift ends.
+    var totalPeriod: DateInterval {
+        followResetDay()
+        return monthlyUsage.totalPeriod(at: now(), calendar: calendar)
+    }
+
     /// The period before `period`, for the device screen's row, see `Format.lastPeriod`.
     var lastPeriod: DateInterval {
         followResetDay()
@@ -1576,6 +1613,7 @@ final class HotspotSession {
     /// closes, not at the next read.
     func resetDayChanged() {
         followResetDay()
+        checkLimits()
         willChange()
     }
 
@@ -1610,7 +1648,8 @@ final class HotspotSession {
     /// A device kept out for want of a VPN still counts: it's there and gets through by itself once a
     /// VPN is on, so it stays in the list, holds the idle stop off, and Add a device can finish with it.
     private func unpaused(_ connected: Set<String>) -> Set<String> {
-        connected.subtracting(devices.setup.peers.filter { $0.paused != nil }.map(\.address))
+        if totalBlocked { return [] } // the total's block is a pause for everyone
+        return connected.subtracting(devices.setup.peers.filter { $0.paused != nil }.map(\.address))
     }
 
     private func publishConnected() {
@@ -1878,6 +1917,7 @@ final class HotspotSession {
         let notified = Set(notifiedPeers.map(\.id))
         if devices.setup.peers != wireGuardPeers { wireGuardPeers = devices.setup.peers }
         if devices.setup.proxy != proxy { proxy = devices.setup.proxy }
+        if devices.setup.totalLimit != totalLimit { totalLimit = devices.setup.totalLimit }
         keepUsageOfSetup()
         if devices.setup.ready != wireGuardReady { wireGuardReady = devices.setup.ready }
         publishReadyProblem()
@@ -1885,11 +1925,24 @@ final class HotspotSession {
         if !notified.isSubset(of: notifiedPeers.map(\.id)) { tell(.devicesChanged) }
     }
 
+    /// Usage saved before there was a total starts it from this period, and gets what only the history
+    /// has, the removed devices' use, once that can be read. Saved at once, not only with the next
+    /// read's save.
+    private func seedTotalUsage() {
+        guard devices.loaded, monthlyUsage.totalUnfinished else { return }
+        let before = monthlyUsage
+        monthlyUsage.seedTotal(usageHistory.history, at: now(), calendar: calendar)
+        guard monthlyUsage != before else { return }
+        usageUnsaved = true
+        saveMonthlyUsage()
+    }
+
     /// Drops the usage of devices the setup no longer has, and of `dropped`. Only from a setup that was
     /// read: a locked Keychain lists no devices, and that isn't a removal. The history by day keeps
     /// them all, and hears of the names here.
     private func keepUsageOfSetup(dropping dropped: [UUID] = []) {
         guard devices.loaded else { return }
+        seedTotalUsage() // before anything is dropped
         let before = monthlyUsage
         let kept = Set(devices.setup.peers.map(\.id) + [devices.setup.ready?.id, devices.setup.proxy?.id].compactMap { $0 })
         monthlyUsage.keep(only: kept.subtracting(dropped))
@@ -1928,6 +1981,7 @@ final class HotspotSession {
     private func applyPeers() {
         checkWiFi()
         publishSetup()
+        followTotalLimit()
         let setup = serverSetup
         sentSetup = setup
         do {
@@ -2228,7 +2282,7 @@ final class HotspotSession {
 
     /// The carrier's card shows on Home: on screen and in front, where the status card says Sharing.
     private var carrierShown: Bool {
-        sceneActive && homeInFront && !onWiFi
+        sceneActive && homeInFront && !onWiFi && !totalBlocked
             && HomeStatus(localNetworkDenied: localNetworkDenied(), problem: wireGuardProblem, sharing: sharing,
                           blockedWithoutVPN: blockedWithoutVPN, onlyFamily: vpnOnlyFamily) == .sharing
     }
@@ -2269,11 +2323,13 @@ final class HotspotSession {
             handshakes[id] = stats.lastHandshake
         }
         if let proxy = setup.proxy { counts[proxy.id] = snap.proxy.traffic }
-        let paused = Set(setup.peers.filter { $0.paused != nil }.map(\.id))
+        // Under the total's block a handshake gets nothing through, as with a pause.
+        let paused = Set(setup.peers.filter { totalBlocked || $0.paused != nil }.map(\.id))
         followResetDay()
         let before = monthlyUsage
         let now = self.now()
         let added = monthlyUsage.record(counts, handshakes: handshakes, paused: paused, at: now, calendar: calendar)
+        monthlyUsage.recordTotal(snap.totals, at: now, calendar: calendar)
         if monthlyUsage != before { usageUnsaved = true }
         recordHistory(added, setup: setup, at: now)
     }
@@ -2309,10 +2365,12 @@ final class HotspotSession {
     /// saved at once, so no device is let through between one rule and the next, and a save that
     /// fails leaves the pauses as they were, for the next round. Only a saved pause is told.
     /// `edit` goes into the same save, like a new schedule. False when nothing could be saved.
+    /// The total limit is followed here too, whatever becomes of the save: it saves no pause.
     @discardableResult
     private func checkLimits(after edit: (inout WireGuardSetup) -> Void = { _ in }) -> Bool {
         guard devices.loaded else { return false }
         followResetDay()
+        followTotalLimit()
         let now = self.now()
         var next = devices.setup
         edit(&next)
@@ -2374,10 +2432,104 @@ final class HotspotSession {
         }
     }
 
-    private func alert(_ id: WireGuardSetup.Peer.ID, _ name: String, _ kind: LimitAlert.Kind, used: UInt64, limit: UInt64, now: Date) {
-        let alert = LimitAlert(device: id, name: name, kind: kind, used: used, limit: limit, period: period,
-                               proxy: id == devices.setup.proxy?.id)
-        limitAlerts = Array((limitAlerts + [alert]).suffix(20))
+    /// `id` is nil for the total of all traffic, which has no name.
+    private func alert(_ id: WireGuardSetup.Peer.ID?, _ name: String, _ kind: LimitAlert.Kind, used: UInt64, limit: UInt64, now: Date) {
+        let alert = LimitAlert(device: id, name: name, kind: kind, used: used, limit: limit, period: id == nil ? totalPeriod : period,
+                               proxy: id != nil && id == devices.setup.proxy?.id)
+        let all = limitAlerts + [alert]
+        // The last 20, and the total's however many devices cross after it.
+        limitAlerts = all.enumerated().filter { $0.element.device == nil || $0.offset >= all.count - 20 }.map(\.element)
+    }
+
+    // MARK: The total limit (#512)
+
+    /// Told near the limit and at it, and from there until the count resets or a lift, nothing gets
+    /// through, see `serverSetup`. It goes by all the server carried. No device is paused for it, so
+    /// each one's own pause, schedule and limit go on underneath. The caller gives the server the
+    /// change.
+    private func followTotalLimit() {
+        let now = self.now()
+        let before = monthlyUsage
+        monthlyUsage.followTotalPeriod(at: now, calendar: calendar)
+        if monthlyUsage != before {
+            usageUnsaved = true
+            saveMonthlyUsage()
+        }
+        var blocked = false
+        if let limit = devices.setup.totalLimit {
+            let used = monthlyUsage.total(at: now, calendar: calendar).thisMonth.total
+            func marked(_ mark: KeyPath<MonthlyUsage.TotalMarks, MonthlyUsage.Day?>) -> Bool {
+                monthlyUsage.totalMarked(mark, for: limit, at: now, calendar: calendar)
+            }
+            func tellOnce(_ mark: WritableKeyPath<MonthlyUsage.TotalMarks, MonthlyUsage.Day?>, _ kind: LimitAlert.Kind) {
+                guard !marked(mark) else { return }
+                monthlyUsage.markTotal(mark, for: limit, at: now, calendar: calendar)
+                usageUnsaved = true
+                saveMonthlyUsage()
+                alert(nil, "", kind, used: used, limit: limit, now: now)
+            }
+            switch LimitRules.total(limit: limit, used: used, lifted: marked(\.lifted), nearTold: marked(\.nearTold)) {
+            case .pauseAtLimit?:
+                blocked = true
+                tellOnce(\.reachedTold, .reached)
+            case .near?:
+                tellOnce(\.nearTold, .near)
+            default:
+                break
+            }
+        }
+        guard blocked != totalBlocked else { return }
+        totalBlocked = blocked
+        if blocked { carrierHidden() }
+        log(blocked ? "the total data limit is reached, so nothing gets through" : "the total data limit no longer blocks")
+        if blocked, !notifiedPeers.isEmpty { tell(.devicesChanged) } // no drops to come
+        publishConnected()
+    }
+
+    /// The limit per month on everything through Tether, or nil for none. It counts at once, like a
+    /// device's, and the same amount again changes nothing. False when it couldn't be saved: then the
+    /// one before stays, with its lift.
+    @discardableResult
+    func setTotalLimit(_ limit: UInt64?) -> Bool {
+        if devices.setup.totalLimit == limit { return true }
+        guard devices.limitTotal(limit) else {
+            log("WireGuard: the new total limit couldn't be saved")
+            return false
+        }
+        monthlyUsage.clearTotalMarks()
+        usageUnsaved = true
+        saveMonthlyUsage()
+        publishSetup()
+        checkLimits()
+        return true
+    }
+
+    /// Lets everything through again until the count resets, once the person confirmed it for `limit`
+    /// and `period`, as the screen asked. Each device's own pause, schedule and limit stay. False when
+    /// that isn't what blocks any more.
+    @discardableResult
+    func liftTotalLimit(_ limit: UInt64, in period: DateInterval) -> Bool {
+        checkLimits() // the count can have reset since the last look
+        guard totalBlocked, devices.setup.totalLimit == limit, totalPeriod == period else { return false }
+        monthlyUsage.markTotal(\.lifted, for: limit, at: now(), calendar: calendar)
+        usageUnsaved = true
+        saveMonthlyUsage()
+        log("the total data limit is lifted until the count resets")
+        checkLimits()
+        return true
+    }
+
+    /// All traffic through Tether this period and the last, the devices' and the proxy's.
+    var totalUsage: MonthlyUsage.Usage {
+        followResetDay()
+        return monthlyUsage.total(at: now(), calendar: calendar)
+    }
+
+    /// The total limit was lifted for this period.
+    var totalLifted: Bool {
+        followResetDay()
+        guard let limit = devices.setup.totalLimit else { return false }
+        return monthlyUsage.totalMarked(\.lifted, for: limit, at: now(), calendar: calendar)
     }
 
     /// Also when sharing stops and when Tether leaves the screen, see `Model`.

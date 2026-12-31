@@ -17,19 +17,24 @@ struct TetherActivityAttributes: ActivityAttributes {
         var connected: [String]
         var vpn: Bool
         var blockedWithoutVPN: Bool
+        /// The total limit is reached (#512).
+        var totalBlocked: Bool
         /// Why Tether doesn't share, or can't keep running, as the widgets say it.
         var problem: WidgetProblem?
 
-        init(sharing: Bool, count: Int, connected: [String], vpn: Bool, blockedWithoutVPN: Bool, problem: WidgetProblem? = nil) {
+        init(sharing: Bool, count: Int, connected: [String], vpn: Bool, blockedWithoutVPN: Bool, totalBlocked: Bool = false,
+             problem: WidgetProblem? = nil) {
             self.sharing = sharing
             self.count = count
             self.connected = connected
             self.vpn = vpn
             self.blockedWithoutVPN = blockedWithoutVPN
+            self.totalBlocked = totalBlocked
             self.problem = problem
         }
 
-        /// A Live Activity left by a build from before `count` has every name.
+        /// A Live Activity left by a build from before `count` has every name, and one from before the
+        /// total limit isn't at it.
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             sharing = try c.decode(Bool.self, forKey: .sharing)
@@ -37,6 +42,7 @@ struct TetherActivityAttributes: ActivityAttributes {
             count = try c.decodeIfPresent(Int.self, forKey: .count) ?? connected.count
             vpn = try c.decode(Bool.self, forKey: .vpn)
             blockedWithoutVPN = try c.decode(Bool.self, forKey: .blockedWithoutVPN)
+            totalBlocked = try c.decodeIfPresent(Bool.self, forKey: .totalBlocked) ?? false
             problem = try c.decodeIfPresent(WidgetProblem.self, forKey: .problem)
         }
     }

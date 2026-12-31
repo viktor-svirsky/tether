@@ -317,7 +317,7 @@ final class LimitTests: XCTestCase {
         var off = Notifier(defaults: defaults, calendar: calendar)
         _ = off.check(round([]))
         XCTAssertEqual(off.check(round([near])), [], "its switch off")
-        XCTAssertEqual(NoticeKind.limit.label, "A device nears or reaches its limit")
+        XCTAssertEqual(NoticeKind.limit.label, "A data limit is near or reached")
     }
 
     /// The day the count resets, the way the iPhone's region writes dates.

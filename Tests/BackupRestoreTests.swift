@@ -592,6 +592,158 @@ final class BackupRestoreTests: XCTestCase {
         XCTAssertEqual(secrets.data, unreadable)
     }
 
+    // MARK: The total limit (#512)
+
+    /// Sharing with a 3 GB total limit, 4 GB through, so blocked, and then lifted.
+    private func liftedTotal() throws {
+        _ = try sharing()
+        XCTAssertTrue(session.setTotalLimit(3_000_000_000))
+        server.totals = gigabytes(4)
+        session.sampleTraffic()
+        XCTAssertTrue(session.totalBlocked)
+        XCTAssertTrue(session.liftTotalLimit(3_000_000_000, in: session.period))
+    }
+
+    private func allKeptOut(_ setup: WireGuardSetup?) -> Bool {
+        setup?.peers.allSatisfy { $0.paused != nil } == true
+    }
+
+    private func restore(_ backup: TetherBackup, file: StaticString = #filePath, line: UInt = #line) throws {
+        let shown = backup.cutOff(from: try XCTUnwrap(session.backupSetup))
+        XCTAssertEqual(session.restore(backup, cutOff: shown), .restored, file: file, line: line)
+    }
+
+    /// The backup of this iPhone, with `limit` as the total, nil for explicitly off.
+    private func backupWithTotal(_ limit: UInt64?) throws -> TetherBackup {
+        var backup = backupFile(try XCTUnwrap(session.backupSetup))
+        backup.totalLimit = TetherBackup.TotalLimit(bytes: limit)
+        return backup
+    }
+
+    func testABackupFromBeforeTheTotalLimitKeepsItAndItsLift() throws {
+        try liftedTotal()
+        var old = try backupWithTotal(nil)
+        old.totalLimit = nil
+        try restore(old)
+        XCTAssertEqual(session.totalLimit, 3_000_000_000)
+        XCTAssertTrue(session.totalLifted)
+        XCTAssertFalse(session.totalBlocked)
+        XCTAssertEqual(session.totalUsage.thisMonth, gigabytes(4), "a restore counts nothing over")
+    }
+
+    func testABackupWithTheTotalLimitOffTurnsItOff() throws {
+        _ = try sharing()
+        XCTAssertTrue(session.setTotalLimit(3_000_000_000))
+        server.totals = gigabytes(4)
+        session.sampleTraffic()
+        XCTAssertTrue(allKeptOut(server.lastSetup))
+        try restore(try backupWithTotal(nil))
+        XCTAssertNil(session.totalLimit)
+        XCTAssertFalse(session.totalBlocked)
+        XCTAssertNil(server.lastSetup?.peers.first?.paused)
+        XCTAssertEqual(session.totalUsage.thisMonth, gigabytes(4))
+    }
+
+    /// The same amount keeps the lift. Another one ends it, for good: back to the first isn't lifted.
+    func testARestoredTotalLimitThatDiffersEndsTheLift() throws {
+        try liftedTotal()
+        try restore(try backupWithTotal(3_000_000_000))
+        XCTAssertTrue(session.totalLifted)
+        try restore(try backupWithTotal(3_500_000_000))
+        XCTAssertFalse(session.totalLifted)
+        XCTAssertTrue(session.totalBlocked)
+        XCTAssertTrue(allKeptOut(server.setups.last))
+        try restore(try backupWithTotal(3_000_000_000))
+        XCTAssertTrue(session.totalBlocked)
+        XCTAssertTrue(session.liftTotalLimit(3_000_000_000, in: session.period))
+        try restore(try backupWithTotal(100_000_000_000)) // far from it, so nothing marked over the lift
+        try restore(try backupWithTotal(3_000_000_000))
+        XCTAssertTrue(session.totalBlocked)
+    }
+
+    func testARestoreWithTheHotspotOffEndsTheBlockAtOnce() throws {
+        _ = try sharing()
+        XCTAssertTrue(session.setTotalLimit(3_000_000_000))
+        server.totals = gigabytes(4)
+        session.sampleTraffic()
+        address = nil
+        session.syncWithHotspot()
+        XCTAssertTrue(session.totalBlocked)
+        try restore(try backupWithTotal(nil))
+        XCTAssertFalse(session.totalBlocked)
+    }
+
+    /// What the server carried while the backup was saved counts, and blocks the restored devices
+    /// from the start. A lift later, once the record has gone, lets them through.
+    func testWhatsUsedWhileTheRestoreIsSavedCountsForTheTotal() throws {
+        _ = try sharing()
+        XCTAssertTrue(session.setTotalLimit(3_000_000_000))
+        server.totals = gigabytes(1)
+        session.sampleTraffic()
+        let backup = try XCTUnwrap(session.backupSetup)
+        secrets.whileSaving = { [unowned self] in server.totals = gigabytes(3) }
+        XCTAssertTrue(session.restoreWireGuard(backup))
+        secrets.whileSaving = {}
+        XCTAssertEqual(session.totalUsage.thisMonth, gigabytes(3))
+        XCTAssertTrue(session.totalBlocked)
+        XCTAssertTrue(allKeptOut(server.setups.last))
+        now += 60
+        session.watch()
+        XCTAssertNil(try stored().pendingRestore)
+        XCTAssertTrue(session.liftTotalLimit(3_000_000_000, in: session.period))
+        XCTAssertNil(server.lastSetup?.peers.first?.paused)
+    }
+
+    /// Cut off after the Keychain write, with the Keychain locked at the next launch: the restore
+    /// finishes once it unlocks, the old lift goes, and the first start keeps everyone out.
+    func testACutOffRestoreOfATotalLimitFinishesBeforeTheStart() throws {
+        try liftedTotal()
+        session.saveUsage()
+        let usage = try XCTUnwrap(usageDefaults.persistentDomain(forName: "BackupRestoreTests.usage"))
+        try restore(try backupWithTotal(3_500_000_000))
+        usageDefaults.setPersistentDomain(usage, forName: "BackupRestoreTests.usage")
+        settingsDefaults.removeObject(forKey: WireGuardSetup.PendingRestore.appliedKey)
+        XCTAssertTrue(MonthlyUsage.load(from: usageDefaults).totalMarked(\.lifted, for: 3_000_000_000, at: now, calendar: calendar))
+        secrets.failing = true
+        launch()
+        secrets.failing = false
+        session.syncWithHotspot()
+        XCTAssertFalse(MonthlyUsage.load(from: usageDefaults).totalMarked(\.lifted, for: 3_000_000_000, at: now, calendar: calendar), "saved")
+        XCTAssertEqual(session.totalLimit, 3_500_000_000)
+        XCTAssertTrue(session.totalBlocked)
+        XCTAssertTrue(allKeptOut(server.setups.first))
+    }
+
+    /// A restore that ran through, then a reset, the limit reached again and lifted: a launch after
+    /// that only clears the record, and the lift holds.
+    func testTheLaunchAfterARestoreKeepsALaterLiftOfTheTotal() throws {
+        _ = try sharing()
+        try restore(try backupWithTotal(3_000_000_000))
+        XCTAssertNotNil(try stored().pendingRestore)
+        now += 40 * 24 * 3600
+        server.totals = gigabytes(4)
+        session.sampleTraffic()
+        XCTAssertTrue(session.liftTotalLimit(3_000_000_000, in: session.period))
+        launch()
+        session.watch()
+        XCTAssertTrue(session.totalLifted)
+        XCTAssertFalse(session.totalBlocked)
+    }
+
+    /// A record from before it says nothing of the total's marks.
+    func testARecordFromBeforeTheTotalLimitIsStillRead() throws {
+        var here = WireGuardSetup.new()
+        _ = try XCTUnwrap(here.addPeer(name: "iPad"))
+        here.pendingRestore = WireGuardSetup.PendingRestore(restoredAt: now, settings: vpnOnly(), clearTotalMarks: true)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(here)) as? [String: Any])
+        var record = try XCTUnwrap(json["pendingRestore"] as? [String: Any])
+        XCTAssertNotNil(record.removeValue(forKey: "clearTotalMarks"))
+        json["pendingRestore"] = record
+        let saved = InMemorySecrets()
+        saved.data = try JSONSerialization.data(withJSONObject: json)
+        XCTAssertEqual(try XCTUnwrap(WireGuardDevices(secrets: saved).setup.pendingRestore).clearTotalMarks, false)
+    }
+
     // MARK: A restore cut off (#388)
 
     /// The record is saved with the setup, in one write, and goes only when it's cleared.

@@ -79,6 +79,7 @@ final class MonthlyUsageTests: XCTestCase {
     func testAClockSetBackAddsToTheMonthItSays() {
         var usage = MonthlyUsage()
         record(&usage, [ipad: t(0, 100)], date(2026, 12, 2))
+        record(&usage, [ipad: t(0, 130)], date(2026, 11, 29))
         record(&usage, [ipad: t(0, 150)], date(2026, 11, 30))
         record(&usage, [ipad: t(0, 175)], date(2026, 9, 30)) // older than last month: nowhere to put it
         XCTAssertEqual(usage.of(ipad, at: date(2026, 12, 3), calendar: calendar), MonthlyUsage.Usage(thisMonth: t(0, 100), lastMonth: t(0, 50)))
@@ -293,5 +294,147 @@ final class MonthlyUsageTests: XCTestCase {
         XCTAssertEqual(usage.of(ipad, at: date(2026, 11, 25), calendar: calendar), MonthlyUsage.Usage(thisMonth: t(0, 0), lastMonth: t(0, 500)))
         record(&usage, [ipad: t(0, 600)], date(2026, 11, 26))
         XCTAssertEqual(usage.of(ipad, at: date(2026, 11, 26), calendar: calendar), MonthlyUsage.Usage(thisMonth: t(0, 100), lastMonth: t(0, 500)))
+    }
+
+    // MARK: The total (#512)
+
+    private func total(_ usage: MonthlyUsage, _ at: Date) -> MonthlyUsage.Usage { usage.total(at: at, calendar: calendar) }
+
+    @MainActor
+    private func history(_ days: [(UUID, Date, TrafficTotals)]) throws -> UsageHistory {
+        let store = UsageHistoryStore(url: nil)
+        for (id, date, used) in days { store.add(used, to: id, name: "iPad", at: date, in: calendar.timeZone) }
+        return try XCTUnwrap(store.history)
+    }
+
+    /// From the server's totals, like a device's count: what they grew by, in full once they start
+    /// over, period by period. Dropping a device takes nothing from it.
+    func testTheTotalGrowsByWhatTheServersTotalsGrewBy() {
+        var usage = MonthlyUsage()
+        usage.seedTotal(UsageHistory(), at: date(2026, 11, 5), calendar: calendar)
+        usage.recordTotal(t(10, 100), at: date(2026, 11, 5), calendar: calendar)
+        usage.recordTotal(t(15, 300), at: date(2026, 11, 6), calendar: calendar)
+        usage.recordTotal(t(15, 300), at: date(2026, 11, 6), calendar: calendar)
+        XCTAssertEqual(total(usage, date(2026, 11, 7)).thisMonth, t(15, 300))
+        usage.keep(only: [])
+        XCTAssertEqual(total(usage, date(2026, 11, 7)).thisMonth, t(15, 300), "a removed device's use stays")
+        usage.recordTotal(t(1, 2), at: date(2026, 11, 8), calendar: calendar) // a relaunch
+        XCTAssertEqual(total(usage, date(2026, 11, 8)).thisMonth, t(16, 302))
+        XCTAssertEqual(total(usage, date(2026, 12, 2)), MonthlyUsage.Usage(thisMonth: t(0, 0), lastMonth: t(16, 302)), "no read since")
+        usage.recordTotal(t(1, 52), at: date(2026, 12, 3), calendar: calendar)
+        XCTAssertEqual(total(usage, date(2026, 12, 3)), MonthlyUsage.Usage(thisMonth: t(0, 50), lastMonth: t(16, 302)))
+    }
+
+    func testTheTotalIsSavedAndUsageFromBeforeItHasNone() throws {
+        var usage = MonthlyUsage()
+        record(&usage, [ipad: t(0, 100)], date(2026, 11, 5))
+        XCTAssertTrue(usage.totalUnfinished)
+        var with = usage
+        with.seedTotal(UsageHistory(), at: date(2026, 11, 5), calendar: calendar)
+        with.markTotal(\.lifted, for: 5, at: date(2026, 11, 5), calendar: calendar)
+        XCTAssertNotEqual(with, usage, "a change to save")
+        let back = try JSONDecoder().decode(MonthlyUsage.self, from: JSONEncoder().encode(with))
+        XCTAssertEqual(back, with)
+        XCTAssertFalse(back.totalUnfinished)
+        XCTAssertEqual(total(back, date(2026, 11, 5)).thisMonth, t(0, 100))
+        XCTAssertTrue(back.totalMarked(\.lifted, for: 5, at: date(2026, 11, 5), calendar: calendar))
+        let old = try JSONDecoder().decode(MonthlyUsage.self, from: JSONEncoder().encode(usage))
+        XCTAssertTrue(old.totalUnfinished)
+    }
+
+    /// Seeded from what this period has for each device: the month's count or its days, whichever has
+    /// more, never both, and a removed device from its days alone. Once.
+    @MainActor
+    func testTheTotalStartsFromEachDevicesUseThisPeriod() throws {
+        let removed = UUID()
+        var usage = MonthlyUsage(resetDay: ResetDay(15)!)
+        record(&usage, [ipad: t(1, 100), mac: t(3, 10)], date(2026, 11, 16))
+        let days = try history([(ipad, date(2026, 11, 16), t(1, 40)), (mac, date(2026, 11, 15), t(0, 10)), (mac, date(2026, 11, 16), t(9, 20)),
+                            (removed, date(2026, 11, 17), t(2, 7)),
+                            (removed, date(2026, 11, 14), t(0, 1000)), (removed, date(2026, 12, 15), t(0, 1000))])
+        usage.seedTotal(days, at: date(2026, 11, 20), calendar: calendar)
+        XCTAssertEqual(total(usage, date(2026, 11, 20)).thisMonth, t(12, 137), "1 and 100 for the iPad, 9 and 30 for the Mac, 2 and 7 removed")
+        usage.seedTotal(try history([(removed, date(2026, 11, 17), t(0, 500))]), at: date(2026, 11, 20), calendar: calendar)
+        XCTAssertEqual(total(usage, date(2026, 11, 20)).thisMonth, t(12, 137), "once")
+    }
+
+    func testWithNoHistoryTheTotalStartsFromTheMonth() {
+        var usage = MonthlyUsage()
+        record(&usage, [ipad: t(1, 100), mac: t(0, 10)], date(2026, 11, 16))
+        usage.seedTotal(UsageHistory(), at: date(2026, 11, 20), calendar: calendar)
+        XCTAssertEqual(total(usage, date(2026, 11, 20)).thisMonth, t(1, 110))
+        var last = MonthlyUsage()
+        record(&last, [ipad: t(0, 100)], date(2026, 10, 16))
+        last.seedTotal(UsageHistory(), at: date(2026, 11, 20), calendar: calendar)
+        XCTAssertEqual(total(last, date(2026, 11, 20)).thisMonth, t(0, 0), "last period's doesn't count")
+        XCTAssertFalse(last.totalUnfinished, "not seeded again")
+    }
+
+    /// The total runs before the history can be read. Read later, that adds only what the total lacks of
+    /// the period it started in, also for a device dropped, back from a backup and dropped again.
+    @MainActor
+    func testAHistoryReadLateAddsOnlyWhatTheTotalLacks() throws {
+        var usage = MonthlyUsage()
+        record(&usage, [ipad: t(0, 1_000)], date(2026, 11, 5))
+        usage.seedTotal(nil, at: date(2026, 11, 5), calendar: calendar)
+        XCTAssertTrue(usage.totalUnfinished)
+        usage.keep(only: [])
+        record(&usage, [ipad: t(0, 100)], date(2026, 11, 6))
+        usage.recordTotal(t(0, 100), at: date(2026, 11, 6), calendar: calendar)
+        usage.keep(only: [])
+        XCTAssertEqual(total(usage, date(2026, 11, 7)).thisMonth, t(0, 1_100))
+        usage = try JSONDecoder().decode(MonthlyUsage.self, from: JSONEncoder().encode(usage))
+        for (days, expected) in [(t(0, 900), t(0, 1_100)), (t(0, 1_100), t(0, 1_100)), (t(0, 1_300), t(0, 1_300))] {
+            var read = usage
+            read.seedTotal(try history([(ipad, date(2026, 11, 6), days)]), at: date(2026, 11, 7), calendar: calendar)
+            XCTAssertFalse(read.totalUnfinished)
+            XCTAssertEqual(total(read, date(2026, 11, 7)).thisMonth, expected)
+        }
+        usage.followTotalPeriod(at: date(2026, 12, 2), calendar: calendar)
+        usage.seedTotal(try history([(ipad, date(2026, 11, 6), t(0, 1_300))]), at: date(2026, 12, 2), calendar: calendar)
+        XCTAssertEqual(total(usage, date(2026, 12, 2)).thisMonth, t(0, 0), "not of the next period")
+    }
+
+    /// A mark holds for its amount and the total's period: the running one, or the one the total is in
+    /// already after the clock is set back, so going back revives no old lift.
+    func testTheTotalsMarksBelongToTheirAmountAndPeriod() {
+        var usage = MonthlyUsage()
+        func lifted(_ limit: UInt64, _ at: Date) -> Bool { usage.totalMarked(\.lifted, for: limit, at: at, calendar: calendar) }
+        usage.seedTotal(UsageHistory(), at: date(2026, 11, 5), calendar: calendar)
+        usage.recordTotal(t(0, 100), at: date(2026, 11, 5), calendar: calendar)
+        usage.markTotal(\.lifted, for: 50, at: date(2026, 11, 5), calendar: calendar)
+        XCTAssertTrue(lifted(50, date(2026, 11, 30)))
+        XCTAssertFalse(lifted(60, date(2026, 11, 30)), "another amount")
+        XCTAssertFalse(lifted(50, date(2026, 12, 1)), "the next period")
+        XCTAssertFalse(usage.totalMarked(\.reachedTold, for: 50, at: date(2026, 11, 30), calendar: calendar))
+        usage.recordTotal(t(0, 200), at: date(2026, 12, 2), calendar: calendar)
+        XCTAssertFalse(lifted(50, date(2026, 11, 30)), "the clock set back")
+        usage.markTotal(\.lifted, for: 50, at: date(2026, 11, 30), calendar: calendar)
+        XCTAssertTrue(lifted(50, date(2026, 12, 2)), "made in the total's period")
+        usage.markTotal(\.nearTold, for: 60, at: date(2026, 12, 2), calendar: calendar)
+        XCTAssertFalse(lifted(60, date(2026, 12, 2)), "a mark for another amount starts over")
+        usage.clearTotalMarks()
+        XCTAssertFalse(usage.totalMarked(\.nearTold, for: 60, at: date(2026, 12, 2), calendar: calendar))
+    }
+
+    func testANewResetDayKeepsTheTotalAndItsMarks() {
+        var usage = MonthlyUsage()
+        usage.seedTotal(UsageHistory(), at: date(2026, 11, 5), calendar: calendar)
+        usage.recordTotal(t(0, 100), at: date(2026, 11, 5), calendar: calendar)
+        usage.markTotal(\.lifted, for: 50, at: date(2026, 11, 6), calendar: calendar)
+        usage.setResetDay(ResetDay(15)!, at: date(2026, 11, 20), calendar: calendar)
+        XCTAssertEqual(total(usage, date(2026, 12, 3)).thisMonth, t(0, 100))
+        XCTAssertTrue(usage.totalMarked(\.lifted, for: 50, at: date(2026, 12, 3), calendar: calendar))
+        XCTAssertEqual(total(usage, date(2026, 12, 15)).thisMonth, t(0, 0))
+        XCTAssertFalse(usage.totalMarked(\.lifted, for: 50, at: date(2026, 12, 15), calendar: calendar))
+    }
+
+    /// Lifting the limit doesn't forget that it was told near and reached, so neither is told again.
+    func testAMarkKeepsTheOthersOfItsLimit() {
+        var usage = MonthlyUsage()
+        usage.seedTotal(UsageHistory(), at: date(2026, 11, 5), calendar: calendar)
+        let marks: [WritableKeyPath<MonthlyUsage.TotalMarks, MonthlyUsage.Day?>] = [\.nearTold, \.reachedTold, \.lifted]
+        for mark in marks { usage.markTotal(mark, for: 50, at: date(2026, 11, 5), calendar: calendar) }
+        for mark in marks { XCTAssertTrue(usage.totalMarked(mark, for: 50, at: date(2026, 11, 6), calendar: calendar), "\(mark)") }
     }
 }

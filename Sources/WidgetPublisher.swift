@@ -16,6 +16,7 @@ struct LiveActivityFacts: Equatable {
     var connected: [String]
     var vpn: Bool
     var blockedWithoutVPN: Bool
+    var totalBlocked: Bool
     var problem: WidgetProblem?
 
     /// Sharing as the session has it, not as the widgets do: a call can stop the sound for a while,
@@ -26,15 +27,17 @@ struct LiveActivityFacts: Equatable {
         connected = WidgetState.activityNames(state.connected.map(\.name))
         vpn = state.vpn
         blockedWithoutVPN = state.blockedWithoutVPN
+        totalBlocked = state.totalBlocked == true
         problem = state.problem
     }
 
-    init(sharing: Bool, count: Int, connected: [String], vpn: Bool, blockedWithoutVPN: Bool, problem: WidgetProblem?) {
+    init(sharing: Bool, count: Int, connected: [String], vpn: Bool, blockedWithoutVPN: Bool, totalBlocked: Bool = false, problem: WidgetProblem?) {
         self.sharing = sharing
         self.count = count
         self.connected = connected
         self.vpn = vpn
         self.blockedWithoutVPN = blockedWithoutVPN
+        self.totalBlocked = totalBlocked
         self.problem = problem
     }
 }

@@ -9,13 +9,18 @@ enum DeviceStatus: Equatable {
     /// Its tunnel is up, but Only share through a VPN keeps it out while no VPN is on (H1), or while
     /// the VPN carries only this family. No live dot: nothing gets through.
     case keptOut(onlyFamily: Interfaces.Family?)
+    /// The total limit is reached (#512). Its tunnel may be up: nothing gets through.
+    case totalBlocked
 
     /// Paused comes first: a paused device's tunnel can still be up, but nothing gets through. A
     /// connected one is kept out while `keptOut`, see `HotspotSession.blockedWithoutVPN`. Pass
     /// `onlyFamily` (`Model.vpnOnlyFamily`) with it, so the words say which VPN is missing.
-    init(_ peer: WireGuardSetup.Peer, connected: Set<String>, keptOut: Bool, onlyFamily: Interfaces.Family? = nil) {
+    init(_ peer: WireGuardSetup.Peer, connected: Set<String>, keptOut: Bool, onlyFamily: Interfaces.Family? = nil,
+         totalBlocked: Bool = false) {
         if let pause = peer.paused {
             self = .paused(pause)
+        } else if totalBlocked {
+            self = .totalBlocked
         } else if !connected.contains(peer.address) {
             self = .notConnected
         } else {
@@ -37,6 +42,7 @@ enum DeviceStatus: Equatable {
         case .notConnected: Copy.notConnected
         case let .paused(pause): pause.title(now: now, calendar: calendar, locale: locale)
         case let .keptOut(family): VPNText.keptOutRow(onlyFamily: family)
+        case .totalBlocked: Copy.keptOutTotal
         }
     }
 
@@ -46,7 +52,7 @@ enum DeviceStatus: Equatable {
     func title(now: Date = Date(), calendar: Calendar = .autoupdatingCurrent, locale: Locale = .current) -> String {
         switch self {
         case let .paused(pause): pause.title(now: now, calendar: calendar, locale: locale)
-        case .keptOut: Copy.keptOutTitle
+        case .keptOut, .totalBlocked: Copy.keptOutTitle
         default: label(now: now, calendar: calendar, locale: locale)
         }
     }
@@ -55,10 +61,12 @@ enum DeviceStatus: Equatable {
 
     /// The line under the title on its screen, for a paused or kept out device only. `resets` is the
     /// day the count starts over, like "December 1", and `period` the running count, see `Format.period`.
-    func detail(resets: String, period: Format.Period) -> String? {
+    /// Under the total limit a pause's line would promise too much: the title says why it's paused.
+    func detail(resets: String, period: Format.Period, totalBlocked: Bool = false) -> String? {
         switch self {
-        case let .paused(pause): pause.detail(resets: resets, period: period)
+        case let .paused(pause): totalBlocked ? Copy.totalAlso(until: resets) : pause.detail(resets: resets, period: period)
         case let .keptOut(family): VPNText.keptOutDetail(onlyFamily: family)
+        case .totalBlocked: Copy.totalReached(until: resets)
         default: nil
         }
     }
@@ -157,15 +165,20 @@ struct ProxyStatus: Equatable {
         case cantListen
         /// Only share through a VPN keeps its devices out while no VPN is on (H1).
         case keptOut(onlyFamily: Interfaces.Family?)
+        /// The total limit is reached (#512).
+        case totalBlocked
     }
 
     let state: State
 
     /// Paused comes first, as for a device: its devices' connections are closed.
     /// Pass `onlyFamily` (`Model.vpnOnlyFamily`) with `keptOut`, as for a device.
-    init(_ proxy: WireGuardSetup.Proxy, stats: ProxyStats, hotspotOn: Bool, keptOut: Bool, onlyFamily: Interfaces.Family? = nil) {
+    init(_ proxy: WireGuardSetup.Proxy, stats: ProxyStats, hotspotOn: Bool, keptOut: Bool, onlyFamily: Interfaces.Family? = nil,
+         totalBlocked: Bool = false) {
         if let pause = proxy.paused {
             state = .paused(pause)
+        } else if totalBlocked {
+            state = .totalBlocked
         } else if !hotspotOn {
             state = .waiting
         } else if keptOut {
@@ -182,6 +195,7 @@ struct ProxyStatus: Equatable {
         switch state {
         case let .paused(pause): DeviceStatus.paused(pause).label(now: now, calendar: calendar, locale: locale)
         case let .keptOut(family): VPNText.keptOutRow(onlyFamily: family)
+        case .totalBlocked: Copy.keptOutTotal
         case .cantListen: String(localized: "Not listening", bundle: Copy.bundle)
         // Home's row says what the proxy does, not the hotspot: the status card says that.
         case .waiting: Copy.notInUse
@@ -199,7 +213,7 @@ struct ProxyStatus: Equatable {
         case let .open(n): String(localized: "\(n) connections open", bundle: Copy.bundle)
         case .waiting: Copy.waitingForDevice
         case .cantListen: String(localized: "Not listening", bundle: Copy.bundle)
-        case .keptOut: Copy.keptOutTitle
+        case .keptOut, .totalBlocked: Copy.keptOutTitle
         }
     }
 
@@ -211,6 +225,7 @@ struct ProxyStatus: Equatable {
         case let .paused(pause): .paused(pause)
         case let .open(n) where n > 0: .connected
         case let .keptOut(family): .keptOut(onlyFamily: family)
+        case .totalBlocked: .totalBlocked
         default: .notConnected
         }
     }
@@ -230,6 +245,16 @@ struct ProxyStatus: Equatable {
             case .off: String(localized: "The proxy has no password. While it's on, any device on the hotspot can use it.", bundle: Copy.bundle)
             case .paused: String(localized: "The proxy is paused.", bundle: Copy.bundle)
             case .atLimit: String(localized: "The proxy is paused at its data limit. To use it anyway, close this, tap Proxy under Devices and tap Resume.", bundle: Copy.bundle)
+            }
+        }
+
+        /// Under the total limit (#512) neither Resume would bring it back, so neither is offered
+        /// nor named. Turning it on still finishes the set-up.
+        func underTotal() -> (text: String, button: String?) {
+            switch self {
+            case .off: (text, button)
+            case .paused: (text, nil)
+            case .atLimit: (String(localized: "The proxy is paused at its data limit.", bundle: Copy.bundle), nil)
             }
         }
 
@@ -257,8 +282,9 @@ struct ProxyStatus: Equatable {
     var inUse: Bool { look == .connected }
 
     /// The line under the title on its screen, while it's paused or can't listen, see `DeviceStatus.detail`.
-    func detail(resets: String, period: Format.Period) -> String? {
-        switch state {
+    func detail(resets: String, period: Format.Period, totalBlocked: Bool = false) -> String? {
+        if totalBlocked, case .paused = state { return Copy.totalAlso(until: resets) }
+        return switch state {
         case .paused(.byYou): String(localized: "Nothing goes through it until you resume it.", bundle: Copy.bundle)
         case .paused(.until): String(localized: "It works again then, or when you resume it.", bundle: Copy.bundle)
         case .paused(.atLimit):
@@ -268,6 +294,7 @@ struct ProxyStatus: Equatable {
             }
         case .cantListen: String(localized: "Devices on it can't load anything. Tether tries again by itself.", bundle: Copy.bundle)
         case let .keptOut(family): VPNText.keptOutDetail(onlyFamily: family)
+        case .totalBlocked: Copy.totalReached(until: resets)
         default: nil
         }
     }
