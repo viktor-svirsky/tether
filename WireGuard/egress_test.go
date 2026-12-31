@@ -153,6 +153,9 @@ func optionOn(c syscall.RawConn, v6 bool) int {
 
 // optionOf is the interface conn's socket is bound to, 0 for none.
 func optionOf(t *testing.T, conn any, v6 bool) int {
+	if r, ok := conn.(*routeConn); ok {
+		conn = r.Conn
+	}
 	t.Helper()
 	sc, ok := conn.(syscall.Conn)
 	if !ok {
@@ -1093,6 +1096,57 @@ func TestADialThatOutlastsItsRouteIsReset(t *testing.T) {
 		}
 	case <-time.After(fetchTimeout()):
 		t.Error("the connection is still open")
+	}
+}
+
+// A connection is the route's from its dial on: a change that comes before the caller has done anything
+// with it closes it before SetEgress returns.
+func TestAChangeEndsAConnectionItsCallerHasNotTakenYet(t *testing.T) {
+	r := startEgress(t, egressFollow, 0)
+	far := farEnd(t, func(conn *net.TCPConn) { io.Copy(io.Discard, conn) })
+	conn, err := r.s.dialTCP(r.s.ctx, netip.MustParseAddrPort(far), func(bool) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.decide(egressBlocked, 0)
+	if conns := r.dials(); len(conns) != 1 || !conns[0].closed.Load() {
+		t.Error("the connection is still open")
+	}
+	if _, err := conn.Write([]byte("x")); err == nil {
+		t.Error("it still sends")
+	}
+}
+
+// A lookup of the DoH server's name on the old interface is over before SetEgress returns, also one
+// for a dial nobody waits for any more.
+func TestAChangeWaitsForALookupOnTheOldInterface(t *testing.T) {
+	r := startEgress(t, egressPin, interfaceIndex(t, "lo0"))
+	asking, release := make(chan struct{}), make(chan struct{})
+	r.s.mu.Lock()
+	r.s.resolveScoped = func(ctx context.Context, _ int, _, _ string) ([]netip.Addr, error) {
+		close(asking)
+		<-ctx.Done()
+		<-release
+		return nil, ctx.Err()
+	}
+	r.s.mu.Unlock()
+	route := r.s.egress.now()
+	go r.s.dialDoH(r.s.ctx, route, "tcp", "dns.example:443")
+	<-asking
+	changed := make(chan error, 1)
+	d := r.decision(egressFollow, 0)
+	go func() { changed <- r.s.SetEgress(d) }()
+	select {
+	case <-changed:
+		close(release)
+		t.Fatal("the change returned with the lookup still out")
+	case <-time.After(dialWaitMax / 5):
+	}
+	close(release)
+	select {
+	case <-changed:
+	case <-time.After(fetchTimeout()):
+		t.Error("the change never returned")
 	}
 }
 

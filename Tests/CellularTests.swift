@@ -307,6 +307,48 @@ final class CellularSessionTests: XCTestCase {
         XCTAssertEqual(server.lastSetup?.peers.map(\.paused), [nil])
     }
 
+    /// Turned on with a VPN already on, while the server still goes by cellular data: nobody is let
+    /// through until it says it follows the iPhone's route, or they'd go around the VPN.
+    func testOnlyShareThroughAVPNWaitsForTheRouteToChange() throws {
+        var saved = WireGuardSetup.new()
+        _ = saved.addPeer(name: "iPad")
+        makeSession(saved: saved)
+        session.cellularPathChanged(3)
+        try share()
+        session.checkVPN()
+        server.holdEgress = true
+        session.checkCellular() // a renewal of cellular data, not answered yet
+        onlyThroughVPN = true
+        vpn = "utun5"
+        session.checkVPN()
+        XCTAssertEqual(server.egress.last?.route, .follow)
+        XCTAssertEqual(server.lastSetup?.peers.map(\.paused), [.byYou])
+        session.dnsChanged()
+        XCTAssertEqual(server.lastSetup?.peers.map(\.paused), [.byYou], "whatever else changes")
+        server.answerEgress()
+        XCTAssertEqual(server.lastSetup?.peers.map(\.paused), [nil])
+        XCTAssertEqual(server.starts.count, 1, "no restart")
+    }
+
+    func testARefusalWhileWaitingForTheRouteLetsDevicesInAfterTheRestart() throws {
+        var saved = WireGuardSetup.new()
+        _ = saved.addPeer(name: "iPad")
+        makeSession(saved: saved)
+        session.cellularPathChanged(3)
+        try share()
+        session.checkVPN()
+        server.holdEgress = true
+        server.egressError = "no"
+        onlyThroughVPN = true
+        vpn = "utun5"
+        session.checkVPN()
+        XCTAssertEqual(server.lastSetup?.peers.map(\.paused), [.byYou])
+        server.answerEgress()
+        XCTAssertEqual(server.starts.count, 2)
+        XCTAssertEqual(server.lastWiFi?.egress?.route, .follow)
+        XCTAssertEqual(server.lastSetup?.peers.map(\.paused), [nil])
+    }
+
     func testTheSwitchCountsAtOnce() throws {
         useCellular = false
         makeSession()

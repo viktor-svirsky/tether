@@ -214,8 +214,7 @@ func (s *Server) forwardTCP(r forwardRequest) {
 		return
 	}
 	defer untrackOut()
-	// A change of route since the dial may have looked for what to close before out was tracked. One
-	// from here on finds it.
+	// A change of route since the dial has closed out already. One from here on also ends the wait below.
 	if !lookups && !s.egress.holds(route) {
 		resetOut()
 		refuse()
@@ -256,14 +255,10 @@ func (s *Server) forwardTCP(r forwardRequest) {
 	}
 	defer untrackIn()
 	// The route can have changed again before in was tracked and could be closed with the rest.
-	var up io.Writer = out
-	if s.egress != nil && !lookups {
-		if !s.egress.holds(route) {
-			resetIn()
-			resetOut()
-			return
-		}
-		up = routeWriter{out, s.egress, route}
+	if !lookups && !s.egress.holds(route) {
+		resetIn()
+		resetOut()
+		return
 	}
 	// fail ends both sides once one has failed. The side it's told failed is reset at once. The other gets
 	// what's already on its way to it first, see drain, then is reset too. The other direction
@@ -307,7 +302,7 @@ func (s *Server) forwardTCP(r forwardRequest) {
 		defer wg.Done()
 		// gVisor gives a reset's error to the first call that asks, and a read after that sees a
 		// clean end, so the endpoint's state says whether the device reset.
-		if err, writing := s.copy(up, in, counts, true, nil); err != io.EOF {
+		if err, writing := s.copy(out, in, counts, true, nil); err != io.EOF {
 			if writing {
 				// The far end failed. What it sent first can still be unread in out's receive
 				// queue, and a reset of out now would throw it away, so the other direction reads
@@ -386,7 +381,7 @@ func (s *Server) dialTCP(ctx context.Context, dst netip.AddrPort, nat64Wait func
 
 // resetTCP closes c with a reset, which, unlike a FIN, tells the other side the transfer didn't finish.
 func resetTCP(c net.Conn) {
-	if t, ok := c.(*net.TCPConn); ok {
+	if t, ok := tcpOf(c); ok {
 		t.SetLinger(0)
 	}
 	c.Close()
@@ -496,7 +491,7 @@ func (s *Server) drain(ctx context.Context, queued func() int) {
 // sendQueue is how many bytes the kernel still has to send on c, unacked ones included, or -1
 // when it can't say. SO_NWRITE is Darwin's, which is all Tether builds for.
 func sendQueue(c net.Conn) int {
-	t, ok := c.(*net.TCPConn)
+	t, ok := tcpOf(c)
 	if !ok {
 		return -1
 	}

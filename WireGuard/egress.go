@@ -17,7 +17,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/netip"
 	"strconv"
@@ -81,8 +80,8 @@ type egressRoute struct {
 	blocked bool // nothing goes out
 	ctx     context.Context
 	cancel  context.CancelFunc
-	// open is what ends with the route besides the devices' flows: the connections of DoH and of DNS
-	// over TCP, and the ping socket. dials are its TCP dials not done yet. Both under egress.mu.
+	// open is what ends with the route besides the devices' flows: every TCP connection made by it, and
+	// the ping socket. dials are its TCP dials and lookups for them not done yet. Both under egress.mu.
 	open  map[*closer]struct{}
 	dials sync.WaitGroup
 }
@@ -386,18 +385,14 @@ func (s *Server) dialRoute(ctx context.Context, r *egressRoute, network, address
 	defer cancel()
 	defer context.AfterFunc(r.ctx, cancel)()
 	conn, err := s.dial(ctx, network, address)
-	if err == nil && !s.egress.holds(r) {
-		resetTCP(conn)
-		return nil, errNoEgress
+	if err != nil {
+		return nil, err
 	}
-	return conn, err
+	return s.onRoute(conn, r) // before done, so a change finds either the dial or the connection
 }
 
 // onRoute is conn, made by r: reset when r ends, and taking no writes once it may send no more.
 func (s *Server) onRoute(conn net.Conn, r *egressRoute) (net.Conn, error) {
-	if s.egress == nil {
-		return conn, nil
-	}
 	forget, ok := s.egress.keep(r, &closer{func() { resetTCP(conn) }})
 	if !ok {
 		return nil, errNoEgress
@@ -424,18 +419,20 @@ func (c *routeConn) Close() error {
 	return c.Conn.Close()
 }
 
-// routeWriter is w, which leads to the internet by r, for copy.
-type routeWriter struct {
-	w      io.Writer
-	egress *egress
-	route  *egressRoute
+func (c *routeConn) CloseWrite() error {
+	if w, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return w.CloseWrite()
+	}
+	return nil
 }
 
-func (w routeWriter) Write(b []byte) (int, error) {
-	if !w.egress.holds(w.route) {
-		return 0, errNoEgress
+// tcpOf is the TCP connection c is, or wraps for its route.
+func tcpOf(c net.Conn) (*net.TCPConn, bool) {
+	if r, ok := c.(*routeConn); ok {
+		c = r.Conn
 	}
-	return w.w.Write(b)
+	t, ok := c.(*net.TCPConn)
+	return t, ok
 }
 
 // dohAttempt is how long one of a name's addresses is tried while there's another to try.
@@ -461,11 +458,16 @@ func (s *Server) dialDoH(ctx context.Context, r *egressRoute, network, address s
 	if a, err := netip.ParseAddr(host); err == nil {
 		addrs = []netip.Addr{a}
 	} else {
+		done, err := s.egress.dialing(r) // a change of route waits for the lookup too
+		if err != nil {
+			return nil, err
+		}
 		looking, cancel := context.WithTimeout(ctx, lookupTimeout)
 		stop := context.AfterFunc(r.ctx, cancel)
 		addrs, err = s.resolveScoped(looking, r.index, "ip", host)
 		stop()
 		cancel()
+		done()
 		if err != nil {
 			return nil, err
 		}

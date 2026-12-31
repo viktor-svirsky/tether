@@ -488,12 +488,8 @@ func (s *Server) askUDP(ctx context.Context, server netip.AddrPort, query []byte
 
 // askTCP asks server over a TCP connection of its own, dialed the way a device's connections are.
 func (s *Server) askTCP(ctx context.Context, server netip.AddrPort, query []byte, nat64Wait func(bool)) ([]byte, error) {
-	route := s.egress.now()
 	conn, err := s.dialTCP(ctx, server, nat64Wait)
 	if err != nil {
-		return nil, err
-	}
-	if conn, err = s.onRoute(conn, route); err != nil {
 		return nil, err
 	}
 	conn = s.whileLive(conn)

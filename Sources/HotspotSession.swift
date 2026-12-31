@@ -341,6 +341,8 @@ final class HotspotSession {
     /// The server's run and the last decision's number, see `EgressDecision`.
     private var egressRun: UInt64 = 0
     private var egressGeneration: UInt64 = 0
+    /// The last decision that pinned this run, until the server says it went by a later one.
+    private var pinGeneration: UInt64?
 
     /// When the hotspot went away, or Tether was last on screen since. Nil while the hotspot is on.
     /// A launch starts long past, so only opening Tether or Start Tether (`wake`) gives it the 10
@@ -810,11 +812,13 @@ final class HotspotSession {
     private func forgetCellular() {
         if cellularUse != .off { cellularUse = .off }
         pinnedLine = nil
+        pinGeneration = nil
         watchesCellular = false
     }
 
     private func egressDecision(_ route: EgressRoute, at: ContinuousClock.Instant) -> EgressDecision {
         egressGeneration += 1
+        if case .pin = route { pinGeneration = egressGeneration }
         return EgressDecision(run: egressRun, generation: egressGeneration, route: route,
                               deadline: route == .off ? nil : at + Self.egressLease)
     }
@@ -822,9 +826,20 @@ final class HotspotSession {
     private func send(_ route: EgressRoute, at: ContinuousClock.Instant) {
         let decision = egressDecision(route, at: at)
         server.setEgress(decision) { [weak self] refusal in
-            if let refusal { self?.egressRefused(refusal, run: decision.run) }
+            if let refusal { self?.egressRefused(refusal, run: decision.run) } else { self?.egressTaken(decision) }
         }
     }
+
+    /// The server goes by `decision` now, so who waited for it to leave cellular data gets through.
+    private func egressTaken(_ decision: EgressDecision) {
+        guard decision.run == egressRun, let pinGeneration, decision.generation > pinGeneration else { return }
+        let waited = waitsForRoute
+        self.pinGeneration = nil
+        if waited, server.running { wireGuardPeersChanged() }
+    }
+
+    /// Only share through a VPN is on, and the server may still go by cellular data, around the VPN.
+    private var waitsForRoute: Bool { pinGeneration != nil && onlyThroughVPN() }
 
     /// A refused decision can leave the server going the old way, so it starts again, with a new one.
     private func egressRefused(_ refusal: String, run: UInt64) {
@@ -984,6 +999,7 @@ final class HotspotSession {
         guard mode != .off else { return } // the Wi-Fi approval ended just now
         let hosts = Self.hosts(for: host)
         followTotalLimit() // a start lets nothing through at the total limit
+        pinGeneration = nil // the run that was pinned ends with this start
         do {
             let (setup, dns, blockLocal) = (serverSetup, serverDNS, applyBlockLocal())
             // From the check, not from now: iOS can suspend Tether in between and wake it on another network.
@@ -1160,8 +1176,8 @@ final class HotspotSession {
     }
 
     /// What the server lets in: the saved devices, and the ready one only while the add window is open.
-    /// With Only share through a VPN on and no VPN, or at the total limit, all of them paused, and the
-    /// proxy too.
+    /// With Only share through a VPN on and no VPN, or the way to it not taken yet, or at the total
+    /// limit, all of them paused, and the proxy too.
     private var serverSetup: WireGuardSetup {
         var setup = devices.setup
         if !readyLetIn { setup.ready = nil }
@@ -1172,7 +1188,7 @@ final class HotspotSession {
         if let replacing, setup.ready?.paused == nil, let pause = setup.pause(of: replacing) { setup.ready?.paused = pause }
         // The ready one stays, paused like the rest: left out, a device scanning the code now would
         // look like one whose config no longer works.
-        return keptOut ? Self.pausingAll(setup) : setup
+        return keptOut || waitsForRoute ? Self.pausingAll(setup) : setup
     }
 
     /// Nothing gets through for anyone, for want of a VPN or at the total limit. `Notifier` tells

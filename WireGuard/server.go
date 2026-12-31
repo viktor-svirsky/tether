@@ -366,9 +366,6 @@ func start(hosts []netip.Addr, port int, privateKey [32]byte, listAddrs func() (
 		if err != nil {
 			return nil, err
 		}
-		if conn, err = s.onRoute(conn, route); err != nil {
-			return nil, err
-		}
 		return s.whileLive(conn), nil
 	}
 	s.dohClient, s.dohSpare, s.lookupTimeout = newDoHClient(dohDial), newDoHSpare(dohDial), lookupTimeout
