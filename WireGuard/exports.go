@@ -40,7 +40,8 @@ func survive(result **C.char) {
 }
 
 // TetherWGStart listens on port at each of hosts, a comma-separated list. wifi is nil on the
-// hotspot, and a configWiFi on a Wi-Fi network, where hosts is the iPhone's one address there.
+// hotspot, and a configWiFi on a Wi-Fi network, where hosts is the iPhone's one address there, with
+// where the server's own connections go in it.
 // Returns nil, or an error message.
 //
 //export TetherWGStart
@@ -126,6 +127,19 @@ func TetherWGListenOn(hosts *C.char) (result *C.char) {
 func TetherWGRenewWiFi(untilMs C.longlong) (result *C.char) {
 	defer survive(&result)
 	return cerr(renewWiFi(int64(untilMs)))
+}
+
+// TetherWGSetEgress says where the server's own connections go from now on, in a JSON
+// configEgress. Another route ends what went out on the old one before this returns. Returns nil, or
+// an error message: a stale or lapsed decision changes nothing.
+//
+//export TetherWGSetEgress
+func TetherWGSetEgress(message *C.char) (result *C.char) {
+	defer survive(&result)
+	if message == nil {
+		return C.CString("no route")
+	}
+	return cerr(setEgress(C.GoString(message)))
 }
 
 // TetherWGConfigure lets in exactly the devices in a JSON configMessage. Returns nil, or an error

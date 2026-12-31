@@ -116,6 +116,44 @@ final class WireGuardServerTests: XCTestCase {
         XCTAssertThrowsError(try server.renewWiFi(until: passed))
     }
 
+    /// The first decision on the way out goes with the start, later ones by themselves (#507).
+    func testDecisionsOnTheWayOutGoToGo() async throws {
+        let loopback = WiFiNetwork(name: "lo0", index: if_nametoindex("lo0"), address: "127.0.0.1", prefixLength: 8)
+        func decision(_ generation: UInt64, _ route: EgressRoute, run: UInt64 = 1, in seconds: Int = 6) -> EgressDecision {
+            EgressDecision(run: run, generation: generation, route: route, deadline: route == .off ? nil : .now + .seconds(seconds))
+        }
+        func refusal(_ decision: EgressDecision) async -> String? {
+            await withCheckedContinuation { answered in server.setEgress(decision) { answered.resume(returning: $0) } }
+        }
+        func start(_ egress: EgressDecision?) throws {
+            try server.start(hosts: ["127.0.0.1"], setup: .new(), port: freePort(),
+                             wifi: WiFiPermission(network: loopback, deadline: .now + .seconds(40), egress: egress))
+        }
+
+        try start(decision(1, .off))
+        for (generation, route) in [(2, .follow), (3, .pin(loopback.index)), (4, .blocked), (5, .off), (6, .pin(loopback.index))] as [(UInt64, EgressRoute)] {
+            let refused = await refusal(decision(generation, route))
+            XCTAssertNil(refused, "\(route)")
+        }
+        let older = await refusal(decision(5, .follow))
+        XCTAssertEqual(older?.contains("older"), true, older ?? "nil")
+        let other = await refusal(decision(7, .follow, run: 2))
+        XCTAssertEqual(other?.contains("another run"), true, other ?? "nil")
+        let passed = await refusal(decision(8, .follow, in: -1))
+        XCTAssertEqual(passed?.contains("ran out"), true, passed ?? "nil")
+        let nowhere = await refusal(decision(9, .pin(0)))
+        XCTAssertEqual(nowhere?.contains("interface"), true, nowhere ?? "nil")
+
+        XCTAssertThrowsError(try start(decision(10, .follow, in: -1)), "a start with a decision that ran out")
+        XCTAssertFalse(server.running)
+        let stopped = await refusal(decision(11, .follow))
+        XCTAssertNotNil(stopped)
+
+        try start(nil)
+        let none = await refusal(decision(12, .follow))
+        XCTAssertEqual(none?.contains("takes no route"), true, none ?? "nil")
+    }
+
     func testAPermissionGoRefusesFailsTheStart() throws {
         let other = WiFiNetwork(name: "en0", index: 1, address: "192.168.8.2", prefixLength: 24)
         for network in [other, WiFiNetwork(name: "en0", index: 9999, address: "127.0.0.1", prefixLength: 8)] {

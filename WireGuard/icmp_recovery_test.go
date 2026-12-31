@@ -58,7 +58,7 @@ func fakeSockets(s *Server, fail func(n int, to netip.Addr) error) *fakePings {
 	f := &fakePings{fail: fail}
 	s.mu.Lock() // the server takes it before it reads listenPing
 	defer s.mu.Unlock()
-	s.listenPing = func() (net.PacketConn, error) {
+	s.listenPing = func(int) (net.PacketConn, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		c := &fakePing{all: f, n: len(f.sockets), replies: make(chan fakeReply, 1024), closed: make(chan struct{})}
@@ -497,10 +497,10 @@ func TestClosingWhileTheFirstPingSocketOpens(t *testing.T) {
 	defer release() // or setup's Close waits for the socket after a failure
 	s.mu.Lock()
 	listen := s.listenPing
-	s.listenPing = func() (net.PacketConn, error) {
+	s.listenPing = func(index int) (net.PacketConn, error) {
 		close(opening)
 		<-open
-		return listen()
+		return listen(index)
 	}
 	s.mu.Unlock()
 	if _, err := s.ProbeCarrier(cloudflare, 5, 10*time.Millisecond); err != nil {

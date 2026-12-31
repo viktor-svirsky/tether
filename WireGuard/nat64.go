@@ -44,6 +44,27 @@ type nat64 struct {
 	expiry time.Time
 	// lookup finds the carrier's prefix. Nil is lookupNAT64. Tests set their own.
 	lookup func(context.Context) (netip.Prefix, error)
+	// egress is the server's, and on looks the prefix up on a pinned interface. Both nil without
+	// routes, as on the hotspot.
+	egress *egress
+	on     func(ctx context.Context, index int) (netip.Prefix, error)
+}
+
+// clear forgets the prefix, once the route it was found on has ended. It waits for a lookup that's
+// running, which that end calls off.
+func (n *nat64) clear() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.found.Store(nil)
+	n.expiry = time.Time{}
+}
+
+// standIn is the prefix when none can be looked up: the last one, or the well-known one.
+func (n *nat64) standIn() netip.Prefix {
+	if p := n.found.Load(); p != nil {
+		return *p
+	}
+	return wellKnownNAT64
 }
 
 // prefix is the carrier's NAT64 prefix, looked up when there's none or it's old by now.
@@ -53,13 +74,26 @@ func (n *nat64) prefix(ctx context.Context, now func() time.Time) netip.Prefix {
 	if p := n.found.Load(); p != nil && now().Before(n.expiry) {
 		return *p
 	}
+	route, err := n.egress.admit()
+	if err != nil {
+		return n.standIn()
+	}
 	lookup := n.lookup
 	if lookup == nil {
 		lookup = lookupNAT64
+		if route.bound() != 0 {
+			lookup = func(ctx context.Context) (netip.Prefix, error) { return n.on(ctx, route.index) }
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, nat64LookupTimeout)
 	defer cancel()
+	if route != nil {
+		defer context.AfterFunc(route.ctx, cancel)()
+	}
 	p, err := lookup(ctx)
+	if !n.egress.holds(route) {
+		return n.standIn() // another way out by now, whose prefix this isn't
+	}
 	if err != nil {
 		// A carrier's own prefix stays: a lookup fails on a weak link, and the well-known prefix may
 		// not route there, which would break live traffic until the next lookup (#150).

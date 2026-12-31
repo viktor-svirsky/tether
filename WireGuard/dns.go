@@ -420,8 +420,12 @@ func (s *Server) askUDP(ctx context.Context, server netip.AddrPort, query []byte
 	if s.barred(server.Addr()) {
 		return nil, errOnWiFi
 	}
+	route, err := s.egress.admit()
+	if err != nil {
+		return nil, err
+	}
 	// IPv4 only, as a cone's socket, see cone.conn.
-	conn, err := net.ListenUDP("udp4", nil)
+	conn, err := s.listenUDP(route, "udp4")
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +436,7 @@ func (s *Server) askUDP(ctx context.Context, server netip.AddrPort, query []byte
 		return nil, err
 	}
 	defer release()
-	err = s.sendWhileLive(conn, query, s.toNet(server))
+	err = s.sendWhileLive(route, conn, query, s.toNet(server))
 	if noRoute(err) {
 		nat64Wait(true)
 		// On s.ctx, as dialTCP's: a lookup of the prefix cut short would leave the well-known
@@ -445,8 +449,8 @@ func (s *Server) askUDP(ctx context.Context, server netip.AddrPort, query []byte
 		}
 		if ok {
 			conn.Close()
-			// Both IPv4 and IPv6, as a cone's NAT64 socket, see openNAT64.
-			if conn, err = net.ListenUDP("udp", nil); err != nil {
+			// As a cone's NAT64 socket, see openNAT64.
+			if conn, err = s.listenUDP(route, nat64Network(route)); err != nil {
 				return nil, err
 			}
 			var release64 func()
@@ -455,7 +459,7 @@ func (s *Server) askUDP(ctx context.Context, server netip.AddrPort, query []byte
 				return nil, err
 			}
 			defer release64()
-			err = s.sendWhileLive(conn, query, s.toNet(via))
+			err = s.sendWhileLive(route, conn, query, s.toNet(via))
 		}
 	}
 	defer conn.Close()
@@ -636,7 +640,7 @@ func (s *Server) doh(ctx context.Context, doh string, query []byte) ([]byte, err
 		answer, err := s.dohOnce(ctx, c, doh, q)
 		results <- result{answer, err}
 	}
-	client := s.dohNow()
+	client, spare := s.dohNow(), s.spareNow()
 	go ask(client)
 	asked, pending := 1, 1
 	hedge := time.NewTimer(s.lookupTimeout * 2 / 5)
@@ -647,7 +651,7 @@ func (s *Server) doh(ctx context.Context, doh string, query []byte) ([]byte, err
 		case <-hedge.C:
 			if asked < 2 && ctx.Err() == nil {
 				asked, pending = asked+1, pending+1
-				go ask(s.dohSpare)
+				go ask(spare)
 			}
 		case r := <-results:
 			pending--
@@ -890,12 +894,37 @@ func (s *Server) dohNow() *http.Client {
 // waits out its idle time. A client whose transport can't be copied (tests') keeps its place.
 func (s *Server) swapDoHLocked() io.Closer {
 	old := s.dohClient
-	if t, ok := old.Transport.(*http.Transport); ok {
-		c := *old
-		c.Transport = t.Clone()
-		s.dohClient = &c
-	}
+	s.dohClient = fresh(old)
 	return &closer{old.CloseIdleConnections}
+}
+
+// fresh is c with a transport of its own, so none of c's connections takes another request.
+func fresh(c *http.Client) *http.Client {
+	t, ok := c.Transport.(*http.Transport)
+	if !ok {
+		return c
+	}
+	n := *c
+	n.Transport = t.Clone()
+	return &n
+}
+
+// spareNow is the client a slow lookup asks again on, see doh.
+func (s *Server) spareNow() *http.Client {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dohSpare
+}
+
+// retireDoH replaces both DoH clients when the route changes. Their connections end with the route.
+func (s *Server) retireDoH() {
+	s.mu.Lock()
+	old := s.swapDoHLocked()
+	spare := s.dohSpare
+	s.dohSpare = fresh(spare)
+	s.mu.Unlock()
+	old.Close()
+	spare.CloseIdleConnections()
 }
 
 // newDoHSpare is the client a slow lookup asks again on, see doh. It keeps no connection: after a

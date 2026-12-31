@@ -190,6 +190,7 @@ func (s *Server) forwardTCP(r forwardRequest) {
 		refuse()
 		return
 	}
+	route := s.egress.now()
 	out, err := s.dialCounted(dialing, dst, lookups)
 	untrackDial()
 	end.done()
@@ -213,6 +214,12 @@ func (s *Server) forwardTCP(r forwardRequest) {
 		return
 	}
 	defer untrackOut()
+	// A change of route since the dial has closed out already. One from here on also ends the wait below.
+	if !lookups && !s.egress.holds(route) {
+		resetOut()
+		refuse()
+		return
+	}
 	ep, terr := r.CreateEndpoint(&wq)
 	if terr != nil {
 		resetOut()
@@ -247,6 +254,12 @@ func (s *Server) forwardTCP(r forwardRequest) {
 		return
 	}
 	defer untrackIn()
+	// The route can have changed again before in was tracked and could be closed with the rest.
+	if !lookups && !s.egress.holds(route) {
+		resetIn()
+		resetOut()
+		return
+	}
 	// fail ends both sides once one has failed. The side it's told failed is reset at once. The other gets
 	// what's already on its way to it first, see drain, then is reset too. The other direction
 	// usually ends because of the first reset, so its end says nothing about what was delivered.
@@ -347,7 +360,11 @@ func (s *Server) dialTCP(ctx context.Context, dst netip.AddrPort, nat64Wait func
 	if s.barred(dst.Addr()) {
 		return nil, errOnWiFi // a DNS server there: a device's own connection was refused already
 	}
-	out, err := holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dial(ctx, "tcp", dst.String()) })
+	route, err := s.egress.admit()
+	if err != nil {
+		return nil, err
+	}
+	out, err := holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dialRoute(ctx, route, "tcp", dst.String()) })
 	if noRoute(err) {
 		nat64Wait(true)
 		via, ok := s.viaNAT64(s.ctx, dst)
@@ -356,7 +373,7 @@ func (s *Server) dialTCP(ctx context.Context, dst netip.AddrPort, nat64Wait func
 			return nil, ctx.Err() // ended while the prefix was looked up: no SYN goes out
 		}
 		if ok {
-			out, err = holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dial(ctx, "tcp", via.String()) })
+			out, err = holdDial(ctx, func(ctx context.Context) (net.Conn, error) { return s.dialRoute(ctx, route, "tcp", via.String()) })
 		}
 	}
 	return out, err
@@ -364,7 +381,7 @@ func (s *Server) dialTCP(ctx context.Context, dst netip.AddrPort, nat64Wait func
 
 // resetTCP closes c with a reset, which, unlike a FIN, tells the other side the transfer didn't finish.
 func resetTCP(c net.Conn) {
-	if t, ok := c.(*net.TCPConn); ok {
+	if t, ok := tcpOf(c); ok {
 		t.SetLinger(0)
 	}
 	c.Close()
@@ -474,7 +491,7 @@ func (s *Server) drain(ctx context.Context, queued func() int) {
 // sendQueue is how many bytes the kernel still has to send on c, unacked ones included, or -1
 // when it can't say. SO_NWRITE is Darwin's, which is all Tether builds for.
 func sendQueue(c net.Conn) int {
-	t, ok := c.(*net.TCPConn)
+	t, ok := tcpOf(c)
 	if !ok {
 		return -1
 	}

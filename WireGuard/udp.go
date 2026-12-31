@@ -36,6 +36,8 @@ type cone struct {
 	// conn64 reaches IPv4 hosts through the carrier's NAT64 when there's no IPv4 route. Opened by
 	// the first packet that needs it, under lock, and nil until then.
 	conn64 *net.UDPConn
+	// route is the way out its sockets were made for, see egress.go. Nil without routes.
+	route *egressRoute
 	// out is never closed, so a late packet from handleUDP can't panic. done ends send instead.
 	out  chan outgoing
 	done chan struct{}
@@ -167,18 +169,22 @@ func (s *Server) cone(device netip.AddrPort) *cone {
 	if !owner.IsValid() || full {
 		return nil
 	}
-	conn, err := net.ListenUDP("udp4", nil)
+	route, err := s.egress.admit()
 	if err != nil {
 		return nil
 	}
-	c = &cone{device: device, owner: owner, conn: conn, out: make(chan outgoing, 256), done: make(chan struct{}), lock: &s.mu}
+	conn, err := s.listenUDP(route, "udp4")
+	if err != nil {
+		return nil
+	}
+	c = &cone{device: device, owner: owner, conn: conn, route: route, out: make(chan outgoing, 256), done: make(chan struct{}), lock: &s.mu}
 	c.last.Store(s.now().UnixNano())
 	c.dnsOnly.Store(true) // until handleUDP's sentTo sees a packet to another port, the first one included
 	s.mu.Lock()
-	if other := s.cones[device]; other != nil || s.ownerLocked(device.Addr()) != owner || s.conesOf[owner] >= s.maxCones || s.closed {
+	if other := s.cones[device]; other != nil || s.ownerLocked(device.Addr()) != owner || s.conesOf[owner] >= s.maxCones || s.closed || !s.egress.holds(route) {
 		// Another packet from the same port made one first, SetPeers changed the devices since
 		// the owner was read, the owner's other ports reached the cap meanwhile, or Close
-		// began, which closes only the cones it can see. Only
+		// began, which closes only the cones it can see, or the route changed, which does too. Only
 		// handleUDP makes cones, on one goroutine per device, so this is a guard, not a path.
 		s.mu.Unlock()
 		conn.Close()
@@ -230,11 +236,11 @@ func (s *Server) send(c *cone) {
 		if s.wifi != nil {
 			c.hearFrom(o.dst) // before the send, so a quick reply isn't dropped
 		}
-		err := s.sendWhileLive(c.conn, o.payload, s.toNet(o.dst))
+		err := s.sendWhileLive(c.route, c.conn, o.payload, s.toNet(o.dst))
 		if noRoute(err) {
 			if via, ok := s.viaNAT64(s.ctx, o.dst); ok {
 				if conn64 := s.openNAT64(c); conn64 != nil {
-					err = s.sendWhileLive(conn64, o.payload, s.toNet(via))
+					err = s.sendWhileLive(c.route, conn64, o.payload, s.toNet(via))
 				}
 			}
 		}
@@ -246,9 +252,19 @@ func (s *Server) send(c *cone) {
 	}
 }
 
+// nat64Network is the socket for the NAT64 by r. Pinned it's IPv6 only, which the NAT64's addresses
+// are: one for both would need the pin of each family.
+func nat64Network(r *egressRoute) string {
+	if r.bound() != 0 {
+		return "udp6"
+	}
+	return "udp"
+}
+
 // openNAT64 is the cone's NAT64 socket, opened the first time, with a goroutine that hands its
-// replies to the device until the cone closes. Both IPv4 and IPv6: the NAT64's addresses are IPv6,
-// and tests reach theirs on loopback IPv4. Nil when it can't open, or the cone or server closed.
+// replies to the device until the cone closes. Unless pinned it takes both IPv4 and IPv6: the
+// NAT64's addresses are IPv6, and tests reach theirs on loopback IPv4. Nil when it can't open, or
+// the cone, its route or the server ended.
 func (s *Server) openNAT64(c *cone) *net.UDPConn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -263,7 +279,7 @@ func (s *Server) openNAT64(c *cone) *net.UDPConn {
 	if s.closed {
 		return nil
 	}
-	conn, err := net.ListenUDP("udp", nil)
+	conn, err := s.listenUDP(c.route, nat64Network(c.route))
 	if err != nil {
 		return nil
 	}

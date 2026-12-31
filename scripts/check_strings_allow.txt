@@ -76,3 +76,9 @@ Sources/HostName.swift	"{} isn't an address"	the log
 Sources/Model.swift	"Tether {}, iOS {}.{}.{}, {}"	the log's first line
 Sources/Stats.swift	"iOS {}"	product name and version
 Sources/WireGuardServer.swift	"not running"	log only
+Sources/WiFiMode.swift	"off, devices follow this iPhone's connection"	the log
+Sources/WiFiMode.swift	"Only share through a VPN is on, so devices follow this iPhone's connection"	the log
+Sources/WiFiMode.swift	"a VPN is on, so devices follow this iPhone's connection"	the log
+Sources/WiFiMode.swift	"can't tell whether a VPN is on, so devices follow this iPhone's connection, which can be the Wi-Fi"	the log
+Sources/WiFiMode.swift	"devices use it"	the log
+Sources/WiFiMode.swift	"none, so devices have no internet through Tether"	the log

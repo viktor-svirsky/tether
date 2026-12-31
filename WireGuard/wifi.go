@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -28,6 +29,8 @@ type wifiPolicy struct {
 	// network, and the server's own goroutines run before Swift has had a look.
 	until atomic.Int64
 	awake func() time.Duration
+	// egress is where the server's own connections go from the start, see egress.go.
+	egress egressDecision
 }
 
 // The widest and narrowest networks taken: wider isn't one link's, and /31 and up have no room for
@@ -81,12 +84,17 @@ func continuous() time.Duration {
 	return time.Duration(t.Nano())
 }
 
-// boundTo binds a socket to the interface index (IP_BOUND_IF), so what it sends goes out there. Don't
-// count on it for what arrives: that it takes nothing from another interface isn't verified.
-func boundTo(c syscall.RawConn, index int) error {
+// boundTo binds a socket of network ("udp4", "tcp6") to the interface index (IP_BOUND_IF, or
+// IPV6_BOUND_IF), so what it sends goes out there. Don't count on it for what arrives: that it takes
+// nothing from another interface isn't verified.
+func boundTo(network string, c syscall.RawConn, index int) error {
+	level, option := unix.IPPROTO_IP, unix.IP_BOUND_IF
+	if strings.HasSuffix(network, "6") {
+		level, option = unix.IPPROTO_IPV6, unix.IPV6_BOUND_IF
+	}
 	var err error
 	if e := c.Control(func(fd uintptr) {
-		err = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_BOUND_IF, index)
+		err = unix.SetsockoptInt(int(fd), level, option, index)
 	}); e != nil {
 		return e
 	}
@@ -112,11 +120,15 @@ func (s *Server) barred(dst netip.Addr) bool {
 	return !s.wifi.live() || s.wifi.prefix.Contains(s.behindNAT64(dst))
 }
 
-// sendWhileLive sends a device's or a lookup's datagram, unless the permission has run out: the
-// NAT64 fallback may have waited past it since the destination was checked.
-func (s *Server) sendWhileLive(conn *net.UDPConn, payload []byte, to netip.AddrPort) error {
+// sendWhileLive sends a device's or a lookup's datagram on a socket of route's, unless the
+// permission has run out or the route is over: the NAT64 fallback may have waited past either since
+// the destination was checked.
+func (s *Server) sendWhileLive(route *egressRoute, conn *net.UDPConn, payload []byte, to netip.AddrPort) error {
 	if !s.wifi.live() {
 		return errWiFiExpired
+	}
+	if !s.egress.holds(route) {
+		return errNoEgress
 	}
 	return s.sendTo(conn, payload, to)
 }

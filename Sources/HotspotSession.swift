@@ -14,6 +14,10 @@ protocol WireGuardServing: AnyObject {
     func stop()
     /// Moves a running server's Wi-Fi permission to `deadline`. Throws once it ran out.
     func renewWiFi(until deadline: ContinuousClock.Instant) throws
+    /// Has a server started on a Wi-Fi network with a decision on its way out go by another from now
+    /// on, see `EgressDecision`. A change of route takes it up to a second, so it isn't waited for:
+    /// decisions are applied in the order given, and `done` gets why one was refused, nil when it wasn't.
+    func setEgress(_ decision: EgressDecision, done: @escaping @MainActor (String?) -> Void)
     /// Listens on `hosts` instead, on the same port, and keeps every device's session (#219).
     func listen(on hosts: [String]) throws
     /// `blockLocal` keeps the devices out of the iPhone's local networks, see `LocalNetworks`.
@@ -310,6 +314,36 @@ final class HotspotSession {
     /// Counts the time asleep too.
     private let clock: () -> ContinuousClock.Instant
 
+    // MARK: Cellular data on a Wi-Fi network (#507), see `checkCellular`
+
+    /// Settings: use cellular data while sharing on a Wi-Fi network, off unless turned on.
+    nonisolated static let useCellularKey = "sharing.wifiUseCellular"
+    /// How long the server holds to a decision that isn't renewed, and how often it's looked at again
+    /// while the switch is on, in the background too. Short, so a VPN that came on unnoticed, or a
+    /// suspended Tether, doesn't go on around it for long.
+    static let egressLease: Duration = .seconds(6)
+    static let cellularCheck: Duration = .seconds(2)
+    /// Where the running server's own connections go and why, for the screens.
+    private(set) var cellularUse = CellularUse.off { willSet { willChange() } }
+    /// `checkCellular` is wanted every `cellularCheck`: sharing on a Wi-Fi network with the switch on.
+    private(set) var watchesCellular = false {
+        didSet { if watchesCellular != oldValue { onCellularWatch(watchesCellular) } }
+    }
+    /// Told when `watchesCellular` changes, see `Model`.
+    var onCellularWatch: (Bool) -> Void = { _ in }
+    private let useCellular: () -> Bool
+    private let pinReading: () -> Interfaces.PinReading
+    /// The line that carries cellular data, as iOS names it. Never logged.
+    private let dataLine: () -> String?
+    private var cellularInterface: UInt32?
+    /// The data line while pinned.
+    private var pinnedLine: String?
+    /// The server's run and the last decision's number, see `EgressDecision`.
+    private var egressRun: UInt64 = 0
+    private var egressGeneration: UInt64 = 0
+    /// The last decision that pinned this run, until the server says it went by a later one.
+    private var pinGeneration: UInt64?
+
     /// When the hotspot went away, or Tether was last on screen since. Nil while the hotspot is on.
     /// A launch starts long past, so only opening Tether or Start Tether (`wake`) gives it the 10
     /// minutes. "Is Tether Sharing?" launches Tether in the background too, and only reports.
@@ -363,8 +397,11 @@ final class HotspotSession {
     /// The internet's route leaves from this iPhone's address there, see `Interfaces.internetLeaves`.
     private let internetLeaves: (String) -> Bool
     /// Sharing on a Wi-Fi network while the iPhone's own internet goes out over it, so the devices'
-    /// does too, not over cellular. Read with `checkVPN` and when sharing starts or stops.
-    private(set) var internetOverWiFi = false { willSet { willChange() } }
+    /// does too, not over cellular. Not while cellular data takes theirs off that route (#507),
+    /// nor while they're kept out.
+    var internetOverWiFi: Bool { routeOverWiFi && !keptOut && !cellularUse.leavesItsRoute }
+    /// The iPhone's own route alone, read with `checkVPN` and when sharing starts or stops.
+    private var routeOverWiFi = false { willSet { willChange() } }
     /// `checkVPN` ran once, so `vpnInterface` is a reading and not the nil it starts as.
     private var vpnRead = false
     /// Settings > Only share through a VPN, read each time, like the idle stop.
@@ -387,6 +424,8 @@ final class HotspotSession {
          hadIPv6: @escaping () -> Bool = { false }, cellular: @escaping @MainActor () -> String = { "" },
          radio: @escaping @MainActor () -> String? = { nil }, knocker: HotspotKnocker = NetworkKnocker(),
          internetVPN: @escaping () -> Interfaces.Reading = { Interfaces.Reading() }, vpnToward: @escaping (String) -> String? = { _ in nil }, internetLeaves: @escaping (String) -> Bool = { _ in false }, onlyThroughVPN: @escaping () -> Bool = { false },
+         useCellular: @escaping () -> Bool = { false }, pinReading: @escaping () -> Interfaces.PinReading = { .unknown },
+         dataLine: @escaping () -> String? = { nil },
          wifiNetworks: @escaping () -> [WiFiNetwork] = { [] }, clock: @escaping () -> ContinuousClock.Instant = { .now },
          log: @escaping @MainActor (String) -> Void = { _ in }) {
         self.devices = devices
@@ -413,6 +452,9 @@ final class HotspotSession {
         self.vpnToward = vpnToward
         self.internetLeaves = internetLeaves
         self.onlyThroughVPN = onlyThroughVPN
+        self.useCellular = useCellular
+        self.pinReading = pinReading
+        self.dataLine = dataLine
         self.wifiNetworks = wifiNetworks
         self.clock = clock
         wifiLooked = clock()
@@ -497,7 +539,7 @@ final class HotspotSession {
         // Before a start, which lets in what `serverSetup` says. Off screen with the switch off nothing
         // hangs on it, and `Model` still hears of a change from NWPathMonitor, so the round skips it,
         // unless they're still kept out: the switch counts as on until the Keychain says, see `KeptChoices`.
-        if !vpnRead || sceneActive || blockedWithoutVPN || onlyThroughVPN() { checkVPN() }
+        if !vpnRead || sceneActive || blockedWithoutVPN || onlyThroughVPN() { checkVPN() } else { checkCellular() }
         followAddWindow()
         let ipv6Only = carrierIPv6Only()
         if ipv6Only != onIPv6OnlyCarrier { onIPv6OnlyCarrier = ipv6Only }
@@ -578,6 +620,7 @@ final class HotspotSession {
         startProblem = nil // the next hotspot gets a new try
         showProblem()
         followHostName() // now, not next round: after an idle stop iOS may suspend Tether first
+        forgetCellular()
         mode = .off // last: what's counted above must still see a Wi-Fi network's setup, with no proxy
         checkInternetRoute()
     }
@@ -713,6 +756,98 @@ final class HotspotSession {
             mode = .off
         }
         forgetAddWindow()
+    }
+
+    // MARK: Cellular data on a Wi-Fi network (#507)
+
+    /// The cellular interface as the cellular path monitor sees it, nil without one, see `Model`.
+    func cellularPathChanged(_ interface: UInt32?) {
+        cellularInterface = interface
+        checkCellular()
+    }
+
+    /// Reads where the server's own connections should go on a Wi-Fi network and tells a running
+    /// server, which holds to it for `egressLease`: at each event that can change it, and every
+    /// `cellularCheck` while the switch is on. A start takes the first decision with it.
+    func checkCellular() {
+        // Off, and the server never told otherwise: it hears nothing, as without the switch.
+        guard useCellular() || cellularUse != .off else { return }
+        checkWiFi() // a server on a network left meanwhile is told nothing
+        guard onWiFi, running, server.running else { return forgetCellular() }
+        let at = clock() // from before the reading, so a suspension after it doesn't make it last longer
+        let use = cellularUseNow()
+        let line = line(of: use)
+        // A SIM swap that keeps the interface's index is the same route to the server, which would go
+        // on with the old line's connections: blocked first, it ends them.
+        let swapped = use == cellularUse && line != pinnedLine
+        // Nor does the server see a VPN found only now, as it follows the iPhone's route either way: what
+        // was opened before can be on the Wi-Fi, around the VPN.
+        let foundVPN = use == .vpn && (cellularUse == .unknownVPN || cellularUse == .off)
+        pinnedLine = line
+        decided(use)
+        if swapped {
+            log("cellular data: the data line changed, opening connections again")
+        }
+        if swapped || foundVPN { send(.blocked, at: at) }
+        send(use.route, at: at)
+    }
+
+    private func cellularUseNow() -> CellularUse {
+        CellularUse(onWiFi: onWiFi, useCellular: useCellular(), onlyThroughVPN: onlyThroughVPN(), vpn: pinReading, cellular: cellularInterface)
+    }
+
+    private func line(of use: CellularUse) -> String? {
+        if case .cellular = use { dataLine() } else { nil }
+    }
+
+    /// The server goes by `use` from now on.
+    private func decided(_ use: CellularUse) {
+        if use != cellularUse {
+            log("cellular data: \(use.logText)")
+            cellularUse = use
+        }
+        watchesCellular = onWiFi && useCellular()
+    }
+
+    private func forgetCellular() {
+        if cellularUse != .off { cellularUse = .off }
+        pinnedLine = nil
+        pinGeneration = nil
+        watchesCellular = false
+    }
+
+    private func egressDecision(_ route: EgressRoute, at: ContinuousClock.Instant) -> EgressDecision {
+        egressGeneration += 1
+        if case .pin = route { pinGeneration = egressGeneration }
+        return EgressDecision(run: egressRun, generation: egressGeneration, route: route,
+                              deadline: route == .off ? nil : at + Self.egressLease)
+    }
+
+    private func send(_ route: EgressRoute, at: ContinuousClock.Instant) {
+        let decision = egressDecision(route, at: at)
+        server.setEgress(decision) { [weak self] refusal in
+            if let refusal { self?.egressRefused(refusal, run: decision.run) } else { self?.egressTaken(decision) }
+        }
+    }
+
+    /// The server goes by `decision` now, so who waited for it to leave cellular data gets through.
+    private func egressTaken(_ decision: EgressDecision) {
+        guard decision.run == egressRun, let pinGeneration, decision.generation > pinGeneration else { return }
+        let waited = waitsForRoute
+        self.pinGeneration = nil
+        if waited, server.running { wireGuardPeersChanged() }
+    }
+
+    /// Only share through a VPN is on, and the server may still go by cellular data, around the VPN.
+    private var waitsForRoute: Bool { pinGeneration != nil && onlyThroughVPN() }
+
+    /// A refused decision can leave the server going the old way, so it starts again, with a new one.
+    private func egressRefused(_ refusal: String, run: UInt64) {
+        // A run that has ended since took its refusal with it.
+        guard run == egressRun, onWiFi, running, server.running, let boundHost else { return }
+        log("cellular data: the server refused a change, starting it again: \(refusal)")
+        server.stop()
+        startWireGuard(on: boundHost)
     }
 
     /// A code made in one mode never works in the next, nor does a replacement carry over: an open
@@ -864,11 +999,19 @@ final class HotspotSession {
         guard mode != .off else { return } // the Wi-Fi approval ended just now
         let hosts = Self.hosts(for: host)
         followTotalLimit() // a start lets nothing through at the total limit
+        pinGeneration = nil // the run that was pinned ends with this start
         do {
             let (setup, dns, blockLocal) = (serverSetup, serverDNS, applyBlockLocal())
             // From the check, not from now: iOS can suspend Tether in between and wake it on another network.
             var wifi: WiFiPermission?
-            if case let .wifi(network) = mode { wifi = WiFiPermission(network: network, deadline: wifiLooked + Self.wifiGap) }
+            var use = CellularUse.off
+            if case let .wifi(network) = mode {
+                let at = clock()
+                use = cellularUseNow()
+                pinnedLine = line(of: use)
+                egressRun += 1
+                wifi = WiFiPermission(network: network, deadline: wifiLooked + Self.wifiGap, egress: egressDecision(use.route, at: at))
+            }
             try server.start(hosts: hosts, setup: setup, dns: dns, blockLocal: blockLocal, port: WireGuardSetup.port, wifi: wifi)
             serverRuns += 1
             sentSetup = setup // or lifting a block this start had would look like no change
@@ -879,8 +1022,10 @@ final class HotspotSession {
             startProblem = nil
             showProblem()
             log("WireGuard on \(hosts.joined(separator: " and ")) port \(WireGuardSetup.port), \(wireGuardPeers.count) devices")
+            decided(use)
             tell(.started)
         } catch {
+            forgetCellular()
             // The error goes to the log, see `showProblem`: on screen it says what to do.
             startProblem = Self.problem(starting: error)
             showProblem(because: error)
@@ -1031,8 +1176,8 @@ final class HotspotSession {
     }
 
     /// What the server lets in: the saved devices, and the ready one only while the add window is open.
-    /// With Only share through a VPN on and no VPN, or at the total limit, all of them paused, and the
-    /// proxy too.
+    /// With Only share through a VPN on and no VPN, or the way to it not taken yet, or at the total
+    /// limit, all of them paused, and the proxy too.
     private var serverSetup: WireGuardSetup {
         var setup = devices.setup
         if !readyLetIn { setup.ready = nil }
@@ -1043,7 +1188,7 @@ final class HotspotSession {
         if let replacing, setup.ready?.paused == nil, let pause = setup.pause(of: replacing) { setup.ready?.paused = pause }
         // The ready one stays, paused like the rest: left out, a device scanning the code now would
         // look like one whose config no longer works.
-        return keptOut ? Self.pausingAll(setup) : setup
+        return keptOut || waitsForRoute ? Self.pausingAll(setup) : setup
     }
 
     /// Nothing gets through for anyone, for want of a VPN or at the total limit. `Notifier` tells
@@ -1061,14 +1206,15 @@ final class HotspotSession {
 
     private func checkInternetRoute() {
         let over = if case let .wifi(network) = mode { internetLeaves(network.address) } else { false }
-        guard over != internetOverWiFi else { return }
-        log(over ? "the internet goes out over the Wi-Fi network, not cellular" : "the internet no longer goes out over a shared Wi-Fi network")
-        internetOverWiFi = over
+        guard over != routeOverWiFi else { return }
+        log(over ? "this iPhone's internet goes out over the Wi-Fi network, not cellular" : "this iPhone's internet no longer goes out over a shared Wi-Fi network")
+        routeOverWiFi = over
     }
 
     /// Reads whether the internet goes out through a VPN, and with Only share through a VPN on, lets
     /// the devices through or not by it. Each watcher round, and when iOS says the network changed.
     func checkVPN() {
+        defer { checkCellular() } // after the devices are paused or let through by what's read here
         checkWiFi()
         checkInternetRoute()
         vpnRead = true

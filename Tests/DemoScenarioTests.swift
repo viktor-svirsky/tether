@@ -15,7 +15,8 @@ final class DemoScenarioTests: XCTestCase {
                                                     .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig,
                                                     .notUsingTether, .vpnIPv4Only, .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
-                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable, .wifiSharing, .wifiNamed, .wifiInternet, .totalNear]
+                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable, .wifiSharing, .wifiNamed, .wifiInternet, .totalNear,
+                                                    .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular]
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
                                               .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceNoAddress, .addDeviceConnects,
                                               .totalBlocked]
@@ -39,11 +40,25 @@ final class DemoScenarioTests: XCTestCase {
         let ends: [DemoScenario: WiFiEnd] = [.wifiLeft: .networkChanged, .wifiAddressChanged: .addressChanged, .wifiInterrupted: .interrupted]
         for scenario in DemoScenario.allCases {
             let session = DemoState(scenario).makeSession()
-            XCTAssertEqual(session.wifiEndpoint, [.wifiSharing, .wifiNamed, .wifiInternet].contains(scenario) ? "192.168.1.23:51820" : nil, "\(scenario)")
-            XCTAssertEqual(session.internetOverWiFi, scenario == .wifiInternet, "\(scenario)")
+            XCTAssertEqual(session.wifiEndpoint, [.wifiSharing, .wifiNamed, .wifiInternet].contains(scenario) || cellular[scenario] != nil ? "192.168.1.23:51820" : nil, "\(scenario)")
+            // The iPhone's internet is over the Wi-Fi in the pinned and blocked demos too, where it isn't said.
+            XCTAssertEqual(session.internetOverWiFi, [.wifiInternet, .wifiCellularUnknownVPN].contains(scenario), "\(scenario)")
             XCTAssertEqual(session.wifiEnded, ends[scenario], "\(scenario)")
             // Home offers it wherever the iPhone is still on a Wi-Fi network and doesn't share there.
             XCTAssertEqual(session.wifiOffer != nil, [.wifiWaiting, .wifiLeft, .wifiAddressChanged, .wifiInterrupted].contains(scenario), "\(scenario)")
+        }
+    }
+
+    /// The demos with the cellular data switch on (#507), and where each one's devices go.
+    private let cellular: [DemoScenario: CellularUse] = [.wifiCellular: .cellular(3), .wifiCellularVPN: .vpn,
+                                                         .wifiCellularUnknownVPN: .unknownVPN, .wifiNoCellular: .noCellular]
+
+    func testOnlyTheCellularDemosHaveTheSwitchOn() {
+        for scenario in DemoScenario.allCases {
+            let session = DemoState(scenario).makeSession()
+            XCTAssertEqual(session.cellularUse, cellular[scenario] ?? .off, "\(scenario)")
+            XCTAssertEqual(UserDefaults(suiteName: DemoState.settingsSuite)!.bool(forKey: HotspotSession.useCellularKey),
+                           cellular[scenario] != nil, "\(scenario)")
         }
     }
 
@@ -80,7 +95,8 @@ final class DemoScenarioTests: XCTestCase {
     func testTheCarrierIsMeasuredWhereWireGuardRuns() {
         let measured = DemoScenario.now.addingTimeInterval(-60)
         // Over Wi-Fi there's no carrier card, so nothing is measured either.
-        let notRunning = waiting.union(wifiEnded).union([.wireGuardLocked, .wireGuardNeedsReset, .wireGuardUnsaved, .vpnBlocked, .wifiSharing, .wifiNamed, .wifiInternet])
+        let notRunning = waiting.union(wifiEnded).union([.wireGuardLocked, .wireGuardNeedsReset, .wireGuardUnsaved, .vpnBlocked, .wifiSharing, .wifiNamed, .wifiInternet,
+                                                          .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular])
         for scenario in DemoScenario.allCases {
             let carrier = DemoState(scenario).makeSession().carrierQuality
             if notRunning.contains(scenario) {

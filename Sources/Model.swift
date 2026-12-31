@@ -13,7 +13,7 @@
 //   LastStop.swift      the last stop, kept for a note on the main screen, Foundation only
 //   DevicesView.swift   a device's own screen; DeviceScreenParts.swift has what it shares with the proxy's
 //   WiFiViews.swift     sharing over Wi-Fi: its offer, confirmation, address, Stop, stopped card and a device's card
-//   WiFiMode.swift      the Wi-Fi network, its offer and why sharing there ended, Foundation only
+//   WiFiMode.swift      the Wi-Fi network, its offer, why sharing there ended and where its internet goes, Foundation only
 //   HomeSections.swift  Add a device and the carrier on the main screen, and the status card's way out of a WireGuard problem
 //   ProxyView.swift     the HTTP proxy's own screen (#78)
 //   AddDeviceSheet.swift the steps to add a device, with the QR code for it
@@ -133,6 +133,8 @@ final class Model: ObservableObject {
     var stopIgnored: Bool { session.stopIgnored }
     /// Wi-Fi mode, see `HotspotSession`. The address for Endpoint is `deviceHost`.
     var mode: SharingMode { session.mode }
+    /// Where the devices' traffic goes on Wi-Fi with cellular data on, see `HotspotSession.checkCellular`.
+    var cellularUse: CellularUse { session.cellularUse }
     var wifiOffer: WiFiOffer? { session.wifiOffer }
     var wifiEnded: WiFiEnd? { session.wifiEnded }
     var wifiSkipsDNS: Bool { session.wifiSkipsDNS }
@@ -485,6 +487,11 @@ final class Model: ObservableObject {
             MainActor.assumeIsolated { self?.session.wifiPathChanged(WiFiPath(path)) }
         }
         wifiMonitor.start(queue: .main)
+        session.onCellularWatch = { [weak self] on in self?.watchCellular(on) }
+        cellularMonitor.pathUpdateHandler = { [weak self] path in
+            MainActor.assumeIsolated { self?.session.cellularPathChanged(CellularUse.interface(path)) }
+        }
+        cellularMonitor.start(queue: .main)
         watcher = Task { [weak self] in
             while !Task.isCancelled {
                 self?.session.watch()
@@ -559,8 +566,22 @@ final class Model: ObservableObject {
                        radio: { radio.dataRadio },
                        internetVPN: { [noIPv6Route = Interfaces.IPv6NoRouteWatch()] in Interfaces.reading(nat64: WireGuardServer.nat64Prefix, noIPv6Route: noIPv6Route) }, vpnToward: { Interfaces.vpn(toward: $0) }, internetLeaves: { Interfaces.internetLeaves(from: $0) },
                        onlyThroughVPN: { choices.onlyThroughVPN },
+                       useCellular: { settings.bool(forKey: HotspotSession.useCellularKey) },
+                       pinReading: { Interfaces.pinReading() }, dataLine: { radio.dataLine },
                        wifiNetworks: Interfaces.ipv4Networks,
                        log: Self.append)
+    }
+
+    /// While sharing on Wi-Fi with cellular data on, in the background too: the watcher's rounds are
+    /// too far apart to renew the server's decision, see `HotspotSession.checkCellular`.
+    private func watchCellular(_ on: Bool) {
+        cellularWatch?.cancel()
+        cellularWatch = on ? Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: HotspotSession.cellularCheck, tolerance: .milliseconds(500))
+                if !Task.isCancelled { self?.session.checkCellular() }
+            }
+        } : nil
     }
 
     /// Every second while the app is on screen. In the background nothing on screen needs it, so it stops.
@@ -618,6 +639,9 @@ final class Model: ObservableObject {
     private let pathMonitor = NWPathMonitor()
     /// The Wi-Fi network alone, for Wi-Fi mode: the general path follows the default route instead.
     private let wifiMonitor = NWPathMonitor(requiredInterfaceType: .wifi)
+    /// The cellular path, which iOS keeps up with Wi-Fi and a VPN on, for cellular data there.
+    private let cellularMonitor = NWPathMonitor(requiredInterfaceType: .cellular)
+    private var cellularWatch: Task<Void, Never>?
     private var sampler: Task<Void, Never>?
     private var knocking: Task<Void, Never>?
 
@@ -1025,6 +1049,11 @@ final class Model: ObservableObject {
     func checkVPN() {
         session.checkVPN()
         choices.keep()
+    }
+
+    /// Settings: the cellular data switch changed: it counts at once.
+    func checkCellular() {
+        session.checkCellular()
     }
 
     /// See `HotspotSession.overLimit`.

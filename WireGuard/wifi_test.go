@@ -780,7 +780,7 @@ func TestPastItsPermissionNoPingIsWritten(t *testing.T) {
 	s.pings.once.Do(s.startPinging)
 	k.advance(wifiLasts + time.Second)
 	echo := []byte{8, 0, 0xf7, 0xff, 0, 0, 0, 0}
-	if err := s.writePing(echo, loopback); !errors.Is(err, errWiFiExpired) {
+	if err := s.writePing(echo, loopback, nil); !errors.Is(err, errWiFiExpired) {
 		t.Errorf("the ping was written: %v", err)
 	}
 }

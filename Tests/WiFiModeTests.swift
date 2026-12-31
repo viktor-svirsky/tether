@@ -169,7 +169,9 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertTrue(session.sharing)
         XCTAssertNil(session.wifiOffer)
         XCTAssertEqual(server.starts, ["192.168.8.2"])
-        XCTAssertEqual(server.lastWiFi, WiFiPermission(network: network, deadline: instant + HotspotSession.wifiGap))
+        // The server's own way out too, the iPhone's route with the cellular switch off (#507).
+        XCTAssertEqual(server.lastWiFi, WiFiPermission(network: network, deadline: instant + HotspotSession.wifiGap,
+                                                       egress: EgressDecision(run: 1, generation: 1, route: .off, deadline: nil)))
         XCTAssertTrue(sound.playing)
         XCTAssertEqual(endpoint, "Endpoint = 192.168.8.2:51820")
         let ready = try XCTUnwrap(session.wireGuardReady)
@@ -1014,6 +1016,20 @@ final class WiFiModeTests: XCTestCase {
         try share()
         XCTAssertTrue(session.internetOverWiFi)
         leave()
+        XCTAssertFalse(session.internetOverWiFi)
+    }
+
+    /// Nor while the devices are kept out: then nothing goes out at all.
+    func testInternetOverTheWiFiIsNotSaidWhileNothingGetsThrough() throws {
+        leavesFrom = network.address
+        makeSession()
+        join()
+        try share()
+        XCTAssertTrue(session.setTotalLimit(1_000))
+        XCTAssertTrue(session.internetOverWiFi)
+        server.totals = TrafficTotals(bytesUp: 0, bytesDown: 1_000)
+        session.sampleTraffic()
+        XCTAssertTrue(session.totalBlocked)
         XCTAssertFalse(session.internetOverWiFi)
     }
 

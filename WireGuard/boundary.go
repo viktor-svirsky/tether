@@ -320,6 +320,56 @@ type configWiFi struct {
 	Interface int    `json:"interface"` // its index
 	Prefix    string `json:"prefix"`    // the network, like "192.168.8.0/24"
 	UntilMs   int64  `json:"untilMs"`   // when it runs out unless renewed, on continuous's clock
+	// Egress is where the server's own connections go from the start. Missing is the iPhone's own
+	// route, and then no later decision is taken either.
+	Egress *configEgress `json:"egress"`
+}
+
+// configEgress is one of Swift's decisions on where the server's own connections go, see egress.go:
+// in configWiFi for the first one, and by itself for the later ones, see TetherWGSetEgress.
+type configEgress struct {
+	V int `json:"v"`
+	// Run is Swift's number for this run of the server, not 0: the first decision sets it, and a
+	// later one with another is refused. Generation grows with each decision. One used before is
+	// taken again only for the same mode and interface, as a renewal.
+	Run        uint64 `json:"run"`
+	Generation uint64 `json:"generation"`
+	// Mode is "off" (the iPhone's own route, with no deadline), "follow" (the same until untilMs),
+	// "pin" (the interface's) or "blocked".
+	Mode      string `json:"mode"`
+	Interface int    `json:"interface"` // its index, for a pin
+	UntilMs   int64  `json:"untilMs"`   // as configWiFi's
+}
+
+// decision reads a configEgress.
+func (m configEgress) decision() (egressDecision, error) {
+	if m.V != messageVersion {
+		return egressDecision{}, fmt.Errorf("route version %d, this server reads %d", m.V, messageVersion)
+	}
+	d := egressDecision{run: m.Run, generation: m.Generation, mode: egressMode(m.Mode), index: m.Interface,
+		until: time.Duration(m.UntilMs) * time.Millisecond}
+	return d, d.check(continuous())
+}
+
+// setEgress has the running server go by a configEgress.
+func setEgress(js string) error {
+	var m configEgress
+	if err := json.Unmarshal([]byte(js), &m); err != nil {
+		return fmt.Errorf("route: %w", err)
+	}
+	d, err := m.decision()
+	if err != nil {
+		return err
+	}
+	mu.Lock()
+	s := server
+	mu.Unlock()
+	if s == nil {
+		return errors.New("not running")
+	}
+	// Without mu: ending what went out the old way can take a second, and every other call takes mu.
+	// A server closed meanwhile has nothing left to end, and the next one refuses this run's number.
+	return s.SetEgress(d)
 }
 
 // parseWiFi reads a configWiFi, "" for the hotspot, which is nil.
@@ -338,7 +388,14 @@ func parseWiFi(js string) (*wifiPolicy, error) {
 	if err != nil {
 		return nil, fmt.Errorf("Wi-Fi network: %w", err)
 	}
-	return newWiFiPolicy(m.Interface, prefix, time.Duration(m.UntilMs)*time.Millisecond, continuous)
+	w, err := newWiFiPolicy(m.Interface, prefix, time.Duration(m.UntilMs)*time.Millisecond, continuous)
+	if err != nil || m.Egress == nil {
+		return w, err
+	}
+	if w.egress, err = m.Egress.decision(); err != nil {
+		return nil, err
+	}
+	return w, nil
 }
 
 // renewWiFi moves the running server's Wi-Fi permission to untilMs.

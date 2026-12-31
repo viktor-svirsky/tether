@@ -48,6 +48,7 @@ final class BackupTests: XCTestCase {
     private var settings: TetherBackup.Settings {
         TetherBackup.Settings(idleStopAfter: 1800, lowBatteryStop: 20, onlyThroughVPN: true, resetDay: 15,
                               dns: DNSChoice.other.rawValue, dnsOther: "9.9.9.10", dnsControlD: "abc123", localNetworks: true,
+                              wifiUseCellular: true,
                               notify: Dictionary(uniqueKeysWithValues: NoticeKind.allCases.map { ($0.rawValue, false) }))
     }
 
@@ -321,6 +322,8 @@ final class BackupTests: XCTestCase {
         let setup = try setup()
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Backup.encoder.encode(document(setup))) as? [String: Any])
         json["somethingNew"] = ["a": 1]
+        // In the settings too, where an older Tether finds the cellular data one (#507).
+        json["settings"] = ["somethingNew": true]
         let file = try Backup.seal(plaintext: JSONSerialization.data(withJSONObject: json), passphrase: passphrase,
                                    rounds: Backup.rounds, kdf: kdf.derive, random: Backup.randomBytes)
         XCTAssertEqual(try Backup.open(file, passphrase: passphrase, kdf: kdf.derive).setup().peers, setup.peers)
@@ -438,6 +441,7 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: DNSChoice.otherKey), "9.9.9.10")
         XCTAssertEqual(defaults.string(forKey: DNSChoice.controlDKey), "abc123")
         XCTAssertTrue(LocalNetworks.allowed(in: defaults))
+        XCTAssertTrue(defaults.bool(forKey: HotspotSession.useCellularKey))
         for kind in NoticeKind.allCases { XCTAssertFalse(kind.isOn(in: defaults), kind.rawValue) }
         XCTAssertEqual(TetherBackup.Settings(from: defaults), settings)
     }
@@ -478,6 +482,32 @@ final class BackupTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "notify.aKindFromLater"))
     }
 
+    /// A backup from before the cellular data switch (#507) says nothing about it: this iPhone's
+    /// choice stays, on or off, and no row says it changes. Its format is the same, so an older
+    /// Tether still reads a backup that has it.
+    func testABackupFromBeforeTheCellularSwitchLeavesIt() throws {
+        let old = try JSONDecoder().decode(TetherBackup.Settings.self, from: Data(#"{"onlyThroughVPN":false}"#.utf8))
+        XCTAssertNil(old.wifiUseCellular)
+        for on in [true, false] {
+            defaults.set(on, forKey: HotspotSession.useCellularKey)
+            XCTAssertEqual(old.changes(from: defaults, vpn: true), [], "\(on)")
+            old.apply(to: defaults)
+            XCTAssertEqual(defaults.bool(forKey: HotspotSession.useCellularKey), on)
+        }
+        XCTAssertEqual(TetherBackup.currentFormat, 1)
+    }
+
+    /// Off is a choice too, restored like on.
+    func testTheCellularSwitchOffIsRestored() {
+        defaults.set(true, forKey: HotspotSession.useCellularKey)
+        let backup = TetherBackup.Settings(wifiUseCellular: false)
+        XCTAssertEqual(backup.changes(from: defaults, vpn: true), [change("Use cellular data over Wi-Fi", "On", "Off")])
+        backup.apply(to: defaults)
+        XCTAssertFalse(defaults.bool(forKey: HotspotSession.useCellularKey))
+        defaults.removeObject(forKey: HotspotSession.useCellularKey)
+        XCTAssertEqual(backup.changes(from: defaults, vpn: true), [], "never set is off")
+    }
+
     /// Nothing that belongs to this iPhone goes in: the carrier address, the counts, the last stop.
     func testOnlyTheChoicesAreRead() throws {
         defaults.set("2001:db8::5", forKey: "hotspot.ipv6Address")
@@ -503,6 +533,7 @@ final class BackupTests: XCTestCase {
             change("Stop sharing at low battery", "Never", "At 20%"),
             change("Data counts reset on", "1st", "15th"),
             change("Only share through a VPN", "Off", "On"),
+            change("Use cellular data over Wi-Fi", "Off", "On"),
             change("DNS", "Cloudflare (1.1.1.1, no filtering)", "Other server, 9.9.9.10"),
             change("Devices reach the iPhone's Wi-Fi and VPN networks", "Off", "On"),
         ] + NoticeKind.allCases.map { change($0.label, "On", "Off", notice: true) })
@@ -514,6 +545,7 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(Copy.lowBatterySetting, "Stop sharing at low battery")
         XCTAssertEqual(Copy.resetDaySetting, "Data counts reset on")
         XCTAssertEqual(Copy.onlyThroughVPNSetting, "Only share through a VPN")
+        XCTAssertEqual(Copy.useCellularSetting, "Use cellular data")
         XCTAssertEqual(Copy.dnsSetting, "DNS")
         XCTAssertEqual(Copy.localNetworksSetting, "Reach the iPhone's Wi-Fi and VPN networks")
         XCTAssertEqual(Copy.notifyMeWhen, "Notify me when")
