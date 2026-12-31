@@ -414,8 +414,9 @@ func (c *routeConn) Write(b []byte) (int, error) {
 	return c.Conn.Write(b)
 }
 
+// Close forgets the connection only once it's closed, so a change of route never misses an open one.
 func (c *routeConn) Close() error {
-	c.forget()
+	defer c.forget()
 	return c.Conn.Close()
 }
 

@@ -1117,6 +1117,42 @@ func TestAChangeEndsAConnectionItsCallerHasNotTakenYet(t *testing.T) {
 	}
 }
 
+// closing is a connection whose Close waits, and says when it began.
+type closing struct {
+	net.Conn
+	began, release chan struct{}
+	once           sync.Once
+}
+
+func (c *closing) Close() error {
+	c.once.Do(func() { close(c.began) })
+	<-c.release
+	return c.Conn.Close()
+}
+
+// A connection being closed is still the route's until it's closed, so a change that comes meanwhile
+// closes it too before SetEgress returns.
+func TestAChangeFindsAConnectionThatIsStillClosing(t *testing.T) {
+	r := startEgress(t, egressFollow, 0)
+	a, b := net.Pipe()
+	defer b.Close()
+	c := &closing{Conn: a, began: make(chan struct{}), release: make(chan struct{})}
+	route := r.s.egress.now()
+	conn, err := r.s.onRoute(c, route)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go conn.Close()
+	<-c.began
+	r.s.egress.mu.Lock()
+	kept := len(route.open)
+	r.s.egress.mu.Unlock()
+	close(c.release)
+	if kept != 1 {
+		t.Errorf("%d connections are the route's, want the one that isn't closed yet", kept)
+	}
+}
+
 // A lookup of the DoH server's name on the old interface is over before SetEgress returns, also one
 // for a dial nobody waits for any more.
 func TestAChangeWaitsForALookupOnTheOldInterface(t *testing.T) {
