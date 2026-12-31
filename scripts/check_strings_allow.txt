@@ -37,6 +37,7 @@ Sources/KeepAlive.swift	"media services lost, "	the log
 Sources/KeepAlive.swift	"the player refused to play"	the log
 Sources/KeepAlivePolicy.swift	"the media services were lost"	the log
 Sources/KeepAlivePolicy.swift	"the interruption began"	the log
+Sources/KeepAlivePolicy.swift	"the audio output changed"	the log
 Sources/KeepAlivePolicy.swift	"the interruption"	the log
 Sources/KeepAlivePolicy.swift	"keep-alive sound back after {}, {} {}"	the log
 Sources/LowBatteryStop.swift	"iPhone unplugged at {}%"	the log
