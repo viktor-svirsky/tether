@@ -410,7 +410,7 @@ func TestAPinThatCantBeSetSendsNothing(t *testing.T) {
 	serverFailure(t, q, r.s.resolve(r.s.ctx, q, false))
 
 	r.s.pings.once.Do(r.s.startPinging)
-	if err := r.s.writePing([]byte{8, 0, 0xf7, 0xff, 0, 0, 0, 0}, loopback); err == nil {
+	if err := r.s.writePing([]byte{8, 0, 0xf7, 0xff, 0, 0, 0, 0}, loopback, r.s.egress.now()); err == nil {
 		t.Error("a ping was written")
 	}
 	if n := accepted.Load(); n != 0 {
@@ -742,7 +742,7 @@ func TestADecisionThatRunsOutSendsNothingUntilTheNextOne(t *testing.T) {
 			r.k.advance(routeLasts)
 
 			h.cone.out <- outgoing{netip.AddrPortFrom(netip.MustParseAddr(remote), udp.Port()), []byte("late")}
-			if err := r.s.writePing([]byte{8, 0, 0xf7, 0xff, 0, 0, 0, 0}, loopback); err == nil {
+			if err := r.s.writePing([]byte{8, 0, 0xf7, 0xff, 0, 0, 0, 0}, loopback, r.s.egress.now()); err == nil {
 				t.Error("a ping was written")
 			}
 			select {
@@ -1147,6 +1147,22 @@ func TestAChangeWaitsForALookupOnTheOldInterface(t *testing.T) {
 	case <-changed:
 	case <-time.After(fetchTimeout()):
 		t.Error("the change never returned")
+	}
+}
+
+// A ping that waited for the socket while the route changed isn't sent on the new route's socket.
+func TestAPingForAnEndedRouteIsNotSentOnTheNext(t *testing.T) {
+	r := startEgress(t, egressFollow, 0)
+	r.s.pings.once.Do(r.s.startPinging)
+	route, socket := r.s.egress.now(), r.s.pings.conn.Load()
+	r.decide(egressPin, r.lo)
+	replaced(t, r.s, socket)
+	echo := []byte{8, 0, 0xf7, 0xff, 0, 0, 0, 0}
+	if err := r.s.writePing(echo, loopback, route); !errors.Is(err, errNoEgress) {
+		t.Errorf("a ping for the route before: %v", err)
+	}
+	if err := r.s.writePing(echo, loopback, r.s.egress.now()); err != nil {
+		t.Errorf("a ping for this route: %v", err)
 	}
 }
 

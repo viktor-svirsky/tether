@@ -283,30 +283,31 @@ func (s *Server) sendPing(p echoRequest) {
 		s.pings.take(id, dst, s.now())
 		return
 	}
-	if err := s.writePing(b, s.toNet(netip.AddrPortFrom(dst, 0)).Addr()); err != nil {
+	if err := s.writePing(b, s.toNet(netip.AddrPortFrom(dst, 0)).Addr(), p.route); err != nil {
 		s.pings.take(id, dst, s.now())
 		return
 	}
 	s.count(counts, true, len(m.Payload())) // the data, as UDP and TCP count theirs
 }
 
-// writePing sends the ICMP message b to to on the ping socket, which must have been opened. A send
+// writePing sends the ICMP message b to to on the ping socket, which must have been opened, and only
+// while that's route's: the wait for the socket can outlast the route b was meant for. A send
 // that fails because of the socket, or that the socket doesn't take in pingWriteWait, closes it, and
 // receivePings opens a new one. One that fails because of where it goes, no route say, doesn't:
 // the socket is every device's and the carrier's, see carrier.go.
-func (s *Server) writePing(b []byte, to netip.Addr) error {
+func (s *Server) writePing(b []byte, to netip.Addr, route *egressRoute) error {
 	s.pings.writing.Lock()
 	defer s.pings.writing.Unlock()
-	return s.writePingLocked(b, to)
+	return s.writePingLocked(b, to, route)
 }
 
 // writePingLocked is writePing with pings.writing held.
-func (s *Server) writePingLocked(b []byte, to netip.Addr) error {
+func (s *Server) writePingLocked(b []byte, to netip.Addr, route *egressRoute) error {
 	if !s.wifi.live() { // the wait for the socket came after the check of where this goes
 		return errWiFiExpired
 	}
 	conn := s.pings.conn.Load()
-	if conn == nil || !s.egress.holds(conn.route) {
+	if conn == nil || conn.route != route || !s.egress.holds(route) {
 		return errNoEgress
 	}
 	err := conn.SetWriteDeadline(time.Now().Add(pingWriteWait))

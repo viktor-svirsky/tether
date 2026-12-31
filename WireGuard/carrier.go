@@ -213,7 +213,7 @@ func (s *Server) sendOwnPing(run *carrierRun, seq int) error {
 	}
 	b, err := (&icmp.Message{Type: ipv4.ICMPTypeEcho, Body: &icmp.Echo{ID: int(id), Seq: seq, Data: make([]byte, probeData)}}).Marshal(nil)
 	if err == nil {
-		err = s.writePingLocked(b, s.toNet(netip.AddrPortFrom(run.target, 0)).Addr())
+		err = s.writePingLocked(b, s.toNet(netip.AddrPortFrom(run.target, 0)).Addr(), s.egress.now())
 	}
 	if err != nil {
 		s.pings.take(id, run.target, s.now())
