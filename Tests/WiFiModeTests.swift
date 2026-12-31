@@ -1019,6 +1019,20 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertFalse(session.internetOverWiFi)
     }
 
+    /// Nor while the devices are kept out: then nothing goes out at all.
+    func testInternetOverTheWiFiIsNotSaidWhileNothingGetsThrough() throws {
+        leavesFrom = network.address
+        makeSession()
+        join()
+        try share()
+        XCTAssertTrue(session.setTotalLimit(1_000))
+        XCTAssertTrue(session.internetOverWiFi)
+        server.totals = TrafficTotals(bytesUp: 0, bytesDown: 1_000)
+        session.sampleTraffic()
+        XCTAssertTrue(session.totalBlocked)
+        XCTAssertFalse(session.internetOverWiFi)
+    }
+
     func testNothingIsSaidOnTheHotspot() {
         leavesFrom = hotspot
         makeSession()
