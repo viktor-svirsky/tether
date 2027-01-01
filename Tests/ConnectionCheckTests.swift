@@ -757,7 +757,7 @@ final class ConnectionCheckTests: XCTestCase {
     /// /check/state in turn, the last one for good, nil for no answer from Tether. `hanging`: the
     /// addresses that answer nothing until the script gives up on them. `late`: how many ms the others
     /// take, at once without.
-    private func visit(at host: String = "172.20.10.1", _ states: [String?], route: String? = "tunnel", hanging: [String] = [], late: [String: Int] = [:],
+    private func visit(at host: String = "172.20.10.1", _ states: [String?], route: String? = "tunnel", routeGoes: Bool = false, hanging: [String] = [], late: [String: Int] = [:],
                        refused: [String] = [], file: StaticString = #filePath, line: UInt = #line) throws -> Visit {
         let code = try XCTUnwrap(code(in: response(.page)))
         let page = body(response(.check(code: code)))
@@ -796,7 +796,10 @@ final class ConnectionCheckTests: XCTestCase {
             });
           }
           if (path.indexOf("/check/") === 0) text = states.length > 1 ? states.shift() : states[0];
-          if (path === "http://10.7.0.1/") text = route;
+          if (path === "http://10.7.0.1/") {
+            text = route;
+            if (\(routeGoes)) route = null;
+          }
           if (text === null) return Promise.reject(new Error("refused"));
           var bytes = Array.from(text, function (c) { return c.charCodeAt(0); }), sent = false;
           function read() { var done = sent; sent = true; return Promise.resolve(done ? { done: true } : { done: false, value: bytes }); }
@@ -874,13 +877,13 @@ final class ConnectionCheckTests: XCTestCase {
     func testTheScriptStartsOnceAndThenOnlyReads() throws {
         let running = factsJSON(phone: "running")
         let seen = try visit([factsJSON(phone: "idle"), running, running, running, factsJSON()])
-        XCTAssertEqual(seen.requests, [read, route, byName, byAddress, begun, read, read, read, read])
+        XCTAssertEqual(seen.requests, [read, route, byName, byAddress, begun, read, read, read, read, route])
         XCTAssertEqual(seen.rows, ["ok", "ok", "ok", "ok", "ok", "ok"])
         XCTAssertEqual(seen.seen, "203.0.113.7 (Germany)")
         // Still waiting its turn, so asked again.
         let idle = factsJSON(phone: "idle")
         let waited = try visit([idle, idle, idle, factsJSON()])
-        XCTAssertEqual(waited.requests, [read, route, byName, byAddress, begun, begun, begun, read])
+        XCTAssertEqual(waited.requests, [read, route, byName, byAddress, begun, begun, begun, read, route])
     }
 
     func testKeptOutTheScriptLoadsNothing() throws {
@@ -993,7 +996,7 @@ final class ConnectionCheckTests: XCTestCase {
         // Either alone tells Cloudflare nothing new.
         for (host, states) in [("172.20.10.1", states), ("[2001:db8::1]", [factsJSON(phone: "idle"), factsJSON()])] {
             let seen = try visit(at: host, states)
-            XCTAssertEqual(seen.requests, [read, route, byName, byAddress, begun, read, read], host)
+            XCTAssertEqual(seen.requests, [read, route, byName, byAddress, begun, read, read, route], host)
             XCTAssertEqual(seen.rows[5], "ok", host)
         }
     }
@@ -1063,7 +1066,7 @@ final class ConnectionCheckTests: XCTestCase {
         XCTAssertEqual(quick.passed, ["en@500"])
         // Each read takes 3 s: all six work at 6.5 s, and the time said is the last read's.
         let slow = try visit([idle, factsJSON()], late: [read: 3000])
-        XCTAssertEqual(slow.requests, [read, route, byName, byAddress, begun, read, read])
+        XCTAssertEqual(slow.requests, [read, route, byName, byAddress, begun, read, read, route])
         XCTAssertEqual(slow.passed, ["en@9500"])
         // A VPN on the iPhone takes nothing from it.
         XCTAssertEqual(try visit([factsJSON(vpn: true, phone: "idle"), factsJSON(vpn: true)]).passed, ["en@500"])
@@ -1097,6 +1100,27 @@ final class ConnectionCheckTests: XCTestCase {
         // The proxy paused takes nothing from a tunnel, nor does a pause that was there when it answered.
         XCTAssertEqual(try visit([idle, done, factsJSON(proxyPaused: true)]).passed.count, 1)
         XCTAssertEqual(try visit([factsJSON(paused: true, phone: "idle"), factsJSON(paused: true)]).passed.count, 1)
+    }
+
+    /// The proxy turned off or the device removed part way, which no state read tells.
+    func testTheRouteIsAskedOnceMoreBeforeTheConclusion() throws {
+        let idle = factsJSON(phone: "idle"), done = factsJSON()
+        let passing = try visit([idle, done])
+        XCTAssertEqual(passing.requests, [read, route, byName, byAddress, begun, read, read, route])
+        XCTAssertEqual(passing.passed.count, 1)
+        for kind in ["proxy", "tunnel"] {
+            let gone = try visit([idle, done], route: kind, routeGoes: true)
+            XCTAssertEqual(gone.rows, ["ok", "failed", "ok", "ok", "ok", "ok"], kind)
+            XCTAssertEqual(gone.advice, ["notConnected"], kind)
+            XCTAssertEqual(gone.notes, [], "\(kind): what loaded went through Tether")
+            XCTAssertEqual(gone.passed, [], kind)
+        }
+        // The state is read again then, for what closed it.
+        let blocked = try visit([idle, done, done, factsJSON(keptOut: "vpn", phone: "cancelled")], routeGoes: true)
+        XCTAssertEqual(blocked.advice, ["vpn"])
+        XCTAssertEqual(blocked.passed, [])
+        // Nothing to conclude, nothing to ask again.
+        XCTAssertEqual(try visit([idle, factsJSON(internet: false)]).requests.filter { $0 == route }.count, 1)
     }
 
     func testTheScriptConcludesNothingUnlessAllSixWork() throws {

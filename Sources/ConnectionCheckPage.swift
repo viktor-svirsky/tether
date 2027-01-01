@@ -282,7 +282,7 @@ enum ConnectionCheckPage {
     // facts: /check/state's answer, null before it's read. device: what this browser measured, each
     // of route, name and address missing while it's still asked, and null when it failed. skipped:
     // name and address aren't asked, or no longer, see skipsCloudflare. ipv6: the page is at an IPv6
-    // address. cut: the route answered, then a pause closed it.
+    // address. cut: the route answered, then it closed.
     function decide(facts, device, lost) {
       // Without contact nothing read before still holds, the first row's "ok" too.
       if (lost) return { rows: ["failed", "unknown", "unknown", "unknown", "unknown", "unknown"], advice: "lost", notes: [] };
@@ -473,7 +473,8 @@ enum ConnectionCheckPage {
           show();
         });
       }
-      var asked = [measure("route", "http://10.7.0.1/", 4000, function (text) { return text === "tunnel" || text === "proxy" ? text : null; })];
+      function readRoute(text) { return text === "tunnel" || text === "proxy" ? text : null; }
+      var asked = [measure("route", "http://10.7.0.1/", 4000, readRoute)];
       if (!device.skipped) {
         asked.push(measure("name", "https://www.cloudflare.com/cdn-cgi/trace", 8000, readTrace),
                    measure("address", "https://1.1.1.1/cdn-cgi/trace", 8000, readTrace));
@@ -503,11 +504,17 @@ enum ConnectionCheckPage {
         facts.phone = { state: "unavailable" };
         show();
       }
-      // Every read and measurement is in, so no row changes after this: said once, with when.
-      if (decide(facts, device, false).rows.every(function (row) { return row === "ok"; })) {
-        find("#passed-at").textContent = new Date().toLocaleTimeString(document.documentElement.lang, { hour: "numeric", minute: "2-digit" });
-        find("#passed").hidden = false;
+      if (!decide(facts, device, false).rows.every(function (row) { return row === "ok"; })) return;
+      // The proxy turned off or this device removed since: no read says so, only the route itself.
+      if (!readRoute(await get("http://10.7.0.1/", 4000))) {
+        device.route = null;
+        device.cut = true;
+        await ask("/check/state"); // for what closed it
+        return;
       }
+      // No row changes after this: said once, with when.
+      find("#passed-at").textContent = new Date().toLocaleTimeString(document.documentElement.lang, { hour: "numeric", minute: "2-digit" });
+      find("#passed").hidden = false;
     }
 
     if (typeof document !== "undefined") check(document.querySelector("main"));
