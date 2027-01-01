@@ -122,6 +122,13 @@
   ol.steps .actions { justify-content: flex-start; margin-top: 14px; }
   code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
 
+  .tablewrap { overflow-x: auto; max-width: 860px; margin: 0 auto; background: var(--card); border-radius: 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 14px 18px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
+  tbody tr:last-child > * { border-bottom: 0; }
+  td { color: var(--muted); }
+  .under { max-width: 680px; margin: 20px auto 0; color: var(--muted); }
+
   .note { max-width: 680px; margin: 0 auto; color: var(--muted); font-size: 15px; text-align: center; }
 
   footer { background: var(--footer); color: var(--on-footer); padding: 32px 0; font-size: 15px; }
@@ -135,6 +142,7 @@
     .features { grid-template-columns: 1fr; }
     section { padding: 40px 0; }
     h2 { font-size: 26px; }
+    th, td { padding: 12px 10px; font-size: 15px; }
     .flow { flex-direction: column; }
     .flow .arrow::after { content: "\2193"; }
   }
@@ -244,6 +252,43 @@
       <div class="narrow">
         <p>Tether runs a WireGuard server on the hotspot address. WireGuard's own code decrypts the traffic, and a small TCP/IP stack inside Tether (<a href="https://gvisor.dev">gVisor</a>) makes each connection again from the iPhone. It listens on the hotspot, or on a Wi-Fi network the iPhone has joined only while you <a href="https://github.com/viktor-svirsky/tether#share-over-wi-fi">share over it</a>, and it only lets in devices you added.</p>
       </div>
+    </div>
+  </section>
+
+  <section id="carriers">
+    <div class="wrap">
+      <h2>Does it work with my carrier?</h2>
+      <p class="lead">The plans people have confirmed in the open. If yours isn't here, nobody has told us yet.</p>
+      <div class="tablewrap" role="region" aria-label="Carriers" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Carrier</th><th scope="col">Devices connect and load pages</th><th scope="col">Hotspot counter</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">T-Mobile (US)</th><td><a href="https://github.com/viktor-svirsky/tether/issues/58#issuecomment-6566557990">Yes</a></td><td>Nobody has said</td></tr>
+            <tr><th scope="row">US Mobile, on T-Mobile's network</th><td>Yes, two people: <a href="https://github.com/viktor-svirsky/tether/issues/36#issuecomment-6549394986">one</a>, <a href="https://github.com/viktor-svirsky/tether/pull/327#issuecomment-7198872822">two</a></td><td>0.2 GB after a day that moved over 1 GB through Tether. One person's, and it can lag</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="under">Tried it on another one? Tell us the carrier, the plan and what its hotspot counter said, in <a href="https://github.com/viktor-svirsky/tether/discussions">Discussions</a> or on <a href="https://discord.gg/c9DVf9bjSE">Discord</a>.</p>
+    </div>
+  </section>
+
+  <section id="compare">
+    <div class="wrap">
+      <h2>How Tether compares</h2>
+      <p class="lead">Other ways to get past a hotspot limit, and what each one needs.</p>
+      <div class="tablewrap" role="region" aria-label="Comparison" tabindex="0">
+        <table>
+          <thead><tr><th scope="col"></th><th scope="col">Phone</th><th scope="col">Works with</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Tether</th><td>iPhone</td><td>Anything with WireGuard: Windows, Mac, Linux, Android, iPad, travel routers. A proxy for the rest</td></tr>
+            <tr><th scope="row"><a href="https://github.com/devxoul/nothering">Nothering</a></th><td>iPhone</td><td>A Mac, with its own app there</td></tr>
+            <tr><th scope="row"><a href="https://github.com/darrenarauz21/HoplyProxy">Hoply</a></th><td>iPhone</td><td>Windows, Mac and Linux, with its own app there. TCP only</td></tr>
+            <tr><th scope="row"><a href="https://pdanet.co/">PdaNet+</a></th><td>Android</td><td>Windows and Mac</td></tr>
+            <tr><th scope="row">Changing the TTL on a travel router</th><td>Any</td><td>What's behind the router. <a href="https://forum.gl-inet.com/t/ttl-mangeling-basically-dead/64088">People disagree</a> on whether carriers still fall for it</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="under">Checked on January 1, 2027, from each project's own pages.</p>
     </div>
   </section>
 
