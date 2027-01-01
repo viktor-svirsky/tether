@@ -92,6 +92,21 @@ final class WidgetPublisherTests: XCTestCase {
         XCTAssertFalse(LiveActivityFacts(state: sharing, sessionSharing: false).sharing)
     }
 
+    /// The proxy starting or ending is news for the widgets and the Live Activity.
+    func testTheProxyIsNews() {
+        var publisher = WidgetPublisher()
+        var state = WidgetState(sharing: true, awake: true)
+        let before = LiveActivityFacts(state: state, sessionSharing: true)
+        XCTAssertTrue(publisher.widgets(state, now: now).reloadWidgets)
+        state.proxyInUse = true
+        XCTAssertTrue(publisher.widgets(state, now: now).reloadWidgets)
+        let after = LiveActivityFacts(state: state, sessionSharing: true)
+        XCTAssertTrue(after.proxyInUse)
+        XCTAssertFalse(before.proxyInUse)
+        XCTAssertEqual(publisher.activity(shown(.active, facts: before), up: true, facts: after, mayStart: true, now: now).action,
+                       .update(after, staleDate: now.addingTimeInterval(WidgetPublisher.activityFreshFor)))
+    }
+
     func testOneIsStartedOnScreenWhileTetherIsUp() {
         var publisher = WidgetPublisher()
         XCTAssertEqual(publisher.activity(nil, up: true, facts: facts, mayStart: true, now: now),

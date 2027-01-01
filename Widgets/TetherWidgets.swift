@@ -62,12 +62,18 @@ struct StatusView: View {
                 AccessoryWidgetBackground()
                 VStack(spacing: 0) {
                     Image(systemName: icon)
-                    Text("\(state.connected.count)").font(.headline)
+                    // The proxy's devices can't be counted, and 0 would say nothing is connected.
+                    if state.proxyOnly {
+                        Image(systemName: "network").font(.headline).accessibilityLabel("The proxy is in use")
+                    } else {
+                        Text("\(state.connected.count)").font(.headline)
+                    }
                 }
             }
         case .accessoryRectangular:
             VStack(alignment: .leading) {
-                Label(state.title, systemImage: icon).font(.headline)
+                // "No device connected" in some languages is wider than this widget.
+                Label(state.title, systemImage: icon).font(.headline).minimumScaleFactor(0.7)
                 Text(state.detail).font(.caption)
             }
         default:
@@ -75,8 +81,8 @@ struct StatusView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Image(systemName: icon)
                         .font(.title2)
-                        .foregroundStyle(state.sharing && !state.blockedWithoutVPN && !state.pausedAtTotal ? .green : .secondary)
-                    Text(state.title).font(.headline)
+                        .foregroundStyle(state.live ? .green : .secondary)
+                    Text(state.title).font(.headline).minimumScaleFactor(0.7)
                     // The small one has room for one line: smaller, a long reason still fits it.
                     Text(state.detail).font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
@@ -88,7 +94,7 @@ struct StatusView: View {
                 if family == .systemMedium {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(state.connected.prefix(4)) { Label($0.name, systemImage: "laptopcomputer").font(.caption).privacySensitive() }
-                        if state.connected.isEmpty, state.sharing, !state.pausedAtTotal { Text("No device connected").font(.caption).foregroundStyle(.secondary) }
+                        if let note = state.deviceNote { Text(note).font(.caption).foregroundStyle(.secondary) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -140,10 +146,10 @@ struct TetherLiveActivity: Widget {
             HStack {
                 Image(systemName: context.state.totalBlocked ? "pause.circle.fill" : context.state.blockedWithoutVPN ? "lock.shield" : "link.circle.fill")
                     .font(.title2)
-                    .foregroundStyle(context.state.totalBlocked || context.state.blockedWithoutVPN ? .orange : .green)
+                    .foregroundStyle(context.state.totalBlocked || context.state.blockedWithoutVPN ? .orange : tint(context.state))
                 VStack(alignment: .leading) {
                     Text(context.isStale ? WidgetProblem.unknown.text : headline(context.state)).font(.headline)
-                    if !context.isStale {
+                    if !context.isStale, !names(context.state).isEmpty {
                         Text(names(context.state)).font(.caption).foregroundStyle(.secondary).privacySensitive()
                     }
                 }
@@ -155,20 +161,24 @@ struct TetherLiveActivity: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Label("Tether", systemImage: context.state.totalBlocked ? "pause.circle.fill" : "link.circle.fill")
-                        .foregroundStyle(context.state.totalBlocked ? .orange : .green)
+                        .foregroundStyle(context.state.totalBlocked ? .orange : tint(context.state))
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if !context.isStale, context.state.vpn { Text("VPN").font(.caption.bold()) }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.isStale ? WidgetProblem.unknown.text : "\(headline(context.state)) · \(names(context.state))")
+                    Text(context.isStale ? WidgetProblem.unknown.text : WidgetState.activityOneLine(headline(context.state), names(context.state)))
                         .font(.caption).privacySensitive()
                 }
             } compactLeading: {
                 mark(context.state)
             } compactTrailing: {
                 // Not a count nobody has stood by since: Tether may be gone, see `activityFreshFor`.
-                Text(context.isStale ? "?" : "\(context.state.count)")
+                if !context.isStale, context.state.proxyInUse, context.state.count == 0 {
+                    Image(systemName: "network").accessibilityLabel("The proxy is in use")
+                } else {
+                    Text(context.isStale ? "?" : "\(context.state.count)")
+                }
             } minimal: {
                 mark(context.state)
             }
@@ -177,16 +187,22 @@ struct TetherLiveActivity: Widget {
 
     /// The Dynamic Island's small mark.
     private func mark(_ state: TetherActivityAttributes.ContentState) -> some View {
-        Image(systemName: state.totalBlocked ? "pause.fill" : "link").foregroundStyle(state.totalBlocked ? .orange : .green)
+        Image(systemName: state.totalBlocked ? "pause.fill" : "link").foregroundStyle(state.totalBlocked ? .orange : tint(state))
+    }
+
+    /// Green only while something is connected, see `WidgetState.activityLive`.
+    private func tint(_ state: TetherActivityAttributes.ContentState) -> Color {
+        WidgetState.activityLive(sharing: state.sharing, count: state.count, proxyInUse: state.proxyInUse) ? .green : .secondary
     }
 
     private func headline(_ state: TetherActivityAttributes.ContentState) -> String {
         WidgetState.activityHeadline(sharing: state.sharing, count: state.count, blockedWithoutVPN: state.blockedWithoutVPN,
-                                     totalBlocked: state.totalBlocked, problem: state.problem)
+                                     totalBlocked: state.totalBlocked, problem: state.problem, proxyInUse: state.proxyInUse)
     }
 
     private func names(_ state: TetherActivityAttributes.ContentState) -> String {
         WidgetState.activityLine(sharing: state.sharing, count: state.count, names: state.connected,
-                                 totalBlocked: state.totalBlocked, problem: state.problem)
+                                 totalBlocked: state.totalBlocked, problem: state.problem, proxyInUse: state.proxyInUse,
+                                 blockedWithoutVPN: state.blockedWithoutVPN)
     }
 }

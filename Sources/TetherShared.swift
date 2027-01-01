@@ -21,9 +21,11 @@ struct TetherActivityAttributes: ActivityAttributes {
         var totalBlocked: Bool
         /// Why Tether doesn't share, or can't keep running, as the widgets say it.
         var problem: WidgetProblem?
+        /// A connection is open on the proxy, whose devices `count` leaves out.
+        var proxyInUse: Bool
 
         init(sharing: Bool, count: Int, connected: [String], vpn: Bool, blockedWithoutVPN: Bool, totalBlocked: Bool = false,
-             problem: WidgetProblem? = nil) {
+             problem: WidgetProblem? = nil, proxyInUse: Bool = false) {
             self.sharing = sharing
             self.count = count
             self.connected = connected
@@ -31,10 +33,11 @@ struct TetherActivityAttributes: ActivityAttributes {
             self.blockedWithoutVPN = blockedWithoutVPN
             self.totalBlocked = totalBlocked
             self.problem = problem
+            self.proxyInUse = proxyInUse
         }
 
-        /// A Live Activity left by a build from before `count` has every name, and one from before the
-        /// total limit isn't at it.
+        /// A Live Activity left by a build from before `count` has every name, one from before the
+        /// total limit isn't at it, and one from before the proxy counted has none in use.
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             sharing = try c.decode(Bool.self, forKey: .sharing)
@@ -44,6 +47,7 @@ struct TetherActivityAttributes: ActivityAttributes {
             blockedWithoutVPN = try c.decode(Bool.self, forKey: .blockedWithoutVPN)
             totalBlocked = try c.decodeIfPresent(Bool.self, forKey: .totalBlocked) ?? false
             problem = try c.decodeIfPresent(WidgetProblem.self, forKey: .problem)
+            proxyInUse = try c.decodeIfPresent(Bool.self, forKey: .proxyInUse) ?? false
         }
     }
 }

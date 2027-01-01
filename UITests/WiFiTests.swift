@@ -22,7 +22,7 @@ final class WiFiTests: TetherUITestCase {
         element("wifi.start").tap()
         waitUntilGone(element("wifi.confirm.title"))
         XCTAssertTrue(element("wifi.address").waitForExistence(timeout: 5))
-        XCTAssertEqual(label(of: "status.title"), "Sharing")
+        XCTAssertEqual(label(of: "status.title"), Copy.noDeviceConnected, "nothing has connected yet")
     }
 
     func testClosingTheQuestionSharesNothing() {

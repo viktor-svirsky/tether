@@ -8,6 +8,8 @@ import XCTest
 @MainActor
 final class DemoScenarioTests: XCTestCase {
     private let waiting: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .addDeviceNoAddress, .wifiWaiting]
+    /// Sharing on a Wi-Fi network.
+    private let onWiFi: [DemoScenario] = [.wifiSharing, .wifiNamed, .wifiInternet, .wifiDisconnected]
     /// Sharing on a Wi-Fi network that then ended: nothing runs, and no device is connected any more.
     private let wifiEnded: Set<DemoScenario> = [.wifiLeft, .wifiAddressChanged, .wifiInterrupted]
     /// The list shows both states: the iPad connected, the Windows PC not.
@@ -16,10 +18,11 @@ final class DemoScenarioTests: XCTestCase {
                                                     .notUsingTether, .vpnIPv4Only, .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
                                                     .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable, .wifiSharing, .wifiNamed, .wifiInternet, .totalNear,
+                                                    .manyNotes, .restoreBackupLong,
                                                     .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular]
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
                                               .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceNoAddress, .addDeviceConnects,
-                                              .totalBlocked]
+                                              .totalBlocked, .disconnected, .wifiDisconnected]
 
     /// Only its own demo has a device on the hotspot that isn't using Tether. The iPad answers the
     /// knock too, from where its handshake comes, so it isn't listed (#109).
@@ -40,7 +43,7 @@ final class DemoScenarioTests: XCTestCase {
         let ends: [DemoScenario: WiFiEnd] = [.wifiLeft: .networkChanged, .wifiAddressChanged: .addressChanged, .wifiInterrupted: .interrupted]
         for scenario in DemoScenario.allCases {
             let session = DemoState(scenario).makeSession()
-            XCTAssertEqual(session.wifiEndpoint, [.wifiSharing, .wifiNamed, .wifiInternet].contains(scenario) || cellular[scenario] != nil ? "192.168.1.23:51820" : nil, "\(scenario)")
+            XCTAssertEqual(session.wifiEndpoint, onWiFi.contains(scenario) || cellular[scenario] != nil ? "192.168.1.23:51820" : nil, "\(scenario)")
             // The iPhone's internet is over the Wi-Fi in the pinned and blocked demos too, where it isn't said.
             XCTAssertEqual(session.internetOverWiFi, [.wifiInternet, .wifiCellularUnknownVPN].contains(scenario), "\(scenario)")
             XCTAssertEqual(session.wifiEnded, ends[scenario], "\(scenario)")
@@ -95,7 +98,7 @@ final class DemoScenarioTests: XCTestCase {
     func testTheCarrierIsMeasuredWhereWireGuardRuns() {
         let measured = DemoScenario.now.addingTimeInterval(-60)
         // Over Wi-Fi there's no carrier card, so nothing is measured either.
-        let notRunning = waiting.union(wifiEnded).union([.wireGuardLocked, .wireGuardNeedsReset, .wireGuardUnsaved, .vpnBlocked, .wifiSharing, .wifiNamed, .wifiInternet,
+        let notRunning = waiting.union(wifiEnded).union(onWiFi).union([.wireGuardLocked, .wireGuardNeedsReset, .wireGuardUnsaved, .vpnBlocked,
                                                           .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular])
         for scenario in DemoScenario.allCases {
             let carrier = DemoState(scenario).makeSession().carrierQuality
@@ -174,7 +177,7 @@ final class DemoScenarioTests: XCTestCase {
         let at = DemoScenario.now.addingTimeInterval(-2 * 3600)
         for scenario in DemoScenario.allCases {
             let expected: LastStop? = switch scenario {
-            case .stoppedIdle, .manyWarnings: LastStop(at: at, reason: .idle(.thirtyMinutes))
+            case .stoppedIdle, .manyWarnings, .manyNotes: LastStop(at: at, reason: .idle(.thirtyMinutes))
             case .stoppedBattery: LastStop(at: at, reason: .lowBattery(percent: 19))
             default: nil
             }
@@ -218,6 +221,36 @@ final class DemoScenarioTests: XCTestCase {
         XCTAssertEqual(blocked.wireGuardConnected, ["10.7.0.2"], "the iPad is back once it's lifted")
     }
 
+    /// The demos where Home says nobody uses Tether, and the one where only the proxy does.
+    func testWhoUsesTetherInTheReadyAndProxyDemos() {
+        let using = { DemoState($0).makeSession().usingTether }
+        XCTAssertEqual(using(.noDevices), UsingTether())
+        XCTAssertEqual(using(.disconnected), UsingTether(added: true))
+        XCTAssertEqual(using(.wifiDisconnected), UsingTether(added: true, wiFi: true))
+        XCTAssertEqual(using(.paused), UsingTether(paused: 1, added: true))
+        XCTAssertEqual(using(.proxyOnly), UsingTether(proxy: true, added: true))
+        XCTAssertEqual(using(.proxy), UsingTether(devices: 1, proxy: true, added: true))
+    }
+
+    /// `manyNotes`: every note that can be dismissed at once, with one warning.
+    func testTheManyNotesDemoHasEveryNote() {
+        let state = DemoState(.manyNotes)
+        let session = state.makeSession()
+        XCTAssertNotNil(session.lastStop)
+        XCTAssertTrue(session.stopIgnored)
+        XCTAssertNotNil(state.expiry)
+    }
+
+    /// `restoreBackupLong`: a confirmation too long for a small screen at the largest text size, many
+    /// devices with long names and Add a device's code still working.
+    func testTheLongRestoreDemoCutsOffManyDevices() throws {
+        let state = DemoState(.restoreBackupLong)
+        let session = state.makeSession()
+        let backup = try Backup.open(try XCTUnwrap(state.backupFile()), passphrase: DemoState.backupPassphrase)
+        XCTAssertGreaterThanOrEqual(backup.cutOff(from: try XCTUnwrap(session.backupSetup)).count, 7)
+        XCTAssertTrue(session.addWindowOpen)
+    }
+
     /// `manyWarnings`: the battery at the stop level, a stale config and a last stop at once.
     func testTheManyWarningsDemoHasEveryWarning() {
         let session = DemoState(.manyWarnings).makeSession()
@@ -232,7 +265,7 @@ final class DemoScenarioTests: XCTestCase {
         XCTAssertNil(DemoState(.addDeviceProxyOff).makeSession().proxy)
         XCTAssertEqual(ProxyStatus.blocked(DemoState(.addDeviceProxyOff).makeSession().proxy), .off)
         for scenario in DemoScenario.allCases {
-            XCTAssertEqual(DemoState(scenario).offersNotifications, scenario == .askNotifications, "\(scenario)")
+            XCTAssertEqual(DemoState(scenario).offersNotifications, scenario == .askNotifications || scenario == .manyNotes, "\(scenario)")
         }
     }
 
@@ -244,11 +277,11 @@ final class DemoScenarioTests: XCTestCase {
         XCTAssertNil(session.newConfig(try XCTUnwrap(session.wireGuardPeers.first { $0.name == "iPad" })))
     }
 
-    /// The proxy demos (#78) have it on, with the iPad and the Windows PC, and only they do. `proxy`
+    /// The proxy demos (#78) have it on, with the iPad and the Windows PC, and only they and `proxyOnly` do. `proxy`
     /// has two connections open and 85 MB this month, `proxyIPv6` listens at both addresses, and Add a
     /// device's waits for the first page or has one loading through it.
     func testTheProxyDemosHaveTheProxyOn() throws {
-        let on: Set<DemoScenario> = [.proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking]
+        let on: Set<DemoScenario> = [.proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking, .proxyOnly]
         for scenario in DemoScenario.allCases {
             XCTAssertEqual(DemoState(scenario).makeSession().proxy?.on == true, on.contains(scenario), "\(scenario)")
         }
@@ -321,7 +354,7 @@ final class DemoScenarioTests: XCTestCase {
         }
         let same = try Backup.open(try XCTUnwrap(DemoState(.restoreBackupNewDevice).backupFile()), passphrase: DemoState.backupPassphrase)
         XCTAssertEqual(try same.setup().peers.map(\.name), ["iPad", "MacBook"])
-        for scenario in DemoScenario.allCases where ![.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile].contains(scenario) {
+        for scenario in DemoScenario.allCases where ![.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .restoreBackupLong].contains(scenario) {
             XCTAssertNil(DemoState(scenario).backupFile(), "\(scenario)")
         }
     }
@@ -385,7 +418,7 @@ final class DemoScenarioTests: XCTestCase {
     func testOnlyTheStatsDemoHasRowsWaiting() {
         for scenario in DemoScenario.allCases {
             let state = DemoState(scenario)
-            XCTAssertEqual(state.showsStatsNote, scenario == .stats, "\(scenario)")
+            XCTAssertEqual(state.showsStatsNote, scenario == .stats || scenario == .manyNotes, "\(scenario)")
             let rows = state.statsQueue().load()
             XCTAssertEqual(rows.map { $0.title(now: DemoScenario.now).components(separatedBy: ",").first },
                            scenario == .stats ? ["Sharing session", "Day row", "Crash", "Day's exits"] : [], "\(scenario)")

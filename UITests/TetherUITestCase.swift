@@ -6,7 +6,8 @@ import XCTest
 enum Scenario: String {
     case waiting, localNetworkIntro, wireGuardLockedWaiting, noDevices, sharing, wireGuardLocked, wireGuardNeedsReset, wireGuardUnsaved, qrCodeUnsaved, expiring, notificationsOff, notifying, settingsScreen, addDeviceScreen, addDeviceComputer, addDeviceComputerIPv6, addDeviceNoAddress, addDeviceWaiting, addDeviceDone, addDeviceDoneUnsaved, localNetworkDenied, staleConfig, oldAddress, nameNotAnswered, paused, notUsingTether, vpnIPv4Only, proxy, proxyIPv6, addDeviceProxy, addDeviceProxyWorking, addDeviceConnects,
          vpnBlocked, stoppedIdle, stoppedBattery, limits, totalNear, totalBlocked, manyWarnings, addDeviceProxyOff, askNotifications, replaceDevice, linkNoReply, restoreBackup, restoreBackupNewer, restoreBackupNewDevice, restoreOpenedFile, stats, historyUnreadable,
-         wifiWaiting, wifiSharing, wifiNamed, wifiInternet, wifiCellular, wifiCellularVPN, wifiCellularUnknownVPN, wifiNoCellular, wifiLeft, wifiAddressChanged, wifiInterrupted
+         wifiWaiting, wifiSharing, wifiNamed, wifiInternet, wifiCellular, wifiCellularVPN, wifiCellularUnknownVPN, wifiNoCellular, wifiLeft, wifiAddressChanged, wifiInterrupted,
+         disconnected, proxyOnly, wifiDisconnected, manyNotes, restoreBackupLong
 }
 
 /// Base class for the screen tests: launching, finding things by identifier, scrolling a List.
@@ -106,15 +107,20 @@ class TetherUITestCase: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", title)).firstMatch
     }
 
-    /// Closes a confirmation dialog without choosing anything. Before iOS 26 it has a Cancel button.
-    /// From iOS 26 it opens as a popover with no Cancel, and a tap outside it closes it.
-    func cancelDialog() {
-        let cancel = app.buttons["Cancel"].firstMatch
-        if cancel.exists {
-            cancel.tap()
-        } else {
-            app.otherElements["PopoverDismissRegion"].firstMatch.tap()
-        }
+    /// An alert's Cancel, not a popover's tap outside.
+    func cancelAlert(file: StaticString = #filePath, line: UInt = #line) {
+        let cancel = app.alerts.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "no alert with Cancel", file: file, line: line)
+        cancel.tap()
+    }
+
+    /// Kept with the results, to look at. Of the app: on the iPhone Duo the main screen can be the
+    /// other, black one.
+    func screenshot(_ name: String) -> XCTAttachment {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        return shot
     }
 
     /// The static text with this identifier. A `WarningLabel`'s icon carries the identifier too.

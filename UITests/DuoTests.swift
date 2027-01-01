@@ -73,7 +73,7 @@ final class DuoFoldTests: TetherUITestCase {
     }
 
     func testOpenedNotesStayOpenThroughAFold() {
-        launch(.manyWarnings)
+        launch(.manyNotes)
         let more = app.buttons["notes.more"]
         reveal(more).tap()
         waitUntilGone(more)

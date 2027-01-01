@@ -13,6 +13,23 @@ final class SettingsResetDayTests: TetherUITestCase {
         menu.label.contains(choice) || value(of: menu) == choice
     }
 
+    /// At the largest text size the day sits under the row's name and note, and picking one still
+    /// moves the count (the Data limit's and the idle stop's rows are the same control).
+    func testAtTheLargestTextSizeTheDaySitsUnderItsName() {
+        launch(.sharing, arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        openSettings()
+        let menu = reveal(app.buttons["sharing.resetDay"].firstMatch, maxSwipes: 40)
+        add(screenshot("settings-reset-day-largest"))
+        XCTAssertEqual(menu.label, "Data counts reset on, Set it to your plan's billing day.")
+        XCTAssertEqual(value(of: menu), "1st")
+        XCTAssertGreaterThan(menu.frame.width, app.windows.firstMatch.frame.width * 0.6, "the row's width")
+        menu.tap()
+        XCTAssertTrue(app.buttons["2nd"].waitForExistence(timeout: 5))
+        app.buttons["2nd"].tap()
+        waitUntilGone(app.buttons["3rd"])
+        XCTAssertEqual(value(of: menu), "2nd")
+    }
+
     /// The 1st at first, the first choices in order, and the choice kept. The demo's day is
     /// October 17, so a change to the 15th ends the running count on November 15 (see
     /// MonthlyUsage.setResetDay), and the screens say so as soon as Settings closes.
@@ -101,13 +118,6 @@ final class SettingsResetDayTests: TetherUITestCase {
         let menu = reveal(app.buttons["sharing.resetDay"].firstMatch, maxSwipes: 30)
         XCTAssertTrue(says(menu, "15th"), menu.label)
         add(screenshot("settings-reset-day-large-text"))
-    }
-
-    private func screenshot(_ name: String) -> XCTAttachment {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        return shot
     }
 
     /// The days of every device, as a file through the share sheet (#348). What's in it is covered by
