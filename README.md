@@ -93,7 +93,7 @@ These are the plans people have confirmed in the open. If yours isn't here, nobo
 | Carrier | Devices connect and load pages | Hotspot counter |
 | --- | --- | --- |
 | T-Mobile (US) | [Yes](https://github.com/viktor-svirsky/tether/issues/58#issuecomment-6566557990) | Nobody has said |
-| US Mobile, on T-Mobile's network | Yes, [two](https://github.com/viktor-svirsky/tether/issues/36#issuecomment-6549394986) [people](https://github.com/viktor-svirsky/tether/pull/327#issuecomment-7198872822) | [0.2 GB after moving over 1 GB](https://github.com/viktor-svirsky/tether/issues/36#issuecomment-6549394986) |
+| US Mobile, on T-Mobile's network | Yes, [two](https://github.com/viktor-svirsky/tether/issues/36#issuecomment-6549394986) [people](https://github.com/viktor-svirsky/tether/issues/65#issuecomment-6904958200) | [0.2 GB after moving over 1 GB](https://github.com/viktor-svirsky/tether/issues/36#issuecomment-6549394986) |
 
 The counter is one person's, after one day, and it can lag. To check yours, look at your plan's hotspot counter, move a few hundred MB through Tether, and look again the next day. Then tell us the carrier, the plan and what the counter said, in [Discussions](https://github.com/viktor-svirsky/tether/discussions) or on [Discord](https://discord.gg/c9DVf9bjSE).
 
@@ -103,8 +103,8 @@ The counter is one person's, after one day, and it can lag. To check yours, look
 | --- | --- | --- | --- |
 | **Tether** | iPhone | Anything with WireGuard: Windows, Mac, Linux, Android, iPad, travel routers. A proxy for the rest | Everything over WireGuard. Web and most apps over the proxy |
 | [Nothering](https://github.com/devxoul/nothering) | iPhone | A Mac, with its own app there | TCP, UDP and DNS. Also over a USB cable |
-| [Hoply](https://github.com/darrenarauz21/HoplyProxy) | iPhone | Windows, Mac and Linux, with its own app there | TCP only. Also over a USB cable |
-| [PdaNet+](https://pdanet.co/) | Android | Windows and Mac | See its site |
+| [Hoply](https://github.com/darrenarauz21/HoplyProxy) | iPhone or Android | Windows, Mac and Linux, with its own app there or the proxy set by hand. From Android, another Android too | TCP only. Also over a USB cable |
+| [PdaNet+](https://pdanet.co/) | Android | Computers and tablets | See its site |
 | Changing the TTL on a travel router | Any | What's behind the router | Everything, but it still uses the phone's hotspot connection, and [people disagree](https://forum.gl-inet.com/t/ttl-mangeling-basically-dead/64088) on whether carriers still fall for it |
 
 Checked on January 1, 2027, from each project's own pages.
