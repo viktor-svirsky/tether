@@ -107,8 +107,9 @@ struct WireGuardProblemAction: View {
             Button(action.title) { confirmReset = true }
                 .buttonStyle(InkCapsuleButtonStyle())
                 .accessibilityIdentifier("wireguard.reset")
-                .confirmationDialog("Start over with new keys?", isPresented: $confirmReset, titleVisibility: .visible) {
+                .alert("Start over with new keys?", isPresented: $confirmReset) {
                     Button("Start Over", role: .destructive) { model.resetWireGuard() }
+                    Button("Cancel", role: .cancel) {}
                 } message: {
                     Text("Every device has to be added again. If you went back to an older Tether, update it instead.")
                 }

@@ -4585,6 +4585,30 @@ final class HotspotSessionTests: XCTestCase {
 }
 
 extension HotspotSessionTests {
+    // MARK: Who uses Tether
+
+    /// A device counts once its tunnel is up, and not while it's paused: pausing the last one leaves
+    /// nobody, with the pause named, and resuming it brings it back.
+    func testPausingTheLastConnectedDeviceLeavesNobodyUsingTether() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        XCTAssertEqual(session.usingTether, UsingTether(), "nothing added yet")
+        session.openAddWindow()
+        let scanned = try XCTUnwrap(session.wireGuardReady)
+        server.connected = [scanned.address]
+        session.sampleTraffic()
+        XCTAssertEqual(session.usingTether, UsingTether(devices: 1, added: true))
+        session.pauseWireGuardDevice(scanned.id)
+        XCTAssertEqual(session.usingTether, UsingTether(paused: 1, added: true), "its tunnel is still up")
+        session.resumeWireGuardDevice(scanned.id)
+        session.sampleTraffic()
+        XCTAssertEqual(session.usingTether, UsingTether(devices: 1, added: true))
+        server.connected = []
+        session.sampleTraffic()
+        XCTAssertEqual(session.usingTether, UsingTether(added: true), "gone, and added")
+    }
+
     // MARK: The carrier (#378)
 
     /// The carrier is measured once each time Tether is on screen while sharing, at the first sample:

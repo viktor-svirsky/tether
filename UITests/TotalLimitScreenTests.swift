@@ -28,6 +28,18 @@ final class TotalLimitScreenTests: TetherUITestCase {
         XCTAssertTrue(app.staticTexts["Total limit reached"].waitForExistence(timeout: 5), "Home doesn't say it's blocked")
     }
 
+    /// At the largest text size, with a typed amount in the menu, the limit's row stays in its place.
+    func testAtTheLargestTextSizeTheLimitStaysInItsRow() {
+        launch(.totalNear, arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        openSettings()
+        let menu = reveal(app.buttons["data.totalLimit"].firstMatch, maxSwipes: 60)
+        add(screenshot("settings-total-limit-largest"))
+        let above = element("data.totalState")
+        XCTAssertGreaterThanOrEqual(menu.frame.minY, above.frame.maxY - 1, "over the line above")
+        menu.tap()
+        XCTAssertTrue(app.buttons["None"].waitForExistence(timeout: 5), "the menu opens")
+    }
+
     func testBlockedHomeLiftsOnlyWhenConfirmed() {
         launch(.totalBlocked)
         XCTAssertEqual(label(of: "status.title"), "Total limit reached")

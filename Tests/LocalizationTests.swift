@@ -195,6 +195,7 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(Copy.titleLines("Compartiendo"), 1)
         XCTAssertEqual(Copy.titleLines("Идет раздача"), 2)
         XCTAssertEqual(Copy.titleLines("共享中"), 1)
+        XCTAssertEqual(Copy.titleLines("まだTetherを使っているデバイスはありません"), 3, "a long one without spaces wraps")
     }
 
     /// The Stats screen writes its dates as the region does.

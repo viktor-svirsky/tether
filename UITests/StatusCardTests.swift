@@ -27,10 +27,59 @@ final class StatusCardTests: TetherUITestCase {
         XCTAssertEqual(history.value as? String, "Peak download 3.2 Mbit/s, peak upload 400 kbit/s")
     }
 
+    private let hotspotAlone = "Joining the hotspot alone doesn't use Tether. Connect with WireGuard or set up the proxy."
+
+    /// The hotspot is on and nothing is added: not Sharing, since a device on the hotspot alone goes
+    /// around Tether. The carrier and the way to stop stay.
     func testNoDevicesSaysNobodyUsesTetherYet() {
         launch(.noDevices)
+        XCTAssertEqual(label(of: "status.title"), Copy.noDeviceYet)
+        XCTAssertEqual(label(of: "status.headline"), hotspotAlone)
+        assertNowhere(element("traffic.speeds"), element("traffic.history"))
+        XCTAssertTrue(reveal(element("carrier.ping")).exists)
+        XCTAssertEqual(reveal(element("status.stopHint")).label, Copy.stopHint)
+    }
+
+    func testADisconnectedDeviceSaysNoneIsConnected() throws {
+        launch(.disconnected)
+        XCTAssertEqual(label(of: "status.title"), Copy.noDeviceConnected)
+        XCTAssertEqual(label(of: "status.headline"), hotspotAlone)
+        add(screenshot("home-disconnected"))
+        try audit()
+        assertNowhere(element("traffic.speeds"), element("traffic.history"))
+        XCTAssertTrue(reveal(element("device.iPad")).exists)
+        XCTAssertEqual(reveal(element("status.stopHint")).label, Copy.stopHint)
+    }
+
+    /// Over Wi-Fi there's no hotspot to join, so nothing is said of one.
+    func testOverWiFiWithNoDeviceConnected() {
+        launch(.wifiDisconnected)
+        XCTAssertEqual(label(of: "status.title"), Copy.noDeviceConnected)
+        XCTAssertEqual(label(of: "status.headline"), "Over Wi-Fi")
+        add(screenshot("home-wifi"))
+        XCTAssertEqual(label(of: "wifi.address"), "This iPhone's address")
+        XCTAssertTrue(reveal(element("wifi.stop")).exists)
+        assertNowhere(element("traffic.speeds"), element("status.stopHint"), element("carrier.ping"), text(containing: "Joining the hotspot"))
+    }
+
+    /// The proxy alone is Sharing.
+    func testOnlyTheProxyInUseIsSharing() {
+        launch(.proxyOnly)
         XCTAssertEqual(label(of: "status.title"), "Sharing")
-        XCTAssertEqual(label(of: "status.headline"), Copy.noDeviceYet)
+        XCTAssertEqual(label(of: "status.headline"), "The proxy is in use")
+        add(screenshot("home-proxy-only"))
+        XCTAssertTrue(element("traffic.speeds").exists)
+    }
+
+    /// For screenshots of Home with nothing added, and its audit with the longer title.
+    func testReadyPassesTheAccessibilityAudit() throws {
+        for appearance in [XCUIDevice.Appearance.light, .dark] {
+            XCUIDevice.shared.appearance = appearance
+            launch(.noDevices)
+            add(screenshot("home-nothing-added-\(appearance == .dark ? "dark" : "light")"))
+            try audit()
+            app.terminate()
+        }
     }
 
     /// The hotspot is on but WireGuard can't start (keys locked after a restart), so nothing is shared.
@@ -51,8 +100,8 @@ final class StatusCardTests: TetherUITestCase {
         XCTAssertEqual(label(of: "status.title"), "Tether can't read its saved keys")
         XCTAssertEqual(label(of: "wireguard.problem"), "Start over with new keys. Every device has to be added again.")
         reveal(element("wireguard.reset")).tap()
-        XCTAssertTrue(app.buttons["Start Over"].waitForExistence(timeout: 5), "it asks first")
-        cancelDialog()
+        XCTAssertTrue(app.alerts.buttons["Start Over"].waitForExistence(timeout: 5), "it asks first")
+        cancelAlert()
         assertNowhere(element("wireguard.shareLog"))
     }
 
@@ -100,23 +149,41 @@ final class StatusCardTests: TetherUITestCase {
         XCTAssertTrue(note.label.hasSuffix("The battery reached 19%."), note.label)
     }
 
-    /// Three or more warnings and notes fold behind one link, warnings first (M13).
-    func testManyWarningsFoldBehindALink() {
+    /// Every warning shows, the expiry first, and one note doesn't fold (M13).
+    func testWarningsAllShowInOneOrder() {
         launch(.manyWarnings)
         XCTAssertEqual(reveal(element("battery.low")).label,
                        "Battery is at 15%, at or below your 20% stop level. Sharing stops when you leave Tether.")
-        assertNowhere(element("stale.warning"), element("app.expiry"), element("note.lastStop"))
+        add(screenshot("home-many-warnings"))
+        // Each pair read in one scroll position: a List drops rows far off screen.
+        XCTAssertLessThan(reveal(element("app.expiry")).frame.maxY, element("stale.warning").frame.minY, "warnings in one order")
+        XCTAssertLessThan(reveal(element("stale.warning")).frame.maxY, element("battery.low").frame.minY, "warnings in one order")
+        XCTAssertLessThan(reveal(element("battery.low")).frame.maxY, element("note.lastStop").frame.minY, "notes after warnings")
+        assertNowhere(element("notes.more"))
+    }
+
+    /// Three or more notes fold behind one link, under the warning, which never folds.
+    func testThreeOrMoreNotesFoldBehindALink() {
+        launch(.manyNotes)
+        XCTAssertTrue(reveal(element("app.expiry")).exists)
+        XCTAssertTrue(reveal(element("note.lastStop")).exists)
         let more = reveal(element("notes.more"))
-        XCTAssertEqual(more.label, "3 more")
-        more.tap()
-        for id in ["stale.warning", "app.expiry", "note.lastStop"] {
+        XCTAssertEqual(more.label, "3 more notes")
+        add(screenshot("home-many-notes-folded"))
+        assertNowhere(element("note.stopIgnored"), element("note.notifications"), element("note.stats"))
+        reveal(element("notes.more")).tap()
+        for id in ["note.stopIgnored", "note.notifications", "note.stats"] {
             XCTAssertTrue(reveal(element(id)).exists, id)
         }
         assertNowhere(element("notes.more"))
-        // Each pair read in one scroll position: a List drops rows far off screen, like the battery
-        // warning once the last note is revealed.
-        XCTAssertLessThan(reveal(element("battery.low")).frame.maxY, element("stale.warning").frame.minY, "warnings in one order")
-        XCTAssertLessThan(reveal(element("app.expiry")).frame.maxY, element("note.lastStop").frame.minY, "notes after warnings")
+        // Dismissed down to two, which never fold.
+        reveal(element("note.notifications.notNow")).tap()
+        waitUntilGone(element("note.notifications"))
+        reveal(element("note.stats.gotIt")).tap()
+        waitUntilGone(element("note.stats"))
+        XCTAssertTrue(reveal(element("note.stopIgnored")).exists)
+        XCTAssertTrue(reveal(element("note.lastStop")).exists)
+        assertNowhere(element("notes.more"))
     }
 
     /// Tether offers notifications on Home instead of iOS asking by itself (M7). Not now hides it

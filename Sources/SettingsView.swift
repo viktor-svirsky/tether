@@ -195,24 +195,16 @@ struct SettingsView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// A menu of choices, with the line that says what the setting does under its title.
-    private func menu<Value: Hashable, Choices: View>(_ title: String, note: String, selection: Binding<Value>,
-                                                      @ViewBuilder choices: () -> Choices) -> some View {
-        Picker(selection: selection, content: choices) {
-            DashLabel(title, note: note)
-        }
-        .pickerStyle(.menu)
-        .tint(Theme.secondary)
-    }
-
     private var whenToStop: some View {
         Section {
             helpText(Self.whenToStopHelp, id: "sharing.footer")
-            menu(Copy.idleStopSetting, note: String(localized: "After no device is connected for this long.", bundle: Copy.bundle), selection: $idleStopAfter) {
+            SettingsMenu(title: Copy.idleStopSetting, note: String(localized: "After no device is connected for this long.", bundle: Copy.bundle),
+                         selection: $idleStopAfter, value: idleStopAfter.label) {
                 ForEach(IdleStop.After.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .accessibilityIdentifier("sharing.idleStop")
-            menu(Copy.lowBatterySetting, note: String(localized: "Only while the iPhone isn't charging.", bundle: Copy.bundle), selection: $lowBatteryStop) {
+            SettingsMenu(title: Copy.lowBatterySetting, note: String(localized: "Only while the iPhone isn't charging.", bundle: Copy.bundle),
+                         selection: $lowBatteryStop, value: lowBatteryStop.label) {
                 ForEach(LowBatteryStop.Level.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .accessibilityIdentifier("sharing.lowBattery")
@@ -227,7 +219,8 @@ struct SettingsView: View {
     private var data: some View {
         Section {
             helpText(Self.dataHelp, id: "data.footer")
-            menu(Copy.resetDaySetting, note: String(localized: "Set it to your plan's billing day.", bundle: Copy.bundle), selection: $resetDay) {
+            SettingsMenu(title: Copy.resetDaySetting, note: String(localized: "Set it to your plan's billing day.", bundle: Copy.bundle),
+                         selection: $resetDay, value: ResetDay(resetDay)?.label ?? "") {
                 ForEach(ResetDay.choices, id: \.self) { Text($0.label).tag($0.day) }
             }
             .accessibilityIdentifier("sharing.resetDay")
@@ -313,13 +306,9 @@ struct SettingsView: View {
                      id: "newDevices.footer")
             // On Wi-Fi local networks are closed whatever the switch says, and there's no page.
             helpText(model.onWiFi ? Self.localNetworksWiFiHelp : Self.localNetworksHelp, id: "localNetworks.footer", shownBy: "newDevices.footer")
-            Picker(selection: $dns) {
+            SettingsMenu(title: Copy.dnsSetting, selection: $dns, value: dns.label) {
                 ForEach(DNSChoice.allCases, id: \.self) { Text($0.label).tag($0) }
-            } label: {
-                DashLabel(Copy.dnsSetting)
             }
-            .pickerStyle(.menu)
-            .tint(Theme.secondary)
             .accessibilityIdentifier("newDevices.dns")
             if model.wifiSkipsDNS {
                 problem(String(localized: "That server is on this Wi-Fi, so sharing over Wi-Fi uses the default one.", bundle: Copy.bundle))

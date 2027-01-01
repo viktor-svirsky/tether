@@ -295,8 +295,9 @@ struct RestoreSheet: View {
             }
             .buttonStyle(InkCapsuleButtonStyle())
             .accessibilityIdentifier("restore.restore")
-            .confirmationDialog("Replace this iPhone's devices?", isPresented: $confirming, titleVisibility: .visible) {
+            .alert("Replace this iPhone's devices?", isPresented: $confirming) {
                 Button("Restore", role: .destructive) { restore(backup) }
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text(Backup.confirmation(cutOff: warned, codeWorks: codeWorked))
             }

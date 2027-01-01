@@ -333,11 +333,12 @@ final class ProxyTests: TetherUITestCase {
         launch(.proxy)
         openProxy()
         reveal(element("proxy.off")).tap()
-        XCTAssertTrue(app.staticTexts[Copy.turnOffProxyTitle].waitForExistence(timeout: 5))
+        let alert = app.alerts[Copy.turnOffProxyTitle]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
         // Past 128 characters, so by a predicate: a plain query throws.
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", Copy.turnOffProxyMessage)).firstMatch.exists)
-        cancelDialog()
-        waitUntilGone(app.buttons[Copy.turnOffProxyButton].firstMatch)
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label == %@", Copy.turnOffProxyMessage)).firstMatch.exists)
+        cancelAlert()
+        waitUntilGone(alert)
         XCTAssertTrue(app.navigationBars["Proxy"].exists, "still on its screen")
     }
 
@@ -345,7 +346,7 @@ final class ProxyTests: TetherUITestCase {
         launch(.proxy)
         openProxy()
         reveal(element("proxy.off")).tap()
-        let turnOff = app.buttons[Copy.turnOffProxyButton].firstMatch
+        let turnOff = app.alerts.buttons[Copy.turnOffProxyButton]
         XCTAssertTrue(turnOff.waitForExistence(timeout: 5))
         turnOff.tap()
         XCTAssertTrue(element("status.title").waitForExistence(timeout: 5), "back on the main screen")

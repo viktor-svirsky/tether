@@ -76,7 +76,7 @@ enum ShortcutReply {
         guard state.running else { return String(localized: "Tether is waiting for a device on the hotspot.", bundle: Copy.bundle) }
         if state.blockedWithoutVPN { return String(localized: "No VPN is on, so Tether keeps every device out until one is.", bundle: Copy.bundle) }
         switch (state.connected, state.proxyInUse) {
-        case (0, false): return String(localized: "Tether is sharing. No device is connected.", bundle: Copy.bundle)
+        case (0, false): return String(localized: "Tether is ready. No device is connected.", bundle: Copy.bundle)
         case (0, true): return String(localized: "Tether is sharing. The proxy is in use.", bundle: Copy.bundle)
         case let (n, false): return String(localized: "Tether is sharing with \(n) devices.", bundle: Copy.bundle)
         case let (n, true): return String(localized: "Tether is sharing with \(n) devices and the proxy.", bundle: Copy.bundle)

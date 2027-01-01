@@ -14,23 +14,31 @@ enum HomeStatus: Equatable {
     /// Sharing, but Only share through a VPN keeps every device out while no VPN is on.
     case keptOut(onlyFamily: Interfaces.Family?)
     case sharing
+    /// The hotspot is on and WireGuard runs, but no device is connected and the proxy isn't in use:
+    /// a device on the hotspot may well be going around Tether.
+    case ready(UsingTether)
     /// No device on the hotspot, which iOS makes look the same as the hotspot off.
     case waiting
 
     /// Local Network off comes first, hotspot or not, then a reason WireGuard isn't running, then
     /// the total limit. `totalBlockedUntil` is when the count resets, while that limit blocks.
+    /// `using`, who uses Tether, tells ready from sharing; without it, sharing.
     init(localNetworkDenied: Bool, problem: WireGuardProblem?, sharing: Bool, blockedWithoutVPN: Bool, onlyFamily: Interfaces.Family?,
-         totalBlockedUntil: String? = nil) {
+         totalBlockedUntil: String? = nil, using: UsingTether? = nil) {
         if localNetworkDenied {
             self = .localNetworkOff
         } else if let problem {
             self = .problem(problem)
         } else if let totalBlockedUntil {
             self = .totalReached(resets: totalBlockedUntil, vpnLine: blockedWithoutVPN ? VPNText.keptOutLine(onlyFamily: onlyFamily) : nil)
-        } else if sharing {
-            self = blockedWithoutVPN ? .keptOut(onlyFamily: onlyFamily) : .sharing
-        } else {
+        } else if !sharing {
             self = .waiting
+        } else if blockedWithoutVPN {
+            self = .keptOut(onlyFamily: onlyFamily)
+        } else if let using, using.nobody {
+            self = .ready(using)
+        } else {
+            self = .sharing
         }
     }
 
@@ -42,11 +50,14 @@ enum HomeStatus: Equatable {
         case .totalReached: String(localized: "Total limit reached", bundle: Copy.bundle)
         case .sharing: String(localized: "Sharing", bundle: Copy.bundle)
         case .waiting: Copy.waitingForDevice
+        // "Yet" only with nothing added. Over Wi-Fi sharing was started for the devices there are.
+        case let .ready(using): using.added || using.wiFi ? Copy.noDeviceConnected : Copy.noDeviceYet
         }
     }
 
     /// The line under the title. Nil while sharing, where `UsingTether.headline` says who uses it,
-    /// and while waiting, where the hint says what to do.
+    /// and while waiting, where the hint says what to do. Ready, it says the paused devices, over
+    /// Wi-Fi that it's Wi-Fi, or that the hotspot alone doesn't use Tether.
     var line: String? {
         switch self {
         case .localNetworkOff: String(localized: "Local Network is off for Tether", bundle: Copy.bundle)
@@ -54,6 +65,14 @@ enum HomeStatus: Equatable {
         case let .keptOut(family): VPNText.keptOutLine(onlyFamily: family)
         case let .totalReached(resets, _): String(localized: "Nothing gets through until \(resets).", bundle: Copy.bundle)
         case .sharing, .waiting: nil
+        case let .ready(using):
+            if using.paused > 0 {
+                using.headline
+            } else if using.wiFi {
+                String(localized: "Over Wi-Fi", bundle: Copy.bundle)
+            } else {
+                String(localized: "Joining the hotspot alone doesn't use Tether. Connect with WireGuard or set up the proxy.", bundle: Copy.bundle)
+            }
         }
     }
 
@@ -69,6 +88,14 @@ enum HomeStatus: Equatable {
 
     /// The live dot and the speeds: only while something can get through.
     var live: Bool { self == .sharing }
+
+    /// The carrier's card and its measuring: sharing, with a device connected or not.
+    var showsCarrier: Bool {
+        switch self {
+        case .sharing, .ready: true
+        default: false
+        }
+    }
 
     /// The waiting hint on Home (H2), after the way to turn on the hotspot: Tether sleeps once it's
     /// left for `KeepAlivePolicy.grace` with no device, which nothing said.
@@ -94,9 +121,9 @@ enum WakeHelp {
     }
 }
 
-/// A warning or a note on Home between the status card and Devices (M13), in one order, folded once
-/// there are three or more. The notes stay until "Got it" (H3, M7, M11). The status card says the
-/// rest: Local Network, WireGuard's problems and the VPN rule.
+/// A warning or a note on Home between the status card and Devices (M13), in one order, the notes
+/// folded once there are three or more. The notes stay until "Got it" (H3, M7, M11). The status card
+/// says the rest: Local Network, WireGuard's problems and the VPN rule.
 enum HomeNote: Equatable, Identifiable {
     /// The battery is at the stop level, see `BelowBatteryStop.text`.
     case lowBattery(String)
@@ -129,12 +156,12 @@ enum HomeNote: Equatable, Identifiable {
         }
     }
 
-    /// Warnings first, then the notes, in this order.
+    /// Warnings first, the one hardest to get back from first, then the notes, in this order.
     private var rank: Int {
         switch self {
-        case .lowBattery: 0
+        case .expiry: 0
         case .staleConfig: 1
-        case .expiry: 2
+        case .lowBattery: 2
         case .totalNear, .totalLifted: 3
         case .lastStop: 4
         case .stopIgnored: 5
@@ -143,9 +170,14 @@ enum HomeNote: Equatable, Identifiable {
         }
     }
 
-    /// A note has "Got it", or for notifications "Allow notifications" and "Not now". A warning goes
-    /// by itself once it's no longer true.
-    var isNote: Bool { rank >= 4 }
+    /// A note has "Got it", or for notifications "Allow notifications" and "Not now", and only notes
+    /// fold. A warning goes by itself once it's no longer true.
+    var isNote: Bool {
+        switch self {
+        case .lowBattery, .staleConfig, .expiry, .totalNear, .totalLifted: false
+        case .lastStop, .stopIgnored, .offerNotifications, .statsOn: true
+        }
+    }
 
     /// The total limit's quiet line (#512): near it, or lifted. While it blocks, the status card
     /// says so.
@@ -168,11 +200,13 @@ enum HomeNote: Equatable, Identifiable {
         }
     }
 
-    /// The ones to show, in order, and the link for the rest: one or two all show, three or more
-    /// show the first and "2 more", until the link is tapped (`expanded`).
+    /// The ones to show, in order, and the link for the rest: every warning, and one or two notes.
+    /// Three or more notes show the first and "2 more notes", until the link is tapped (`expanded`).
     static func fold(_ notes: [HomeNote], expanded: Bool) -> (shown: [HomeNote], more: String?) {
         let sorted = notes.sorted { $0.rank < $1.rank }
-        guard sorted.count >= 3, !expanded else { return (sorted, nil) }
-        return (Array(sorted.prefix(1)), String(localized: "\(sorted.count - 1) more", bundle: Copy.bundle))
+        let dismissible = sorted.filter(\.isNote)
+        guard dismissible.count >= 3, !expanded else { return (sorted, nil) }
+        return (sorted.filter { !$0.isNote } + dismissible.prefix(1),
+                String(localized: "\(dismissible.count - 1) more notes", bundle: Copy.bundle))
     }
 }

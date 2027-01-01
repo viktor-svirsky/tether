@@ -203,10 +203,52 @@ final class AccessibilityTests: TetherUITestCase {
         try audit()
     }
 
-    /// Remove, and Remove again in the confirmation dialog.
+    /// The questions before something that can't be undone keep their text and both buttons at the
+    /// largest text size, on the smallest iPhone.
+    func testTheQuestionsAtTheLargestTextKeepTheirButtons() {
+        launch(.sharing, arguments: largestText)
+        reveal(element("device.iPad"), maxSwipes: 40).tap()
+        reveal(element("device.remove"), maxSwipes: 40).tap()
+        expectQuestion("Remove", "remove-question-largest")
+        app.terminate()
+        launch(.proxy, arguments: largestText)
+        reveal(element("proxy.row"), maxSwipes: 40).tap()
+        reveal(element("proxy.off"), maxSwipes: 40).tap()
+        expectQuestion(Copy.turnOffProxyButton, "turn-off-question-largest")
+        app.terminate()
+        launch(.wireGuardNeedsReset, arguments: largestText)
+        reveal(element("wireguard.reset"), maxSwipes: 40).tap()
+        expectQuestion("Start Over", "start-over-question-largest")
+    }
+
+    private func expectQuestion(_ button: String, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), name, file: file, line: line)
+        add(screenshot(name))
+        XCTAssertTrue(alert.buttons[button].isHittable, button, file: file, line: line)
+        XCTAssertTrue(alert.buttons["Cancel"].isHittable, "Cancel", file: file, line: line)
+        cancelAlert(file: file, line: line)
+        waitUntilGone(alert, file: file, line: line)
+    }
+
+    /// Ready's title is longer than "Sharing": at the largest text size it wraps and the card's way to
+    /// stop is still reached, also in a language written without spaces.
+    func testReadyAtTheLargestTextKeepsItsWords() {
+        for language in ["en", "ja"] {
+            launch(.noDevices, arguments: largestText + ["-AppleLanguages", "(\(language))"])
+            add(screenshot("home-ready-largest-\(language)"))
+            XCTAssertLessThanOrEqual(element("status.title").frame.maxX, app.windows.firstMatch.frame.maxX, language)
+            reveal(element("status.headline"), maxSwipes: 30)
+            add(screenshot("home-ready-largest-\(language)-line"))
+            XCTAssertTrue(reveal(element("status.stopHint"), maxSwipes: 60).exists, language)
+            app.terminate()
+        }
+    }
+
+    /// Remove, and Remove again in the alert.
     private func removeOpenDevice() {
         reveal(element("device.remove"), maxSwipes: 30).tap()
-        app.buttons["Remove"].firstMatch.tap()
+        app.alerts.buttons["Remove"].tap()
     }
 
     /// At a large text size a device's use wraps rather than being cut off, as "9.5 GB of 10 GB this…"
