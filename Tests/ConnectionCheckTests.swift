@@ -386,6 +386,24 @@ final class ConnectionCheckTests: XCTestCase {
         }
     }
 
+    /// A screen reader hears each row with its result as it comes, and the advice and the notes.
+    func testThePageTellsAScreenReaderWhatChanges() throws {
+        let page = body(response(.check(code: try XCTUnwrap(code(in: response(.page))))))
+        XCTAssertTrue(page.contains(#"<ol class="rows" aria-live="polite" hidden>"#), page)
+        XCTAssertEqual(page.components(separatedBy: #"<li aria-atomic="true">"#).count, 7)
+        let said = try XCTUnwrap(page.components(separatedBy: #"<div aria-live="polite">"#).dropFirst().first?.components(separatedBy: "</div>").first, page)
+        XCTAssertEqual(said.components(separatedBy: "data-advice=").count, page.components(separatedBy: "data-advice=\"").count)
+        XCTAssertEqual(said.components(separatedBy: "data-note=").count, page.components(separatedBy: "data-note=\"").count)
+    }
+
+    /// Once each: the rows are shown again with every read, and said again they'd never end.
+    func testTheScriptChangesARowOnlyWhenItsResultDoes() throws {
+        let running = factsJSON(phone: "running")
+        let seen = try visit([running, running, running, running, factsJSON()])
+        // The first one works as the list comes up: the page is there.
+        XCTAssertEqual(seen.said.sorted(), (2...6).map { "\($0) Works" })
+    }
+
     /// Beside a VPN, a page at the IPv6 address sends the device to the IPv4 one to try its pages.
     func testThePageNamesTheIPv4AddressForWhatItLeavesUntried() throws {
         let code = try XCTUnwrap(code(in: response(.page)))
@@ -626,6 +644,7 @@ final class ConnectionCheckTests: XCTestCase {
     /// What the script did on a stand-in for the browser: the addresses it asked for in order, and
     /// what it showed at the end.
     private struct Visit: Decodable {
+        var said: [String]
         var requests: [String]
         var rows: [String]
         var advice: [String]
@@ -703,7 +722,15 @@ final class ConnectionCheckTests: XCTestCase {
         var notes = \(try json(try all(#"data-note="(\w+)""#).map { $0[0] })).map(function (id) { return element({ note: id }); });
         var words = \(try json(Dictionary(uniqueKeysWithValues: words.map { ($0[0], $0[1]) })));
         var parts = { ".rows": element(), "#seen": element(), "#seen-at": element() };
-        for (var i = 1; i <= 6; i++) parts['[data-row="' + i + '"]'] = element();
+        var said = []; // each change of a row once the list shows, which a screen reader reads
+        for (var i = 1; i <= 6; i++) (function (i, row) {
+          var written = Object.getOwnPropertyDescriptor(row, "textContent");
+          Object.defineProperty(row, "textContent", { get: written.get, set: function (value) {
+            if (!parts[".rows"].hidden) said.push(i + " " + value);
+            written.set(value);
+          } });
+          parts['[data-row="' + i + '"]'] = row;
+        })(i, element());
         for (var state in words) { parts['[data-state="' + state + '"]'] = element(); parts['[data-state="' + state + '"]'].textContent = words[state]; }
         var main = element({ run: "ab" });
         main.querySelector = function (selector) { return parts[selector] || null; };
@@ -724,7 +751,7 @@ final class ConnectionCheckTests: XCTestCase {
           rows: [1, 2, 3, 4, 5, 6].map(function (i) { return parts['[data-row="' + i + '"]'].dataset.is || ""; }),
           advice: advice.filter(function (p) { return !p.hidden; }).map(function (p) { return p.dataset.advice; }),
           notes: notes.filter(function (p) { return !p.hidden; }).map(function (p) { return p.dataset.note; }),
-          seen: parts["#seen"].hidden ? null : parts["#seen-at"].textContent, calledOff: calledOff })
+          seen: parts["#seen"].hidden ? null : parts["#seen-at"].textContent, calledOff: calledOff, said: said })
         """)
         return try JSONDecoder().decode(Visit.self, from: Data(try XCTUnwrap(result?.toString(), file: file, line: line).utf8))
     }

@@ -170,7 +170,7 @@ enum ConnectionCheckPage {
             String(localized: "The iPhone has internet", bundle: words),
             String(localized: "Names work", bundle: words),
             String(localized: "Pages load on this device", bundle: words),
-        ].enumerated().map { "<li><span>\(ConfigPage.escaped($0.element))</span> <strong data-row=\"\($0.offset + 1)\"></strong></li>" }
+        ].enumerated().map { "<li aria-atomic=\"true\"><span>\(ConfigPage.escaped($0.element))</span> <strong data-row=\"\($0.offset + 1)\"></strong></li>" }
         func link(_ url: String) -> String { "<a href=\"\(url)\"><bdi dir=\"ltr\">\(url)</bdi></a>" }
         let states = [
             ("ok", String(localized: "Works", bundle: words)),
@@ -208,10 +208,12 @@ enum ConnectionCheckPage {
         <main data-run="\(run)">
         <h1>\(ConfigPage.escaped(title))</h1>
         <noscript><p class="stale">\(ConfigPage.escaped(needsScript))</p></noscript>
-        <ol class="rows" hidden>
+        <ol class="rows" aria-live="polite" hidden>
         \(rows.joined(separator: "\n"))
         </ol>
+        <div aria-live="polite">
         \(lines.joined(separator: "\n"))
+        </div>
         <p id="seen" hidden>\(seen)</p>
         \(button(code: code, again))
         \(cloudflareNote(words))
@@ -401,6 +403,7 @@ enum ConnectionCheckPage {
         var result = decide(facts, device, failures >= 3);
         result.rows.forEach(function (state, i) {
           var row = find('[data-row="' + (i + 1) + '"]');
+          if (row.dataset.is === state) return; // a screen reader would say it again
           row.dataset.is = state;
           row.textContent = find('[data-state="' + state + '"]').textContent;
         });
@@ -431,8 +434,8 @@ enum ConnectionCheckPage {
       }
       function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
 
+      show(); // while hidden, so a screen reader doesn't start with "Checking" six times
       find(".rows").hidden = false;
-      show();
       // The iPhone is asked first: kept out, nothing goes to Cloudflare, not even around Tether.
       while (!(await ask("/check/state"))) {
         if (failures >= 3) return;
