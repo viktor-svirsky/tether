@@ -150,10 +150,10 @@ struct SettingsMenu<Value: Hashable, Choices: View>: View {
     }
 }
 
-/// What a row opens, shown by a quiet mark at its end (#411): another page, a sheet, a web page or
-/// the share sheet. A row that only shows a value, or changes something in place, has none.
+/// What a row opens, shown by a quiet mark at its end (#411): another page, a sheet, a web page, the
+/// share sheet or a menu. A row that only shows a value, or changes something in place, has none.
 enum RowMark {
-    case page, sheet, link, share
+    case page, sheet, link, share, menu
 
     var symbol: String {
         switch self {
@@ -161,6 +161,7 @@ enum RowMark {
         case .sheet: "chevron.up"
         case .link: "arrow.up.right"
         case .share: "square.and.arrow.up"
+        case .menu: "chevron.up.chevron.down"
         }
     }
 }

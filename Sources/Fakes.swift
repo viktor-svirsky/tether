@@ -144,19 +144,25 @@ final class FakeServer: WireGuardServing {
     }
 
     func setPeers(_ setup: WireGuardSetup, dns: DNSChoice.Upstream, blockLocal: Bool) throws {
-        // Stopped, the real server drops what it carried for the addresses it no longer lets in.
-        guard running else {
-            let kept = Set(setup.serverPeers.map(\.address))
-            peerTraffic = peerTraffic.filter { kept.contains($0.key) }
-            return
-        }
+        // The real server drops what it counted for the addresses it no longer lets in, stopped or not.
+        let kept = Set(setup.serverPeers.map(\.address))
+        peerTraffic = peerTraffic.filter { kept.contains($0.key) }
+        guard running else { return }
         if let refusedAddress, setup.serverPeers.contains(where: { $0.address == refusedAddress }) { throw Refused() }
         setups.append(setup)
         lastDNS = dns
         lastBlockLocal = blockLocal
     }
 
+    /// Runs once, after the next snapshot is taken: what happens while it's being handled.
+    var afterSnapshot: (() -> Void)?
+
     func snapshot() -> ServerSnapshot {
+        defer {
+            let after = afterSnapshot
+            afterSnapshot = nil
+            after?()
+        }
         var peers: [String: PeerStats] = [:]
         for (address, traffic) in peerTraffic { peers[address] = PeerStats(traffic: traffic) }
         if running {

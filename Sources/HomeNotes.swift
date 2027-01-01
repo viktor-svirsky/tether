@@ -117,6 +117,7 @@ private struct HomeNoteRow: View {
         case .staleConfig, .expiry: "exclamationmark.triangle.fill"
         case .totalNear, .totalLifted: "gauge.with.needle"
         case .lastStop: "stop.circle"
+        case .guestEnded: "clock"
         case .stopIgnored: "hand.raised"
         case .offerNotifications: "bell"
         case .statsOn: "chart.bar"

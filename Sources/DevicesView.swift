@@ -32,10 +32,15 @@ struct DeviceView: View {
     /// A change to this device that couldn't be saved.
     private var problem: String? { model.wireGuardDeviceProblem.flatMap { $0.device == peer.id ? $0.text : nil } }
 
+    /// A guest time that couldn't be saved (#525), under its row.
+    private var guestProblem: String? { model.guestProblem.flatMap { $0.device == peer.id ? $0.text : nil } }
+
     /// What decides which rows the screen has. A change eases them in and out. The counts that tick
     /// while it's used are not in it: their texts roll on their own, see `deviceScreenChange`.
     private struct Rows: Equatable {
         let status: DeviceStatus
+        let guest: Date?
+        let guestProblem: String?
         /// Changes a paused device's line (#512).
         let totalBlocked: Bool
         let problem: String?
@@ -48,7 +53,7 @@ struct DeviceView: View {
     }
 
     private var rows: Rows {
-        Rows(status: status, totalBlocked: model.totalBlocked, problem: problem, newConfig: model.newConfig(current),
+        Rows(status: status, guest: current.expires, guestProblem: guestProblem, totalBlocked: model.totalBlocked, problem: problem, newConfig: model.newConfig(current),
              connectsFrom: status == .connected && model.connectsFrom(of: peer.id) != nil,
              limited: current.limit != nil, used: model.usage(of: peer.id).thisMonth.total > 0,
              overLimit: model.overLimit(peer.id), wifi: model.onWiFi)
@@ -96,6 +101,13 @@ struct DeviceView: View {
                             .foregroundStyle(Theme.ink)
                             .deviceScreenChange(status.title(now: model.clockNow), reduceMotion: reduceMotion)
                             .accessibilityIdentifier("device.status")
+                        if let guest = current.guestUntil(now: model.clockNow) {
+                            Text(guest)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.ink)
+                                .transition(DeviceScreenMotion.appear)
+                                .accessibilityIdentifier("device.guest")
+                        }
                         if let detail = status.detail(resets: model.totalBlockedUntil ?? model.nextResetDay, period: model.usagePeriod, totalBlocked: model.totalBlocked) {
                             Text(detail)
                                 .font(.subheadline)
@@ -139,6 +151,18 @@ struct DeviceView: View {
                              pause: { model.pauseWireGuardDevice(peer.id, for: $0) },
                              resume: { model.resumeWireGuardDevice(peer.id) })
                 ScheduleSection(model: model, schedule: current.schedule, id: "device") { model.setSchedule(peer.id, $0) }
+                Section {
+                    KeepMenu(expires: current.expires, now: model.clockNow, id: "device.keep") { model.keepWireGuardDevice(peer.id, for: $0) }
+                    if let guestProblem {
+                        WarningLabel(guestProblem)
+                            .accessibilityIdentifier("device.guestProblem")
+                    }
+                } footer: {
+                    Text(Copy.guestHelp(expires: current.expires))
+                        .foregroundStyle(Theme.secondary)
+                        .accessibilityIdentifier("device.guestFooter")
+                }
+                .paperRow()
                 // Under Pause, so Pause and Resume stay in the same spot when it goes.
                 DeviceSpeedSection(history: model.deviceSpeed.history, shown: status == .connected, covered: givingNewConfig, identifier: "device.speedHistory")
                 usageSection
@@ -207,6 +231,13 @@ struct DeviceView: View {
         .sheet(isPresented: $givingNewConfig) { AddDeviceSheet(model: model, replacing: peer.id) }
         // A backup tapped in Files or Mail opens Settings from Home (#383), as Home's Add a device closes.
         .onChange(of: model.openedBackup?.id) { if model.openedBackup != nil { givingNewConfig = false } }
+        // A guest whose time is up is gone (#525), with its screen and a new config being given to it.
+        .onChange(of: model.timeUp, initial: true) { _, gone in
+            if gone.contains(peer.id) {
+                givingNewConfig = false
+                dismiss()
+            }
+        }
         .watchesSpeed(model.deviceSpeed, of: peer.id)
     }
 }

@@ -4,8 +4,8 @@ import XCTest
 /// The fake app states a test can launch (`-TetherDemo <name>`, see Sources/DemoMode.swift).
 /// Their fixed values are described there.
 enum Scenario: String {
-    case waiting, localNetworkIntro, wireGuardLockedWaiting, noDevices, sharing, wireGuardLocked, wireGuardNeedsReset, wireGuardUnsaved, qrCodeUnsaved, expiring, notificationsOff, notifying, settingsScreen, addDeviceScreen, addDeviceComputer, addDeviceComputerIPv6, addDeviceNoAddress, addDeviceWaiting, addDeviceDone, addDeviceDoneUnsaved, localNetworkDenied, staleConfig, oldAddress, nameNotAnswered, paused, notUsingTether, vpnIPv4Only, proxy, proxyIPv6, addDeviceProxy, addDeviceProxyWorking, addDeviceConnects,
-         vpnBlocked, stoppedIdle, stoppedBattery, limits, totalNear, totalBlocked, manyWarnings, addDeviceProxyOff, askNotifications, replaceDevice, linkNoReply, restoreBackup, restoreBackupNewer, restoreBackupNewDevice, restoreOpenedFile, stats, historyUnreadable,
+    case waiting, localNetworkIntro, wireGuardLockedWaiting, noDevices, sharing, guest, guestEnds, wireGuardLocked, wireGuardNeedsReset, wireGuardUnsaved, qrCodeUnsaved, expiring, notificationsOff, notifying, settingsScreen, addDeviceScreen, addDeviceComputer, addDeviceComputerIPv6, addDeviceNoAddress, addDeviceWaiting, addDeviceDone, addDeviceDoneUnsaved, localNetworkDenied, staleConfig, oldAddress, nameNotAnswered, paused, notUsingTether, vpnIPv4Only, proxy, proxyIPv6, addDeviceProxy, addDeviceProxyWorking, addDeviceConnects,
+         vpnBlocked, stoppedIdle, stoppedBattery, limits, totalNear, totalBlocked, manyWarnings, addDeviceProxyOff, askNotifications, replaceDevice, linkNoReply, restoreBackup, restoreBackupGuest, restoreBackupNewer, restoreBackupNewDevice, restoreOpenedFile, stats, historyUnreadable,
          wifiWaiting, wifiSharing, wifiNamed, wifiInternet, wifiCellular, wifiCellularVPN, wifiCellularUnknownVPN, wifiNoCellular, wifiLeft, wifiAddressChanged, wifiInterrupted,
          disconnected, proxyOnly, wifiDisconnected, manyNotes, restoreBackupLong
 }

@@ -65,6 +65,12 @@ struct MainView: View {
     /// A sheet or the intro covers Home, so its chart needn't move.
     private var covered: Bool { showSettings || addingDevice || confirming != nil || model.showsStats || model.showsLocalNetworkIntro }
 
+    /// The note about a guest's end (#525) while Home is on screen with nothing over it, so VoiceOver
+    /// can be told.
+    private var guestNoteInSight: WireGuardSetup.GuestNote? {
+        scenePhase == .active && !covered && !pushedAway ? model.guestNote : nil
+    }
+
     /// A backup tapped in Files or Mail (#383), once the first launch's screen about Local Network is
     /// through: only its Continue closes that.
     private var backupWaiting: RestoreFile.ID? { model.showsLocalNetworkIntro ? nil : model.openedBackup?.id }
@@ -143,7 +149,7 @@ struct MainView: View {
                         HomeDeviceRow(name: peer.name, status: status,
                                       state: status.label(now: model.clockNow, standing: model.limitStanding(of: peer.id)),
                                       used: Format.used(model.usage(of: peer.id).thisMonth.total, model.usagePeriod, limit: peer.limit),
-                                      newConfig: model.newConfig(peer))
+                                      newConfig: model.newConfig(peer), guest: peer.guestUntil(now: model.clockNow))
                     }
                     .navigationLinkIndicatorVisibility(.hidden)
                     .accessibilityIdentifier("device.\(peer.name)")
@@ -312,6 +318,11 @@ struct MainView: View {
                 model.homeInFront(false)
             }
             .onChange(of: scenePhase, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
+            // Not at once: a screen or sheet that just went has VoiceOver read what's under it first.
+            .task(id: guestNoteInSight) {
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { model.announceGuestNote() }
+            }
         }
     }
 
@@ -356,6 +367,8 @@ struct HomeDeviceRow: View {
     let state: String
     let used: String
     var newConfig: HotspotSession.NewConfig? = nil
+    /// Until when a guest stays (#525), under the state, which stays as it is.
+    var guest: String? = nil
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -390,6 +403,12 @@ struct HomeDeviceRow: View {
             }
             .font(.subheadline)
             .foregroundStyle(Theme.secondary)
+            if let guest {
+                Text(guest)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             // A step further down than the lines above, so it reads as its own line (#412).
             if let newConfig { OldAddressLabel(reason: newConfig).padding(.top, 4) }
         }

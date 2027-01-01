@@ -93,6 +93,13 @@ final class Model: ObservableObject {
     var wireGuardReady: WireGuardSetup.Ready? { session.wireGuardReady }
     var wireGuardReadyProblem: String? { session.wireGuardReadyProblem }
     var wireGuardDeviceProblem: HotspotSession.DeviceProblem? { session.wireGuardDeviceProblem }
+    /// Guests whose time is up (#525), see `HotspotSession.timeUp`.
+    var timeUp: Set<WireGuardSetup.Peer.ID> { session.timeUp }
+    var guestProblem: HotspotSession.DeviceProblem? { session.guestProblem }
+    /// The guests removed at their time (#525), until "Got it", see `HotspotSession.guestNote`.
+    var guestNote: WireGuardSetup.GuestNote? { session.guestNote }
+    /// See `HotspotSession.announceGuestNote`.
+    func announceGuestNote() { session.announceGuestNote() }
     var wireGuardProblem: WireGuardProblem? { session.wireGuardProblem }
     var sharing: Bool { session.sharing }
     /// The HTTP proxy (#78), see `HotspotSession.proxy`. Paused, limited and counted by its id, like a device.
@@ -173,6 +180,7 @@ final class Model: ObservableObject {
         if let expiryWarning { notes.append(.expiry(expiryWarning)) }
         if let totalNote { notes.append(totalNote) }
         if let lastStop { notes.append(.lastStop(lastStop)) }
+        if let guestNote { notes.append(.guestEnded(guestNote)) }
         if stopIgnored { notes.append(.stopIgnored) }
         // Only while it can still be answered: Allow in Settings answers it too.
         if offersNotifications, noticePermission == .notAsked { notes.append(.offerNotifications) }
@@ -189,6 +197,7 @@ final class Model: ObservableObject {
     func dismiss(_ note: HomeNote) {
         switch note {
         case .lastStop: session.dismissLastStop()
+        case .guestEnded: session.dismissGuestNote()
         case .stopIgnored: session.dismissStopIgnored()
         case .offerNotifications:
             NoticeOffer.decline(in: settingsDefaults)
@@ -435,6 +444,12 @@ final class Model: ObservableObject {
         #endif
         choices.keep()
         session.willChange = { [weak self] in self?.objectWillChange.send() }
+        session.announce = { text in
+            // High priority, or a menu or screen that's closing talks over it.
+            var spoken = AttributedString(text)
+            spoken.accessibilitySpeechAnnouncementPriority = .high
+            AccessibilityNotification.Announcement(spoken).post()
+        }
         stats.willChange = { [weak self] in self?.objectWillChange.send() }
         #if DEBUG
         if let demo {
@@ -933,9 +948,10 @@ final class Model: ObservableObject {
     /// version can't decode it, which a newer Tether may (#372).
     var keysReadable: Bool { session.backupSetup != nil }
 
-    /// What a restore of `backup` cuts off here (#388), none while the setup can't be read.
-    func cutOff(by backup: TetherBackup) -> [TetherBackup.CutOff] {
-        session.backupSetup.map(backup.cutOff) ?? []
+    /// What restoring `backup` would give here, and what it cuts off (#388), see
+    /// `HotspotSession.restoring`. Nothing is cut off while the setup can't be read.
+    func restoring(_ backup: TetherBackup) -> (setup: WireGuardSetup, cutOff: [TetherBackup.CutOff])? {
+        session.restoring(backup)
     }
 
     /// Add a device's code works now, see `HotspotSession.addWindowOpen`: a restore ends it, and a
@@ -973,6 +989,11 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.setSchedule`.
     func setSchedule(_ id: WireGuardSetup.Peer.ID, _ schedule: WireGuardSetup.Schedule?) { session.setSchedule(id, schedule) }
+
+    /// See `HotspotSession.keepWireGuardDevice`.
+    func keepWireGuardDevice(_ id: WireGuardSetup.Peer.ID, for length: WireGuardSetup.KeepLength) {
+        session.keepWireGuardDevice(id, for: length)
+    }
 
     /// See `HotspotSession.removeWireGuardDevice`.
     @discardableResult

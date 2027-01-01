@@ -49,7 +49,7 @@ struct ConfigPageHandler {
 
     /// The last download, its link's code, and where its config points: a repeat goes out only while a
     /// new download would point there too, not once the iPhone's name stops being answered, say.
-    private var lastDownload: (client: String, nonce: String, host: String, at: Date, response: ConfigPage.Response)?
+    private var lastDownload: (client: String, nonce: String, host: String, at: Date, response: ConfigPage.Response, endedWindow: Bool)?
     /// Why the page last failed, so a page that fails every round is logged once.
     private var problem: String?
 
@@ -68,10 +68,12 @@ struct ConfigPageHandler {
             (inputs.hosts + inputs.live).contains { ConfigPage.sameAddress($0, address) } ? .connected : .notConnected
         }
         // Only while a download could happen anyway: a closed window or Tether off screen hands out
-        // no key, a repeated one neither (#160). And only for the same link: devices behind one router,
+        // no key, a repeated one neither (#160). But a window that this download ended, a guest's new
+        // config (#525), still repeats it. And only for the same link: devices behind one router,
         // and every request through the proxy or a tunnel, ask from one address.
-        let repeated = state != .ready ? nil : lastDownload.flatMap {
-            $0.client == client && $0.nonce == request.nonce && $0.host == inputs.host && inputs.now.timeIntervalSince($0.at) < Self.repeatWithin ? $0.response : nil
+        let repeated = lastDownload.flatMap {
+            (state == .ready || $0.endedWindow && inputs.onScreen) && $0.client == client && $0.nonce == request.nonce
+                && $0.host == inputs.host && inputs.now.timeIntervalSince($0.at) < Self.repeatWithin ? $0.response : nil
         }
         switch request {
         case .page:
@@ -104,9 +106,9 @@ struct ConfigPageHandler {
 
     /// The session saved the device and answers with `response`.
     /// `nonce`: the code in the link it was fetched with. A download without one is never repeated.
-    /// `host`: where its config points.
-    mutating func downloaded(_ response: ConfigPage.Response, by client: String, nonce: String?, host: String, at now: Date) {
-        lastDownload = nonce.map { (client, $0, host, now, response) }
+    /// `host`: where its config points. `endedWindow`: the add window ended with it.
+    mutating func downloaded(_ response: ConfigPage.Response, by client: String, nonce: String?, host: String, at now: Date, endedWindow: Bool = false) {
+        lastDownload = nonce.map { (client, $0, host, now, response, endedWindow) }
     }
 
     /// That config mustn't be handed out again: the hotspot went, the keys started over, a device was removed, or Add a device opened.

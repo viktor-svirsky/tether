@@ -258,15 +258,15 @@ final class WireGuardSetupTests: XCTestCase {
                           "not at the old config's address, where the server still carries what it counted")
     }
 
-    /// A device removed while its new config waited isn't there to replace: the code is a new device.
-    func testAClaimForARemovedDeviceAddsANewOne() throws {
+    /// A device removed while its new config waited isn't there to replace, and the code must not
+    /// become a new device: a guest whose time was up would stay for good (#525).
+    func testAClaimForARemovedDeviceClaimsNothing() throws {
         let devices = WireGuardDevices(secrets: InMemorySecrets())
         let pc = try XCTUnwrap(devices.connectReady())
         XCTAssertTrue(devices.remove(pc.id))
         let ready = try XCTUnwrap(devices.setup.ready)
-        XCTAssertTrue(devices.claimReady(address: ready.address, host: Hotspot.host, replacing: pc.id))
-        XCTAssertEqual(devices.setup.peers.map(\.id), [ready.id])
-        XCTAssertEqual(devices.setup.peers.map(\.name), ["Device"])
+        XCTAssertFalse(devices.claimReady(address: ready.address, host: Hotspot.host, replacing: pc.id))
+        XCTAssertEqual(devices.setup.peers, [])
     }
 
     func testANewConfigThatCantBeSavedChangesNothing() throws {
@@ -380,6 +380,8 @@ final class WireGuardSetupTests: XCTestCase {
         let claimed = try XCTUnwrap(setup.ready)
         XCTAssertTrue(setup.claimReady(address: claimed.address, host: Hotspot.host))
         let ready = try XCTUnwrap(setup.ready)
+        setup.peers[0].expires = Date(timeIntervalSince1970: 1_800_000_000)
+        setup.expiredGuests = [.init(id: UUID(), publicKey: Data([1]))]
         let old = try JSONDecoder().decode(OldWireGuardSetup.self, from: JSONEncoder().encode(setup))
         XCTAssertEqual(old.serverPrivateKey, setup.serverPrivateKey)
         XCTAssertEqual(old.peers.map(\.id), [claimed.id])

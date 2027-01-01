@@ -23,8 +23,10 @@ struct AddWindow {
         sheetShown = true
     }
 
-    /// Off screen, the 10 minutes already run from leaving it.
+    /// Off screen, the 10 minutes already run from leaving it. Nothing to a window that was ended
+    /// with its sheet still up, for a guest (#525).
     mutating func sheetClosed(now: Date, sceneActive: Bool) {
+        guard sheetShown else { return }
         sheetShown = false
         if sceneActive { ends = now.addingTimeInterval(Self.afterClose) }
     }

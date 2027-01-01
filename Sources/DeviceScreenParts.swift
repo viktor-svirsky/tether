@@ -186,6 +186,50 @@ private struct LimitMeter: View {
     }
 }
 
+/// How long the device stays (#525): what's saved under the title, and a menu of the choices, since a
+/// saved time isn't one of them. A picked time is saved at once.
+struct KeepMenu: View {
+    let expires: Date?
+    let now: Date
+    let id: String
+    /// In a box of its own, all of which opens the menu, as in Add a device. A list's row does without.
+    var boxed = false
+    let keep: (WireGuardSetup.KeepLength) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(WireGuardSetup.KeepLength.allCases, id: \.self) { length in
+                if length == .always {
+                    // A toggle for the checkmark: the only choice that can be told to be the one saved.
+                    Toggle(length.title, isOn: Binding(get: { expires == nil }, set: { _ in keep(length) }))
+                } else {
+                    Button(length.menuTitle(from: now, calendar: .current)) { keep(length) }
+                }
+            }
+        } label: {
+            if boxed {
+                row
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(Theme.box)
+                    .contentShape(.rect)
+            } else {
+                row
+            }
+        }
+        .foregroundStyle(Theme.ink)
+        .accessibilityIdentifier(id)
+    }
+
+    private var row: some View {
+        DashLabel(Copy.keepDevice, note: expires.map { String(localized: "Until \(Format.until($0, now: now, calendar: .current))", bundle: Copy.bundle) }
+                  ?? WireGuardSetup.KeepLength.always.title)
+            // A menu's label centres its wrapped lines.
+            .multilineTextAlignment(.leading)
+            .rowMark(.menu)
+    }
+}
+
 /// Under the status: Pause, outlined in ink, which asks how long as Do Not Disturb does (#312), or
 /// Resume once it's paused, filled in ink since it's the main action then. Both sit in the same place.
 /// `id` is "device" or "proxy": `<id>.pause` and `<id>.resume`.

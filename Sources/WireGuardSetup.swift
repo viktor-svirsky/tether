@@ -50,6 +50,9 @@ struct WireGuardSetup: Codable, Equatable {
         var schedule: Schedule?
         /// The window of `schedule` it has followed, see `Scheduled.applySchedule`. Nil outside one.
         var applied: Applied?
+        /// A guest's device (#525): removed for good at this time, see `HotspotSession.expireGuests`. Nil
+        /// stays until it's removed. A release before it, installed over this one, drops it.
+        var expires: Date?
 
         /// Where its config pointed on the hotspot: the iPhone's name, its IPv6 address there or
         /// `Hotspot.host`. Nil when it was never there.
@@ -69,7 +72,7 @@ struct WireGuardSetup: Codable, Equatable {
             HostName.isName(host) || host.contains(":") || host == Hotspot.host
         }
 
-        private enum SavedKeys: String, CodingKey { case id, name, privateKey, publicKey, address, host, hotspotHost, paused, limit, schedule, applied }
+        fileprivate enum SavedKeys: String, CodingKey { case id, name, privateKey, publicKey, address, host, hotspotHost, paused, limit, schedule, applied, expires }
 
         func encode(to encoder: Encoder) throws {
             try encode(to: encoder, privateKey: Data())
@@ -89,6 +92,7 @@ struct WireGuardSetup: Codable, Equatable {
             try container.encodeIfPresent(limit, forKey: .limit)
             try container.encodeIfPresent(schedule, forKey: .schedule)
             try container.encodeIfPresent(applied, forKey: .applied)
+            try container.encodeIfPresent(expires?.timeIntervalSince1970, forKey: .expires)
         }
     }
 
@@ -234,11 +238,43 @@ struct WireGuardSetup: Codable, Equatable {
             switch self {
             case .halfHour: .until(now.addingTimeInterval(30 * 60))
             case .hour: .until(now.addingTimeInterval(60 * 60))
-            case .untilTomorrow:
-                calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
-                    .flatMap { calendar.date(bySettingHour: 6, minute: 0, second: 0, of: $0) }
-                    .map { .until($0) } ?? .byYou
+            case .untilTomorrow: Self.tomorrowMorning(after: now, calendar: calendar).map { .until($0) } ?? .byYou
             case .untilResumed: .byYou
+            }
+        }
+
+        static func tomorrowMorning(after now: Date, calendar: Calendar) -> Date? {
+            calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+                .flatMap { calendar.date(bySettingHour: 6, minute: 0, second: 0, of: $0) }
+        }
+    }
+
+    /// How long Keep this device keeps a device (#525): a guest's is removed for good at its end.
+    enum KeepLength: CaseIterable {
+        case always, hour, untilTomorrow
+
+        var title: String {
+            switch self {
+            case .always: String(localized: "Always", bundle: Copy.bundle)
+            case .hour: PauseLength.hour.title
+            case .untilTomorrow: PauseLength.untilTomorrow.title
+            }
+        }
+
+        /// In the menu, Until tomorrow says when that is.
+        func menuTitle(from now: Date, calendar: Calendar) -> String {
+            guard self == .untilTomorrow, let end = expires(from: now, calendar: calendar) else { return title }
+            return String(localized: "Until \(Format.until(end, now: now, calendar: calendar))", bundle: Copy.bundle)
+        }
+
+        /// When it's removed, nil for never. Until tomorrow ends when a pause's does.
+        func expires(from now: Date, calendar: Calendar) -> Date? {
+            let hour = now.addingTimeInterval(60 * 60)
+            return switch self {
+            case .always: nil
+            case .hour: hour
+            // An hour, never always, should the calendar not find the morning.
+            case .untilTomorrow: PauseLength.tomorrowMorning(after: now, calendar: calendar) ?? hour
             }
         }
     }
@@ -303,6 +339,28 @@ struct WireGuardSetup: Codable, Equatable {
     /// almost always. A release before it, installed over this one, drops it: a restore cut off
     /// before then keeps the settings it had.
     var pendingRestore: PendingRestore?
+    /// Guests removed because their time was up (#525), the newest 100, so a restore can't bring one
+    /// back: by its key, and by its id for a backup from before it got a new config. A release before
+    /// it, installed over this one, drops them.
+    var expiredGuests: [ExpiredGuest]?
+
+    /// Guests removed because their time was up (#525), for Home's note until Got it. Here, so it's
+    /// saved with their removal, and in the Keychain since it names a device. No backup has it.
+    struct GuestNote: Codable, Equatable {
+        /// The guest's name, nil when several ended together.
+        var name: String?
+        var count: Int
+        /// When the time was up, the latest of several.
+        var at: Date
+    }
+
+    /// The latest of them, until Got it. A release before it, installed over this one, drops it.
+    var guestNote: GuestNote?
+
+    struct ExpiredGuest: Codable, Equatable {
+        var id: UUID
+        var publicKey: Data
+    }
 
     /// What a restore (#372) changes outside the setup: the settings, in UserDefaults, and the marks
     /// of a limit it changed, in the usage. The Keychain and UserDefaults can't be written together,
@@ -367,11 +425,13 @@ struct WireGuardSetup: Codable, Equatable {
     /// one is ready for the next device. False when `address` isn't the ready device's.
     ///
     /// With `replacing`, a listed device gets a new config (M1): the code's key and address take that
-    /// device's place in the list, and it keeps its id, name, limit and pause, so its data count and
-    /// history stay. Its old key is gone in the same change, so the old config never connects again. A
-    /// device removed meanwhile is no longer there to replace, and the code is a new device.
+    /// device's place in the list, and it keeps its id, name, limit, pause and guest time, so its data
+    /// count and history stay. Its old key is gone in the same change, so the old config never connects
+    /// again. False too when that device was removed meanwhile: as a new device, the code of a guest
+    /// whose time was up (#525) would stay for good.
     mutating func claimReady(address: String, host: String, replacing: Peer.ID? = nil, overWiFi: Bool = false) -> Bool {
-        guard var peer = ready?.peer, peer.address == address else { return false }
+        guard var peer = ready?.peer, peer.address == address,
+              replacing == nil || peers.contains(where: { $0.id == replacing }) else { return false }
         peer.hotspotHost = peers.first { $0.id == replacing }?.onHotspot // a new config keeps it
         peer.point(at: host, overWiFi: overWiFi)
         var freed: String?
@@ -384,6 +444,7 @@ struct WireGuardSetup: Codable, Equatable {
             peer.paused = old.paused
             peer.schedule = old.schedule
             peer.applied = old.applied
+            peer.expires = old.expires
             peers[i] = peer
         } else {
             peer.name = freeName("Device")
@@ -407,6 +468,27 @@ struct WireGuardSetup: Codable, Equatable {
 
     mutating func removePeer(_ id: Peer.ID) {
         peers.removeAll { $0.id == id }
+    }
+
+    /// Takes out the guests whose time is up (#525), and remembers them for a restore.
+    mutating func removeGuests(_ ids: Set<Peer.ID>) {
+        remember(peers.filter { ids.contains($0.id) }.map { ExpiredGuest(id: $0.id, publicKey: $0.publicKey) })
+        peers.removeAll { ids.contains($0.id) }
+    }
+
+    /// One known by its id or its key keeps its place: a restore takes either, see
+    /// `TetherBackup.restoring`, and a second entry would push another guest out.
+    mutating func remember(_ guests: [ExpiredGuest]) {
+        let known = expiredGuests ?? []
+        let new = guests.filter { guest in !known.contains { $0.id == guest.id || $0.publicKey == guest.publicKey } }
+        guard !new.isEmpty else { return }
+        expiredGuests = Array((known + new).suffix(100))
+    }
+
+    /// See `Peer.expires`. Only a listed device can be a guest.
+    mutating func keepPeer(_ id: Peer.ID, until expires: Date?) {
+        guard let i = peers.firstIndex(where: { $0.id == id }) else { return }
+        peers[i].expires = expires
     }
 
     /// Pauses the device or the proxy, or resumes it with nil, see `Peer.paused`: by the person, so
@@ -643,6 +725,34 @@ extension WireGuardSetup {
         ready = try container.decodeIfPresent(Ready.self, forKey: .ready)
         totalLimit = try container.decodeIfPresent(UInt64.self, forKey: .totalLimit)
         pendingRestore = try? container.decodeIfPresent(PendingRestore.self, forKey: .pendingRestore)
+        expiredGuests = try? container.decodeIfPresent([ExpiredGuest].self, forKey: .expiredGuests)
+        guestNote = try? container.decodeIfPresent(GuestNote.self, forKey: .guestNote)
+    }
+}
+
+extension WireGuardSetup.Peer {
+    /// As synthesized, except for `expires`, saved in seconds since 1970 like a pause's end. One that
+    /// can't be read mustn't keep a guest on for good, nor make the setup unreadable: the device is
+    /// paused until the person resumes it. In an extension, so the memberwise init stays.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: SavedKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        publicKey = try container.decode(Data.self, forKey: .publicKey)
+        address = try container.decode(String.self, forKey: .address)
+        host = try container.decodeIfPresent(String.self, forKey: .host)
+        hotspotHost = try container.decodeIfPresent(String.self, forKey: .hotspotHost)
+        paused = try container.decodeIfPresent(WireGuardSetup.Pause.self, forKey: .paused)
+        limit = try container.decodeIfPresent(UInt64.self, forKey: .limit)
+        schedule = try container.decodeIfPresent(WireGuardSetup.Schedule.self, forKey: .schedule)
+        applied = try container.decodeIfPresent(WireGuardSetup.Applied.self, forKey: .applied)
+        if container.contains(.expires), (try? container.decodeNil(forKey: .expires)) != true {
+            if let at = try? container.decode(Double.self, forKey: .expires) {
+                expires = Date(timeIntervalSince1970: at)
+            } else {
+                paused = .byYou
+            }
+        }
     }
 }
 
@@ -737,6 +847,8 @@ final class WireGuardDevices {
     private(set) var loadError: Error?
     /// Why the setup that loaded has no ready device: making one couldn't be saved. `prepareReady()` tries again.
     private(set) var readyError: Error?
+    /// Got it on `guestNote` isn't saved yet, see `saveDismissal`.
+    private var dismissalUnsaved = false
     private let secrets: SecretStore
 
     init(secrets: SecretStore) {
@@ -882,6 +994,38 @@ final class WireGuardDevices {
         change { $0.renamePeer(id, to: name) }
     }
 
+    /// See `WireGuardSetup.Peer.expires`. False when it couldn't be saved, and then nothing changes.
+    @discardableResult
+    func keep(_ id: WireGuardSetup.Peer.ID, until expires: Date?) -> Bool {
+        change { $0.keepPeer(id, until: expires) }
+    }
+
+    /// See `WireGuardSetup.guestNote`. Only in memory, for the save of the guests' removal to take along:
+    /// it stays when that can't be saved, for the next save.
+    func noteGuests(_ note: WireGuardSetup.GuestNote) {
+        guard loaded else { return }
+        setup.guestNote = note
+    }
+
+    /// Got it. Gone from memory also when it can't be saved, so a later save doesn't bring it back.
+    /// False then, and `saveDismissal` tries again.
+    func dismissGuestNote() -> Bool {
+        guard loaded else { return false }
+        setup.guestNote = nil
+        dismissalUnsaved = true
+        do {
+            try save()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// For a Got it that couldn't be saved: nothing else may need saving for a long time.
+    func saveDismissal() {
+        if dismissalUnsaved { try? save() }
+    }
+
     private func change(_ apply: (inout WireGuardSetup) -> Void) -> Bool {
         guard loaded else { return false }
         let before = setup
@@ -938,5 +1082,6 @@ final class WireGuardDevices {
 
     private func save() throws {
         try secrets.save(JSONEncoder().encode(setup))
+        dismissalUnsaved = false
     }
 }

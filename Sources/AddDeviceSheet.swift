@@ -43,6 +43,8 @@ struct AddDeviceSheet: View {
     @State private var replacing: WireGuardSetup.Peer?
     /// The Copied capsule at the bottom, after a copy button's tap (L4).
     @State private var copied: Date?
+    /// The device once it's listed, kept if it goes, see the `timeUp` change below.
+    @State private var listed: WireGuardSetup.Peer.ID?
     /// The QR code holds a working config, so it's hidden unless Tether is active: the app switcher's
     /// snapshot is taken as the scene leaves, see `scan` (#427).
     @Environment(\.scenePhase) private var scenePhase
@@ -117,6 +119,11 @@ struct AddDeviceSheet: View {
         .modifier(SelectsAllOnEdit(pending: $selectsName))
         // Claimed: its file now holds a key that works.
         .onChange(of: progress.device != nil) { _, claimed in if claimed { ReadyCode.forget() } }
+        .onChange(of: progress.device?.id, initial: true) { _, id in if let id { listed = id } }
+        // A guest whose time is up is gone (#525): nothing here is about it any more.
+        .onChange(of: model.timeUp, initial: true) { _, gone in
+            if let id = replacing?.id ?? listed, gone.contains(id) { dismiss() }
+        }
         .onDisappear {
             // Closed another way than Done keeps what was typed too.
             _ = saveName()
@@ -374,6 +381,10 @@ struct AddDeviceSheet: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("add.resultDetail")
+            // Above the name, whose keyboard comes up by itself and would cover it.
+            if replacing == nil, let device = keepsDevice(progress) {
+                keep(device)
+            }
             if replacing != nil {
                 Text("Delete the old tunnel in WireGuard on that device.")
                     .font(.subheadline)
@@ -385,6 +396,35 @@ struct AddDeviceSheet: View {
             }
         }
         .padding(.top, 12)
+    }
+
+    /// The device Keep this device is for (#525): the one that connected, or one the total limit
+    /// keeps from connecting.
+    private func keepsDevice(_ progress: AddDeviceProgress) -> WireGuardSetup.Peer? {
+        let id = naming.device ?? (progress.heldByTotal ? progress.device?.id : nil)
+        return id.flatMap { id in model.wireGuardPeers.first { $0.id == id } }
+    }
+
+    /// Keep this device, above the name. A pick is saved at once, and ends this sheet's code, see
+    /// `HotspotSession.keepWireGuardDevice`.
+    private func keep(_ device: WireGuardSetup.Peer) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            KeepMenu(expires: device.expires, now: model.clockNow, id: "add.keep", boxed: true) { model.keepWireGuardDevice(device.id, for: $0) }
+                // The box, for the tests, like the name's.
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("add.keepBox")
+            if let problem = model.guestProblem, problem.device == device.id {
+                WarningLabel(problem.text)
+                    .font(.subheadline)
+                    .accessibilityIdentifier("add.guestProblem")
+            }
+            Text(Copy.guestHelp(expires: device.expires))
+                .font(.footnote)
+                .foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("add.guestHelp")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The name to type once it connects, with why it couldn't be saved above it.

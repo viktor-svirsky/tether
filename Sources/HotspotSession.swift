@@ -115,6 +115,18 @@ final class HotspotSession {
     private var loggedProblem: String?
     /// A rename, removal, pause or resume that couldn't be saved, shown on that device's screen until a change saves.
     private(set) var wireGuardDeviceProblem: DeviceProblem? { willSet { willChange() } }
+    /// The guests whose time was found up, which stays so whatever the clock does, see
+    /// `expireGuests`. Their screens close.
+    private(set) var timeUp: Set<WireGuardSetup.Peer.ID> = [] { willSet { willChange() } }
+    /// A guest time that couldn't be saved (#525), under Keep this device until a pick saves. Its
+    /// own, so a rename doesn't clear it.
+    private(set) var guestProblem: DeviceProblem? { willSet { willChange() } }
+    /// The guests removed at their time, for a note on Home until "Got it", see `WireGuardSetup.GuestNote`.
+    private(set) var guestNote: WireGuardSetup.GuestNote? { willSet { willChange() } }
+    /// `guestNote` as VoiceOver last heard it, see `announceGuestNote`.
+    private var heardGuestNote: WireGuardSetup.GuestNote?
+    /// Tells VoiceOver something that happened, set by `Model`.
+    var announce: (String) -> Void = { _ in }
     /// Why WireGuard isn't running, shown on the main screen: the saved setup's problem from launch on,
     /// hotspot or not, or why the server didn't start on the hotspot.
     private(set) var wireGuardProblem: WireGuardProblem? { willSet { willChange() } }
@@ -170,6 +182,9 @@ final class HotspotSession {
     /// The device Add a device gives a new config to (M1), from `openAddWindow(replacing:)` until the
     /// sheet closes: the code claimed meanwhile takes its place, see `WireGuardSetup.claimReady`.
     private(set) var replacing: WireGuardSetup.Peer.ID?
+    /// `replacing` as the sheet opened, kept once its code is claimed: the window is still that
+    /// device's. A guest's (#525) ends instead of going on to a new device, see `endGuestCode`.
+    private var openedFor: WireGuardSetup.Peer.ID?
     /// The battery is at or below the stop level and not charging, as the last watcher round read it,
     /// for the main screen's line, see `stopAtLowBattery`.
     private(set) var belowBatteryStop: BelowBatteryStop? { willSet { willChange() } }
@@ -377,6 +392,8 @@ final class HotspotSession {
     private var refusedClients: Set<String> = []
     /// When the code behind Add a device works, by the clock, see `addWindowOpen`.
     private var addWindow = AddWindow()
+    /// How many reads of the server's counters were counted, see `readServer`.
+    private var usageReads = 0
     /// The ready device is on the server: the add window was open at the last `followAddWindow()`.
     private var readyLetIn = false
     /// The interface the iPhone's internet goes out through when it's a VPN's, like utun5, nil when
@@ -853,6 +870,8 @@ final class HotspotSession {
     /// A code made in one mode never works in the next, nor does a replacement carry over: an open
     /// sheet gets a new code, a closed window stays closed. Devices already added keep theirs.
     private func forgetAddWindow() {
+        // A sheet giving a guest a new config gets no code for a new device instead (#525).
+        if isGuest(openedFor) { return endGuestCode() }
         replacing = nil
         codeGiven = nil
         readyLetIn = false
@@ -894,7 +913,7 @@ final class HotspotSession {
         // a pause past its end that couldn't be saved as ended, which would hold sharing on for ever.
         let pending = { (pause: WireGuardSetup.Pause?) in pause?.until.map { $0 > now } ?? false }
         // Under the total's block nobody comes back when their own pause ends.
-        let waiting = !totalBlocked && (devices.setup.peers.contains { pending($0.paused) && tunnelsUp.contains($0.address) }
+        let waiting = !totalBlocked && (currentPeers.contains { pending($0.paused) && tunnelsUp.contains($0.address) }
             || !onWiFi && devices.setup.proxy.map { $0.on && pending($0.paused) } ?? false)
         let connected = !connectedNow.isEmpty || proxyMoved || waiting
         guard idleStop.check(sharing: sharing, connected: connected, onScreen: !inBackground, after: after, now: now) else {
@@ -1001,7 +1020,7 @@ final class HotspotSession {
         followTotalLimit() // a start lets nothing through at the total limit
         pinGeneration = nil // the run that was pinned ends with this start
         do {
-            let (setup, dns, blockLocal) = (serverSetup, serverDNS, applyBlockLocal())
+            let (setup, dns, blockLocal) = (setupToSend(), serverDNS, applyBlockLocal())
             // From the check, not from now: iOS can suspend Tether in between and wake it on another network.
             var wifi: WiFiPermission?
             var use = CellularUse.off
@@ -1117,7 +1136,11 @@ final class HotspotSession {
     /// place, with its id, name, limit and pause, so its data count stays.
     func openAddWindow(replacing: WireGuardSetup.Peer.ID? = nil) {
         checkWiFi() // an approval that ends now mustn't take `replacing` with it
+        expireGuests()
+        // A guest whose time is up isn't there to give a new config.
+        if let replacing, !currentPeers.contains(where: { $0.id == replacing }) { return }
         self.replacing = replacing
+        openedFor = replacing
         // A download from just before is another device's config (#370): the page mustn't hand it out as a
         // repeat for this one. Downloads after this one are still repeated, see ConfigPageHandler.
         pageHandler.forget()
@@ -1137,6 +1160,8 @@ final class HotspotSession {
     /// next to the one it was for, with no limit or pause. Closing leaves that device as it was.
     /// Leaving the screen doesn't come through here, so the code still works then.
     func closeAddWindow() {
+        // For a guest, closing ends the code: its 10 more minutes would add a device that stays (#525).
+        if isGuest(openedFor) { return endGuestCode() }
         if replacing != nil, devices.loaded {
             replacing = nil
             devices.replaceReady()
@@ -1157,13 +1182,14 @@ final class HotspotSession {
     /// round, sample and page request, and when the sheet comes or goes.
     private func followAddWindow() {
         checkWiFi()
+        expireGuests() // before anything lets a device in: every claim path comes through here
         let open = addWindowOpen
         // A setup that isn't read yet would bring back the saved code, so the new one waits for it.
         guard open != readyLetIn, !open || devices.loaded else { return }
         // A device whose first handshake came since the last read is listed before its code goes, but
         // only one from before the window ended: the next read can be 20 s later in the background (#161).
         if !open, running, server.running {
-            claimReady(server.snapshot().peers, handshakeBy: addWindow.ends)
+            claimReady(server.snapshot().peers, code: wireGuardReady?.publicKey, handshakeBy: addWindow.ends)
         }
         readyLetIn = open
         if open {
@@ -1180,7 +1206,10 @@ final class HotspotSession {
     /// limit, all of them paused, and the proxy too.
     private var serverSetup: WireGuardSetup {
         var setup = devices.setup
-        if !readyLetIn { setup.ready = nil }
+        // A guest whose time is up is let in nowhere, removed and saved or not, nor a new config of it.
+        setup.peers.removeAll(where: isExpired)
+        let replacedIsGone = replacing.map { id in !setup.peers.contains { $0.id == id } } ?? false
+        if !readyLetIn || replacedIsGone { setup.ready = nil }
         setup.holdSchedules(at: now(), calendar: calendar)
         if onWiFi { setup.proxy = nil } // WireGuard is the only way in there
         // A paused device's new config is paused before it's claimed too. The claim copies the pause
@@ -1256,11 +1285,154 @@ final class HotspotSession {
     private func endConnectionsFromBeforeTheVPN() {
         log("only through a VPN: ending what was open before, so it opens again through the VPN")
         do {
-            try server.setPeers(Self.pausingAll(serverSetup), dns: serverDNS, blockLocal: applyBlockLocal())
+            try server.setPeers(Self.pausingAll(setupToSend()), dns: serverDNS, blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error)")
         }
         wireGuardPeersChanged()
+    }
+
+    // MARK: Guests (#525)
+
+    /// A guest whose time is up: found so before, or by the clock now.
+    private func isExpired(_ peer: WireGuardSetup.Peer) -> Bool {
+        timeUp.contains(peer.id) || peer.expires.map { $0 <= now() } ?? false
+    }
+
+    /// The saved devices but the guests whose time is up, their removal saved or not yet: the ones
+    /// shown, let in, counted and told of.
+    private var currentPeers: [WireGuardSetup.Peer] { devices.setup.peers.filter { !isExpired($0) } }
+
+    /// A listed device with a guest time.
+    private func isGuest(_ id: WireGuardSetup.Peer.ID?) -> Bool {
+        devices.setup.peers.contains { $0.id == id && $0.expires != nil }
+    }
+
+    /// `serverSetup` to give the server, which drops what it counted for a guest left out of it: what
+    /// the guest used since the last read is read first.
+    private func setupToSend() -> WireGuardSetup {
+        let setup = serverSetup
+        if devices.setup.peers.contains(where: { isExpired($0) && !timeUp.contains($0.id) }) {
+            recordUsage(server.snapshot(), setup: devices.setup)
+        }
+        return setup
+    }
+
+    /// A guest whose time is up can't be changed while its removal waits to be saved.
+    private func isGone(_ id: WireGuardSetup.Peer.ID) -> Bool {
+        devices.setup.peers.contains { $0.id == id && isExpired($0) }
+    }
+
+    /// A guest whose time is up goes for good, its key with it, as Remove device does, and a new
+    /// config being given to it ends too. Checked before anything lets a device in, and with the
+    /// limits, so at the first round at or after its time. Until the removal is saved it's left off
+    /// the server and every list all the same, and each check tries again.
+    private func expireGuests() {
+        guard devices.loaded else { return }
+        devices.saveDismissal()
+        let due = devices.setup.peers.filter(isExpired)
+        guard !due.isEmpty else { return }
+        let new = due.filter { !timeUp.contains($0.id) }
+        if !new.isEmpty {
+            // What they used since the last read, while their addresses still say it's theirs.
+            recordUsage(server.snapshot(), setup: devices.setup)
+            // Also with a new config that no read has listed yet.
+            if let guest = new.first(where: { $0.id == replacing }), let ready = devices.setup.ready, let used = readyUsage.removeValue(forKey: ready.id) {
+                usageHistory.add(used, to: guest.id, name: guest.name, at: now(), in: calendar.timeZone)
+            }
+            timeUp.formUnion(new.map(\.id))
+            // Only here, so a dismissed one doesn't come back with a retry of the removal.
+            devices.noteGuests(WireGuardSetup.GuestNote(name: new.count == 1 ? new[0].name : nil, count: new.count,
+                                                        at: new.compactMap(\.expires).max() ?? now()))
+            tunnelsUp.subtract(new.map(\.address))
+            pageHandler.forget() // a config mustn't be handed out again
+            log("WireGuard: a guest's time is up, removing it")
+        }
+        // Add a device opened for its new config ends with it, claimed or not: by now its code is
+        // another one, which would be a device that stays.
+        let replaced = openedFor.map(timeUp.contains) ?? false
+        if replaced { endAddWindow() }
+        var next = devices.setup
+        next.removeGuests(Set(due.map(\.id)))
+        let saved = devices.update(next)
+        if !saved, !new.isEmpty { log("WireGuard: the guest's removal couldn't be saved, it's left out and tried again") }
+        guard saved || !new.isEmpty || replaced else { return }
+        wireGuardPeersChanged()
+        publishConnected()
+        guard replaced else { return }
+        // A new code only now the server has let go of the addresses.
+        devices.replaceReady()
+        wireGuardPeersChanged()
+    }
+
+    /// "Got it" on the note `guestNote` shows.
+    func dismissGuestNote() {
+        guard guestNote != nil else { return }
+        if !devices.dismissGuestNote() { log("WireGuard: the dismissed guest note couldn't be saved") }
+        guestNote = devices.setup.guestNote
+    }
+
+    /// VoiceOver hears of the guests' end once, and only where Home can show its note: on screen, with
+    /// nothing over it. See `MainView`.
+    func announceGuestNote() {
+        guard sceneActive, homeInFront, let guestNote, guestNote != heardGuestNote else { return }
+        heardGuestNote = guestNote
+        announce(HomeNote.guestEnded(guestNote).text(now: now(), calendar: calendar))
+    }
+
+    /// Ends Add a device's code at once, its 10 minutes after the sheet closes too, where a code
+    /// could let in a device that stays. The sheet, if up, shows no code by then.
+    private func endAddWindow() {
+        replacing = nil
+        openedFor = nil
+        codeGiven = nil
+        readyLetIn = false
+        pageHandler.forget()
+        addWindow = AddWindow()
+    }
+
+    /// `endAddWindow`, its code replaced and off the server.
+    private func endGuestCode() {
+        endAddWindow()
+        wireGuardPeersChanged()
+        devices.replaceReady()
+        wireGuardPeersChanged()
+    }
+
+    /// After a claim. A guest's new config is claimed once: with the code left on, the next download
+    /// would be a device that stays (#525). True when that ended the code.
+    @discardableResult
+    private func finishClaim() -> Bool {
+        let guest = isGuest(replacing)
+        if let id = replacing { monthlyUsage.newCounters(id) }
+        replacing = nil
+        if guest { endGuestCode() } else { wireGuardPeersChanged() }
+        return guest
+    }
+
+    /// Keep this device: removed for good at the end of `length`, or never with Always, judged at
+    /// this moment, so one whose time is up can't be kept any more. False when nothing changed, and
+    /// `guestProblem` says so when it couldn't be saved.
+    @discardableResult
+    func keepWireGuardDevice(_ id: WireGuardSetup.Peer.ID, for length: WireGuardSetup.KeepLength) -> Bool {
+        expireGuests()
+        guard let peer = currentPeers.first(where: { $0.id == id }) else { return false }
+        let expires = length.expires(from: now(), calendar: calendar)
+        guard devices.keep(id, until: expires) else {
+            log("WireGuard: the guest time couldn't be saved, nothing changed")
+            let text = peer.expires.map {
+                String(localized: "The guest time couldn't be saved. It's still a guest until \(Format.until($0, now: now(), calendar: calendar)).", bundle: Copy.bundle)
+            } ?? String(localized: "The guest time couldn't be saved. It stays until you remove it.", bundle: Copy.bundle)
+            guestProblem = DeviceProblem(device: id, text: text)
+            // Each attempt, also when the words are the ones already there.
+            announce(text)
+            return false
+        }
+        if guestProblem?.device == id { guestProblem = nil }
+        // The code of a sheet open or just closed would give the guest a second config that stays.
+        if expires != nil, readyLetIn || addWindowOpen { endGuestCode() }
+        wireGuardPeersChanged()
+        return true
     }
 
     /// For the Shortcuts actions. Off screen the sampler doesn't run, so the connected devices are read now,
@@ -1301,7 +1473,7 @@ final class HotspotSession {
         guard devices.loaded else { return nil }
         checkLimits()
         let connected = running && server.running ? unpaused(server.snapshot().connected) : []
-        return devices.setup.peers.map {
+        return currentPeers.map {
             let status = DeviceStatus($0, connected: connected, keptOut: blockedWithoutVPN, onlyFamily: vpnOnlyFamily, totalBlocked: totalBlocked)
             return ShortcutReply.Device(id: $0.id, name: $0.name,
                                         status: status.label(now: now(), calendar: calendar, standing: limitStanding(of: $0.id)))
@@ -1313,7 +1485,7 @@ final class HotspotSession {
     /// end, see `checkLimits`. `name` is the shortcut's, for a device removed since it was picked.
     func shortcutPause(_ id: WireGuardSetup.Peer.ID, named name: String, for length: WireGuardSetup.PauseLength) -> String {
         guard devices.loaded else { return ShortcutReply.unreadable }
-        guard let peer = devices.setup.peers.first(where: { $0.id == id }) else { return ShortcutReply.gone(name) }
+        guard let peer = currentPeers.first(where: { $0.id == id }) else { return ShortcutReply.gone(name) }
         let pause = length.pause(from: now(), calendar: calendar)
         guard self.pause(id, pause, problem: String(localized: "The device couldn't be paused.", bundle: Copy.bundle)) else { return ShortcutReply.notSaved }
         let until = pause.until.map { Format.until($0, now: now(), calendar: calendar) }
@@ -1324,7 +1496,7 @@ final class HotspotSession {
     func shortcutResume(_ id: WireGuardSetup.Peer.ID, named name: String) -> String {
         guard devices.loaded else { return ShortcutReply.unreadable }
         checkLimits()
-        guard let peer = devices.setup.peers.first(where: { $0.id == id }) else { return ShortcutReply.gone(name) }
+        guard let peer = currentPeers.first(where: { $0.id == id }) else { return ShortcutReply.gone(name) }
         guard peer.paused != nil else { return ShortcutReply.notPaused(peer.name, totalBlockedUntil: totalBlockedUntil) }
         resumeWireGuardDevice(id)
         return devices.setup.pause(of: id) == nil ? ShortcutReply.resumed(peer.name, totalBlockedUntil: totalBlockedUntil) : ShortcutReply.notSaved
@@ -1452,8 +1624,14 @@ final class HotspotSession {
     }
 
     /// The setup a backup is made of (#372). Nil until the saved one is read: before that it's a
-    /// placeholder whose keys no device uses.
-    var backupSetup: WireGuardSetup? { devices.loaded ? devices.setup : nil }
+    /// placeholder whose keys no device uses. Guests whose time is up count as removed, whether or not
+    /// that's saved yet and whatever the clock says since (#525).
+    var backupSetup: WireGuardSetup? {
+        guard devices.loaded else { return nil }
+        var setup = devices.setup
+        setup.removeGuests(Set(setup.peers.filter(isExpired).map(\.id)))
+        return setup
+    }
 
     enum RestoreResult: Equatable {
         case restored
@@ -1462,6 +1640,17 @@ final class HotspotSession {
         /// The setup can't be read, the restore couldn't be saved, or a device that connected with the
         /// code couldn't be: nothing changed.
         case notSaved
+    }
+
+    /// What restoring `backup` would give now, see `TetherBackup.restoring`, nil for a file that
+    /// can't be restored. Nothing is cut off while the setup can't be read.
+    func restoring(_ backup: TetherBackup) -> (setup: WireGuardSetup, cutOff: [TetherBackup.CutOff])? {
+        try? backup.restoring(over: backupSetup, at: now())
+    }
+
+    /// What a restore of `backup` cuts off and leaves out here.
+    func cutOff(by backup: TetherBackup) -> [TetherBackup.CutOff] {
+        restoring(backup)?.cutOff ?? []
     }
 
     /// Restores `backup`, see `restoreWireGuard`, only while what it cuts off is still `shown`, the
@@ -1473,20 +1662,20 @@ final class HotspotSession {
     /// says so.
     func restore(_ backup: TetherBackup, cutOff shown: [TetherBackup.CutOff]) -> RestoreResult {
         // Read before the window is followed, so a claim at a window that has just ended sees it too.
+        let code = wireGuardReady?.publicKey
         let peers = server.running ? server.freshSnapshot().peers : nil
         followAddWindow()
-        if let peers { claimReady(peers) }
-        if readyLetIn, let ready = wireGuardReady, peers?[ready.address]?.connected == true {
+        if let peers { claimReady(peers, code: code) }
+        if readyLetIn, let ready = wireGuardReady, ready.publicKey == code, peers?[ready.address]?.connected == true {
             log("WireGuard: a device that connected with the QR code couldn't be listed, nothing restored")
             return .notSaved
         }
-        guard let here = backupSetup, let restored = try? backup.setup() else { return .notSaved }
-        let cutOff = backup.cutOff(from: here)
-        guard cutOff == shown else {
+        guard backupSetup != nil, let restored = restoring(backup) else { return .notSaved }
+        guard restored.cutOff == shown else {
             log("WireGuard: the devices changed since the restore's warning, nothing restored")
-            return .devicesChanged(cutOff)
+            return .devicesChanged(restored.cutOff)
         }
-        return restoreWireGuard(restored, settings: backup.settings, keepTotalLimit: backup.totalLimit == nil) ? .restored : .notSaved
+        return restoreWireGuard(restored.setup, settings: backup.settings, keepTotalLimit: backup.totalLimit == nil) ? .restored : .notSaved
     }
 
     /// Replaces the WireGuard setup with a backup's (#372), and the settings with `settings`, all at
@@ -1507,6 +1696,11 @@ final class HotspotSession {
         guard devices.loaded else { return false }
         var next = restored
         if keepTotalLimit { next.totalLimit = devices.setup.totalLimit }
+        // The guests removed here are never forgotten, whatever the backup is.
+        next.expiredGuests = devices.setup.expiredGuests
+        next.remember(restored.expiredGuests ?? [])
+        // Nor does a backup have the note about the ones removed here.
+        next.guestNote = devices.setup.guestNote
         // The server's proxy counter has no id: under a new one it would all count again. A backup
         // without a proxy leaves this one, off.
         if devices.loaded, var here = devices.setup.proxy {
@@ -1624,6 +1818,7 @@ final class HotspotSession {
 
     /// Only the name Tether shows changes. The tunnel already imported keeps its own name.
     func renameWireGuardDevice(_ id: WireGuardSetup.Peer.ID, to name: String) {
+        if isGone(id) { return }
         let renamed = devices.rename(id, to: name)
         if !renamed { log("WireGuard: the new name couldn't be saved") }
         showDeviceProblem(renamed ? nil : DeviceProblem(device: id, text: String(localized: "The new name couldn't be saved.", bundle: Copy.bundle)))
@@ -1668,6 +1863,7 @@ final class HotspotSession {
     /// saved, and the device's screen says so. The proxy's too, by its id.
     @discardableResult
     func setLimit(_ id: WireGuardSetup.Peer.ID, _ limit: UInt64?) -> Bool {
+        if isGone(id) { return false }
         // The same limit picked again changes nothing, so a resume over it still holds.
         if devices.setup.limit(of: id) == limit { return true }
         guard devices.limit(id, limit) else {
@@ -1689,6 +1885,7 @@ final class HotspotSession {
     /// False when it couldn't be saved, and its screen says so.
     @discardableResult
     func setSchedule(_ id: WireGuardSetup.Peer.ID, _ schedule: WireGuardSetup.Schedule?) -> Bool {
+        if isGone(id) { return false }
         let saved = checkLimits { $0.setSchedule(id, schedule) }
         if !saved { log("WireGuard: the schedule couldn't be saved, nothing changed") }
         showDeviceProblem(saved ? nil : DeviceProblem(device: id, text: String(localized: "The schedule couldn't be saved.", bundle: Copy.bundle)))
@@ -1793,6 +1990,7 @@ final class HotspotSession {
 
     @discardableResult
     private func pause(_ id: WireGuardSetup.Peer.ID, _ pause: WireGuardSetup.Pause?, problem: String) -> Bool {
+        if isGone(id) { return false }
         let saved = devices.pause(id, pause, at: now(), calendar: calendar)
         if !saved { log("WireGuard: the \(pause == nil ? "resume" : "pause") couldn't be saved, nothing changed") }
         showDeviceProblem(saved ? nil : DeviceProblem(device: id, text: problem))
@@ -1810,7 +2008,7 @@ final class HotspotSession {
     /// VPN is on, so it stays in the list, holds the idle stop off, and Add a device can finish with it.
     private func unpaused(_ connected: Set<String>) -> Set<String> {
         if totalBlocked { return [] } // the total's block is a pause for everyone
-        return connected.subtracting(devices.setup.peers.filter { $0.paused != nil }.map(\.address))
+        return connected.subtracting(devices.setup.peers.filter { $0.paused != nil || isExpired($0) }.map(\.address))
     }
 
     private func publishConnected() {
@@ -2058,13 +2256,11 @@ final class HotspotSession {
                 return ConfigPage.page(.noConfig, status: .unavailable, language: language)
             }
             log("WireGuard: \(client) downloaded the config from the page")
-            if let id = replacing { monthlyUsage.newCounters(id) }
-            replacing = nil
-            wireGuardPeersChanged()
+            let ended = finishClaim()
             // By its address: a device given a new config keeps its own id, not the code's.
             let name = devices.setup.peers.first { $0.address == ready.address }?.name ?? ""
             let response = ConfigPage.config(config, fileName: WireGuardSetup.fileName(for: name))
-            pageHandler.downloaded(response, by: client, nonce: request.nonce, host: host, at: now)
+            pageHandler.downloaded(response, by: client, nonce: request.nonce, host: host, at: now, endedWindow: ended)
             return response
         }
     }
@@ -2076,9 +2272,11 @@ final class HotspotSession {
 
     private func publishSetup() {
         let notified = Set(notifiedPeers.map(\.id))
-        if devices.setup.peers != wireGuardPeers { wireGuardPeers = devices.setup.peers }
+        let peers = currentPeers
+        if peers != wireGuardPeers { wireGuardPeers = peers }
         if devices.setup.proxy != proxy { proxy = devices.setup.proxy }
         if devices.setup.totalLimit != totalLimit { totalLimit = devices.setup.totalLimit }
+        if devices.setup.guestNote != guestNote { guestNote = devices.setup.guestNote }
         keepUsageOfSetup()
         if devices.setup.ready != wireGuardReady { wireGuardReady = devices.setup.ready }
         publishReadyProblem()
@@ -2143,7 +2341,7 @@ final class HotspotSession {
         checkWiFi()
         publishSetup()
         followTotalLimit()
-        let setup = serverSetup
+        let setup = setupToSend()
         sentSetup = setup
         do {
             try server.setPeers(setup, dns: serverDNS, blockLocal: applyBlockLocal())
@@ -2233,17 +2431,19 @@ final class HotspotSession {
     /// device that connected with the QR code is listed, and each connected device's config is
     /// known to point where Tether listens. Paused devices too: their tunnels reach Tether. Each
     /// device's count goes to `activity`.
-    private func absorb(_ peers: [String: PeerStats]) {
-        claimReady(peers)
+    private func absorb(_ peers: [String: PeerStats], code: Data?) {
+        claimReady(peers, code: code)
         rememberHosts(peers)
         activity.read(peers, at: now())
     }
 
     /// A device that connected with the QR code is listed, and the code changes for the next one.
     /// Not saved means not claimed: the next check tries again. A code that isn't on the server can't
-    /// have connected, whatever an older read says.
-    private func claimReady(_ peers: [String: PeerStats], handshakeBy end: Date? = nil) {
-        guard readyLetIn, let ready = wireGuardReady, let reached = peers[ready.address], reached.connected,
+    /// have connected, whatever an older read says. Nor can one newer than the read: `code` is the key
+    /// of the one there was then, as a guest whose time is up since leaves its address to the next.
+    private func claimReady(_ peers: [String: PeerStats], code: Data?, handshakeBy end: Date? = nil) {
+        expireGuests()
+        guard readyLetIn, let ready = wireGuardReady, ready.publicKey == code, let reached = peers[ready.address], reached.connected,
               // Handshake times come in whole seconds, so one in the window's last second can't be told
               // from one just after it: only an earlier second counts.
               end == nil || reached.lastHandshake.map({ $0 < end!.wholeSecondsDown }) ?? true,
@@ -2255,9 +2455,7 @@ final class HotspotSession {
         let named = codeGiven.flatMap { $0.key == ready.publicKey && !$0.mixed && HostName.isName($0.host) && (reachedAt.contains(":") || onWiFi) ? $0.host : nil }
         guard devices.claimReady(address: ready.address, host: named ?? reachedAt, replacing: replacing, overWiFi: onWiFi) else { return }
         log(replacing == nil ? "WireGuard: a new device connected with the QR code" : "WireGuard: a device connected with its new config")
-        if let id = replacing { monthlyUsage.newCounters(id) }
-        replacing = nil
-        wireGuardPeersChanged()
+        finishClaim()
     }
 
     /// A device that is connected reaches Tether where its handshake came to, so its config points
@@ -2299,6 +2497,7 @@ final class HotspotSession {
     /// server for their own needs.
     @discardableResult
     private func readServer(onScreen: Bool) -> ServerSnapshot {
+        let (code, reads) = (wireGuardReady?.publicKey, usageReads)
         let snap = server.snapshot()
         lastRead = snap
         connectedFromAnEndedRun = false
@@ -2323,8 +2522,10 @@ final class HotspotSession {
             watchedConnected = unpaused(snap.connected)
         }
         publishProxyStats(snap.proxy)
-        absorb(snap.peers)
-        countUsage(snap)
+        absorb(snap.peers, code: code)
+        // A guest's time passing meanwhile had a newer read counted: after it, this one's lower counters
+        // would look started over, and count again in full.
+        countUsage(usageReads == reads ? snap : nil)
         return snap
     }
 
@@ -2464,9 +2665,10 @@ final class HotspotSession {
     }
 
     /// Adds what each device's counters grew by to this month, the proxy's too, and saves at most once
-    /// a minute. A crash loses up to that minute, never counts anything twice.
-    private func countUsage(_ snap: ServerSnapshot) {
-        recordUsage(snap, setup: devices.setup)
+    /// a minute. A crash loses up to that minute, never counts anything twice. Nil for a read that a
+    /// newer one overtook.
+    private func countUsage(_ snap: ServerSnapshot?) {
+        if let snap { recordUsage(snap, setup: devices.setup) }
         checkLimits()
         if usageSavedAt.map({ now().timeIntervalSince($0) >= 60 }) ?? true { saveMonthlyUsage() }
     }
@@ -2474,6 +2676,7 @@ final class HotspotSession {
     /// Adds what the counters grew by, with `setup` mapping the snapshot's addresses to devices: the
     /// one the server ran with.
     private func recordUsage(_ snap: ServerSnapshot, setup: WireGuardSetup) {
+        usageReads += 1
         var ids: [String: WireGuardSetup.Peer.ID] = [:]
         for peer in setup.peers { ids[peer.address] = peer.id }
         if let ready = setup.ready { ids[ready.address] = ready.id }
@@ -2531,6 +2734,7 @@ final class HotspotSession {
     @discardableResult
     private func checkLimits(after edit: (inout WireGuardSetup) -> Void = { _ in }) -> Bool {
         guard devices.loaded else { return false }
+        expireGuests() // first, so no rule below says anything about a guest that's gone
         followResetDay()
         followTotalLimit()
         let now = self.now()
@@ -2584,7 +2788,7 @@ final class HotspotSession {
     /// The devices and the proxy as `LimitRules` reads them, from `setup` and this period's counts.
     /// The proxy is named "Proxy" in the notifications.
     private func limitDevices(of setup: WireGuardSetup, at now: Date) -> [LimitRules.Device] {
-        var list = setup.peers.map { (id: $0.id, name: $0.name, paused: $0.paused, limit: $0.limit) }
+        var list = setup.peers.filter { !isExpired($0) }.map { (id: $0.id, name: $0.name, paused: $0.paused, limit: $0.limit) }
         if let proxy = setup.proxy { list.append((proxy.id, ProxyStatus.name, proxy.paused, proxy.limit)) }
         return list.map { device in
             LimitRules.Device(id: device.id, name: device.name, paused: device.paused, limit: device.limit,

@@ -135,6 +135,8 @@ enum HomeNote: Equatable, Identifiable {
     case totalNear(String)
     case totalLifted(String)
     case lastStop(LastStop)
+    /// Guests were removed at their time (#525).
+    case guestEnded(WireGuardSetup.GuestNote)
     case stopIgnored
     /// Notifications were never asked about, and Tether has something to tell (M7).
     case offerNotifications
@@ -150,6 +152,7 @@ enum HomeNote: Equatable, Identifiable {
         case .totalNear: "total.near"
         case .totalLifted: "total.lifted"
         case .lastStop: "note.lastStop"
+        case .guestEnded: "note.guestEnded"
         case .stopIgnored: "note.stopIgnored"
         case .offerNotifications: "note.notifications"
         case .statsOn: "note.stats"
@@ -164,9 +167,10 @@ enum HomeNote: Equatable, Identifiable {
         case .lowBattery: 2
         case .totalNear, .totalLifted: 3
         case .lastStop: 4
-        case .stopIgnored: 5
-        case .offerNotifications: 6
-        case .statsOn: 7
+        case .guestEnded: 5
+        case .stopIgnored: 6
+        case .offerNotifications: 7
+        case .statsOn: 8
         }
     }
 
@@ -175,7 +179,7 @@ enum HomeNote: Equatable, Identifiable {
     var isNote: Bool {
         switch self {
         case .lowBattery, .staleConfig, .expiry, .totalNear, .totalLifted: false
-        case .lastStop, .stopIgnored, .offerNotifications, .statsOn: true
+        case .lastStop, .guestEnded, .stopIgnored, .offerNotifications, .statsOn: true
         }
     }
 
@@ -194,6 +198,12 @@ enum HomeNote: Equatable, Identifiable {
         case .staleConfig:
             String(localized: "A device is trying to connect with a config that no longer works. Delete its tunnel in WireGuard, then add the device again.", bundle: Copy.bundle)
         case let .lastStop(stop): stop.text(now: now, calendar: calendar, locale: locale)
+        case let .guestEnded(note):
+            if let name = note.name {
+                String(localized: "\(name)'s guest time ended \(LastStop.when(note.at, now: now, calendar: calendar, locale: locale)). It was removed.", bundle: Copy.bundle)
+            } else {
+                String(localized: "The guest time ended for \(note.count) devices. They were removed.", bundle: Copy.bundle)
+            }
         case .stopIgnored: Copy.stopIgnored
         case .offerNotifications: Copy.offerNotifications
         case .statsOn: Copy.statsNote
