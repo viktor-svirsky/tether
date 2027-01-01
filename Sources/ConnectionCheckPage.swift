@@ -497,9 +497,10 @@ enum ConnectionCheckPage {
       await measured;
       function passing() { return decide(facts, device, false).rows.every(function (row) { return row === "ok"; }); }
       // The proxy turned off or this device removed since: no read says so, only the route itself.
-      if (passing() && !readRoute(await get("http://10.7.0.1/", 4000))) {
-        device.route = null;
-        device.cut = true;
+      // It may also be another one now, with pauses of its own.
+      if (passing()) {
+        device.route = readRoute(await get("http://10.7.0.1/", 4000));
+        device.cut = !device.route;
       }
       // Last, the state once more: what keeps the device out may have come on meanwhile.
       while (!(await ask("/check/state"))) {

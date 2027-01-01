@@ -757,7 +757,7 @@ final class ConnectionCheckTests: XCTestCase {
     /// /check/state in turn, the last one for good, nil for no answer from Tether. `hanging`: the
     /// addresses that answer nothing until the script gives up on them. `late`: how many ms the others
     /// take, at once without.
-    private func visit(at host: String = "172.20.10.1", _ states: [String?], route: String? = "tunnel", routeGoes: Bool = false, duringLastRoute: String? = nil, hanging: [String] = [], late: [String: Int] = [:],
+    private func visit(at host: String = "172.20.10.1", _ states: [String?], route: String? = "tunnel", routeGoes: Bool = false, thenRoute: String? = nil, duringLastRoute: String? = nil, hanging: [String] = [], late: [String: Int] = [:],
                        refused: [String] = [], file: StaticString = #filePath, line: UInt = #line) throws -> Visit {
         let code = try XCTUnwrap(code(in: response(.page)))
         let page = body(response(.check(code: code)))
@@ -799,6 +799,7 @@ final class ConnectionCheckTests: XCTestCase {
           if (path === "http://10.7.0.1/") {
             text = route;
             if (\(routeGoes)) route = null;
+            route = \(try json(thenRoute as Any? ?? NSNull())) || route;
             var then = \(try json(duringLastRoute as Any? ?? NSNull()));
             if (then && requests.filter(function (r) { return r === path; }).length > 1) {
               states = [then];
@@ -1132,6 +1133,11 @@ final class ConnectionCheckTests: XCTestCase {
             XCTAssertEqual(late.advice, [advice])
             XCTAssertEqual(late.passed, [], advice)
         }
+        // The proxy turned off, and the proxy file falls back to the tunnel: its pause counts then.
+        let fellBack = try visit([idle, done], route: "proxy", thenRoute: "tunnel", duringLastRoute: factsJSON(paused: true))
+        XCTAssertEqual(fellBack.advice, ["paused"])
+        XCTAssertEqual(fellBack.passed, [])
+        XCTAssertEqual(try visit([idle, done], route: "proxy", thenRoute: "tunnel").passed.count, 1)
         // Nothing to conclude, nothing to ask again.
         XCTAssertEqual(try visit([idle, factsJSON(internet: false)]).requests.filter { $0 == route }.count, 1)
     }
