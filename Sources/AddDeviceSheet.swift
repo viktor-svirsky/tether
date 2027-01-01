@@ -409,16 +409,16 @@ struct AddDeviceSheet: View {
     /// `HotspotSession.keepWireGuardDevice`.
     private func keep(_ device: WireGuardSetup.Peer) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            KeepMenu(expires: device.expires, now: model.clockNow, id: "add.keep") { model.keepWireGuardDevice(device.id, for: $0) }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(Theme.box)
+            KeepMenu(expires: device.expires, now: model.clockNow, id: "add.keep", boxed: true) { model.keepWireGuardDevice(device.id, for: $0) }
+                // The box, for the tests, like the name's.
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("add.keepBox")
             if let problem = model.guestProblem, problem.device == device.id {
                 WarningLabel(problem.text)
                     .font(.subheadline)
                     .accessibilityIdentifier("add.guestProblem")
             }
-            Text(Copy.guestHelp)
+            Text(Copy.guestHelp(expires: device.expires))
                 .font(.footnote)
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)

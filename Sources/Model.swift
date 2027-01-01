@@ -96,6 +96,10 @@ final class Model: ObservableObject {
     /// Guests whose time is up (#525), see `HotspotSession.timeUp`.
     var timeUp: Set<WireGuardSetup.Peer.ID> { session.timeUp }
     var guestProblem: HotspotSession.DeviceProblem? { session.guestProblem }
+    /// The guests removed at their time (#525), until "Got it", see `HotspotSession.guestNote`.
+    var guestNote: WireGuardSetup.GuestNote? { session.guestNote }
+    /// See `HotspotSession.announceGuestNote`.
+    func announceGuestNote() { session.announceGuestNote() }
     var wireGuardProblem: WireGuardProblem? { session.wireGuardProblem }
     var sharing: Bool { session.sharing }
     /// The HTTP proxy (#78), see `HotspotSession.proxy`. Paused, limited and counted by its id, like a device.
@@ -172,6 +176,7 @@ final class Model: ObservableObject {
         if let expiryWarning { notes.append(.expiry(expiryWarning)) }
         if let totalNote { notes.append(totalNote) }
         if let lastStop { notes.append(.lastStop(lastStop)) }
+        if let guestNote { notes.append(.guestEnded(guestNote)) }
         if stopIgnored { notes.append(.stopIgnored) }
         // Only while it can still be answered: Allow in Settings answers it too.
         if offersNotifications, noticePermission == .notAsked { notes.append(.offerNotifications) }
@@ -188,6 +193,7 @@ final class Model: ObservableObject {
     func dismiss(_ note: HomeNote) {
         switch note {
         case .lastStop: session.dismissLastStop()
+        case .guestEnded: session.dismissGuestNote()
         case .stopIgnored: session.dismissStopIgnored()
         case .offerNotifications:
             NoticeOffer.decline(in: settingsDefaults)
@@ -434,6 +440,12 @@ final class Model: ObservableObject {
         #endif
         choices.keep()
         session.willChange = { [weak self] in self?.objectWillChange.send() }
+        session.announce = { text in
+            // High priority, or a menu or screen that's closing talks over it.
+            var spoken = AttributedString(text)
+            spoken.accessibilitySpeechAnnouncementPriority = .high
+            AccessibilityNotification.Announcement(spoken).post()
+        }
         stats.willChange = { [weak self] in self?.objectWillChange.send() }
         #if DEBUG
         if let demo {

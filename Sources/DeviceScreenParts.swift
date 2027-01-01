@@ -192,20 +192,41 @@ struct KeepMenu: View {
     let expires: Date?
     let now: Date
     let id: String
+    /// In a box of its own, all of which opens the menu, as in Add a device. A list's row does without.
+    var boxed = false
     let keep: (WireGuardSetup.KeepLength) -> Void
 
     var body: some View {
         Menu {
             ForEach(WireGuardSetup.KeepLength.allCases, id: \.self) { length in
-                Button(length.title) { keep(length) }
+                if length == .always {
+                    // A toggle for the checkmark: the only choice that can be told to be the one saved.
+                    Toggle(length.title, isOn: Binding(get: { expires == nil }, set: { _ in keep(length) }))
+                } else {
+                    Button(length.menuTitle(from: now, calendar: .current)) { keep(length) }
+                }
             }
         } label: {
-            DashLabel(Copy.keepDevice, note: expires.map { String(localized: "Until \(Format.until($0, now: now, calendar: .current))", bundle: Copy.bundle) }
-                      ?? WireGuardSetup.KeepLength.always.title)
-                .rowMark(.menu)
+            if boxed {
+                row
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(Theme.box)
+                    .contentShape(.rect)
+            } else {
+                row
+            }
         }
         .foregroundStyle(Theme.ink)
         .accessibilityIdentifier(id)
+    }
+
+    private var row: some View {
+        DashLabel(Copy.keepDevice, note: expires.map { String(localized: "Until \(Format.until($0, now: now, calendar: .current))", bundle: Copy.bundle) }
+                  ?? WireGuardSetup.KeepLength.always.title)
+            // A menu's label centres its wrapped lines.
+            .multilineTextAlignment(.leading)
+            .rowMark(.menu)
     }
 }
 

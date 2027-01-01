@@ -153,7 +153,7 @@ struct DeviceView: View {
                             .accessibilityIdentifier("device.guestProblem")
                     }
                 } footer: {
-                    Text(Copy.guestHelp)
+                    Text(Copy.guestHelp(expires: current.expires))
                         .foregroundStyle(Theme.secondary)
                         .accessibilityIdentifier("device.guestFooter")
                 }

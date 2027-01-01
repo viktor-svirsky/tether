@@ -65,6 +65,12 @@ struct MainView: View {
     /// A sheet or the intro covers Home, so its chart needn't move.
     private var covered: Bool { showSettings || addingDevice || confirming != nil || model.showsStats || model.showsLocalNetworkIntro }
 
+    /// The note about a guest's end (#525) while Home is on screen with nothing over it, so VoiceOver
+    /// can be told.
+    private var guestNoteInSight: WireGuardSetup.GuestNote? {
+        scenePhase == .active && !covered && !pushedAway ? model.guestNote : nil
+    }
+
     /// A backup tapped in Files or Mail (#383), once the first launch's screen about Local Network is
     /// through: only its Continue closes that.
     private var backupWaiting: RestoreFile.ID? { model.showsLocalNetworkIntro ? nil : model.openedBackup?.id }
@@ -312,6 +318,11 @@ struct MainView: View {
                 model.homeInFront(false)
             }
             .onChange(of: scenePhase, initial: true) { model.home(covered: covered, active: scenePhase == .active) }
+            // Not at once: a screen or sheet that just went has VoiceOver read what's under it first.
+            .task(id: guestNoteInSight) {
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { model.announceGuestNote() }
+            }
         }
     }
 

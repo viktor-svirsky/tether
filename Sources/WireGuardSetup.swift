@@ -261,6 +261,12 @@ struct WireGuardSetup: Codable, Equatable {
             }
         }
 
+        /// In the menu, Until tomorrow says when that is.
+        func menuTitle(from now: Date, calendar: Calendar) -> String {
+            guard self == .untilTomorrow, let end = expires(from: now, calendar: calendar) else { return title }
+            return String(localized: "Until \(Format.until(end, now: now, calendar: calendar))", bundle: Copy.bundle)
+        }
+
         /// When it's removed, nil for never. Until tomorrow ends when a pause's does.
         func expires(from now: Date, calendar: Calendar) -> Date? {
             let hour = now.addingTimeInterval(60 * 60)
@@ -337,6 +343,19 @@ struct WireGuardSetup: Codable, Equatable {
     /// back: by its key, and by its id for a backup from before it got a new config. A release before
     /// it, installed over this one, drops them.
     var expiredGuests: [ExpiredGuest]?
+
+    /// Guests removed because their time was up (#525), for Home's note until Got it. Here, so it's
+    /// saved with their removal, and in the Keychain since it names a device. No backup has it.
+    struct GuestNote: Codable, Equatable {
+        /// The guest's name, nil when several ended together.
+        var name: String?
+        var count: Int
+        /// When the time was up, the latest of several.
+        var at: Date
+    }
+
+    /// The latest of them, until Got it. A release before it, installed over this one, drops it.
+    var guestNote: GuestNote?
 
     struct ExpiredGuest: Codable, Equatable {
         var id: UUID
@@ -707,6 +726,7 @@ extension WireGuardSetup {
         totalLimit = try container.decodeIfPresent(UInt64.self, forKey: .totalLimit)
         pendingRestore = try? container.decodeIfPresent(PendingRestore.self, forKey: .pendingRestore)
         expiredGuests = try? container.decodeIfPresent([ExpiredGuest].self, forKey: .expiredGuests)
+        guestNote = try? container.decodeIfPresent(GuestNote.self, forKey: .guestNote)
     }
 }
 
@@ -976,6 +996,26 @@ final class WireGuardDevices {
     @discardableResult
     func keep(_ id: WireGuardSetup.Peer.ID, until expires: Date?) -> Bool {
         change { $0.keepPeer(id, until: expires) }
+    }
+
+    /// See `WireGuardSetup.guestNote`. Only in memory, for the save of the guests' removal to take along:
+    /// it stays when that can't be saved, for the next save.
+    func noteGuests(_ note: WireGuardSetup.GuestNote) {
+        guard loaded else { return }
+        setup.guestNote = note
+    }
+
+    /// Got it. Gone from memory also when it can't be saved, so a later save doesn't bring it back.
+    /// False then.
+    func dismissGuestNote() -> Bool {
+        guard loaded else { return false }
+        setup.guestNote = nil
+        do {
+            try save()
+            return true
+        } catch {
+            return false
+        }
     }
 
     private func change(_ apply: (inout WireGuardSetup) -> Void) -> Bool {

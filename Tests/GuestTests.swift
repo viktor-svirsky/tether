@@ -14,6 +14,8 @@ final class GuestTests: XCTestCase {
     private var address: String?
     private var now = Date()
     private var log: [String] = []
+    /// What VoiceOver was told.
+    private var said: [String] = []
     private var vpn: String?
     private var onlyThroughVPN = false
     private var calendar: Calendar = {
@@ -39,6 +41,7 @@ final class GuestTests: XCTestCase {
         now = at(18, 0)
         address = hotspot
         log = []
+        said = []
         vpn = nil
         onlyThroughVPN = false
     }
@@ -66,6 +69,7 @@ final class GuestTests: XCTestCase {
                                  internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn) },
                                  onlyThroughVPN: { [unowned self] in onlyThroughVPN },
                                  log: { [unowned self] in log.append($0) })
+        session.announce = { [unowned self] in said.append($0.replacingOccurrences(of: "\u{202F}", with: " ")) }
     }
 
     /// The iPad and the Windows PC, sharing.
@@ -111,6 +115,24 @@ final class GuestTests: XCTestCase {
         let evening = warsaw.date(from: DateComponents(year: 2026, month: 10, day: 24, hour: 23))!
         let end = WireGuardSetup.KeepLength.untilTomorrow.expires(from: evening, calendar: warsaw)
         XCTAssertEqual(end, warsaw.date(from: DateComponents(year: 2026, month: 10, day: 25, hour: 6)))
+    }
+
+    func testInTheMenuUntilTomorrowSaysWhen() {
+        func title(_ length: WireGuardSetup.KeepLength, _ time: Date) -> String {
+            length.menuTitle(from: time, calendar: calendar).replacingOccurrences(of: "\u{202F}", with: " ")
+        }
+        let six = Format.time(at(6, 0), calendar: calendar, locale: .current).replacingOccurrences(of: "\u{202F}", with: " ")
+        XCTAssertEqual(title(.untilTomorrow, now), "Until tomorrow, \(six)")
+        XCTAssertEqual(title(.untilTomorrow, at(1, 0)), "Until tomorrow, \(six)", "after midnight too")
+        XCTAssertEqual(title(.always, now), "Always")
+        XCTAssertEqual(title(.hour, now), "For 1 hour")
+    }
+
+    /// Under Keep this device: what the time does, or for one that stays, that picking one makes it a guest's.
+    func testTheHelpFollowsWhatIsSaved() {
+        XCTAssertEqual(Copy.guestHelp(expires: nil), "Choose a time to make this a guest device.")
+        XCTAssertEqual(Copy.guestHelp(expires: now),
+                       "After that time this config stops working and the device is removed. The proxy, if on, still lets anyone on the hotspot in.")
     }
 
     // MARK: When it goes
@@ -733,6 +755,184 @@ final class GuestTests: XCTestCase {
         XCTAssertEqual(remembered.count, 100)
         XCTAssertEqual(remembered.first?.publicKey, Data([1]))
         XCTAssertEqual(remembered.last?.publicKey, setup.peers[0].publicKey)
+    }
+
+    // MARK: Home's note once it's gone
+
+    private func note(_ name: String?, _ count: Int, at time: Date) -> WireGuardSetup.GuestNote {
+        WireGuardSetup.GuestNote(name: name, count: count, at: time)
+    }
+
+    func testAnEndedGuestLeavesANoteWithItsNameAndItsTime() throws {
+        let (ipad, _) = try sharing()
+        keep(ipad)
+        XCTAssertNil(session.guestNote)
+        now = at(9, 0, day: 19) // found days later
+        session.watch()
+        XCTAssertEqual(session.guestNote, note("iPad", 1, at: at(19, 0)))
+        XCTAssertEqual(try stored().guestNote, session.guestNote, "saved with the removal")
+        launch()
+        session.syncWithHotspot()
+        session.watch()
+        XCTAssertEqual(session.guestNote, note("iPad", 1, at: at(19, 0)), "until Got it")
+        session.dismissGuestNote()
+        XCTAssertNil(session.guestNote)
+        launch()
+        session.watch()
+        XCTAssertNil(session.guestNote, "gone after a relaunch too")
+    }
+
+    /// Tether was closed at the time, and the Keychain may be locked when it opens.
+    func testAGuestThatEndedWhileTetherWasClosedLeavesItOnceTheSetupIsRead() throws {
+        var setup = WireGuardSetup.new()
+        _ = try XCTUnwrap(setup.addPeer(name: "iPad"))
+        setup.peers[0].expires = at(17, 0)
+        for locked in [false, true] {
+            secrets = FlakySecrets()
+            secrets.data = try JSONEncoder().encode(setup)
+            secrets.failing = locked
+            launch()
+            session.syncWithHotspot()
+            session.watch()
+            if locked {
+                XCTAssertNil(session.guestNote)
+                secrets.failing = false
+                session.watch()
+            }
+            XCTAssertEqual(session.guestNote, note("iPad", 1, at: at(17, 0)), "locked \(locked)")
+        }
+    }
+
+    func testSeveralEndingTogetherLeaveACountAndALaterOneTakesItsPlace() throws {
+        var setup = WireGuardSetup.new()
+        for name in ["iPad", "Mac", "Windows PC"] { _ = try XCTUnwrap(setup.addPeer(name: name)) }
+        setup.peers[0].expires = at(18, 30)
+        setup.peers[1].expires = at(19, 0)
+        setup.peers[2].expires = at(20, 0)
+        makeSession(saved: setup)
+        now = at(19, 0)
+        session.watch()
+        XCTAssertEqual(session.guestNote, note(nil, 2, at: at(19, 0)))
+        now = at(20, 0)
+        session.watch()
+        XCTAssertEqual(session.guestNote, note("Windows PC", 1, at: at(20, 0)))
+    }
+
+    func testADeviceYouRemoveOrKeepLeavesNoNote() throws {
+        let (ipad, pc) = try sharing()
+        keep(ipad)
+        keep(pc)
+        XCTAssertTrue(session.removeWireGuardDevice(ipad.id))
+        keep(pc, .untilTomorrow)
+        now = at(19, 0) // neither time it had first
+        session.watch()
+        XCTAssertNil(session.guestNote)
+        keep(pc, .always)
+        now = at(12, 0, day: 20)
+        session.watch()
+        XCTAssertNil(session.guestNote)
+    }
+
+    func testARemovalThatCantBeSavedSaysSoOnceAndADismissedNoteStaysGone() throws {
+        let (ipad, _) = try sharing()
+        keep(ipad)
+        secrets.savesFail = true
+        now = at(19, 0)
+        session.watch()
+        XCTAssertEqual(session.guestNote, note("iPad", 1, at: at(19, 0)))
+        session.watch() // tried again
+        XCTAssertEqual(session.guestNote, note("iPad", 1, at: at(19, 0)))
+        session.dismissGuestNote()
+        XCTAssertNil(session.guestNote)
+        session.watch()
+        XCTAssertNil(session.guestNote, "a retry doesn't bring it back")
+        secrets.savesFail = false
+        session.watch()
+        XCTAssertNil(session.guestNote)
+        XCTAssertEqual(try stored().peers.map(\.name), ["Windows PC"])
+        XCTAssertNil(try stored().guestNote)
+        launch()
+        session.watch()
+        XCTAssertNil(session.guestNote)
+    }
+
+    func testANoteFromARemovalThatCouldntBeSavedIsSavedWithTheRetry() throws {
+        let (ipad, _) = try sharing()
+        keep(ipad)
+        secrets.savesFail = true
+        now = at(19, 0)
+        session.watch()
+        secrets.savesFail = false
+        session.watch()
+        launch()
+        XCTAssertEqual(session.guestNote, note("iPad", 1, at: at(19, 0)))
+    }
+
+    /// It names a device, so it stays on this iPhone: in no backup, and through a restore.
+    func testTheNoteIsInNoBackupAndStaysThroughARestore() throws {
+        var setup = WireGuardSetup.new()
+        _ = try XCTUnwrap(setup.addPeer(name: "Anna's laptop"))
+        _ = try XCTUnwrap(setup.addPeer(name: "Windows PC"))
+        setup.peers[0].expires = at(19, 0)
+        makeSession(saved: setup)
+        session.syncWithHotspot()
+        let before = try read(backup())
+        now = at(19, 0)
+        session.watch()
+        let file = String(decoding: try Backup.encoder.encode(backup()), as: UTF8.self)
+        XCTAssertFalse(file.contains("Anna"), file)
+        try restore(before)
+        XCTAssertEqual(session.guestNote, note("Anna's laptop", 1, at: at(19, 0)))
+        XCTAssertEqual(try stored().guestNote, session.guestNote)
+    }
+
+    func testAGuestOnlyTheBackupHadLeavesNoNote() throws {
+        try sharing()
+        var other = WireGuardSetup.new()
+        _ = try XCTUnwrap(other.addPeer(name: "MacBook"))
+        other.peers[0].expires = at(17, 0)
+        try restore(TetherBackup(setup: other, settings: nil, made: at(16, 0), app: "1.20.0 (900)"))
+        session.watch()
+        XCTAssertNil(session.guestNote)
+        XCTAssertEqual(said, [])
+    }
+
+    func testVoiceOverHearsOfItOnceAndOnlyWithHomeInFront() throws {
+        let (ipad, _) = try sharing()
+        keep(ipad)
+        now = at(19, 0)
+        session.sceneActive = false
+        session.watch()
+        session.announceGuestNote()
+        XCTAssertEqual(said, [], "in the background")
+        session.sceneActive = true
+        session.homeInFront = false
+        session.announceGuestNote()
+        XCTAssertEqual(said, [], "behind a sheet or another screen")
+        session.homeInFront = true
+        session.announceGuestNote()
+        session.announceGuestNote()
+        session.sceneActive = false
+        session.sceneActive = true
+        session.announceGuestNote()
+        XCTAssertEqual(said, ["iPad's guest time ended today at 7:00 PM. It was removed."])
+    }
+
+    // MARK: A time that can't be saved, said
+
+    func testAGuestTimeThatCantBeSavedIsAnnouncedEachTime() throws {
+        let (ipad, _) = try sharing()
+        secrets.savesFail = true
+        XCTAssertFalse(session.keepWireGuardDevice(ipad.id, for: .hour))
+        XCTAssertFalse(session.keepWireGuardDevice(ipad.id, for: .hour))
+        let problem = try XCTUnwrap(session.guestProblem?.text)
+        XCTAssertEqual(said, [problem, problem])
+        secrets.savesFail = false
+        keep(ipad)
+        XCTAssertEqual(said.count, 2, "a save that works says nothing")
+        now = at(19, 0)
+        XCTAssertFalse(session.keepWireGuardDevice(ipad.id, for: .always))
+        XCTAssertEqual(said.count, 2, "nothing failed to save for a guest that's gone")
     }
 
     // MARK: Backup

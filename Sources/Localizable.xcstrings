@@ -6817,6 +6817,125 @@
       },
       "shouldTranslate" : false
     },
+    "%@'s guest time ended %@. It was removed." : {
+      "comment" : "A note on Home: a guest's device, its name, and when its time was up, like “today at 7:00 PM”.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتهت مدة ضيافة %1$@ %2$@. تمت إزالته."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@-এর অতিথির সময় %2$@ শেষ হয়েছে। এটি সরিয়ে দেওয়া হয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Gastzeit von %1$@ ist %2$@ abgelaufen. Das Gerät wurde entfernt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@'s guest time ended %2$@. It was removed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El tiempo de invitado de %1$@ terminó %2$@. El dispositivo se ha eliminado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La durée d’invité de %1$@ s’est terminée %2$@. L’appareil a été supprimé."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ का मेहमान समय %2$@ खत्म हुआ। डिवाइस हटा दिया गया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waktu tamu %1$@ habis %2$@. Perangkat telah dihapus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La durata da ospite di %1$@ è terminata %2$@. Il dispositivo è stato rimosso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@のゲスト期限は%2$@に切れました。削除されました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@의 게스트 시간이 %2$@에 끝났습니다. 삭제되었습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czas gościa dla %1$@ minął %2$@. Urządzenie zostało usunięte."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O tempo de convidado de %1$@ acabou %2$@. O dispositivo foi removido."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Гостевой срок %1$@ истек %2$@. Устройство удалено."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ için misafir süresi doldu: %2$@. Aygıt kaldırıldı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Гостьовий термін %1$@ минув %2$@. Пристрій видалено."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thời gian khách của %1$@ đã hết %2$@. Thiết bị đã bị xóa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 的访客时间已于 %2$@结束。设备已移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 的訪客時間已於 %2$@結束。裝置已移除。"
+          }
+        }
+      }
+    },
     "%@, %@" : {
       "comment" : "Two parts of one list.",
       "localizations" : {
@@ -21635,6 +21754,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 Discord 上聊天"
+          }
+        }
+      }
+    },
+    "Choose a time to make this a guest device." : {
+      "comment" : "Under Keep this device while it's set to Always.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختر مدة لجعل هذا الجهاز ضيفًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এটিকে অতিথি ডিভাইস করতে একটি সময় বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle eine Zeit, um daraus ein Gastgerät zu machen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige un tiempo para que sea un dispositivo invitado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une durée pour en faire un appareil invité."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसे मेहमान डिवाइस बनाने के लिए समय चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih waktu untuk menjadikannya perangkat tamu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli una durata per renderlo un dispositivo ospite."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "期限を選ぶと、ゲストのデバイスになります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "게스트 기기로 만들려면 시간을 선택하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wybierz czas, aby było to urządzenie gościa."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha um tempo para torná-lo um dispositivo convidado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите срок, чтобы сделать устройство гостевым."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Misafir aygıtı yapmak için bir süre seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть термін, щоб зробити пристрій гостьовим."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chọn thời gian để biến thiết bị này thành thiết bị khách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择时间，即可将其设为访客设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇時間，即可將它設為訪客裝置。"
           }
         }
       }
@@ -76238,7 +76470,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Gastzeit konnte nicht gespeichert werden. Das Gerät bleibt, bis du es entfernst."
+            "value" : "Gastzeit nicht gespeichert. Das Gerät bleibt, bis du es entfernst."
           }
         },
         "es" : {
@@ -76350,7 +76582,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Gastzeit konnte nicht gespeichert werden. Das Gerät bleibt Gast bis %@."
+            "value" : "Gastzeit nicht gespeichert. Gast bis %@."
           }
         },
         "es" : {
@@ -76441,6 +76673,377 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法儲存訪客時間。裝置仍是訪客，有效至 %@。"
+          }
+        }
+      }
+    },
+    "The guest time ended for %lld devices. They were removed." : {
+      "comment" : "A note on Home when several guests' times were up together.",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "انتهت مدة الضيافة لـ %lld أجهزة. تمت إزالتها."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "انتهت مدة الضيافة لـ %lld جهازًا. تمت إزالتها."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "انتهت مدة الضيافة لـ %lld جهاز. تمت إزالته."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "انتهت مدة الضيافة لـ %lld جهاز. تمت إزالتها."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "انتهت مدة الضيافة لـ %lld من الأجهزة. تمت إزالتهما."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "انتهت مدة الضيافة لـ %lld جهاز. تمت إزالتها."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld টি ডিভাইসের অতিথির সময় শেষ হয়েছে। সেটি সরিয়ে দেওয়া হয়েছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld টি ডিভাইসের অতিথির সময় শেষ হয়েছে। সেগুলো সরিয়ে দেওয়া হয়েছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Für %lld Gerät ist die Gastzeit abgelaufen. Es wurde entfernt."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Für %lld Geräte ist die Gastzeit abgelaufen. Sie wurden entfernt."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The guest time ended for %lld device. It was removed."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The guest time ended for %lld devices. They were removed."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "El tiempo de invitado terminó para %lld dispositivo. Se ha eliminado."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "El tiempo de invitado terminó para %lld dispositivos. Se han eliminado."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "La durée d’invité est terminée pour %lld appareil. Il a été supprimé."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "La durée d’invité est terminée pour %lld appareils. Ils ont été supprimés."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld डिवाइस का मेहमान समय खत्म हुआ। उसे हटा दिया गया।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld डिवाइस का मेहमान समय खत्म हुआ। उन्हें हटा दिया गया।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waktu tamu %lld perangkat sudah habis. Semuanya telah dihapus."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "La durata da ospite è terminata per %lld dispositivo. È stato rimosso."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "La durata da ospite è terminata per %lld dispositivi. Sono stati rimossi."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld台のデバイスのゲスト期限が切れ、削除されました。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "기기 %lld대의 게스트 시간이 끝났습니다. 삭제되었습니다."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Czas gościa minął dla %lld urządzeń. Zostały usunięte."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Czas gościa minął dla %lld urządzeń. Zostały usunięte."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Czas gościa minął dla %lld urządzenia. Zostało usunięte."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Czas gościa minął dla %lld urządzenia. Zostały usunięte."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "O tempo de convidado acabou para %lld dispositivo. Ele foi removido."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "O tempo de convidado acabou para %lld dispositivos. Eles foram removidos."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Гостевой срок истек у %lld устройств. Они удалены."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Гостевой срок истек у %lld устройств. Они удалены."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Гостевой срок истек у %lld устройства. Они удалены."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Гостевой срок истек у %lld устройства. Они удалены."
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld aygıtın misafir süresi doldu. Kaldırıldı."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld aygıtın misafir süresi doldu. Kaldırıldı."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Гостьовий термін минув для %lld пристроїв. Їх видалено."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Гостьовий термін минув для %lld пристроїв. Їх видалено."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Гостьовий термін минув для %lld пристрою. Їх видалено."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Гостьовий термін минув для %lld пристрою. Їх видалено."
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Thời gian khách của %lld thiết bị đã hết. Các thiết bị đã bị xóa."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 台设备的访客时间已结束。这些设备已移除。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 部裝置的訪客時間已結束。這些裝置已移除。"
+                }
+              }
+            }
           }
         }
       }

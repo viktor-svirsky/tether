@@ -55,10 +55,11 @@ final class HomeStatusTests: XCTestCase {
 
     /// Battery, stale config, expiry, then the notes, whatever order they come in.
     func testWarningsComeInOneOrder() {
-        let all: [HomeNote] = [.statsOn, .offerNotifications, .stopIgnored, .lastStop(stop), .expiry("x"), .staleConfig, .lowBattery("b")]
+        let guest = HomeNote.guestEnded(WireGuardSetup.GuestNote(name: "iPad", count: 1, at: stop.at))
+        let all: [HomeNote] = [.statsOn, .offerNotifications, .stopIgnored, guest, .lastStop(stop), .expiry("x"), .staleConfig, .lowBattery("b")]
         XCTAssertEqual(HomeNote.fold(all, expanded: true).shown,
-                       [.lowBattery("b"), .staleConfig, .expiry("x"), .lastStop(stop), .stopIgnored, .offerNotifications, .statsOn])
-        XCTAssertEqual(all.filter(\.isNote), [.statsOn, .offerNotifications, .stopIgnored, .lastStop(stop)])
+                       [.lowBattery("b"), .staleConfig, .expiry("x"), .lastStop(stop), guest, .stopIgnored, .offerNotifications, .statsOn])
+        XCTAssertEqual(all.filter(\.isNote), [.statsOn, .offerNotifications, .stopIgnored, guest, .lastStop(stop)])
     }
 
     /// One or two all show. Three or more fold behind "2 more" until it's tapped.
@@ -90,6 +91,23 @@ final class HomeStatusTests: XCTestCase {
         XCTAssertEqual(text(.stopIgnored), "Stop does nothing while Tether is open. To stop, turn off Personal Hotspot.")
         XCTAssertEqual(text(.offerNotifications), "Tether can tell you when a device connects or sharing stops.")
         XCTAssertEqual(text(.statsOn), "Tether sends anonymous stats, like crashes, how sharing went and a daily “Tether ran” row, to get more stable. Never addresses, sites or device names.")
+    }
+
+    /// A guest's end (#525): its name and when, or how many ended together.
+    func testWhatAnEndedGuestsNoteSays() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let ended = calendar.date(from: DateComponents(year: 2026, month: 10, day: 17, hour: 19))!
+        func text(_ name: String?, _ count: Int, after seconds: TimeInterval) -> String {
+            HomeNote.guestEnded(WireGuardSetup.GuestNote(name: name, count: count, at: ended))
+                .text(now: ended.addingTimeInterval(seconds), calendar: calendar, locale: Locale(identifier: "en_US"))
+                .replacingOccurrences(of: "\u{202F}", with: " ")
+        }
+        XCTAssertEqual(text("iPad", 1, after: 60), "iPad's guest time ended today at 7:00 PM. It was removed.")
+        XCTAssertEqual(text("iPad", 1, after: 24 * 3600), "iPad's guest time ended yesterday at 7:00 PM. It was removed.")
+        XCTAssertEqual(text("iPad", 1, after: 72 * 3600), "iPad's guest time ended on October 17 at 7:00 PM. It was removed.")
+        XCTAssertEqual(text(nil, 3, after: 60), "The guest time ended for 3 devices. They were removed.")
+        XCTAssertEqual(HomeNote.guestEnded(WireGuardSetup.GuestNote(name: nil, count: 2, at: ended)).id, "note.guestEnded")
     }
 
     /// The warnings keep the identifiers the UI tests know them by.

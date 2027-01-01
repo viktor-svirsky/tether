@@ -58,7 +58,11 @@ enum Copy {
 
     /// How long a device stays (#525): the row on its screen and in Add a device, and the help under it.
     static var keepDevice: String { String(localized: "Keep this device", bundle: bundle) }
-    static var guestHelp: String { String(localized: "After that time this config stops working and the device is removed. The proxy, if on, still lets anyone on the hotspot in.", bundle: bundle) }
+    /// Under Keep this device, by what's saved: what a guest's time does, or how to make one that stays a guest's.
+    static func guestHelp(expires: Date?) -> String {
+        expires == nil ? String(localized: "Choose a time to make this a guest device.", bundle: bundle)
+            : String(localized: "After that time this config stops working and the device is removed. The proxy, if on, still lets anyone on the hotspot in.", bundle: bundle)
+    }
 
     /// The label for a device's or the proxy's monthly cap (M4).
     static var dataLimit: String { String(localized: "Data limit", bundle: bundle) }

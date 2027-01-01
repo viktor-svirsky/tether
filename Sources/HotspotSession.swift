@@ -121,6 +121,12 @@ final class HotspotSession {
     /// A guest time that couldn't be saved (#525), under Keep this device until a pick saves. Its
     /// own, so a rename doesn't clear it.
     private(set) var guestProblem: DeviceProblem? { willSet { willChange() } }
+    /// The guests removed at their time, for a note on Home until "Got it", see `WireGuardSetup.GuestNote`.
+    private(set) var guestNote: WireGuardSetup.GuestNote? { willSet { willChange() } }
+    /// `guestNote` as VoiceOver last heard it, see `announceGuestNote`.
+    private var heardGuestNote: WireGuardSetup.GuestNote?
+    /// Tells VoiceOver something that happened, set by `Model`.
+    var announce: (String) -> Void = { _ in }
     /// Why WireGuard isn't running, shown on the main screen: the saved setup's problem from launch on,
     /// hotspot or not, or why the server didn't start on the hotspot.
     private(set) var wireGuardProblem: WireGuardProblem? { willSet { willChange() } }
@@ -1334,6 +1340,9 @@ final class HotspotSession {
                 usageHistory.add(used, to: guest.id, name: guest.name, at: now(), in: calendar.timeZone)
             }
             timeUp.formUnion(new.map(\.id))
+            // Only here, so a dismissed one doesn't come back with a retry of the removal.
+            devices.noteGuests(WireGuardSetup.GuestNote(name: new.count == 1 ? new[0].name : nil, count: new.count,
+                                                        at: new.compactMap(\.expires).max() ?? now()))
             tunnelsUp.subtract(new.map(\.address))
             pageHandler.forget() // a config mustn't be handed out again
             log("WireGuard: a guest's time is up, removing it")
@@ -1353,6 +1362,21 @@ final class HotspotSession {
         // A new code only now the server has let go of the addresses.
         devices.replaceReady()
         wireGuardPeersChanged()
+    }
+
+    /// "Got it" on the note `guestNote` shows.
+    func dismissGuestNote() {
+        guard guestNote != nil else { return }
+        if !devices.dismissGuestNote() { log("WireGuard: the dismissed guest note couldn't be saved") }
+        guestNote = devices.setup.guestNote
+    }
+
+    /// VoiceOver hears of the guests' end once, and only where Home can show its note: on screen, with
+    /// nothing over it. See `MainView`.
+    func announceGuestNote() {
+        guard sceneActive, homeInFront, let guestNote, guestNote != heardGuestNote else { return }
+        heardGuestNote = guestNote
+        announce(HomeNote.guestEnded(guestNote).text(now: now(), calendar: calendar))
     }
 
     /// Ends Add a device's code at once, its 10 minutes after the sheet closes too, where a code
@@ -1395,9 +1419,12 @@ final class HotspotSession {
         let expires = length.expires(from: now(), calendar: calendar)
         guard devices.keep(id, until: expires) else {
             log("WireGuard: the guest time couldn't be saved, nothing changed")
-            guestProblem = DeviceProblem(device: id, text: peer.expires.map {
+            let text = peer.expires.map {
                 String(localized: "The guest time couldn't be saved. It's still a guest until \(Format.until($0, now: now(), calendar: calendar)).", bundle: Copy.bundle)
-            } ?? String(localized: "The guest time couldn't be saved. It stays until you remove it.", bundle: Copy.bundle))
+            } ?? String(localized: "The guest time couldn't be saved. It stays until you remove it.", bundle: Copy.bundle)
+            guestProblem = DeviceProblem(device: id, text: text)
+            // Each attempt, also when the words are the ones already there.
+            announce(text)
             return false
         }
         if guestProblem?.device == id { guestProblem = nil }
@@ -1656,6 +1683,8 @@ final class HotspotSession {
         // The guests removed here are never forgotten, whatever the backup is.
         next.expiredGuests = devices.setup.expiredGuests
         next.remember(restored.expiredGuests ?? [])
+        // Nor does a backup have the note about the ones removed here.
+        next.guestNote = devices.setup.guestNote
         // The server's proxy counter has no id: under a new one it would all count again. A backup
         // without a proxy leaves this one, off.
         if devices.loaded, var here = devices.setup.proxy {
@@ -2231,6 +2260,7 @@ final class HotspotSession {
         if peers != wireGuardPeers { wireGuardPeers = peers }
         if devices.setup.proxy != proxy { proxy = devices.setup.proxy }
         if devices.setup.totalLimit != totalLimit { totalLimit = devices.setup.totalLimit }
+        if devices.setup.guestNote != guestNote { guestNote = devices.setup.guestNote }
         keepUsageOfSetup()
         if devices.setup.ready != wireGuardReady { wireGuardReady = devices.setup.ready }
         publishReadyProblem()
