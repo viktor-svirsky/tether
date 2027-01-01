@@ -2253,7 +2253,7 @@ final class HotspotSessionTests: XCTestCase {
         session.syncWithHotspot()
         let run = try checkRun()
         XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "vpn"), "no")
-        tunnels = ["utun4 10.2.0.2"]
+        tunnels = ["1.1.1.1 utun4 10.2.0.2"]
         onlyFamily = .ipv4
         XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "vpn"), "yes")
     }

@@ -188,14 +188,15 @@ enum Interfaces {
         tunnels(addresses: addresses(), route: route(toward:))
     }
 
-    /// The tunnels some of `internetProbes` leave through, each with its address there: the ones that
-    /// make `pinReading` see a VPN, counting or not, and which they are.
+    /// Each of `internetProbes` that leaves through a tunnel, with that tunnel and its address there:
+    /// the ones that make `pinReading` see a VPN, counting or not. With the probe, as a split VPN can
+    /// start to carry other addresses on the same tunnel.
     static func tunnels(addresses: [String], route: (String) -> Route) -> Set<String> {
         let lines = parse(addresses)
         return Set(internetProbes.flatMap { probe -> [String] in
             guard case .local(let address) = route(probe) else { return [] }
             let names = lines.filter { $0.address == address }.map(\.name)
-            return !names.isEmpty && names.allSatisfy(isTunnel) ? names.map { "\($0) \(address)" } : []
+            return !names.isEmpty && names.allSatisfy(isTunnel) ? names.map { "\(probe) \($0) \(address)" } : []
         })
     }
 

@@ -13,7 +13,7 @@ final class CellularUseTests: XCTestCase {
         "utun0: fe80::2%utun0", "utun1: 2607:fb90:9999::1", "utun6: fe80::6%utun6", "ipsec0: 2607:fb90:8888::1",
     ]
 
-    /// The check page's cache goes by which tunnels the internet leaves through (#524): the ones that
+    /// The check page's cache goes by what leaves through which tunnel (#524): the ones that
     /// make `pinReading` see a VPN.
     func testTheTunnelsTheInternetLeavesThroughAreTheOnesPinReadingSees() {
         let interfaces = ["pdp_ip0: 10.20.30.40", "en0: 192.168.1.5", "utun4: 10.2.0.2", "ipsec0: 10.3.0.2"]
@@ -24,8 +24,11 @@ final class CellularUseTests: XCTestCase {
         XCTAssertEqual(none.0, [])
         XCTAssertEqual(none.1, .clear)
         let split = both { $0 == "1.1.1.1" ? .local("10.2.0.2") : $0 == "151.101.0.1" ? .local("10.3.0.2") : .local("10.20.30.40") }
-        XCTAssertEqual(split.0, ["utun4 10.2.0.2", "ipsec0 10.3.0.2"])
+        XCTAssertEqual(split.0, ["1.1.1.1 utun4 10.2.0.2", "151.101.0.1 ipsec0 10.3.0.2"])
         XCTAssertEqual(split.1, .detected)
+        // A split VPN that moves from one address to another stays on the same tunnel.
+        let moved = ["1.1.1.1", "151.101.0.1"].map { carried in both { $0 == carried ? .local("10.2.0.2") : .local("10.20.30.40") }.0 }
+        XCTAssertNotEqual(moved[0], moved[1])
         XCTAssertEqual(both { _ in .unknown }.0, [])
     }
 
