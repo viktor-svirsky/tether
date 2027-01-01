@@ -115,7 +115,7 @@ final class ConfigPageTests: XCTestCase {
         // Everything a download needs is there, so only the missing token keeps the ready device unclaimed.
         var setup = WireGuardSetup.new()
         setup.prepareReady()
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         let inputs = ConfigPageHandler.Inputs(letIn: true, onScreen: true, ready: setup.ready, host: "172.20.10.1",
                                               config: "[Interface]\n", stale: [], hosts: ["172.20.10.1"], now: Date(), nonce: "a1b2")
         XCTAssertEqual(handler.answer(.configWithoutToken, from: "172.20.10.3", inputs),

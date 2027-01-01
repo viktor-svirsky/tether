@@ -31,6 +31,7 @@ final class ConfigPageServerTests: XCTestCase {
             case .configWithoutToken: ConfigPage.page(.ready, status: .notFound)
             case .pac: ConfigPage.pac(proxy: "127.0.0.1")
             case .pacHead: ConfigPage.pac(proxy: "127.0.0.1").forHead
+            case .check, .checkStart, .checkState, .checkHead: ConfigPage.notFound // see ConnectionCheckTests
             }
         }
         let ready = expectation(description: "listening")

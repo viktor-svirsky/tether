@@ -36,6 +36,18 @@ class CheckStrings(unittest.TestCase):
         for source in ['let title = "Data limit"', 'return "\\(count) connected"', 'row(title: "Turn it on")']:
             self.assertEqual(len(self.found(source)), 1, source)
 
+    def test_a_pages_markup_is_left_alone_but_not_its_lookups(self):
+        page = next(iter(check.PAGES))
+        self.write(check.CATALOG, catalog("Data limit"))
+        self.write(check.ALLOW, "")
+        self.write("Sources/" + page, 'let a = "<p class=\\"note\\">Turn it on</p>"\nlet b = String(localized: "Data limit", bundle: words)')
+        self.assertEqual(check.check(self.root), [])
+        self.write("Sources/" + page, 'let b = String(localized: "Turn it on", bundle: words)\nlet c = String(localized: "Data limit")')
+        found = check.check(self.root)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("isn't in the catalog", found[0])
+        self.assertIn("without bundle:", found[1])
+
     def test_words_looked_up_in_the_catalog_pass(self):
         source = 'let title = String(localized: "\\(name) is paused", bundle: Copy.bundle)\nText("Data limit")\nText("Port \\(port) taken")'
         self.assertEqual(self.found(source, "%@ is paused", "Data limit", "Port %lld taken"), [])

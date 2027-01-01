@@ -83,7 +83,8 @@ final class ConfigPageLanguageTests: XCTestCase {
         for language in ["de", "ja"] {
             let inputs = ConfigPageHandler.Inputs(letIn: false, onScreen: true, ready: nil, host: nil, config: nil,
                                                   stale: [], hosts: [], now: Date(), nonce: "n", language: language)
-            XCTAssertEqual(ConfigPageHandler().answer(.page, from: "172.20.10.2", inputs),
+            var handler = ConfigPageHandler()
+            XCTAssertEqual(handler.answer(.page, from: "172.20.10.2", inputs),
                            .answer(ConfigPage.page(.openAddDevice, tunnel: .notConnected, nonce: "n", language: language)))
         }
     }

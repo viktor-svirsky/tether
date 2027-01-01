@@ -112,7 +112,7 @@ Checked on January 1, 2027, from each project's own pages.
 ## Good to know
 
 - **Keep Tether running.** It plays silent audio so iOS doesn't suspend it. After 10 minutes with no device on the hotspot it stops to save battery, so open it again (or run the Start Tether shortcut) before you turn the hotspot back on. Settings > When to stop can also stop it while no device is connected, or at low battery.
-- **A device can't connect?** Check that Tether is allowed in Settings > Privacy & Security > Local Network. More fixes are in the [guide](docs/GUIDE.md#troubleshooting).
+- **A device can't connect?** Check that Tether is allowed in Settings > Privacy & Security > Local Network. On the device, `http://172.20.10.1` has **Check the connection**, which shows which step fails. More fixes are in the [guide](docs/GUIDE.md#troubleshooting).
 - **Your carrier can still notice.** Tether hides where traffic comes from, not what it is. A VPN on the iPhone that carries all its traffic hides what it is too, but not that you use a VPN or how much data. See the [guide](docs/GUIDE.md#good-to-know). Check your contract. Using Tether is your call and your risk.
 - **Questions** go in the [Discord](https://discord.gg/c9DVf9bjSE) or in [Discussions](https://github.com/viktor-svirsky/tether/discussions). Bugs go in a [bug report](https://github.com/viktor-svirsky/tether/issues/new?template=bug.yml), with the log from Settings > Share the log.
 
@@ -139,7 +139,7 @@ Apple doesn't allow the silent audio trick, so you install it with SideStore or 
 
 - Tether listens on the hotspot. It listens on another Wi-Fi network only while you [share over it](#share-over-wi-fi), and only for WireGuard there. WireGuard only lets in devices you added. The proxy has no password, so while it's on, any device on the hotspot can use it.
 - There's no account and no tracking. Release builds connect to Tether's stats server on Supabase about once a day and send anonymous stats, to make it more stable: crashes and how often iOS stopped it; a summary of each sharing session, with counts and ranges such as how long it ran, how much data it carried in all and how many connections failed; and, for each day Tether runs, even without sharing, one row with how many devices are set up and how near the build is to expiring. Each has the app's version, the iOS major version, the iPhone's model family and the day. Never what your traffic holds or where it goes, what any one device used, your devices' names, your addresses or anything that ties a row to your iPhone. They're on until you turn off Settings > Share anonymous stats, and What's sent under it shows what's waiting. A build you make yourself records and sends none. The server's code is in [server/](server/README.md).
-- Otherwise Tether itself talks only to the DNS server you pick (Cloudflare's 1.1.1.1 unless you change it).
+- Otherwise Tether itself talks only to the DNS server you pick (Cloudflare's 1.1.1.1 unless you change it). The one exception is when a device runs [Check the connection](docs/GUIDE.md#check-the-connection): Tether then connects to Cloudflare's 1.1.1.1 (or 1.0.0.1) and looks up `www.cloudflare.com`, and the page on that device loads a test page from Cloudflare.
 - The log you can share leaves out your keys and full addresses.
 
 ## For developers

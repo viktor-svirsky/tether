@@ -528,7 +528,7 @@ final class WiFiModeTests: XCTestCase {
         XCTAssertEqual(page.starts, [])
         XCTAssertEqual(session.pageHosts, [])
         XCTAssertEqual(session.pageReadyHosts, [])
-        for path in ["/", ConfigPage.configPath, "/proxy.pac"] {
+        for path in ["/", ConfigPage.configPath, "/proxy.pac", "/check", "/check/start?r=ab", "/check/state?r=ab"] {
             XCTAssertEqual(session.pageResponse(request(path), from: "192.168.8.7"), ConfigPage.notFound, path)
         }
         XCTAssertEqual(session.wireGuardPeers.count, 0, "nothing was downloaded")

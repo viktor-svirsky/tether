@@ -154,6 +154,18 @@ final class WireGuardServer {
         return Int(series)
     }
 
+    /// Starts the iPhone's part of the config page's connection check (#524), or joins the running
+    /// one. The result comes in the stats under the number returned, 0 when none started.
+    func startCheck() -> Int {
+        guard running else { return 0 }
+        return Int(TetherWGCheck())
+    }
+
+    /// Ends a running check, and returns once nothing of it is on its way out.
+    func cancelCheck() {
+        if running { TetherWGCancelCheck() }
+    }
+
     /// Ends the carrier's running series alone, when Home goes behind another screen. The last result stays.
     func stopCarrier() {
         if running { TetherWGStopCarrier() }
@@ -184,7 +196,7 @@ final class WireGuardServer {
         proxy.traffic = carriedProxy.apply(to: run.proxy.traffic)
         return ServerSnapshot(totals: carried.apply(to: run.totals), peers: carriedDevices.apply(to: run.peers), proxy: proxy,
                               stale: run.stale, recentStale: run.recentStale, diagnostics: run.diagnostics, probes: run.probes,
-                              carrier: run.carrier)
+                              carrier: run.carrier, check: run.check)
     }
 
     /// This run's stats. Stats it can't read leave the last counters it read, so a stop still carries
@@ -317,6 +329,16 @@ final class WireGuardServer {
             let probes: [Probe]?
             /// Missing from a server before the carrier was measured (#378).
             let carrier: Carrier?
+            /// Missing until the first connection check (#524).
+            let check: Check?
+
+            /// checkResult in WireGuard/check.go.
+            struct Check: Decodable {
+                let id: Int
+                let state: String
+                let internet: Bool
+                let names: Bool
+            }
 
             struct Peer: Decodable {
                 let address: String
@@ -414,9 +436,13 @@ final class WireGuardServer {
                                at: $0.at > 0 ? Date(timeIntervalSince1970: TimeInterval($0.at)) : nil,
                                series: $0.series ?? 0, running: $0.running ?? 0)
             } ?? CarrierQuality()
+            // A state this app doesn't know says nothing, like no check.
+            let check = m.check.flatMap { c in
+                ServerCheck.State(rawValue: c.state).map { ServerCheck(id: c.id, state: $0, internet: c.internet, names: c.names) }
+            }
             return ServerSnapshot(totals: TrafficTotals(bytesUp: m.up, bytesDown: m.down), peers: peers, proxy: proxy,
                                   stale: m.stale.flatMap(stale), recentStale: (m.recent ?? []).compactMap(stale),
-                                  diagnostics: m.diag ?? ServerDiagnostics(), probes: probes, carrier: carrier)
+                                  diagnostics: m.diag ?? ServerDiagnostics(), probes: probes, carrier: carrier, check: check)
         }
     }
 }
@@ -468,6 +494,7 @@ private extension ServerSnapshot {
         s.proxy = ProxyStats(traffic: s.proxy.traffic)
         s.stale = nil
         s.recentStale = []
+        s.check = nil // nothing says it still runs
         return s
     }
 }

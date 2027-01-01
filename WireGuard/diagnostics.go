@@ -54,9 +54,9 @@ func (d *diagnostics) heard(format string) {
 }
 
 // dialCounted is dialOut on ctx, counting a connection the iPhone makes for a device. Lookups
-// Tether answers itself make no connection, so they don't count.
+// Tether answers itself make no connection, so they don't count, and neither does routeAddr.
 func (s *Server) dialCounted(ctx context.Context, dst netip.AddrPort, lookups bool) (net.Conn, error) {
-	if lookups {
+	if lookups || dst == routeAddr {
 		return s.dialOut(ctx, dst, lookups)
 	}
 	return s.diagDial(ctx, dst, func() (net.Conn, error) { return s.dialOut(ctx, dst, lookups) })

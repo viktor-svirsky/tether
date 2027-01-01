@@ -314,6 +314,16 @@ final class WireGuardServerTests: XCTestCase {
         // The carrier (#378). The network comes from the iPhone's radio, not from Go.
         XCTAssertEqual(stats.carrier, CarrierQuality(target: "1.1.1.1", sent: 20, got: 19, ping: 38.4, jitter: 6.2, at: Date(timeIntervalSince1970: 1_793_718_045),
                                                      series: 3))
+        // The config page's connection check (#524).
+        XCTAssertEqual(stats.check, ServerCheck(id: 2, state: .done, internet: true, names: true))
+    }
+
+    /// No check yet, which is most of the time, or a state this app doesn't know.
+    func testStatsWithoutACheckAreRead() throws {
+        for check in ["", #","check":{"id":2,"state":"paused","internet":true,"names":true}"#] {
+            let json = #"{"v":1,"up":1,"down":2,"peers":[]\#(check)}"#
+            XCTAssertNil(try WireGuardServer.Stats.read(Data(json.utf8)).check, json)
+        }
     }
 
     /// No route is read as such, a series running with none ended yet as measuring, and a server

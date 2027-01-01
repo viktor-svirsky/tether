@@ -28,6 +28,8 @@ PHRASES = "Sources/AppShortcuts.xcstrings"
 ALLOW = "scripts/check_strings_allow.txt"
 # Not looked at: what a build for a test or a demo shows, and the config page, which has its own words.
 SKIPPED = {"DemoMode.swift", "Fakes.swift", "ConfigPage.swift", "ConfigPageHandler.swift", "ConfigPageServer.swift"}
+# Pages that are mostly markup and script: only their String(localized:) calls are looked at.
+PAGES = {"ConnectionCheckPage.swift"}
 
 # SwiftUI and App Intents calls whose first argument, a literal, is a key.
 KEY_CALLS = {
@@ -191,6 +193,7 @@ def key_pattern(text):
 
 
 def problems(path, source, keys, phrases, allowed):
+    page = path.rsplit("/", 1)[-1] in PAGES
     for line, text, calls in literals(source):
         if not is_prose(text):
             continue
@@ -201,6 +204,8 @@ def problems(path, source, keys, phrases, allowed):
         if callee == "String" and frames and label in ("localized", "defaultValue", "comment"):
             if label == "localized" and not any(key_pattern(text).fullmatch(k) for k in keys):
                 yield line, text, "isn't in the catalog"
+            continue
+        if page:
             continue
         if any(c in QUIET_CALLS for c, _, _ in frames) or label in QUIET_LABELS:
             continue
