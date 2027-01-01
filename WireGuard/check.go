@@ -98,13 +98,15 @@ func (s *Server) Check() (int, error) {
 func (s *Server) CancelCheck() {
 	s.mu.Lock()
 	run := s.checking
-	if run == nil || run.result.State != checkRunning {
+	if run == nil {
 		s.mu.Unlock()
 		return
 	}
-	run.result.State = checkCancelled
+	if run.result.State == checkRunning {
+		run.result.State = checkCancelled
+	}
 	s.mu.Unlock()
-	run.end()
+	run.end() // for one cancelled before too: that call may still be closing
 }
 
 func (s *Server) runCheck(ctx context.Context, run *checkRun) {

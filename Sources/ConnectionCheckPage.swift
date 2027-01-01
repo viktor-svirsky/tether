@@ -359,16 +359,14 @@ enum ConnectionCheckPage {
           var part = await reader.read();
           if (part.done) return text + decoder.decode();
           size += part.value.length;
-          if (size > 4096) {
-            stop.abort();
-            return null;
-          }
+          if (size > 4096) return null;
           text += decoder.decode(part.value, { stream: true });
         }
       } catch (e) {
         return null;
       } finally {
         clearTimeout(timer);
+        stop.abort(); // what wasn't read doesn't go on loading
       }
     }
 

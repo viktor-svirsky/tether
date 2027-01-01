@@ -678,7 +678,7 @@ final class ConnectionCheckTests: XCTestCase {
     /// addresses that answer nothing until the script gives up on them. `late`: how many ms the others
     /// take, at once without.
     private func visit(at host: String = "172.20.10.1", _ states: [String?], route: String? = "tunnel", hanging: [String] = [], late: [String: Int] = [:],
-                       file: StaticString = #filePath, line: UInt = #line) throws -> Visit {
+                       refused: [String] = [], file: StaticString = #filePath, line: UInt = #line) throws -> Visit {
         let code = try XCTUnwrap(code(in: response(.page)))
         let page = body(response(.check(code: code)))
         func all(_ pattern: String) throws -> [[String]] {
@@ -706,7 +706,7 @@ final class ConnectionCheckTests: XCTestCase {
         function AbortController() { this.signal = {}; var signal = this.signal; this.abort = function () { if (signal.abort) signal.abort(); }; }
         function TextDecoder() { this.decode = function (bytes) { return bytes ? String.fromCharCode.apply(null, bytes) : ""; }; }
         var states = \(try json(states.map { $0 as Any? ?? NSNull() })), route = \(try json(route as Any? ?? NSNull()));
-        var hanging = \(try json(hanging)), late = \(try json(late)), calledOff = {};
+        var hanging = \(try json(hanging)), late = \(try json(late)), refused = \(try json(refused)), calledOff = {};
         function fetch(url, options) {
           var path = url.split("?")[0], text = "ip=203.0.113.7\\nloc=DE\\n";
           requests.push(path);
@@ -721,6 +721,10 @@ final class ConnectionCheckTests: XCTestCase {
           var bytes = Array.from(text, function (c) { return c.charCodeAt(0); }), sent = false;
           function read() { var done = sent; sent = true; return Promise.resolve(done ? { done: true } : { done: false, value: bytes }); }
           var response = { status: 200, body: { getReader: function () { return { read: read }; } } };
+          if (refused.indexOf(path) >= 0) {
+            response.status = 503;
+            options.signal.abort = function () { calledOff[path] = clock; };
+          }
           if (!late[path]) return Promise.resolve(response);
           return new Promise(function (resolve, reject) {
             options.signal.abort = function () { calledOff[path] = clock; reject(new Error("called off")); };
@@ -860,6 +864,13 @@ final class ConnectionCheckTests: XCTestCase {
         XCTAssertEqual(seen.rows, ["ok", "ok", "ok", "ok", "failed", "ok"])
         XCTAssertEqual(seen.advice, ["byName"])
         XCTAssertGreaterThan(seen.requests.filter { $0 == read }.count, 10, "asked all along")
+    }
+
+    /// An answer other than a 200 isn't read, so its body mustn't go on loading after.
+    func testARefusedPageIsCalledOffAtOnce() throws {
+        let seen = try visit([factsJSON(phone: "idle"), factsJSON()], refused: [byName])
+        XCTAssertEqual(seen.calledOff, [byName: 0])
+        XCTAssertEqual(seen.rows, ["ok", "ok", "ok", "ok", "failed", "ok"])
     }
 
     func testNoAnswerFromTethersAddressFailsAtTheIPv4AddressAlone() throws {

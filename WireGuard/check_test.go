@@ -980,6 +980,39 @@ func TestCancellingACheckWaitsForAConnectionBeingClosed(t *testing.T) {
 	}
 }
 
+// A second cancel, while the first is still closing, returns only once that's done too.
+func TestASecondCancelWaitsForTheFirst(t *testing.T) {
+	s, _ := checkServer(t)
+	dialing := make(chan struct{})
+	var once sync.Once
+	var ended atomic.Bool
+	checkDials(s, func(ctx context.Context, _ string) error {
+		once.Do(func() { close(dialing) })
+		<-ctx.Done()
+		time.Sleep(dialWaitMax / 4) // slow to end, but waited for
+		ended.Store(true)
+		return ctx.Err()
+	})
+	startCheck(t, s)
+	await(t, dialing, "no dial")
+	first := make(chan struct{})
+	go func() {
+		defer close(first)
+		s.CancelCheck()
+	}()
+	if !waitFor(scaled(5*time.Second), func() bool { return s.statsMessage().Check.State == checkCancelled }) {
+		t.Fatal("not cancelled")
+	}
+	if ended.Load() {
+		t.Fatal("the first was done already, so this shows nothing")
+	}
+	s.CancelCheck()
+	if !ended.Load() {
+		t.Error("the second returned with the dial still going")
+	}
+	<-first
+}
+
 // The NAT64 prefix is looked up for every device, so a cancel neither ends that nor waits for it.
 // The check dials nothing once it's in.
 func TestCancellingACheckLeavesTheNAT64LookupAlone(t *testing.T) {
