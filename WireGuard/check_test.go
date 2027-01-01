@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -622,6 +623,369 @@ func TestCancellingACheckClosesItsLookupsOverTCPFirst(t *testing.T) {
 		if !c.closed.Load() {
 			t.Fatal("cancelled with a lookup's connection still open")
 		}
+	}
+}
+
+// wire is where s's TCP connections leave by, in place of s.dial, with the :443 ones answered at
+// once. It says what left, and can keep it from leaving.
+type wire struct {
+	mu    sync.Mutex
+	conns []*wireConn
+	// shut, while not nil, keeps every write until it's closed, or the connection is.
+	shut   chan struct{}
+	waits  chan struct{} // gets one for each write kept
+	writes int           // the ones that left
+}
+
+type wireConn struct {
+	net.Conn
+	w      *wire
+	ended  chan struct{} // its Close was called
+	end    sync.Once
+	closed atomic.Bool // and is over
+}
+
+func (c *wireConn) Write(b []byte) (int, error) {
+	c.w.mu.Lock()
+	shut := c.w.shut
+	c.w.mu.Unlock()
+	if shut != nil {
+		c.w.waits <- struct{}{}
+		select {
+		case <-shut:
+		case <-c.ended:
+			return 0, net.ErrClosed
+		}
+	}
+	n, err := c.Conn.Write(b)
+	if n > 0 {
+		c.w.mu.Lock()
+		c.w.writes++
+		c.w.mu.Unlock()
+	}
+	return n, err
+}
+
+// Close takes a while, so a test sees whether someone waited for it.
+func (c *wireConn) Close() (err error) {
+	c.end.Do(func() {
+		close(c.ended)
+		time.Sleep(50 * time.Millisecond)
+		err = c.Conn.Close()
+		c.closed.Store(true)
+	})
+	return err
+}
+
+func (w *wire) shutIt() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.shut = make(chan struct{})
+}
+
+// openIt lets what was kept go, and returns how many writes leave in the time after.
+func (w *wire) openIt() int {
+	w.mu.Lock()
+	before := w.writes
+	if w.shut != nil {
+		close(w.shut)
+		w.shut = nil
+	}
+	w.mu.Unlock()
+	time.Sleep(scaled(100 * time.Millisecond))
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.writes - before
+}
+
+// made is how many connections were dialed, and how many of them are open.
+func (w *wire) made() (all, open int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, c := range w.conns {
+		if !c.closed.Load() {
+			open++
+		}
+	}
+	return len(w.conns), open
+}
+
+func (w *wire) conn(c net.Conn) net.Conn {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	conn := &wireConn{Conn: c, w: w, ended: make(chan struct{})}
+	w.conns = append(w.conns, conn)
+	return conn
+}
+
+// wiredDoH is a check server asking d through the clients a server starts with, over HTTP/1.1 or
+// HTTP/2.
+func wiredDoH(t *testing.T, d *dohServer, http1 bool) (*Server, *wire) {
+	t.Helper()
+	s, _ := checkServer(t)
+	w := &wire{waits: make(chan struct{}, 100)}
+	s.mu.Lock()
+	for _, c := range []*http.Client{s.dohClient, s.dohSpare} {
+		tr := c.Transport.(*http.Transport)
+		tr.TLSClientConfig = d.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+		if http1 {
+			tr.Protocols = new(http.Protocols)
+			tr.Protocols.SetHTTP1(true)
+		}
+	}
+	s.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if strings.HasSuffix(address, ":443") {
+			near, far := net.Pipe()
+			far.Close()
+			return near, nil
+		}
+		c, err := new(net.Dialer).DialContext(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		return w.conn(c), nil
+	}
+	s.lookupTimeout = time.Minute // no second request beside a slow one
+	s.mu.Unlock()
+	s.SetDNS(&dnsUpstream{doh: d.URL + "/abc123"})
+	return s, w
+}
+
+func await(t *testing.T, c <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-c:
+	case <-time.After(scaled(10 * time.Second)):
+		t.Fatal(what)
+	}
+}
+
+func eachHTTP(t *testing.T, f func(t *testing.T, http1 bool)) {
+	for name, http1 := range map[string]bool{"HTTP/1.1": true, "HTTP/2": false} {
+		t.Run(name, func(t *testing.T) { f(t, http1) })
+	}
+}
+
+// Once a cancel returns, nothing of the check's DNS over HTTPS leaves, with no device on the server
+// whose pause would end it, and the devices' lookups at the same server go on (#524).
+func TestCancellingACheckEndsItsDoHFirst(t *testing.T) {
+	cancelled := func(t *testing.T, s *Server, w *wire, devices int) {
+		t.Helper()
+		began := time.Now()
+		s.CancelCheck()
+		if took := time.Since(began); took > scaled(time.Second) {
+			t.Errorf("the cancel took %v", took)
+		}
+		if _, open := w.made(); open != devices {
+			t.Errorf("%d connections open after the cancel, want %d", open, devices)
+		}
+		if n := w.openIt(); n != 0 {
+			t.Errorf("%d writes left after the cancel", n)
+		}
+	}
+	t.Run("in the TLS handshake", func(t *testing.T) {
+		eachHTTP(t, func(t *testing.T, http1 bool) {
+			s, w := wiredDoH(t, newDoH(t, 1), http1)
+			w.shutIt()
+			startCheck(t, s)
+			await(t, w.waits, "no handshake began")
+			cancelled(t, s, w, 0)
+		})
+	})
+	t.Run("waiting for its answers", func(t *testing.T) {
+		eachHTTP(t, func(t *testing.T, http1 bool) {
+			d := newDoH(t, 1)
+			d.holding(t)
+			s, w := wiredDoH(t, d, http1)
+			startCheck(t, s)
+			waitAsked(t, d)
+			waitAsked(t, d)
+			w.shutIt()
+			cancelled(t, s, w, 0)
+		})
+	})
+	t.Run("beside a device's lookup", func(t *testing.T) {
+		eachHTTP(t, func(t *testing.T, http1 bool) {
+			d := newDoH(t, 1)
+			s, w := wiredDoH(t, d, http1)
+			lookup := func(id uint16) bool {
+				return len(addressesIn(s.resolve(s.ctx, lookupFor(t, id, "example.com.", 0), false))) == 1
+			}
+			// One leaves a connection open, and another waits for its answer on it.
+			if !lookup(1) {
+				t.Fatal("no answer before the check")
+			}
+			waitAsked(t, d)
+			d.holding(t)
+			answered := make(chan bool, 1)
+			go func() { answered <- lookup(2) }()
+			waitAsked(t, d)
+			devices, _ := w.made()
+			w.shutIt()
+			startCheck(t, s)
+			await(t, w.waits, "the check wrote nothing")
+			cancelled(t, s, w, devices)
+			d.release()
+			select {
+			case ok := <-answered:
+				if !ok {
+					t.Error("the device's lookup failed")
+				}
+			case <-time.After(answerWait):
+				t.Error("the device's lookup got no answer")
+			}
+			if !lookup(3) {
+				t.Error("no answer after the cancel")
+			}
+		})
+	})
+	// The check's request goes out on a connection a device's lookup left open.
+	t.Run("with a connection left open", func(t *testing.T) {
+		eachHTTP(t, func(t *testing.T, http1 bool) {
+			s, w := wiredDoH(t, newDoH(t, 1), http1)
+			if s.resolve(s.ctx, lookupFor(t, 1, "example.com.", 0), false) == nil {
+				t.Fatal("no answer before the check")
+			}
+			w.shutIt()
+			startCheck(t, s)
+			await(t, w.waits, "the check wrote nothing")
+			cancelled(t, s, w, 1)
+			if s.resolve(s.ctx, lookupFor(t, 2, "example.com.", 0), false) == nil {
+				t.Error("no answer after the cancel")
+			}
+		})
+	})
+}
+
+// A finished check can't be cancelled any more, so it leaves no connection that could send.
+func TestAFinishedCheckLeavesNoConnection(t *testing.T) {
+	eachHTTP(t, func(t *testing.T, http1 bool) {
+		s, w := wiredDoH(t, newDoH(t, 1), http1)
+		if r := checked(t, s, startCheck(t, s)); !r.Names {
+			t.Fatalf("result %+v", r)
+		}
+		if all, open := w.made(); all == 0 || open != 0 {
+			t.Fatalf("%d of its %d connections are open", open, all)
+		}
+	})
+}
+
+// A dial can connect just as the check is cancelled. That connection is closed before the cancel
+// returns, as its end would leave too.
+func TestCancellingACheckClosesAConnectionJustMade(t *testing.T) {
+	for name, upstream := range map[string]*dnsUpstream{
+		"the internet": nil, "DNS over TCP": nil, "DNS over HTTPS": {doh: "https://127.0.0.1:9/abc123"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := cutOffCheck(t, nothing, nil)
+			if upstream != nil {
+				s.SetDNS(upstream)
+			}
+			w := &wire{waits: make(chan struct{}, 100)}
+			dialing := make(chan struct{}, 10)
+			s.mu.Lock()
+			s.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+				near, far := net.Pipe()
+				if internet := strings.HasSuffix(address, ":443"); internet != (name == "the internet") {
+					if internet {
+						far.Close()
+						return near, nil
+					}
+					return nil, errors.New("refused")
+				}
+				t.Cleanup(func() { far.Close() })
+				dialing <- struct{}{}
+				<-ctx.Done()
+				return w.conn(near), nil
+			}
+			s.mu.Unlock()
+			startCheck(t, s)
+			await(t, dialing, "nothing was dialed")
+			s.CancelCheck()
+			if all, open := w.made(); all == 0 || open != 0 {
+				t.Fatalf("%d of %d connections open after the cancel", open, all)
+			}
+		})
+	}
+}
+
+// The check's connections end with a reset: after a FIN the kernel would still send what the far end
+// hasn't acknowledged, past a cancel.
+func TestACheckResetsItsConnections(t *testing.T) {
+	s, _ := checkServer(t)
+	target, accepted := acceptOne(t)
+	s.mu.Lock()
+	s.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return toLoopback(ctx, network, target)
+	}
+	s.mu.Unlock()
+	if r := checked(t, s, startCheck(t, s)); !r.Internet {
+		t.Fatalf("result %+v", r)
+	}
+	far := <-accepted
+	defer far.Close()
+	far.SetReadDeadline(time.Now().Add(scaled(5 * time.Second)))
+	if _, err := far.Read(make([]byte, 1)); !errors.Is(err, syscall.ECONNRESET) {
+		t.Fatalf("the far end read %v, want a reset", err)
+	}
+}
+
+// A lookup over TCP that has its answer is closing its connection as the cancel comes, which waits
+// for that too.
+func TestCancellingACheckWaitsForAConnectionBeingClosed(t *testing.T) {
+	s, _ := cutOffCheck(t, nothing, nothing)
+	w := &wire{waits: make(chan struct{}, 100)}
+	s.mu.Lock()
+	answering := s.dial
+	s.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if strings.HasSuffix(address, ":443") {
+			return nil, hangs(ctx, address) // so the check still runs
+		}
+		c, err := answering(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		return w.conn(c), nil
+	}
+	s.mu.Unlock()
+	startCheck(t, s)
+	if !waitFor(scaled(5*time.Second), func() bool { all, _ := w.made(); return all == 2 }) {
+		t.Fatal("no lookups over TCP")
+	}
+	for _, c := range w.conns {
+		await(t, c.ended, "the lookup isn't over")
+	}
+	s.CancelCheck()
+	if _, open := w.made(); open != 0 {
+		t.Fatalf("%d connections open after the cancel", open)
+	}
+}
+
+// The NAT64 prefix is looked up for every device, so a cancel neither ends that nor waits for it.
+// The check dials nothing once it's in.
+func TestCancellingACheckLeavesTheNAT64LookupAlone(t *testing.T) {
+	s, _ := checkServer(t)
+	looking, free := make(chan struct{}, 2), make(chan struct{})
+	dialed := checkDials(s, func(context.Context, string) error { return unreachable("connect") })
+	s.mu.Lock()
+	s.nat64.lookup = func(context.Context) (netip.Prefix, error) {
+		looking <- struct{}{}
+		<-free
+		return wellKnownNAT64, nil
+	}
+	s.mu.Unlock()
+	startCheck(t, s)
+	await(t, looking, "no lookup of the prefix")
+	began := time.Now()
+	s.CancelCheck()
+	if took := time.Since(began); took > scaled(500*time.Millisecond) {
+		t.Errorf("the cancel took %v", took)
+	}
+	before := len(dialed())
+	close(free)
+	s.looking.Wait()
+	if n := len(dialed()) - before; n != 0 {
+		t.Errorf("%d dials after the cancel", n)
 	}
 }
 

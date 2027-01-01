@@ -266,7 +266,8 @@ enum ConnectionCheckPage {
     // The rows, each ok, failed, unknown, notTested or checking, the line of advice and the notes.
     // facts: /check/state's answer, null before it's read. device: what this browser measured, each
     // of route, name and address missing while it's still asked, and null when it failed. skipped:
-    // name and address are never asked, see skipsCloudflare. ipv6: the page is at an IPv6 address.
+    // name and address aren't asked, or no longer, see skipsCloudflare. ipv6: the page is at an IPv6
+    // address.
     function decide(facts, device, lost) {
       var loaded = !!(device.name || device.address);
       var pending = device.name === undefined || device.address === undefined;
@@ -366,6 +367,14 @@ enum ConnectionCheckPage {
 
     async function check(main) {
       var facts = null, device = { ipv6: location.hostname.indexOf(":") >= 0 }, failures = 0;
+      // The requests on their way, by what they measure. One called off says nothing: it didn't fail.
+      var loading = { route: [], name: [], address: [] }, calledOff = {};
+      function callOff(keys) {
+        keys.forEach(function (key) {
+          calledOff[key] = true;
+          loading[key].forEach(function (request) { request.abort(); });
+        });
+      }
       function find(selector) { return main.querySelector(selector); }
       function country(code) {
         try {
@@ -405,6 +414,14 @@ enum ConnectionCheckPage {
         if (answer && answer.phone) {
           facts = answer;
           failures = 0;
+          // Also for a VPN that comes on part way, which takes back what loaded before. It stays so
+          // when the VPN goes: it may be back before the next read.
+          if (!device.skipped && skipsCloudflare(facts, location.hostname)) {
+            device.skipped = true;
+            callOff(["name", "address"]);
+            delete device.name;
+            delete device.address;
+          }
         } else {
           answer = null;
           failures++;
@@ -422,21 +439,13 @@ enum ConnectionCheckPage {
         await sleep(500);
       }
       if (facts.keptOut !== "none") return;
-      // Kept out, or with contact lost, what's still on its way may go around the iPhone's rules, as
-      // hotspot traffic. Called off, it says nothing: it didn't fail.
-      var loading = [], calledOff = false;
-      function callOff() {
-        calledOff = true;
-        loading.forEach(function (request) { request.abort(); });
-      }
       function measure(key, url, ms, read) {
-        return get(url, ms, loading).then(function (text) {
-          if (calledOff) return;
+        return get(url, ms, loading[key]).then(function (text) {
+          if (calledOff[key]) return;
           device[key] = text === null ? null : read(text);
           show();
         });
       }
-      device.skipped = skipsCloudflare(facts, location.hostname);
       var asked = [measure("route", "http://10.7.0.1/", 4000, function (text) { return text === "tunnel" || text === "proxy" ? text : null; })];
       if (!device.skipped) {
         asked.push(measure("name", "https://www.cloudflare.com/cdn-cgi/trace", 8000, readTrace),
@@ -449,7 +458,8 @@ enum ConnectionCheckPage {
       var path = "/check/start", until = Date.now() + 20000;
       while (Date.now() < until) {
         var answer = await ask(path);
-        if (failures >= 3 || facts.keptOut !== "none") return callOff();
+        // What's still on its way may go around the iPhone's rules, as hotspot traffic.
+        if (failures >= 3 || facts.keptOut !== "none") return callOff(Object.keys(loading));
         if (answer) {
           path = answer.phone.state === "idle" ? "/check/start" : "/check/state";
           if (answer.phone.state !== "idle" && answer.phone.state !== "running" && !waiting) break;

@@ -62,10 +62,11 @@ var checkDialFor = 3 * time.Second
 // taken for the next one's.
 var checkIDs atomic.Int64
 
-// checkRun is the last check: result under s.mu, and what ends it.
+// checkRun is the last check: result under s.mu, and what ends it. end returns only once all the
+// check held is closed, also when another call is at it.
 type checkRun struct {
 	result checkResult
-	end    *held
+	end    func()
 }
 
 // Check starts a check and returns its number, or the running one's: one runs at a time. The result
@@ -79,8 +80,10 @@ func (s *Server) Check() (int, error) {
 	if s.checking != nil && s.checking.result.State == checkRunning {
 		return s.checking.result.ID, nil
 	}
-	ctx, end := newHeld(s.ctx)
-	run := &checkRun{result: checkResult{ID: int(checkIDs.Add(1)), State: checkRunning}, end: end}
+	ctx, task := newHeld(s.ctx)
+	task.keeps = true
+	ctx = context.WithValue(ctx, ownDoHKey{}, ownDoH{fresh(s.dohClient), fresh(s.dohSpare)})
+	run := &checkRun{result: checkResult{ID: int(checkIDs.Add(1)), State: checkRunning}, end: sync.OnceFunc(func() { task.Close() })}
 	s.checking = run
 	s.looking.Add(1) // under s.mu, so it comes before Close's Wait or not at all
 	go s.runCheck(ctx, run)
@@ -88,7 +91,10 @@ func (s *Server) Check() (int, error) {
 }
 
 // CancelCheck ends a running check. Like a pause of a device, it returns only once the check's
-// sockets are closed and its dials have returned, see newHeld, so nothing of it leaves after.
+// sockets are closed and its dials have returned, see newHeld, so nothing of it leaves after. Its
+// connections are its own and held from the dial on, see held.keeps, DNS over HTTPS too: on one of
+// the devices', a request could still be written, and closing that one would fail their lookups.
+// The system's lookups of a name, the DoH server's or the NAT64 prefix's, can't be called back.
 func (s *Server) CancelCheck() {
 	s.mu.Lock()
 	run := s.checking
@@ -98,17 +104,17 @@ func (s *Server) CancelCheck() {
 	}
 	run.result.State = checkCancelled
 	s.mu.Unlock()
-	run.end.Close()
+	run.end()
 }
 
 func (s *Server) runCheck(ctx context.Context, run *checkRun) {
 	defer s.looking.Done()
-	defer run.end.done()
 	var internet, names bool
 	var wg sync.WaitGroup
 	wg.Go(func() { internet = s.checkInternet(ctx) })
 	wg.Go(func() { names = s.checkNames(ctx) })
 	wg.Wait()
+	run.end() // before it reads as done, since a cancel after that closes nothing
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if run.result.State == checkRunning {

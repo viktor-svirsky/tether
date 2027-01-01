@@ -638,8 +638,9 @@ final class ConnectionCheckTests: XCTestCase {
     /// Runs the page's script to its end, with the elements of the page itself, a clock that jumps to
     /// the next timer and a `fetch` answered here. `states`: the answers to /check/start and
     /// /check/state in turn, the last one for good, nil for no answer from Tether. `hanging`: the
-    /// addresses that answer nothing until the script gives up on them.
-    private func visit(at host: String = "172.20.10.1", _ states: [String?], route: String? = "tunnel", hanging: [String] = [],
+    /// addresses that answer nothing until the script gives up on them. `late`: how many ms the others
+    /// take, at once without.
+    private func visit(at host: String = "172.20.10.1", _ states: [String?], route: String? = "tunnel", hanging: [String] = [], late: [String: Int] = [:],
                        file: StaticString = #filePath, line: UInt = #line) throws -> Visit {
         let code = try XCTUnwrap(code(in: response(.page)))
         let page = body(response(.check(code: code)))
@@ -668,7 +669,7 @@ final class ConnectionCheckTests: XCTestCase {
         function AbortController() { this.signal = {}; var signal = this.signal; this.abort = function () { if (signal.abort) signal.abort(); }; }
         function TextDecoder() { this.decode = function (bytes) { return bytes ? String.fromCharCode.apply(null, bytes) : ""; }; }
         var states = \(try json(states.map { $0 as Any? ?? NSNull() })), route = \(try json(route as Any? ?? NSNull()));
-        var hanging = \(try json(hanging)), calledOff = {};
+        var hanging = \(try json(hanging)), late = \(try json(late)), calledOff = {};
         function fetch(url, options) {
           var path = url.split("?")[0], text = "ip=203.0.113.7\\nloc=DE\\n";
           requests.push(path);
@@ -682,7 +683,12 @@ final class ConnectionCheckTests: XCTestCase {
           if (text === null) return Promise.reject(new Error("refused"));
           var bytes = Array.from(text, function (c) { return c.charCodeAt(0); }), sent = false;
           function read() { var done = sent; sent = true; return Promise.resolve(done ? { done: true } : { done: false, value: bytes }); }
-          return Promise.resolve({ status: 200, body: { getReader: function () { return { read: read }; } } });
+          var response = { status: 200, body: { getReader: function () { return { read: read }; } } };
+          if (!late[path]) return Promise.resolve(response);
+          return new Promise(function (resolve, reject) {
+            options.signal.abort = function () { calledOff[path] = clock; reject(new Error("called off")); };
+            setTimeout(function () { options.signal.abort = null; resolve(response); }, late[path]);
+          });
         }
         function element(data) {
           var text = "", children = [];
@@ -838,6 +844,62 @@ final class ConnectionCheckTests: XCTestCase {
             XCTAssertEqual(seen.requests, [read, route, byName, byAddress, begun, read, read], host)
             XCTAssertEqual(seen.rows[5], "ok", host)
         }
+    }
+
+    /// A VPN comes on while an IPv6 page's requests to Cloudflare are on their way: they're called
+    /// off, and the one to Tether's own address isn't.
+    func testAVPNPartWayCallsOffWhatAnIPv6PageStillAsksCloudflare() throws {
+        let idle = factsJSON(phone: "idle"), running = factsJSON(phone: "running")
+        for loaded in [[], [byName], [byAddress]] {
+            let hanging = [byName, byAddress].filter { !loaded.contains($0) }
+            let states = [idle, running, factsJSON(vpn: true, phone: "running"), factsJSON(vpn: true)]
+            let seen = try visit(at: "[2001:db8::1]", states, hanging: hanging, late: [route: 3000])
+            XCTAssertEqual(Set(seen.calledOff.keys), Set(hanging), "\(loaded)")
+            XCTAssertTrue(seen.calledOff.values.allSatisfy { $0 < 3000 }, "as soon as it's read: \(seen.calledOff)")
+            XCTAssertEqual(seen.rows, ["ok", "ok", "ok", "ok", "notTested", "notTested"], "\(loaded)")
+            XCTAssertEqual(seen.notes, ["vpnOn", "ipv6VPN"])
+            XCTAssertEqual(seen.advice, [])
+            XCTAssertNil(seen.seen, "what loaded before says nothing now")
+        }
+        // At the IPv4 address they go on.
+        let v4 = try visit([idle, running, factsJSON(vpn: true)], late: [byName: 2000, byAddress: 2000])
+        XCTAssertEqual(v4.calledOff, [:])
+        XCTAssertEqual(v4.rows, ["ok", "ok", "ok", "ok", "ok", "ok"])
+        XCTAssertEqual(v4.seen, "203.0.113.7 (Germany)")
+    }
+
+    /// Also when both had loaded, and the VPN shows only at the last read.
+    func testAVPNAfterAnIPv6PageLoadedTakesBackWhatItMeasured() throws {
+        let seen = try visit(at: "[2001:db8::1]", [factsJSON(phone: "idle"), factsJSON(), factsJSON(vpn: true)])
+        XCTAssertEqual(seen.rows, ["ok", "ok", "ok", "ok", "notTested", "notTested"])
+        XCTAssertEqual(seen.notes, ["vpnOn", "ipv6VPN"])
+        XCTAssertNil(seen.seen)
+    }
+
+    /// The VPN goes again: what it kept from being asked isn't asked in this run, as the VPN may be
+    /// back before the next read.
+    func testAVPNThatGoesAgainLeavesCloudflareUnasked() throws {
+        let idle = factsJSON(phone: "idle"), running = factsJSON(phone: "running")
+        for states in [[idle, running, factsJSON(vpn: true, phone: "running"), factsJSON(phone: "cancelled")],
+                       [factsJSON(vpn: true, phone: "idle"), factsJSON(vpn: true, phone: "running"), factsJSON(phone: "cancelled")]] {
+            let seen = try visit(at: "[2001:db8::1]", states, hanging: [byName, byAddress], late: [route: 3000])
+            XCTAssertLessThanOrEqual(seen.requests.filter { $0 == byName || $0 == byAddress }.count, 2)
+            XCTAssertTrue(seen.calledOff.values.allSatisfy { $0 < 3000 }, "\(seen.calledOff)")
+            XCTAssertEqual(seen.rows, ["ok", "ok", "ok", "unknown", "notTested", "notTested"])
+            XCTAssertEqual(seen.notes, ["ipv6VPN"])
+            XCTAssertEqual(seen.advice, ["unknown"])
+            XCTAssertNil(seen.seen)
+        }
+    }
+
+    /// Kept out after that, the request to Tether's own address is called off too.
+    func testKeptOutAfterAVPNPartWayTheRestIsCalledOff() throws {
+        let seen = try visit(at: "[2001:db8::1]", [factsJSON(phone: "idle"), factsJSON(vpn: true, phone: "running"),
+                                                   factsJSON(keptOut: "vpn", phone: "cancelled")], hanging: [route, byName, byAddress])
+        XCTAssertEqual(Set(seen.calledOff.keys), [route, byName, byAddress])
+        XCTAssertTrue(seen.calledOff.values.allSatisfy { $0 < 4000 }, "\(seen.calledOff)")
+        XCTAssertEqual(seen.rows, ["ok", "notTested", "failed", "notTested", "notTested", "notTested"])
+        XCTAssertEqual(seen.advice, ["vpn"])
     }
 
     // MARK: The PAC
