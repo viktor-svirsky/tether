@@ -515,6 +515,22 @@ final class GuestTests: XCTestCase {
         XCTAssertEqual(session.usageDays(of: ipad.id)?.days.last?.used.total, 5_000)
     }
 
+    /// What its new config carried before a read listed it is the guest's too, as if it had been listed.
+    func testWhatItsUnclaimedNewConfigCarriedGoesToItsDays() throws {
+        let (ipad, _) = try sharing()
+        keep(ipad)
+        session.openAddWindow(replacing: ipad.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        server.peerTraffic = [ipad.address: TrafficTotals(bytesUp: 0, bytesDown: 4_000), ready.address: TrafficTotals(bytesUp: 0, bytesDown: 500)]
+        server.totals = TrafficTotals(bytesUp: 0, bytesDown: 4_500)
+        server.connected = [ready.address]
+        now = at(19, 0)
+        session.sampleTraffic()
+        XCTAssertEqual(listed, ["Windows PC"])
+        XCTAssertEqual(session.usageDays(of: ipad.id)?.days.last?.used.total, 4_500)
+        XCTAssertEqual(session.totalUsage.thisMonth.total, 4_500)
+    }
+
     /// Any change to the server takes the counters of the guest it leaves out, so they're read first.
     func testItsLastBytesAreReadBeforeTheServerIsToldToDropIt() throws {
         let changes: [(String, () -> Void)] = [

@@ -1329,6 +1329,10 @@ final class HotspotSession {
         if !new.isEmpty {
             // What they used since the last read, while their addresses still say it's theirs.
             recordUsage(server.snapshot(), setup: devices.setup)
+            // Also with a new config that no read has listed yet.
+            if let guest = new.first(where: { $0.id == replacing }), let ready = devices.setup.ready, let used = readyUsage.removeValue(forKey: ready.id) {
+                usageHistory.add(used, to: guest.id, name: guest.name, at: now(), in: calendar.timeZone)
+            }
             timeUp.formUnion(new.map(\.id))
             tunnelsUp.subtract(new.map(\.address))
             pageHandler.forget() // a config mustn't be handed out again
