@@ -784,6 +784,20 @@ final class GuestTests: XCTestCase {
         XCTAssertFalse(letIn.contains(ipad.publicKey))
     }
 
+    /// Nor does leaving it out again push another guest out of the hundred remembered.
+    func testRestoringARememberedGuestsOldConfigForgetsNobody() throws {
+        let (ipad, _) = try sharing()
+        let old = try read(backup())
+        var setup = try stored()
+        setup.peers.removeAll { $0.id == ipad.id }
+        setup.expiredGuests = [.init(id: ipad.id, publicKey: Data("new key".utf8))] + (1..<100).map { .init(id: UUID(), publicKey: Data([UInt8($0)])) }
+        makeSession(saved: setup)
+        session.syncWithHotspot()
+        try restore(old)
+        XCTAssertEqual(listed, ["Windows PC"])
+        XCTAssertEqual(try stored().expiredGuests, setup.expiredGuests)
+    }
+
     /// Made elsewhere, and its time passed since: left out, and remembered for an older backup.
     func testABackupsGuestWhoseTimePassedIsLeftOut() throws {
         try sharing()

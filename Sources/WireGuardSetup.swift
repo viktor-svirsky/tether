@@ -457,9 +457,13 @@ struct WireGuardSetup: Codable, Equatable {
         peers.removeAll { ids.contains($0.id) }
     }
 
+    /// One known by its id or its key keeps its place: a restore takes either, see
+    /// `TetherBackup.restoring`, and a second entry would push another guest out.
     mutating func remember(_ guests: [ExpiredGuest]) {
-        guard !guests.isEmpty else { return }
-        expiredGuests = Array(((expiredGuests ?? []).filter { !guests.contains($0) } + guests).suffix(100))
+        let known = expiredGuests ?? []
+        let new = guests.filter { guest in !known.contains { $0.id == guest.id || $0.publicKey == guest.publicKey } }
+        guard !new.isEmpty else { return }
+        expiredGuests = Array((known + new).suffix(100))
     }
 
     /// See `Peer.expires`. Only a listed device can be a guest.
