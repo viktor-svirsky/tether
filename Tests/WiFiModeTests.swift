@@ -108,6 +108,24 @@ final class WiFiModeTests: XCTestCase {
         ConfigPage.Request(Data("GET \(path) HTTP/1.1\r\nHost: 192.168.8.2\r\n\r\n".utf8), hosts: ["192.168.8.2"])
     }
 
+    /// A sheet giving a guest a new config gets no code for a new device when the mode changes (#525).
+    func testAModeChangeEndsTheCodeForAGuestsNewConfig() throws {
+        var setup = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(setup.addPeer(name: "iPad"))
+        address = hotspot
+        makeSession(saved: setup)
+        session.syncWithHotspot()
+        XCTAssertTrue(session.keepWireGuardDevice(ipad.id, for: .hour))
+        session.openAddWindow(replacing: ipad.id)
+        address = nil
+        session.syncWithHotspot()
+        try share()
+        XCTAssertFalse(session.addWindowOpen)
+        XCTAssertNil(server.lastSetup?.ready)
+        session.closeAddWindow()
+        XCTAssertFalse(session.addWindowOpen)
+    }
+
     /// What goes over Wi-Fi counts for the total limit too, and stops at it (#512).
     func testTheTotalLimitCountsAndBlocksOnWiFiToo() throws {
         var setup = WireGuardSetup.new()

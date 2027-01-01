@@ -14,6 +14,8 @@ final class GuestTests: XCTestCase {
     private var address: String?
     private var now = Date()
     private var log: [String] = []
+    private var vpn: String?
+    private var onlyThroughVPN = false
     private var calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
@@ -37,6 +39,8 @@ final class GuestTests: XCTestCase {
         now = at(18, 0)
         address = hotspot
         log = []
+        vpn = nil
+        onlyThroughVPN = false
     }
 
     /// October 2026, UTC.
@@ -59,6 +63,8 @@ final class GuestTests: XCTestCase {
                                  hotspotAddress: { [unowned self] in address },
                                  usageDefaults: usageDefaults, settingsDefaults: settingsDefaults, calendar: calendar,
                                  now: { [unowned self] in now },
+                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn) },
+                                 onlyThroughVPN: { [unowned self] in onlyThroughVPN },
                                  log: { [unowned self] in log.append($0) })
     }
 
@@ -89,7 +95,7 @@ final class GuestTests: XCTestCase {
         XCTAssertTrue(session.keepWireGuardDevice(peer.id, for: length), file: file, line: line)
     }
 
-    private func download() -> ConfigPage.Response { page.ask(.config()) }
+    private func download(_ nonce: String? = nil) -> ConfigPage.Response { page.ask(.config(nonce: nonce)) }
 
     // MARK: How long
 
@@ -396,6 +402,96 @@ final class GuestTests: XCTestCase {
         XCTAssertEqual(listed, ["Windows PC"])
     }
 
+    /// The claim ends the code: left open, the guest's next download would be a device that stays.
+    func testAGuestsDownloadedNewConfigEndsTheCode() throws {
+        let (ipad, _) = try sharing()
+        keep(ipad)
+        session.openAddWindow(replacing: ipad.id)
+        let first = download("a")
+        XCTAssertEqual(first.status, .ok)
+        XCTAssertFalse(session.addWindowOpen)
+        XCTAssertNil(session.replacing)
+        XCTAssertNil(server.lastSetup?.ready)
+        XCTAssertEqual(download("a"), first, "a browser that fetches twice still gets it")
+        XCTAssertNotEqual(download("b").status, .ok)
+        XCTAssertNotEqual(download().status, .ok)
+        session.closeAddWindow()
+        XCTAssertFalse(session.addWindowOpen)
+        now = at(18, 1)
+        session.watch()
+        XCTAssertNotEqual(download("b").status, .ok)
+        XCTAssertNil(server.lastSetup?.ready)
+        XCTAssertEqual(session.wireGuardPeers.count, 2)
+    }
+
+    func testAGuestsNewConfigIsntRepeatedAfterItsTime() throws {
+        let (ipad, _) = try sharing()
+        keep(ipad)
+        now = at(18, 59, 58)
+        session.openAddWindow(replacing: ipad.id)
+        XCTAssertEqual(download("a").status, .ok)
+        now = at(19, 0, 1)
+        XCTAssertNotEqual(download("a").status, .ok)
+        XCTAssertEqual(listed, ["Windows PC"])
+    }
+
+    /// Scanned: the code ends too, and the sheet still follows the device to Connected.
+    func testAGuestsScannedNewConfigEndsTheCode() throws {
+        let (ipad, _) = try sharing()
+        keep(ipad)
+        let before = try XCTUnwrap(peer(ipad.id))
+        session.openAddWindow(replacing: ipad.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        server.connected = [ready.address]
+        session.sampleTraffic()
+        XCTAssertFalse(session.addWindowOpen)
+        XCTAssertNil(server.lastSetup?.ready)
+        XCTAssertNotEqual(session.wireGuardReady?.publicKey, ready.publicKey)
+        XCTAssertNotEqual(download().status, .ok)
+        session.sampleTraffic()
+        let follow = AddDeviceFollow(follows: nil, ready: ready.id, replacing: before)
+        XCTAssertTrue(follow.progress(peers: session.wireGuardPeers, connected: session.wireGuardConnected, hotspotOn: true).finished)
+    }
+
+    /// A restore lists a scanned device first, and may then restore nothing.
+    func testAGuestsNewConfigClaimedByARestoreEndsTheCode() throws {
+        let (ipad, _) = try sharing()
+        let old = try read(backup())
+        keep(ipad)
+        session.openAddWindow(replacing: ipad.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        server.connected = [ready.address]
+        XCTAssertNotEqual(session.restore(old, cutOff: [.init(name: "x", reason: .notInBackup)]), .restored)
+        XCTAssertEqual(peer(ipad.id)?.publicKey, ready.publicKey)
+        XCTAssertFalse(session.addWindowOpen)
+        XCTAssertNil(server.lastSetup?.ready)
+    }
+
+    /// Closed before anything claimed it, the guest's page must not get a device that stays.
+    func testClosingAGuestsNewConfigEndsTheCode() throws {
+        let (ipad, _) = try sharing()
+        keep(ipad)
+        session.openAddWindow(replacing: ipad.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        session.closeAddWindow()
+        XCTAssertFalse(session.addWindowOpen)
+        XCTAssertNil(server.lastSetup?.ready)
+        XCTAssertNotEqual(session.wireGuardReady?.publicKey, ready.publicKey)
+        XCTAssertNotEqual(download().status, .ok)
+        XCTAssertEqual(session.wireGuardPeers.count, 2)
+    }
+
+    func testMadeAGuestWhileItsNewConfigIsOpenEndsTheCode() throws {
+        let (ipad, _) = try sharing()
+        session.openAddWindow(replacing: ipad.id)
+        keep(ipad)
+        XCTAssertFalse(session.addWindowOpen)
+        XCTAssertNil(session.replacing)
+        XCTAssertNil(server.lastSetup?.ready)
+        XCTAssertNotEqual(download().status, .ok)
+        XCTAssertEqual(session.wireGuardPeers.count, 2)
+    }
+
     func testAnExpiredDeviceCantBeGivenANewConfig() throws {
         let (ipad, _) = try sharing()
         keep(ipad)
@@ -417,6 +513,37 @@ final class GuestTests: XCTestCase {
         session.watch() // on screen, so nothing read this before the removal
         XCTAssertEqual(session.totalUsage.thisMonth.total, 5_000)
         XCTAssertEqual(session.usageDays(of: ipad.id)?.days.last?.used.total, 5_000)
+    }
+
+    /// Any change to the server takes the counters of the guest it leaves out, so they're read first.
+    func testItsLastBytesAreReadBeforeTheServerIsToldToDropIt() throws {
+        let changes: [(String, () -> Void)] = [
+            ("the VPN going", { [unowned self] in
+                vpn = nil
+                session.checkVPN()
+            }),
+            ("only through a VPN turned on", { [unowned self] in
+                onlyThroughVPN = true
+                session.checkVPN()
+            }),
+            ("the DNS choice", { [unowned self] in session.dnsChanged() }),
+        ]
+        for (name, change) in changes {
+            usageDefaults.removePersistentDomain(forName: "GuestTests.usage")
+            now = at(18, 0)
+            vpn = "utun4"
+            onlyThroughVPN = name == "the VPN going"
+            let (ipad, _) = try sharing()
+            keep(ipad)
+            session.sampleTraffic()
+            server.peerTraffic = [ipad.address: TrafficTotals(bytesUp: 1_000, bytesDown: 4_000)]
+            server.totals = TrafficTotals(bytesUp: 1_000, bytesDown: 4_000)
+            now = at(19, 0)
+            change()
+            XCTAssertNil(server.peerTraffic[ipad.address], "\(name): the server dropped it")
+            session.watch()
+            XCTAssertEqual(session.usageDays(of: ipad.id)?.days.last?.used.total, 5_000, name)
+        }
     }
 
     func testAGoneGuestIsToldNothing() throws {

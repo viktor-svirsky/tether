@@ -177,7 +177,7 @@ final class HotspotSession {
     /// sheet closes: the code claimed meanwhile takes its place, see `WireGuardSetup.claimReady`.
     private(set) var replacing: WireGuardSetup.Peer.ID?
     /// `replacing` as the sheet opened, kept once its code is claimed: the window is still that
-    /// device's, see `expireGuests`.
+    /// device's. A guest's (#525) ends instead of going on to a new device, see `endGuestCode`.
     private var openedFor: WireGuardSetup.Peer.ID?
     /// The battery is at or below the stop level and not charging, as the last watcher round read it,
     /// for the main screen's line, see `stopAtLowBattery`.
@@ -862,6 +862,8 @@ final class HotspotSession {
     /// A code made in one mode never works in the next, nor does a replacement carry over: an open
     /// sheet gets a new code, a closed window stays closed. Devices already added keep theirs.
     private func forgetAddWindow() {
+        // A sheet giving a guest a new config gets no code for a new device instead (#525).
+        if isGuest(openedFor) { return endGuestCode() }
         replacing = nil
         codeGiven = nil
         readyLetIn = false
@@ -1010,7 +1012,7 @@ final class HotspotSession {
         followTotalLimit() // a start lets nothing through at the total limit
         pinGeneration = nil // the run that was pinned ends with this start
         do {
-            let (setup, dns, blockLocal) = (serverSetup, serverDNS, applyBlockLocal())
+            let (setup, dns, blockLocal) = (setupToSend(), serverDNS, applyBlockLocal())
             // From the check, not from now: iOS can suspend Tether in between and wake it on another network.
             var wifi: WiFiPermission?
             var use = CellularUse.off
@@ -1150,6 +1152,8 @@ final class HotspotSession {
     /// next to the one it was for, with no limit or pause. Closing leaves that device as it was.
     /// Leaving the screen doesn't come through here, so the code still works then.
     func closeAddWindow() {
+        // For a guest, closing ends the code: its 10 more minutes would add a device that stays (#525).
+        if isGuest(openedFor) { return endGuestCode() }
         if replacing != nil, devices.loaded {
             replacing = nil
             devices.replaceReady()
@@ -1273,7 +1277,7 @@ final class HotspotSession {
     private func endConnectionsFromBeforeTheVPN() {
         log("only through a VPN: ending what was open before, so it opens again through the VPN")
         do {
-            try server.setPeers(Self.pausingAll(serverSetup), dns: serverDNS, blockLocal: applyBlockLocal())
+            try server.setPeers(Self.pausingAll(setupToSend()), dns: serverDNS, blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error)")
         }
@@ -1290,6 +1294,21 @@ final class HotspotSession {
     /// The saved devices but the guests whose time is up, their removal saved or not yet: the ones
     /// shown, let in, counted and told of.
     private var currentPeers: [WireGuardSetup.Peer] { devices.setup.peers.filter { !isExpired($0) } }
+
+    /// A listed device with a guest time.
+    private func isGuest(_ id: WireGuardSetup.Peer.ID?) -> Bool {
+        devices.setup.peers.contains { $0.id == id && $0.expires != nil }
+    }
+
+    /// `serverSetup` to give the server, which drops what it counted for a guest left out of it: what
+    /// the guest used since the last read is read first.
+    private func setupToSend() -> WireGuardSetup {
+        let setup = serverSetup
+        if devices.setup.peers.contains(where: { isExpired($0) && !timeUp.contains($0.id) }) {
+            recordUsage(server.snapshot(), setup: devices.setup)
+        }
+        return setup
+    }
 
     /// A guest whose time is up can't be changed while its removal waits to be saved.
     private func isGone(_ id: WireGuardSetup.Peer.ID) -> Bool {
@@ -1341,6 +1360,25 @@ final class HotspotSession {
         addWindow = AddWindow()
     }
 
+    /// `endAddWindow`, its code replaced and off the server.
+    private func endGuestCode() {
+        endAddWindow()
+        wireGuardPeersChanged()
+        devices.replaceReady()
+        wireGuardPeersChanged()
+    }
+
+    /// After a claim. A guest's new config is claimed once: with the code left on, the next download
+    /// would be a device that stays (#525). True when that ended the code.
+    @discardableResult
+    private func finishClaim() -> Bool {
+        let guest = isGuest(replacing)
+        if let id = replacing { monthlyUsage.newCounters(id) }
+        replacing = nil
+        if guest { endGuestCode() } else { wireGuardPeersChanged() }
+        return guest
+    }
+
     /// Keep this device: removed for good at the end of `length`, or never with Always, judged at
     /// this moment, so one whose time is up can't be kept any more. False when nothing changed, and
     /// `guestProblem` says so when it couldn't be saved.
@@ -1358,11 +1396,7 @@ final class HotspotSession {
         }
         if guestProblem?.device == id { guestProblem = nil }
         // The code of a sheet open or just closed would give the guest a second config that stays.
-        if expires != nil, readyLetIn || addWindowOpen {
-            endAddWindow()
-            wireGuardPeersChanged()
-            devices.replaceReady()
-        }
+        if expires != nil, readyLetIn || addWindowOpen { endGuestCode() }
         wireGuardPeersChanged()
         return true
     }
@@ -2168,13 +2202,11 @@ final class HotspotSession {
                 return ConfigPage.page(.noConfig, status: .unavailable, language: language)
             }
             log("WireGuard: \(client) downloaded the config from the page")
-            if let id = replacing { monthlyUsage.newCounters(id) }
-            replacing = nil
-            wireGuardPeersChanged()
+            let ended = finishClaim()
             // By its address: a device given a new config keeps its own id, not the code's.
             let name = devices.setup.peers.first { $0.address == ready.address }?.name ?? ""
             let response = ConfigPage.config(config, fileName: WireGuardSetup.fileName(for: name))
-            pageHandler.downloaded(response, by: client, nonce: request.nonce, host: host, at: now)
+            pageHandler.downloaded(response, by: client, nonce: request.nonce, host: host, at: now, endedWindow: ended)
             return response
         }
     }
@@ -2254,7 +2286,7 @@ final class HotspotSession {
         checkWiFi()
         publishSetup()
         followTotalLimit()
-        let setup = serverSetup
+        let setup = setupToSend()
         sentSetup = setup
         do {
             try server.setPeers(setup, dns: serverDNS, blockLocal: applyBlockLocal())
@@ -2367,9 +2399,7 @@ final class HotspotSession {
         let named = codeGiven.flatMap { $0.key == ready.publicKey && !$0.mixed && HostName.isName($0.host) && (reachedAt.contains(":") || onWiFi) ? $0.host : nil }
         guard devices.claimReady(address: ready.address, host: named ?? reachedAt, replacing: replacing, overWiFi: onWiFi) else { return }
         log(replacing == nil ? "WireGuard: a new device connected with the QR code" : "WireGuard: a device connected with its new config")
-        if let id = replacing { monthlyUsage.newCounters(id) }
-        replacing = nil
-        wireGuardPeersChanged()
+        finishClaim()
     }
 
     /// A device that is connected reaches Tether where its handshake came to, so its config points
