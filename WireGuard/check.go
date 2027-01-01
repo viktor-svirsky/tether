@@ -151,9 +151,10 @@ func (s *Server) checkInternet(ctx context.Context) bool {
 }
 
 // checkNames says whether the DNS server finds an address for checkName, asked the way a device's
-// UDP lookup is. A and AAAA go at once, and either one is enough.
+// UDP lookup is. A and AAAA go at once, and either one is enough. Each lookup has its own time,
+// which doesn't run while the NAT64 prefix is looked up, see askPlain: one over them all would.
 func (s *Server) checkNames(ctx context.Context) bool {
-	ctx, cancel := context.WithTimeout(ctx, s.lookupTimeout)
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var found atomic.Bool
 	var wg sync.WaitGroup

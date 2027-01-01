@@ -67,16 +67,21 @@ struct ConnectionChecks {
         runs.firstIndex { $0.id == run && now.timeIntervalSince($0.at) < Self.lasts }
     }
 
-    /// Takes in what the server says now of the checks still running.
+    /// Takes in what the server says now of the checks still running. What a finished one found goes
+    /// too once something changed: a page still testing the device's side would show it as if it held.
     mutating func observe(_ check: ServerCheck?, key: Key?) {
-        for i in results.indices where results[i].phone == .running {
+        for i in results.indices {
+            switch results[i].phone {
+            case .running, .done: break
+            case .idle, .cancelled, .unavailable: continue
+            }
             guard let key, key.serverRun == results[i].key.serverRun else {
                 results[i].phone = .unavailable
                 continue
             }
             if key != results[i].key {
                 results[i].phone = .cancelled
-            } else if let check, check.id == results[i].id {
+            } else if results[i].phone == .running, let check, check.id == results[i].id {
                 results[i].phone = Phone(check)
             }
         }

@@ -255,6 +255,25 @@ func TestWhatCountsAsANameFound(t *testing.T) {
 	}
 }
 
+// Looking up the carrier's NAT64 prefix isn't the DNS server's time here either, as for a device's
+// lookup, see askPlain.
+func TestASlowNAT64PrefixDoesntFailTheNames(t *testing.T) {
+	s, _ := checkServer(t)
+	withoutIPv4(s)
+	checkDials(s, answersAll)
+	s.plainTimeout, s.lookupTimeout = scaled(100*time.Millisecond), scaled(300*time.Millisecond)
+	hold := 2 * s.lookupTimeout
+	s.mu.Lock() // the server reads it after taking s.mu, so the race detector sees the order (#250)
+	s.nat64.lookup = func(context.Context) (netip.Prefix, error) {
+		time.Sleep(hold)
+		return carrierNAT64, nil
+	}
+	s.mu.Unlock()
+	if r := checked(t, s, startCheck(t, s)); !r.Names {
+		t.Fatalf("result %+v", r)
+	}
+}
+
 func TestACheckWithASilentDNSServer(t *testing.T) {
 	s, _ := checkServer(t)
 	p := newPlain(t, 1)

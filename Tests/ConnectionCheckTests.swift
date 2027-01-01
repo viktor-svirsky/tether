@@ -307,6 +307,24 @@ final class ConnectionCheckTests: XCTestCase {
         }
     }
 
+    /// The page may still be testing the device's side: what the iPhone found no longer holds.
+    func testAFinishedResultIsntKeptOnceSomethingChanged() throws {
+        for (change, noServer, then) in [
+            ({ (k: inout ConnectionChecks.Key) in k.dns = .servers(["9.9.9.9"]) }, false, "cancelled"),
+            ({ $0.vpn = "utun4" }, false, "cancelled"),
+            ({ _ in }, true, "unavailable"),
+        ] {
+            handler = ConfigPageHandler()
+            key = ConnectionChecks.Key(dns: .servers(["1.1.1.1"]), vpn: nil, serverRun: 1, cancels: 0)
+            let run = try newRun()
+            XCTAssertTrue(try begin(run).started)
+            let done = check(1, .done, internet: true, names: true)
+            XCTAssertEqual(try state(run, inputs(check: done)).phone.state, "done")
+            change(&key)
+            XCTAssertEqual(try state(run, inputs(check: done, noServer: noServer)).phone.state, then)
+        }
+    }
+
     func testACancelledAMissingOrAFailedCheckSaysSo() throws {
         let run = try newRun()
         XCTAssertTrue(try begin(run).started)
