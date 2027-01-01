@@ -85,6 +85,27 @@ final class RestoreBackupTests: TetherUITestCase {
         assertNowhere(element("device.Windows PC"), message: "not in the backup")
     }
 
+    /// A guest whose time is over (#525) is listed apart from the devices that come back, with why, and
+    /// isn't there after the restore.
+    func testAGuestWhoseTimeIsOverIsntRestored() throws {
+        open(.restoreBackupGuest, with: passphrase)
+        XCTAssertTrue(element("restore.made").waitForExistence(timeout: 10), "no preview")
+        XCTAssertTrue(reveal(element("restore.device.MacBook")).exists)
+        XCTAssertTrue(reveal(app.staticTexts["Not restored"]).exists)
+        let guest = reveal(element("restore.cutOff.Anna's laptop"))
+        XCTAssertTrue(guest.label.contains("Its guest time is over."), guest.label)
+        XCTAssertFalse(element("restore.device.Anna's laptop").exists, "not among the ones in the backup")
+        try audit()
+        reveal(element("restore.restore")).tap()
+        XCTAssertTrue(text(containing: "Tether uses the backup's keys and settings.").waitForExistence(timeout: 5), "it asks first")
+        confirmRestore()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        waitUntilGone(element("restore.restore"))
+        app.buttons["settings.done"].tap()
+        XCTAssertTrue(reveal(element("device.MacBook")).exists)
+        assertNowhere(element("device.Anna's laptop"), message: "its time is over")
+    }
+
     /// The preview lists the settings the restore changes, old to new, in Settings' words: the reset
     /// day, not Only share through a VPN, which the backup has as it is here.
     func testThePreviewListsOnlyTheSettingsThatChange() throws {

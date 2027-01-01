@@ -15,7 +15,7 @@ final class DemoScenarioTests: XCTestCase {
                                                     .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig,
                                                     .notUsingTether, .vpnIPv4Only, .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
-                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable, .wifiSharing, .wifiNamed, .wifiInternet, .totalNear,
+                                                    .askNotifications, .replaceDevice, .linkNoReply, .restoreBackup, .restoreBackupGuest, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable, .wifiSharing, .wifiNamed, .wifiInternet, .totalNear,
                                                     .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular]
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
                                               .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceNoAddress, .addDeviceConnects,
@@ -332,7 +332,7 @@ final class DemoScenarioTests: XCTestCase {
         }
         let same = try Backup.open(try XCTUnwrap(DemoState(.restoreBackupNewDevice).backupFile()), passphrase: DemoState.backupPassphrase)
         XCTAssertEqual(try same.setup().peers.map(\.name), ["iPad", "MacBook"])
-        for scenario in DemoScenario.allCases where ![.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile].contains(scenario) {
+        for scenario in DemoScenario.allCases where ![.restoreBackup, .restoreBackupGuest, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile].contains(scenario) {
             XCTAssertNil(DemoState(scenario).backupFile(), "\(scenario)")
         }
     }

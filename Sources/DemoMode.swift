@@ -119,6 +119,8 @@ enum DemoScenario: String, CaseIterable {
     /// another server key, the iPad with its own key, a MacBook whose saved name restore cleans up, the
     /// proxy on, and the 15th as the reset day. Its passphrase is `DemoState.backupPassphrase`.
     case restoreBackup
+    /// Like `restoreBackup`, with a guest in the backup whose time ran out since it was made (#525).
+    case restoreBackupGuest
     /// Like `restoreBackup`, with a backup whose container is from a newer Tether.
     case restoreBackupNewer
     /// Like `restoreBackup`, with Add a device closed a moment ago and a device that connected with its
@@ -242,7 +244,7 @@ struct DemoState {
         case .sharing, .guest, .guestEnds, .totalNear, .totalBlocked, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-             .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
+             .restoreBackup, .restoreBackupGuest, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
              .wifiWaiting, .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted,
              .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular:
             var setup = WireGuardSetup.new()
@@ -310,7 +312,7 @@ struct DemoState {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
         return ([.sharing, .guest, .totalNear, .totalBlocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
-                 .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
+                 .restoreBackup, .restoreBackupGuest, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
                  .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted,
                  .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
@@ -383,14 +385,19 @@ struct DemoState {
 
     /// The backup the restore demos open, sealed at launch, nil for the others.
     func backupFile() -> Data? {
-        guard [.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile].contains(scenario) else { return nil }
+        guard [.restoreBackup, .restoreBackupGuest, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile].contains(scenario) else { return nil }
         var other = WireGuardSetup.new()
         _ = other.addPeer(name: "iPad")
         _ = other.addPeer(name: "MacBook\u{7}") // saved by another app or a bug: restore drops the bell
+        var made = DemoScenario.now
+        if scenario == .restoreBackupGuest, let guest = other.addPeer(name: "Anna's laptop") {
+            other.keepPeer(guest.id, until: DemoScenario.now.addingTimeInterval(-60 * 60))
+            made.addTimeInterval(-2 * 60 * 60) // a backup leaves out one whose time is already up
+        }
         other.turnProxy(on: true)
         // The 15th changes the reset day. Only share through a VPN off is what the demo has, so it's no change.
         let backup = TetherBackup(setup: other, settings: TetherBackup.Settings(onlyThroughVPN: false, resetDay: 15),
-                                  made: DemoScenario.now, app: "1.15.0 (812)")
+                                  made: made, app: "1.15.0 (812)")
         guard var file = try? Backup.seal(backup, passphrase: Self.backupPassphrase) else { return nil }
         if scenario == .restoreBackupNewer { file[8] = 2 } // the container version
         return file
