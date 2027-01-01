@@ -381,6 +381,10 @@ struct AddDeviceSheet: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("add.resultDetail")
+            // Above the name, whose keyboard comes up by itself and would cover it.
+            if replacing == nil, let device = keepsDevice(progress) {
+                keep(device)
+            }
             if replacing != nil {
                 Text("Delete the old tunnel in WireGuard on that device.")
                     .font(.subheadline)
@@ -389,9 +393,6 @@ struct AddDeviceSheet: View {
                     .accessibilityIdentifier("add.oldTunnel")
             } else if naming.device != nil {
                 nameField
-            }
-            if replacing == nil, let device = keepsDevice(progress) {
-                keep(device)
             }
         }
         .padding(.top, 12)
@@ -404,7 +405,7 @@ struct AddDeviceSheet: View {
         return id.flatMap { id in model.wireGuardPeers.first { $0.id == id } }
     }
 
-    /// Keep this device, under the name. A pick is saved at once, and ends this sheet's code, see
+    /// Keep this device, above the name. A pick is saved at once, and ends this sheet's code, see
     /// `HotspotSession.keepWireGuardDevice`.
     private func keep(_ device: WireGuardSetup.Peer) -> some View {
         VStack(alignment: .leading, spacing: 8) {

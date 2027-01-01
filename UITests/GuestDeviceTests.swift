@@ -96,6 +96,29 @@ final class GuestDeviceTests: TetherUITestCase {
         XCTAssertTrue(plain(row.label).contains("Guest until 7:00 PM"), row.label)
     }
 
+    /// The keyboard comes up by itself for the name, and its Done closes the sheet, so a choice under it
+    /// would never be seen.
+    func testKeepThisDeviceIsInSightWhileTheNameIsTyped() {
+        launch(.addDeviceDone)
+        let field = app.textFields["add.name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        waitUntilStill(field)
+        let keep = element("add.keep")
+        XCTAssertTrue(keep.exists)
+        XCTAssertLessThanOrEqual(keep.frame.maxY, element("add.done").frame.minY, "above Done and the keyboard")
+        XCTAssertGreaterThanOrEqual(keep.frame.minY, app.navigationBars.firstMatch.frame.maxY, "below the bar")
+        field.typeText("Anna's laptop")
+        pick("For 1 hour", from: "add.keep")
+        waitForLabel(keep, containing: "Until 7:00 PM")
+        XCTAssertEqual(field.value as? String, "Anna's laptop", "the name typed stays")
+        element("add.done").tap()
+        waitUntilGone(element("add.step1"))
+        let row = reveal(element("device.Anna's laptop"))
+        XCTAssertTrue(plain(row.label).contains("Guest until 7:00 PM"), row.label)
+    }
+
     func testAGuestTimeThatCantBeSavedSaysSoAndStaysAlways() {
         launch(.addDeviceDoneUnsaved)
         XCTAssertTrue(element("add.step1").waitForExistence(timeout: 5))
