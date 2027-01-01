@@ -386,6 +386,8 @@ final class HotspotSession {
     private var refusedClients: Set<String> = []
     /// When the code behind Add a device works, by the clock, see `addWindowOpen`.
     private var addWindow = AddWindow()
+    /// How many reads of the server's counters were counted, see `readServer`.
+    private var usageReads = 0
     /// The ready device is on the server: the add window was open at the last `followAddWindow()`.
     private var readyLetIn = false
     /// The interface the iPhone's internet goes out through when it's a VPN's, like utun5, nil when
@@ -1181,7 +1183,7 @@ final class HotspotSession {
         // A device whose first handshake came since the last read is listed before its code goes, but
         // only one from before the window ended: the next read can be 20 s later in the background (#161).
         if !open, running, server.running {
-            claimReady(server.snapshot().peers, handshakeBy: addWindow.ends)
+            claimReady(server.snapshot().peers, code: wireGuardReady?.publicKey, handshakeBy: addWindow.ends)
         }
         readyLetIn = open
         if open {
@@ -1575,8 +1577,14 @@ final class HotspotSession {
     }
 
     /// The setup a backup is made of (#372). Nil until the saved one is read: before that it's a
-    /// placeholder whose keys no device uses.
-    var backupSetup: WireGuardSetup? { devices.loaded ? devices.setup : nil }
+    /// placeholder whose keys no device uses. Guests whose time is up count as removed, whether or not
+    /// that's saved yet and whatever the clock says since (#525).
+    var backupSetup: WireGuardSetup? {
+        guard devices.loaded else { return nil }
+        var setup = devices.setup
+        setup.removeGuests(Set(setup.peers.filter(isExpired).map(\.id)))
+        return setup
+    }
 
     enum RestoreResult: Equatable {
         case restored
@@ -1590,11 +1598,7 @@ final class HotspotSession {
     /// What restoring `backup` would give now, see `TetherBackup.restoring`, nil for a file that
     /// can't be restored. Nothing is cut off while the setup can't be read.
     func restoring(_ backup: TetherBackup) -> (setup: WireGuardSetup, cutOff: [TetherBackup.CutOff])? {
-        var here = backupSetup
-        // Guests whose time is up count as removed, whether or not that's saved yet.
-        let due = Set(here?.peers.filter(isExpired).map(\.id) ?? [])
-        here?.removeGuests(due)
-        return try? backup.restoring(over: here, at: now())
+        try? backup.restoring(over: backupSetup, at: now())
     }
 
     /// What a restore of `backup` cuts off and leaves out here.
@@ -1611,10 +1615,11 @@ final class HotspotSession {
     /// says so.
     func restore(_ backup: TetherBackup, cutOff shown: [TetherBackup.CutOff]) -> RestoreResult {
         // Read before the window is followed, so a claim at a window that has just ended sees it too.
+        let code = wireGuardReady?.publicKey
         let peers = server.running ? server.freshSnapshot().peers : nil
         followAddWindow()
-        if let peers { claimReady(peers) }
-        if readyLetIn, let ready = wireGuardReady, peers?[ready.address]?.connected == true {
+        if let peers { claimReady(peers, code: code) }
+        if readyLetIn, let ready = wireGuardReady, ready.publicKey == code, peers?[ready.address]?.connected == true {
             log("WireGuard: a device that connected with the QR code couldn't be listed, nothing restored")
             return .notSaved
         }
@@ -2376,18 +2381,19 @@ final class HotspotSession {
     /// device that connected with the QR code is listed, and each connected device's config is
     /// known to point where Tether listens. Paused devices too: their tunnels reach Tether. Each
     /// device's count goes to `activity`.
-    private func absorb(_ peers: [String: PeerStats]) {
-        claimReady(peers)
+    private func absorb(_ peers: [String: PeerStats], code: Data?) {
+        claimReady(peers, code: code)
         rememberHosts(peers)
         activity.read(peers, at: now())
     }
 
     /// A device that connected with the QR code is listed, and the code changes for the next one.
     /// Not saved means not claimed: the next check tries again. A code that isn't on the server can't
-    /// have connected, whatever an older read says.
-    private func claimReady(_ peers: [String: PeerStats], handshakeBy end: Date? = nil) {
+    /// have connected, whatever an older read says. Nor can one newer than the read: `code` is the key
+    /// of the one there was then, as a guest whose time is up since leaves its address to the next.
+    private func claimReady(_ peers: [String: PeerStats], code: Data?, handshakeBy end: Date? = nil) {
         expireGuests()
-        guard readyLetIn, let ready = wireGuardReady, let reached = peers[ready.address], reached.connected,
+        guard readyLetIn, let ready = wireGuardReady, ready.publicKey == code, let reached = peers[ready.address], reached.connected,
               // Handshake times come in whole seconds, so one in the window's last second can't be told
               // from one just after it: only an earlier second counts.
               end == nil || reached.lastHandshake.map({ $0 < end!.wholeSecondsDown }) ?? true,
@@ -2441,6 +2447,7 @@ final class HotspotSession {
     /// server for their own needs.
     @discardableResult
     private func readServer(onScreen: Bool) -> ServerSnapshot {
+        let (code, reads) = (wireGuardReady?.publicKey, usageReads)
         let snap = server.snapshot()
         lastRead = snap
         connectedFromAnEndedRun = false
@@ -2465,8 +2472,10 @@ final class HotspotSession {
             watchedConnected = unpaused(snap.connected)
         }
         publishProxyStats(snap.proxy)
-        absorb(snap.peers)
-        countUsage(snap)
+        absorb(snap.peers, code: code)
+        // A guest's time passing meanwhile had a newer read counted: after it, this one's lower counters
+        // would look started over, and count again in full.
+        countUsage(usageReads == reads ? snap : nil)
         return snap
     }
 
@@ -2605,9 +2614,10 @@ final class HotspotSession {
     }
 
     /// Adds what each device's counters grew by to this month, the proxy's too, and saves at most once
-    /// a minute. A crash loses up to that minute, never counts anything twice.
-    private func countUsage(_ snap: ServerSnapshot) {
-        recordUsage(snap, setup: devices.setup)
+    /// a minute. A crash loses up to that minute, never counts anything twice. Nil for a read that a
+    /// newer one overtook.
+    private func countUsage(_ snap: ServerSnapshot?) {
+        if let snap { recordUsage(snap, setup: devices.setup) }
         checkLimits()
         if usageSavedAt.map({ now().timeIntervalSince($0) >= 60 }) ?? true { saveMonthlyUsage() }
     }
@@ -2615,6 +2625,7 @@ final class HotspotSession {
     /// Adds what the counters grew by, with `setup` mapping the snapshot's addresses to devices: the
     /// one the server ran with.
     private func recordUsage(_ snap: ServerSnapshot, setup: WireGuardSetup) {
+        usageReads += 1
         var ids: [String: WireGuardSetup.Peer.ID] = [:]
         for peer in setup.peers { ids[peer.address] = peer.id }
         if let ready = setup.ready { ids[ready.address] = ready.id }

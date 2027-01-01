@@ -546,6 +546,83 @@ final class GuestTests: XCTestCase {
         }
     }
 
+    /// The time passes while a read is handled: what the removal reads is newer than that read, which
+    /// must not count again after it.
+    func testATimePassingDuringAReadCountsNothingTwice() throws {
+        let (ipad, pc) = try sharing()
+        keep(ipad)
+        func used(_ bytes: UInt64) {
+            server.peerTraffic = [pc.address: TrafficTotals(bytesUp: 0, bytesDown: bytes)]
+            server.totals = TrafficTotals(bytesUp: 0, bytesDown: bytes)
+        }
+        used(1_000)
+        session.sampleTraffic()
+        now = at(18, 59, 59)
+        used(2_000)
+        server.afterSnapshot = { [unowned self] in
+            now = at(19, 0)
+            used(3_000)
+        }
+        session.sampleTraffic()
+        XCTAssertEqual(listed, ["Windows PC"])
+        XCTAssertEqual(session.usage(of: pc.id).thisMonth.total, 3_000)
+        XCTAssertEqual(session.totalUsage.thisMonth.total, 3_000)
+        used(3_500)
+        session.sampleTraffic()
+        XCTAssertEqual(session.usage(of: pc.id).thisMonth.total, 3_500)
+        XCTAssertEqual(session.totalUsage.thisMonth.total, 3_500)
+    }
+
+    /// The same read lists a device's new config: what its new key carried counts as that device's.
+    func testATimePassingAsANewConfigConnectsCountsBothItsKeys() throws {
+        let (ipad, pc) = try sharing()
+        keep(ipad)
+        server.peerTraffic = [pc.address: TrafficTotals(bytesUp: 0, bytesDown: 1_000)]
+        session.sampleTraffic()
+        session.openAddWindow(replacing: pc.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        now = at(18, 59, 59)
+        server.connected = [ready.address]
+        server.peerTraffic[ready.address] = TrafficTotals(bytesUp: 0, bytesDown: 400)
+        server.afterSnapshot = { [unowned self] in
+            now = at(19, 0)
+            server.peerTraffic[ready.address] = TrafficTotals(bytesUp: 0, bytesDown: 500)
+        }
+        session.sampleTraffic()
+        XCTAssertEqual(peer(pc.id)?.publicKey, ready.publicKey)
+        session.sampleTraffic()
+        XCTAssertEqual(session.usage(of: pc.id).thisMonth.total, 1_500)
+    }
+
+    /// On a full subnet the next code takes the guest's address at once: a handshake read before that
+    /// was the guest's, and lists nobody.
+    func testAnOldHandshakeAtAGuestsAddressClaimsNoNewCode() throws {
+        for restoring in [true, false] {
+            now = at(18, 0)
+            var setup = WireGuardSetup.new()
+            while setup.addPeer(name: "Device") != nil {}
+            let guest = setup.peers[0]
+            makeSession(saved: setup)
+            session.syncWithHotspot()
+            let old = try read(backup())
+            keep(guest)
+            session.openAddWindow()
+            XCTAssertNil(session.wireGuardReady)
+            let count = session.wireGuardPeers.count
+            server.connected = [guest.address]
+            now = at(18, 59, 59)
+            server.afterSnapshot = { [unowned self] in now = at(19, 0) }
+            if restoring {
+                guard case .devicesChanged(let cut) = session.restore(old, cutOff: []) else { return XCTFail("the guest is left out") }
+                XCTAssertEqual(cut.map(\.reason), [.guestTimeOver])
+            } else {
+                session.sampleTraffic()
+            }
+            XCTAssertEqual(session.wireGuardReady?.address, guest.address, "the case this is about")
+            XCTAssertEqual(session.wireGuardPeers.count, count - 1, "restoring \(restoring)")
+        }
+    }
+
     func testAGoneGuestIsToldNothing() throws {
         let (ipad, _) = try sharing()
         keep(ipad)
@@ -775,6 +852,17 @@ final class GuestTests: XCTestCase {
         now = at(18, 30)
         XCTAssertEqual(session.restore(made, cutOff: shown), .devicesChanged(session.cutOff(by: made)))
         XCTAssertEqual(listed, ["iPad", "Windows PC"])
+    }
+
+    /// Its removal couldn't be saved and the clock went back: gone here, so gone in a backup too.
+    func testABackupMadeAfterTheClockWentBackLeavesAGoneGuestOut() throws {
+        let (ipad, _) = try sharing()
+        keep(ipad)
+        secrets.savesFail = true
+        now = at(19, 0)
+        session.watch()
+        now = at(18, 30)
+        XCTAssertEqual(try backup().devices.map(\.name), ["Windows PC"])
     }
 
     func testABackupMadeWhileAGuestWaitsToBeRemovedLeavesItOut() throws {

@@ -154,7 +154,15 @@ final class FakeServer: WireGuardServing {
         lastBlockLocal = blockLocal
     }
 
+    /// Runs once, after the next snapshot is taken: what happens while it's being handled.
+    var afterSnapshot: (() -> Void)?
+
     func snapshot() -> ServerSnapshot {
+        defer {
+            let after = afterSnapshot
+            afterSnapshot = nil
+            after?()
+        }
         var peers: [String: PeerStats] = [:]
         for (address, traffic) in peerTraffic { peers[address] = PeerStats(traffic: traffic) }
         if running {
