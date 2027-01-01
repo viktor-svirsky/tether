@@ -184,17 +184,20 @@ enum Interfaces {
         pinReading(addresses: addresses(), route: route(toward:))
     }
 
-    static func tunnels() -> Set<String> {
-        tunnels(addresses: addresses(), route: route(toward:))
+    static func tunnels(nat64: () -> String?) -> Set<String> {
+        tunnels(nat64: nat64, addresses: addresses(), route: route(toward:))
     }
 
     /// Each of `internetProbes` that leaves through a tunnel, with that tunnel and its address there:
-    /// the ones that make `pinReading` see a VPN, counting or not. With the probe, as a split VPN can
+    /// the ones that make `pinReading` see a VPN, counting or not, and the NAT64's. With the probe, as a split VPN can
     /// start to carry other addresses on the same tunnel.
-    static func tunnels(addresses: [String], route: (String) -> Route) -> Set<String> {
+    static func tunnels(nat64: () -> String?, addresses: [String], route: (String) -> Route) -> Set<String> {
         let lines = parse(addresses)
-        return Set(internetProbes.flatMap { probe -> [String] in
-            guard case .local(let address) = route(probe) else { return [] }
+        var routes = internetProbes.map { ($0, route($0)) }
+        // Without an IPv4 route, IPv4 leaves through the carrier's NAT64, see `reading`.
+        if !routes.contains(where: { $0.1.isIPv4 }), let probe = nat64Probe(prefix: nat64()) { routes.append((probe, route(probe))) }
+        return Set(routes.flatMap { probe, way -> [String] in
+            guard case .local(let address) = way else { return [] }
             let names = lines.filter { $0.address == address }.map(\.name)
             return !names.isEmpty && names.allSatisfy(isTunnel) ? names.map { "\(probe) \($0) \(address)" } : []
         })
