@@ -1329,6 +1329,7 @@ final class HotspotSession {
     /// the server and every list all the same, and each check tries again.
     private func expireGuests() {
         guard devices.loaded else { return }
+        devices.saveDismissal()
         let due = devices.setup.peers.filter(isExpired)
         guard !due.isEmpty else { return }
         let new = due.filter { !timeUp.contains($0.id) }

@@ -847,6 +847,8 @@ final class WireGuardDevices {
     private(set) var loadError: Error?
     /// Why the setup that loaded has no ready device: making one couldn't be saved. `prepareReady()` tries again.
     private(set) var readyError: Error?
+    /// Got it on `guestNote` isn't saved yet, see `saveDismissal`.
+    private var dismissalUnsaved = false
     private let secrets: SecretStore
 
     init(secrets: SecretStore) {
@@ -1006,16 +1008,22 @@ final class WireGuardDevices {
     }
 
     /// Got it. Gone from memory also when it can't be saved, so a later save doesn't bring it back.
-    /// False then.
+    /// False then, and `saveDismissal` tries again.
     func dismissGuestNote() -> Bool {
         guard loaded else { return false }
         setup.guestNote = nil
+        dismissalUnsaved = true
         do {
             try save()
             return true
         } catch {
             return false
         }
+    }
+
+    /// For a Got it that couldn't be saved: nothing else may need saving for a long time.
+    func saveDismissal() {
+        if dismissalUnsaved { try? save() }
     }
 
     private func change(_ apply: (inout WireGuardSetup) -> Void) -> Bool {
@@ -1074,5 +1082,6 @@ final class WireGuardDevices {
 
     private func save() throws {
         try secrets.save(JSONEncoder().encode(setup))
+        dismissalUnsaved = false
     }
 }

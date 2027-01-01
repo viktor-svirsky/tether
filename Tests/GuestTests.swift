@@ -856,6 +856,25 @@ final class GuestTests: XCTestCase {
         XCTAssertNil(session.guestNote)
     }
 
+    /// The removal was saved, so nothing else is left to save.
+    func testGotItThatCantBeSavedIsSavedByALaterCheck() throws {
+        let (ipad, _) = try sharing()
+        keep(ipad)
+        now = at(19, 0)
+        session.watch()
+        secrets.savesFail = true
+        session.dismissGuestNote()
+        session.watch()
+        XCTAssertNil(session.guestNote)
+        XCTAssertNotNil(try stored().guestNote)
+        secrets.savesFail = false
+        session.watch()
+        XCTAssertNil(try stored().guestNote)
+        launch()
+        session.watch()
+        XCTAssertNil(session.guestNote)
+    }
+
     func testANoteFromARemovalThatCouldntBeSavedIsSavedWithTheRetry() throws {
         let (ipad, _) = try sharing()
         keep(ipad)
