@@ -495,7 +495,13 @@ enum ConnectionCheckPage {
         await sleep(path === "/check/start" ? 1000 : 500);
       }
       await measured;
-      // Once more: what kept the device out may have come on while it loaded.
+      function passing() { return decide(facts, device, false).rows.every(function (row) { return row === "ok"; }); }
+      // The proxy turned off or this device removed since: no read says so, only the route itself.
+      if (passing() && !readRoute(await get("http://10.7.0.1/", 4000))) {
+        device.route = null;
+        device.cut = true;
+      }
+      // Last, the state once more: what keeps the device out may have come on meanwhile.
       while (!(await ask("/check/state"))) {
         if (failures >= 3) return;
         await sleep(500);
@@ -504,14 +510,7 @@ enum ConnectionCheckPage {
         facts.phone = { state: "unavailable" };
         show();
       }
-      if (!decide(facts, device, false).rows.every(function (row) { return row === "ok"; })) return;
-      // The proxy turned off or this device removed since: no read says so, only the route itself.
-      if (!readRoute(await get("http://10.7.0.1/", 4000))) {
-        device.route = null;
-        device.cut = true;
-        await ask("/check/state"); // for what closed it
-        return;
-      }
+      if (!passing()) return;
       // No row changes after this: said once, with when.
       find("#passed-at").textContent = new Date().toLocaleTimeString(document.documentElement.lang, { hour: "numeric", minute: "2-digit" });
       find("#passed").hidden = false;
