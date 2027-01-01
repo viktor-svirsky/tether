@@ -6,7 +6,8 @@ final class ShortcutReplyTests: XCTestCase {
 
     func testStatusCountsTheConnectedDevices() {
         XCTAssertEqual(ShortcutReply.status(State(running: false, connected: 0)), "Tether is waiting for a device on the hotspot.")
-        XCTAssertEqual(ShortcutReply.status(State(running: true, connected: 0)), "Tether is sharing. No device is connected.")
+        XCTAssertEqual(ShortcutReply.status(State(running: true, connected: 0)), "Tether is ready. No device is connected.")
+        XCTAssertTrue(State(running: true, connected: 0).sharing, "the Boolean an automation goes by stays")
         XCTAssertEqual(ShortcutReply.status(State(running: true, connected: 1)), "Tether is sharing with 1 device.")
         XCTAssertEqual(ShortcutReply.status(State(running: true, connected: 3)), "Tether is sharing with 3 devices.")
     }

@@ -165,8 +165,12 @@ final class Model: ObservableObject {
     /// What the status card says (H1, M9), see `HomeStatus`.
     var homeStatus: HomeStatus {
         HomeStatus(localNetworkDenied: localNetworkDenied, problem: wireGuardProblem, sharing: sharing,
-                   blockedWithoutVPN: blockedWithoutVPN, onlyFamily: vpnOnlyFamily, totalBlockedUntil: totalBlockedUntil)
+                   blockedWithoutVPN: blockedWithoutVPN, onlyFamily: vpnOnlyFamily, totalBlockedUntil: totalBlockedUntil,
+                   using: usingTether)
     }
+
+    /// See `HotspotSession.usingTether`.
+    var usingTether: UsingTether { session.usingTether }
 
     /// The warnings and notes between the status card and Devices, unsorted: `HomeNote.fold` orders them (M13).
     var homeNotes: [HomeNote] {
@@ -837,7 +841,7 @@ final class Model: ObservableObject {
         return WidgetState(sharing: session.sharing && session.staysRunning, awake: session.awake, problem: session.wireGuardProblem?.widget ?? cantStay,
                            connected: session.connectedPeers.map { WidgetState.Device(id: $0.id, name: $0.name) },
                            vpn: session.vpnInterface != nil, blockedWithoutVPN: session.blockedWithoutVPN,
-                           totalBlocked: session.totalBlocked ? true : nil)
+                           totalBlocked: session.totalBlocked ? true : nil, proxyInUse: session.proxyInUse ? true : nil)
     }
 
     private func reloadWidgets(_ state: WidgetState, redrawnByIOS button: WidgetButton?) {
@@ -1210,13 +1214,15 @@ extension WidgetPublisher.ActivityState {
 extension LiveActivityFacts {
     init(_ content: TetherActivityAttributes.ContentState) {
         self.init(sharing: content.sharing, count: content.count, connected: content.connected, vpn: content.vpn,
-                  blockedWithoutVPN: content.blockedWithoutVPN, totalBlocked: content.totalBlocked, problem: content.problem)
+                  blockedWithoutVPN: content.blockedWithoutVPN, totalBlocked: content.totalBlocked, problem: content.problem,
+                  proxyInUse: content.proxyInUse)
     }
 }
 
 extension TetherActivityAttributes.ContentState {
     init(_ facts: LiveActivityFacts) {
         self.init(sharing: facts.sharing, count: facts.count, connected: facts.connected, vpn: facts.vpn,
-                  blockedWithoutVPN: facts.blockedWithoutVPN, totalBlocked: facts.totalBlocked, problem: facts.problem)
+                  blockedWithoutVPN: facts.blockedWithoutVPN, totalBlocked: facts.totalBlocked, problem: facts.problem,
+                  proxyInUse: facts.proxyInUse)
     }
 }

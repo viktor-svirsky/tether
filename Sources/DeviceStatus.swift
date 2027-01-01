@@ -313,10 +313,20 @@ enum ProxyAddress {
     }
 }
 
-/// The status card's line under Sharing: the WireGuard devices connected, and the proxy while a
-/// connection is open on it. The proxy's devices can't be told apart, so it's named, not counted.
-/// With none of them, the paused devices (M2), or whether there's any device at all.
-enum UsingTether {
+/// Who uses Tether now: the WireGuard devices connected, and the proxy while a connection is open on
+/// it. The proxy's devices can't be told apart, so it's named, not counted. With none of them, the
+/// paused devices (M2), or whether there's any device at all. `headline` is the status card's line
+/// under Sharing, and with `nobody` it isn't Sharing, see `HomeStatus.ready`.
+struct UsingTether: Equatable {
+    var devices = 0
+    var proxy = false
+    var paused = 0
+    var added = false
+    var wiFi = false
+
+    var nobody: Bool { devices == 0 && !proxy }
+    var headline: String { Self.headline(devices: devices, proxy: proxy, paused: paused, added: added, wiFi: wiFi) }
+
     /// `paused` counts the devices paused, for any reason. `added` is true once a device or the proxy is.
     static func headline(devices: Int, proxy: Bool, paused: Int, added: Bool, wiFi: Bool = false) -> String {
         let using = switch (devices, proxy) {

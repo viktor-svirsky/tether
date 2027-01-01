@@ -267,10 +267,11 @@ final class DeviceViewTests: TetherUITestCase {
         launch(.sharing)
         openDevice("iPad")
         reveal(element("device.remove")).tap()
-        XCTAssertTrue(app.buttons["Remove"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Remove iPad?"].exists)
-        cancelDialog()
-        waitUntilGone(app.buttons["Remove"].firstMatch)
+        let alert = app.alerts["Remove iPad?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.staticTexts["After that it can't connect. Delete its tunnel in its WireGuard app too."].exists, "what it costs, in the question")
+        cancelAlert()
+        waitUntilGone(alert)
         XCTAssertTrue(app.navigationBars["iPad"].exists, "still on the device's screen")
         goBack(to: "Tether")
         XCTAssertTrue(reveal(element("device.iPad")).exists)
@@ -281,7 +282,7 @@ final class DeviceViewTests: TetherUITestCase {
         launch(.sharing)
         openDevice("Windows PC")
         reveal(element("device.remove")).tap()
-        app.buttons["Remove"].firstMatch.tap()
+        app.alerts.buttons["Remove"].tap()
         XCTAssertTrue(element("status.title").waitForExistence(timeout: 5), "back on the main screen")
         waitUntilGone(element("device.Windows PC"))
         XCTAssertTrue(reveal(element("device.iPad")).exists)
@@ -420,7 +421,7 @@ final class DeviceViewTests: TetherUITestCase {
         launch(.qrCodeUnsaved)
         openDevice("Windows PC")
         reveal(element("device.remove")).tap()
-        app.buttons["Remove"].firstMatch.tap()
+        app.alerts.buttons["Remove"].tap()
         let problem = staticText("device.problem")
         XCTAssertTrue(problem.waitForExistence(timeout: 5))
         XCTAssertEqual(problem.label, "The device couldn't be removed.")
@@ -471,16 +472,16 @@ final class DeviceViewTests: TetherUITestCase {
     func testStartingOverAsksFirst() {
         launch(.wireGuardNeedsReset)
         reveal(element("wireguard.reset")).tap()
-        XCTAssertTrue(app.staticTexts["Every device has to be added again. If you went back to an older Tether, update it instead."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.alerts.staticTexts["Every device has to be added again. If you went back to an older Tether, update it instead."].waitForExistence(timeout: 5))
         // Cancelling keeps the keys: the problem and the way out are still there.
-        cancelDialog()
+        cancelAlert()
         XCTAssertEqual(staticText("wireguard.problem").label, resetText)
     }
 
     func testStartingOverClearsTheProblemAndShowsTheQRCode() {
         launch(.wireGuardNeedsReset)
         reveal(element("wireguard.reset")).tap()
-        app.buttons["Start Over"].firstMatch.tap()
+        app.alerts.buttons["Start Over"].tap()
         waitUntilGone(element("wireguard.problem"))
         assertNowhere(element("wireguard.reset"))
         XCTAssertEqual(reveal(element("add.open")).label, "Add a device", "no device yet after starting over")

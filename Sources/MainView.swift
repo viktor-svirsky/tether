@@ -52,10 +52,10 @@ struct MainView: View {
                wifi: [model.onWiFi, model.wifiOffer != nil, model.wifiStopped != nil])
     }
 
-    /// Sharing, devices kept out or not: turning off the hotspot stops it either way.
+    /// Sharing, devices kept out or not, or none connected: turning off the hotspot stops it either way.
     private var sharing: Bool {
         switch model.homeStatus {
-        case .sharing, .keptOut: true
+        case .sharing, .ready, .keptOut: true
         // It shows with the hotspot off too.
         case .totalReached: model.sharing
         default: false
@@ -132,9 +132,9 @@ struct MainView: View {
 
     @ViewBuilder
     private var carrierSection: some View {
-        // Only where the status card says Sharing, the same as measuring, see `HotspotSession.measureCarrier`.
-        // On Wi-Fi nothing is measured.
-        if model.homeStatus == .sharing, !model.onWiFi {
+        // Only where the status card says Sharing or that no device is connected, the same as
+        // measuring, see `HotspotSession.measureCarrier`. On Wi-Fi nothing is measured.
+        if model.homeStatus.showsCarrier, !model.onWiFi {
             CarrierSection(model: model)
         }
     }
@@ -728,11 +728,7 @@ struct StatusCard: View {
 
     /// The line under the title: who uses Tether while sharing, the state's own line otherwise.
     private var headline: String? {
-        guard status == .sharing else { return status.line }
-        let proxy = model.shownProxy.map { ProxyStatus($0, stats: model.proxyStats, hotspotOn: model.running, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily).inUse } ?? false
-        return UsingTether.headline(devices: model.wireGuardConnected.count, proxy: proxy,
-                                    paused: model.wireGuardPeers.filter { $0.paused != nil }.count,
-                                    added: !model.wireGuardPeers.isEmpty || model.shownProxy != nil, wiFi: model.onWiFi)
+        status == .sharing ? model.usingTether.headline : status.line
     }
 
     /// A WireGuard problem's line keeps the identifier its text had under the card before (M9).
@@ -741,10 +737,14 @@ struct StatusCard: View {
         return "status.headline"
     }
 
-    /// Whether anything shows under the line: a problem without a button has only its two lines.
+    /// Whether anything shows under the line: ready has only its two lines, as a problem without a
+    /// button does.
     private var hasBody: Bool {
-        if case let .problem(problem) = status { return problem.action != nil }
-        return true
+        switch status {
+        case let .problem(problem): problem.action != nil
+        case .ready: false
+        default: true
+        }
     }
 
     var body: some View {
@@ -794,6 +794,8 @@ struct StatusCard: View {
                     keptOut
                 case let .totalReached(resets, _):
                     totalReached(resets: resets)
+                case .ready:
+                    EmptyView()
                 case .waiting:
                     if let why = model.wifiStopped {
                         WiFiStoppedView(model: model, why: why, add: addDevice, share: shareWiFi)

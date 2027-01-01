@@ -105,6 +105,51 @@ struct DashLabel: View {
     }
 }
 
+/// A setting picked from a menu, its name beside the choice. At accessibility text sizes the choice
+/// goes under the name: beside it there's no room, and on a small iPhone the name was drawn over the
+/// heading above.
+struct SettingsMenu<Value: Hashable, Choices: View>: View {
+    let title: String
+    var note: String?
+    @Binding var selection: Value
+    /// The words of the choice, for the button at accessibility sizes.
+    let value: String
+    @ViewBuilder let choices: Choices
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            // The name is part of the button, so a tap anywhere in the row opens the menu.
+            Menu {
+                Picker(title, selection: $selection) { choices }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    DashLabel(title, note: note)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack {
+                        Text(value)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.up.chevron.down").accessibilityHidden(true)
+                    }
+                    .foregroundStyle(Theme.secondary)
+                    .frame(minHeight: 44)
+                }
+                .multilineTextAlignment(.leading) // a button's label centres its lines
+                .contentShape(.rect)
+            }
+            .accessibilityLabel(note.map { "\(title), \($0)" } ?? title)
+            .accessibilityValue(value)
+        } else {
+            Picker(selection: $selection) { choices } label: {
+                DashLabel(title, note: note)
+            }
+            .pickerStyle(.menu)
+            .tint(Theme.secondary)
+        }
+    }
+}
+
 /// What a row opens, shown by a quiet mark at its end (#411): another page, a sheet, a web page, the
 /// share sheet or a menu. A row that only shows a value, or changes something in place, has none.
 enum RowMark {

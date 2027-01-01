@@ -188,6 +188,36 @@ final class ProxyTests: XCTestCase {
         XCTAssertFalse(session.shortcutState().proxyInUse)
     }
 
+    /// Home and the widgets count the proxy while it's on, not paused, and a connection is open on it.
+    func testTheProxyIsInUseOnlyWhileItLetsAConnectionThrough() throws {
+        let proxy = try proxyOn()
+        XCTAssertFalse(session.proxyInUse)
+        server.proxyOpen = 1
+        session.sampleTraffic()
+        XCTAssertTrue(session.proxyInUse)
+        session.pauseWireGuardDevice(proxy.id)
+        XCTAssertFalse(session.proxyInUse, "paused")
+        session.resumeWireGuardDevice(proxy.id)
+        session.sampleTraffic()
+        XCTAssertTrue(session.proxyInUse)
+        XCTAssertTrue(session.setProxy(on: false))
+        XCTAssertFalse(session.proxyInUse, "off, whatever Go still counts")
+        XCTAssertFalse(session.shortcutState().proxyInUse, "and for Shortcuts")
+    }
+
+    /// The proxy alone is Sharing. Once its last connection closes, nobody uses Tether.
+    func testTheProxyAloneIsSharing() throws {
+        _ = try proxyOn()
+        XCTAssertEqual(session.usingTether, UsingTether(added: true))
+        server.proxyOpen = 2
+        session.sampleTraffic()
+        XCTAssertEqual(session.usingTether, UsingTether(proxy: true, added: true))
+        XCTAssertFalse(session.usingTether.nobody)
+        server.proxyOpen = 0
+        session.sampleTraffic()
+        XCTAssertTrue(session.usingTether.nobody)
+    }
+
     func testPausingTheProxyReachesGoAndResumingLetsItCarryAgain() throws {
         let proxy = try proxyOn()
         session.pauseWireGuardDevice(proxy.id)

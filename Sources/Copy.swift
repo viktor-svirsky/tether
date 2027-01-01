@@ -23,7 +23,9 @@ enum Copy {
 
     /// The most lines a large title takes: one a word, so a long word shrinks instead of breaking.
     static func titleLines(_ title: String) -> Int {
-        max(1, title.split(separator: " ").count)
+        // Japanese and Chinese have no spaces and break anywhere: a long title there wraps too.
+        let unspaced = title.unicodeScalars.filter { (0x3040...0x30FF).contains($0.value) || $0.properties.isIdeographic }.count
+        return max(1, title.split(separator: " ").count, (unspaced + 5) / 6)
     }
     /// `body` with its words in English, for the log and what's copied for a bug report.
     static func inEnglish<T>(_ body: () throws -> T) rethrows -> T {

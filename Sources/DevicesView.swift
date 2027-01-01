@@ -21,6 +21,11 @@ struct DeviceView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Under the Remove button, and in its question.
+    private static var removeCost: String {
+        String(localized: "After that it can't connect. Delete its tunnel in its WireGuard app too.", bundle: Copy.bundle)
+    }
+
     /// The saved device, so a new name shows at once.
     private var current: WireGuardSetup.Peer { model.wireGuardPeers.first { $0.id == peer.id } ?? peer }
     private var status: DeviceStatus { DeviceStatus(current, connected: model.wireGuardConnected, keptOut: model.blockedWithoutVPN, onlyFamily: model.vpnOnlyFamily, totalBlocked: model.totalBlocked) }
@@ -177,15 +182,17 @@ struct DeviceView: View {
                         Text("Remove device").foregroundStyle(Theme.danger)
                     }
                     .accessibilityIdentifier("device.remove")
-                    // On the button, where iOS points its popover.
-                    .confirmationDialog("Remove \(current.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                    .alert("Remove \(current.name)?", isPresented: $confirmRemove) {
                         Button("Remove", role: .destructive) {
                             // A removal that couldn't be saved stays here, and the screen says so.
                             if model.removeWireGuardDevice(peer.id) { dismiss() }
                         }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(Self.removeCost)
                     }
                 } footer: {
-                    Text("After that it can't connect. Delete its tunnel in its WireGuard app too.")
+                    Text(Self.removeCost)
                         .foregroundStyle(Theme.secondary)
                 }
                 .paperRow()

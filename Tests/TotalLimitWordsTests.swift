@@ -34,6 +34,10 @@ final class TotalLimitWordsTests: XCTestCase {
         XCTAssertEqual(home(until: nil), .sharing)
         XCTAssertEqual(home(denied: true), .localNetworkOff)
         XCTAssertEqual(home(problem: .keysLocked), .problem(.keysLocked))
+        // Lifted with nothing connected yet: ready, not Sharing.
+        let lifted = HomeStatus(localNetworkDenied: false, problem: nil, sharing: true, blockedWithoutVPN: false, onlyFamily: nil,
+                                using: UsingTether(added: true))
+        XCTAssertEqual(lifted.title, "No device connected")
     }
 
     func testTheLiftQuestion() {
@@ -213,7 +217,7 @@ final class TotalLimitWordsTests: XCTestCase {
         let old = Data(#"{"sharing":true,"awake":true,"connected":[],"vpn":false,"blockedWithoutVPN":false}"#.utf8)
         let state = try JSONDecoder().decode(WidgetState.self, from: old)
         XCTAssertNotEqual(state.totalBlocked, true)
-        XCTAssertEqual(state.title, "Sharing")
+        XCTAssertEqual(state.title, "No device connected")
         XCTAssertEqual(try JSONDecoder().decode(WidgetState.self, from: JSONEncoder().encode(widget())), widget())
     }
 

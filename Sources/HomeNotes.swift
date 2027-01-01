@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The warnings and notes between the status card and Devices (M13), in `HomeNote`'s order: one or
-/// two all show, three or more show the first and a link to the rest. A warning goes by itself once
+/// The warnings and notes between the status card and Devices (M13), in `HomeNote`'s order: every
+/// warning shows, and so do one or two notes, three or more show the first and a link to the rest. A warning goes by itself once
 /// it's no longer true. A note stays until "Got it" (H3, M11), and the one that offers notifications
 /// until it's answered (M7).
 struct HomeNotesSection: View {
@@ -32,8 +32,8 @@ struct HomeNotesSection: View {
             .paperRow()
             .transition(.opacity)
         }
-        // Folded again the next time there are three or more.
-        .onChange(of: model.homeNotes.count) { _, count in
+        // Folded again the next time there are three or more notes.
+        .onChange(of: model.homeNotes.filter(\.isNote).count) { _, count in
             if count < 3 { expanded = false }
         }
     }

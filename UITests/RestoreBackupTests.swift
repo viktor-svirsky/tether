@@ -13,8 +13,8 @@ final class RestoreBackupTests: TetherUITestCase {
     /// DemoState.backupPassphrase.
     private let passphrase = "demo backup passphrase"
 
-    private func open(_ scenario: Scenario = .restoreBackup, with typed: String) {
-        launch(scenario, screen: "restore.passphrase")
+    private func open(_ scenario: Scenario = .restoreBackup, with typed: String, arguments: [String] = []) {
+        launch(scenario, arguments: arguments, screen: "restore.passphrase")
         XCTAssertTrue(element("restore.file").label.hasSuffix(".tetherbackup"))
         let field = element("restore.passphrase")
         field.tap()
@@ -170,9 +170,38 @@ final class RestoreBackupTests: TetherUITestCase {
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5), "Restore closes on Settings")
     }
 
-    /// The dialog's Restore, not the sheet's.
+    /// The longest question, on the smallest iPhone at the largest text size: all of it can be read,
+    /// to its last line, before the red button, and Cancel restores nothing.
+    func testTheLongestQuestionCanBeReadBeforeRestoring() {
+        open(.restoreBackupLong, with: passphrase, arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(element("restore.made").waitForExistence(timeout: 10), "no preview")
+        reveal(element("restore.restore"), maxSwipes: 60).tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), "it asks first")
+        let message = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Tether uses the backup's keys and settings.")).firstMatch
+        XCTAssertTrue(message.exists)
+        XCTAssertTrue(message.label.contains("Work laptop with the broken Wi-Fi card"), message.label)
+        XCTAssertTrue(message.label.contains("Add a device's code stops working too."), message.label)
+        let restore = alert.buttons["Restore"], cancel = alert.buttons["Cancel"]
+        XCTAssertTrue(restore.isHittable && cancel.isHittable)
+        add(screenshot("restore-question-top"))
+        // The text scrolls above the buttons, up to its last line.
+        let window = app.windows.firstMatch.frame
+        var swipes = 0
+        while message.frame.maxY > min(restore.frame.minY, cancel.frame.minY), swipes < 20 {
+            let from = alert.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -window.height / 4)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            swipes += 1
+        }
+        add(screenshot("restore-question-end"))
+        XCTAssertLessThanOrEqual(message.frame.maxY, min(restore.frame.minY, cancel.frame.minY) + 1, "the end of the text can't be reached")
+        cancelAlert()
+        XCTAssertTrue(element("restore.restore").waitForExistence(timeout: 5))
+    }
+
+    /// The alert's Restore, not the sheet's.
     private func confirmRestore() {
-        let confirm = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Restore", "restore.restore")).firstMatch
+        let confirm = app.alerts.buttons["Restore"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
     }

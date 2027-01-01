@@ -17,6 +17,8 @@ struct WidgetState: Codable, Equatable {
     var blockedWithoutVPN = false
     /// The total limit is reached (#512). Optional: a state an older Tether wrote has none.
     var totalBlocked: Bool?
+    /// A connection is open on the proxy, whose devices `connected` leaves out. Optional, like `totalBlocked`.
+    var proxyInUse: Bool?
 
     /// By its id, since two devices can have the same name.
     struct Device: Codable, Equatable, Identifiable {
@@ -77,22 +79,38 @@ struct WidgetState: Codable, Equatable {
 
     /// The Live Activity's headline. Waiting only while Tether waits for a device on the hotspot,
     /// not when WireGuard couldn't start.
-    static func activityHeadline(sharing: Bool, count: Int, blockedWithoutVPN: Bool, totalBlocked: Bool = false, problem: WidgetProblem?) -> String {
+    static func activityHeadline(sharing: Bool, count: Int, blockedWithoutVPN: Bool, totalBlocked: Bool = false, problem: WidgetProblem?, proxyInUse: Bool = false) -> String {
         if !sharing, problem != nil { return String(localized: "Not running", bundle: Copy.bundle) }
         if totalBlocked { return String(localized: "Paused, total data limit reached", bundle: Copy.bundle) }
         guard sharing else { return Copy.waitingForDevice }
         if blockedWithoutVPN { return String(localized: "No VPN, devices kept out", bundle: Copy.bundle) }
-        return count == 0 ? String(localized: "Sharing, no device connected", bundle: Copy.bundle) : String(localized: "Sharing with \(count) devices", bundle: Copy.bundle)
+        guard count == 0 else { return String(localized: "Sharing with \(count) devices", bundle: Copy.bundle) }
+        return proxyInUse ? String(localized: "Sharing", bundle: Copy.bundle) : Copy.noDeviceConnected
     }
 
     /// The line under it: the problem, or the names that fit (`activityNames`) and the count of the rest.
-    static func activityLine(sharing: Bool, count: Int, names: [String], totalBlocked: Bool = false, problem: WidgetProblem?) -> String {
+    /// Without names, the proxy that's in use, and nothing where the headline already says none is connected.
+    static func activityLine(sharing: Bool, count: Int, names: [String], totalBlocked: Bool = false, problem: WidgetProblem?, proxyInUse: Bool = false, blockedWithoutVPN: Bool = false) -> String {
         if let problem { return problem.text }
         if totalBlocked { return String(localized: "Open Tether to lift it", bundle: Copy.bundle) }
-        guard count > 0 else { return sharing ? Copy.noDeviceConnected : "" }
+        guard count > 0 else {
+            if !sharing { return "" }
+            if proxyInUse { return String(localized: "The proxy is in use", bundle: Copy.bundle) }
+            return blockedWithoutVPN ? Copy.noDeviceConnected : ""
+        }
         let more = count - names.count
         guard more > 0 else { return names.joined(separator: ", ") }
         return (names + [String(localized: "\(more) more", bundle: Copy.bundle)]).joined(separator: ", ")
+    }
+
+    /// The Dynamic Island's one line, with no dot when there's nothing after it.
+    static func activityOneLine(_ headline: String, _ line: String) -> String {
+        line.isEmpty ? headline : "\(headline) · \(line)"
+    }
+
+    /// Something is connected, a device or the proxy: only then the Live Activity's green.
+    static func activityLive(sharing: Bool, count: Int, proxyInUse: Bool) -> Bool {
+        sharing && (count > 0 || proxyInUse)
     }
 
     static func markAlive(_ now: Date = Date()) {
@@ -103,14 +121,30 @@ struct WidgetState: Codable, Equatable {
         SharedGroup.defaults?.set(try? JSONEncoder().encode(self), forKey: Self.key)
     }
 
+    /// Something gets through: the widgets' green.
+    var live: Bool {
+        Self.activityLive(sharing: sharing, count: connected.count, proxyInUse: proxyInUse == true) && !blockedWithoutVPN && !pausedAtTotal
+    }
+
+    /// The proxy is in use and no device is connected, so a count of devices would say nothing is.
+    var proxyOnly: Bool { sharing && connected.isEmpty && proxyInUse == true && !blockedWithoutVPN && !pausedAtTotal }
+
+    /// In the device names' place on the medium widget when there are none, unless the title says it.
+    var deviceNote: String? {
+        guard sharing, connected.isEmpty, !pausedAtTotal else { return nil }
+        if blockedWithoutVPN { return Copy.noDeviceConnected }
+        return proxyInUse == true ? String(localized: "The proxy is in use", bundle: Copy.bundle) : nil
+    }
+
     /// Paused by the total limit while Tether is sharing or waiting to.
     var pausedAtTotal: Bool { totalBlocked == true && (sharing || awake && problem == nil) }
 
-    /// "Sharing with 2 devices", "Waiting for the hotspot", "Stopped".
+    /// "Sharing with 2 devices", "No device connected", "Waiting", "Stopped".
     var title: String {
         if pausedAtTotal { return String(localized: "Paused", bundle: Copy.bundle) }
         if sharing, blockedWithoutVPN { return String(localized: "No VPN", bundle: Copy.bundle) }
-        if sharing { return connected.isEmpty ? String(localized: "Sharing", bundle: Copy.bundle) : String(localized: "Sharing with \(connected.count)", bundle: Copy.bundle) }
+        if sharing, !connected.isEmpty { return String(localized: "Sharing with \(connected.count)", bundle: Copy.bundle) }
+        if sharing { return proxyInUse == true ? String(localized: "Sharing", bundle: Copy.bundle) : Copy.noDeviceConnected }
         if problem == .noGroup { return String(localized: "No data", bundle: Copy.bundle) }
         if problem != nil { return String(localized: "Not running", bundle: Copy.bundle) }
         return awake ? String(localized: "Waiting", bundle: Copy.bundle) : String(localized: "Stopped", bundle: Copy.bundle)

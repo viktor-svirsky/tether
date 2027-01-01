@@ -66,10 +66,4 @@ final class DevicesTests: TetherUITestCase {
         XCTAssertEqual(reveal(element("traffic.download")).label, "Download 3.2 Mbit/s")
         XCTAssertEqual(label(of: "traffic.upload"), "Upload 400 kbit/s")
     }
-
-    func testIdleHotspotShowsZeroSpeeds() {
-        launch(.noDevices)
-        XCTAssertEqual(reveal(element("traffic.download")).label, "Download 0 bit/s")
-        XCTAssertEqual(label(of: "traffic.upload"), "Upload 0 bit/s")
-    }
 }

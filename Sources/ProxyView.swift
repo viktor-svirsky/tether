@@ -109,12 +109,12 @@ struct ProxyView: View {
                     Text("Turn off the proxy").foregroundStyle(Theme.danger)
                 }
                 .accessibilityIdentifier("proxy.off")
-                // On the button, where iOS points its popover.
-                .confirmationDialog(Copy.turnOffProxyTitle, isPresented: $confirmTurnOff, titleVisibility: .visible) {
+                .alert(Copy.turnOffProxyTitle, isPresented: $confirmTurnOff) {
                     Button(Copy.turnOffProxyButton, role: .destructive) {
                         model.setProxy(on: false)
                         if !model.proxyOn { dismiss() }
                     }
+                    Button("Cancel", role: .cancel) {}
                 } message: {
                     Text(Copy.turnOffProxyMessage)
                 }

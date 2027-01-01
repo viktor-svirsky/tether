@@ -77,6 +77,7 @@ final class DevicePauseTests: TetherUITestCase {
         goBack(to: "Tether")
         let row = reveal(element("device.iPad"))
         XCTAssertTrue(row.label.contains("Paused until "), row.label)
+        XCTAssertEqual(label(of: "status.title"), Copy.noDeviceConnected, "the iPad was the only one connected")
         XCTAssertEqual(label(of: "status.headline"), "1 device paused")
     }
 
@@ -92,6 +93,7 @@ final class DevicePauseTests: TetherUITestCase {
         goBack(to: "Tether")
         let row = reveal(element("device.iPad"))
         XCTAssertTrue(row.label.contains("Connected") && !row.label.contains("Paused"), row.label)
+        XCTAssertEqual(label(of: "status.title"), "Sharing")
         XCTAssertEqual(label(of: "status.headline"), "1 device connected")
     }
 
