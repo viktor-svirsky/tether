@@ -428,6 +428,12 @@ final class ConnectionCheckTests: XCTestCase {
         XCTAssertTrue(said.contains(#"<p id="passed" class="stale" hidden>All checks passed at <bdi id="passed-at"></bdi>.</p>"#), said)
     }
 
+    /// The address comes in later than the rows, and is read whole.
+    func testThePageTellsAScreenReaderTheAddress() throws {
+        let page = try checkPage()
+        XCTAssertNotNil(first(#"<div aria-live="polite" aria-atomic="true">\s*(<p id="seen" hidden>)"#, in: page), page)
+    }
+
     private func checkPage() throws -> String {
         body(response(.check(code: try XCTUnwrap(code(in: response(.page))))))
     }
@@ -746,6 +752,8 @@ final class ConnectionCheckTests: XCTestCase {
         var advice: [String]
         var notes: [String]
         var seen: String?
+        /// How often the page wrote that line, which a screen reader reads each time.
+        var seenWrites: Int
         /// The conclusion, each time it came up.
         var passed: [String]
         /// When each request that hung was called off, by the stand-in's clock in ms.
@@ -843,6 +851,11 @@ final class ConnectionCheckTests: XCTestCase {
             hidden = value;
           } });
         })(parts["#passed"]);
+        var seenWrites = 0;
+        (function (at) {
+          var written = Object.getOwnPropertyDescriptor(at, "textContent");
+          Object.defineProperty(at, "textContent", { get: written.get, set: function (value) { seenWrites++; written.set(value); } });
+        })(parts["#seen-at"]);
         var said = []; // each change of a row once the list shows, which a screen reader reads
         for (var i = 1; i <= 6; i++) (function (i, row) {
           var written = Object.getOwnPropertyDescriptor(row, "textContent");
@@ -872,7 +885,7 @@ final class ConnectionCheckTests: XCTestCase {
           rows: [1, 2, 3, 4, 5, 6].map(function (i) { return parts['[data-row="' + i + '"]'].dataset.is || ""; }),
           advice: advice.filter(function (p) { return !p.hidden; }).map(function (p) { return p.dataset.advice; }),
           notes: notes.filter(function (p) { return !p.hidden; }).map(function (p) { return p.dataset.note; }),
-          seen: parts["#seen"].hidden ? null : parts["#seen-at"].textContent, calledOff: calledOff, said: said, passed: passed })
+          seen: parts["#seen"].hidden ? null : parts["#seen-at"].textContent, seenWrites: seenWrites, calledOff: calledOff, said: said, passed: passed })
         """)
         return try JSONDecoder().decode(Visit.self, from: Data(try XCTUnwrap(result?.toString(), file: file, line: line).utf8))
     }
@@ -883,6 +896,7 @@ final class ConnectionCheckTests: XCTestCase {
     func testTheScriptStartsOnceAndThenOnlyReads() throws {
         let running = factsJSON(phone: "running")
         let seen = try visit([factsJSON(phone: "idle"), running, running, running, factsJSON()])
+        XCTAssertEqual(seen.seenWrites, 1, "not with every read")
         XCTAssertEqual(seen.requests, [read, route, byName, byAddress, begun, read, read, read, route, read])
         XCTAssertEqual(seen.rows, ["ok", "ok", "ok", "ok", "ok", "ok"])
         XCTAssertEqual(seen.seen, "203.0.113.7 (Germany)")

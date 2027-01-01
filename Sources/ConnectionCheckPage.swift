@@ -227,7 +227,9 @@ enum ConnectionCheckPage {
         <p id="passed" class="stale" hidden>\(passed)</p>
         \(lines.joined(separator: "\n"))
         </div>
+        <div aria-live="polite" aria-atomic="true">
         <p id="seen" hidden>\(seen)</p>
+        </div>
         \(button(code: code, again))
         \(cloudflareNote(words))
         <div hidden>\(states.joined())</div>
@@ -410,14 +412,17 @@ enum ConnectionCheckPage {
       function showAddress() {
         var traces = [device.name, device.address].filter(Boolean);
         if (traces.length === 2 && traces[0].ip === traces[1].ip) traces.pop();
-        var at = find("#seen-at");
-        at.textContent = "";
-        traces.forEach(function (trace, i) {
-          var ip = document.createElement("bdi"), name = country(trace.loc);
-          ip.dir = "ltr";
-          ip.textContent = trace.ip;
-          at.append(i ? " / " : "", ip, name ? " (" + name + ")" : "");
-        });
+        var at = find("#seen-at"), is = JSON.stringify(traces);
+        if (traces.length && at.dataset.is !== is) { // a screen reader would say it again
+          at.dataset.is = is;
+          at.textContent = "";
+          traces.forEach(function (trace, i) {
+            var ip = document.createElement("bdi"), name = country(trace.loc);
+            ip.dir = "ltr";
+            ip.textContent = trace.ip;
+            at.append(i ? " / " : "", ip, name ? " (" + name + ")" : "");
+          });
+        }
         find("#seen").hidden = !traces.length || facts.keptOut !== "none" || failures >= 3;
       }
       function show() {
