@@ -63,6 +63,9 @@ type statsMessage struct {
 	// Carrier is the iPhone's link to the internet, as the last series to the DNS server measured
 	// it (#378), see carrier.go.
 	Carrier carrierResult `json:"carrier"`
+	// Check is the last connection check from the config page (#524), missing until the first, see
+	// check.go.
+	Check *checkResult `json:"check,omitempty"`
 }
 
 // staleStats is a config that no longer works. Kind is staleDevice or staleServer, and "" with At 0
@@ -229,6 +232,27 @@ func stopCarrier() {
 	}
 }
 
+// check starts the connection check, see Server.Check.
+func check() (int, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	if server == nil {
+		return 0, errors.New("check: not running")
+	}
+	return server.Check()
+}
+
+// cancelCheck ends a running check, see Server.CancelCheck.
+func cancelCheck() {
+	mu.Lock()
+	s := server
+	mu.Unlock()
+	// Without mu, as setEgress: ending its dials can take a second, and every other call takes mu.
+	if s != nil {
+		s.CancelCheck()
+	}
+}
+
 // stopProbes ends the running series, see Server.StopProbes.
 func stopProbes() {
 	mu.Lock()
@@ -282,6 +306,10 @@ func (s *Server) statsMessage() statsMessage {
 		p.Endpoint = s.endpoints[addr]
 		p.Rx = s.received[addr]
 		m.Peers = append(m.Peers, p)
+	}
+	if s.checking != nil {
+		result := s.checking.result
+		m.Check = &result
 	}
 	m.Probes = s.probeResultsLocked(addresses)
 	m.Proxy = s.proxyStatsLocked()

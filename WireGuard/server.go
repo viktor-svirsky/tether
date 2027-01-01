@@ -237,6 +237,8 @@ type Server struct {
 	lookups       map[netip.Addr]int // each device's UDP lookups waiting, see maxLookups
 	// looking counts the UDP lookups and DNS-over-TCP connections, for Close to wait for.
 	looking sync.WaitGroup
+	// checking is the last connection check (#524), nil before the first, see check.go.
+	checking *checkRun
 	// local is the iPhone's own addresses, which no device reaches, see refreshLocal. The packet
 	// path reads it without a lock. listAddrs lists them, and tests swap it. listing keeps two reads
 	// from storing out of order.

@@ -180,6 +180,16 @@ extension ServerDiagnostics {
 
 /// What the server reports at one moment: its totals, each device by tunnel address, the proxy, the
 /// last config that knocked but no longer works, and each address's from the last minute.
+/// The iPhone's part of the config page's connection check (#524), see WireGuard/check.go.
+/// `internet` and `names` mean something only once it's done.
+struct ServerCheck: Equatable {
+    enum State: String { case running, done, cancelled }
+    var id: Int
+    var state: State
+    var internet: Bool
+    var names: Bool
+}
+
 struct ServerSnapshot: Equatable {
     var totals = TrafficTotals()
     var peers: [String: PeerStats] = [:]
@@ -193,6 +203,8 @@ struct ServerSnapshot: Equatable {
     var probes: [String: LinkQuality] = [:]
     /// This iPhone's link to the internet, see `CarrierQuality` (#378). Its network comes from the radio, not the server.
     var carrier = CarrierQuality()
+    /// The last connection check, nil before the first of this run.
+    var check: ServerCheck?
 
     var connected: Set<String> { Set(peers.filter(\.value.connected).keys) }
 }

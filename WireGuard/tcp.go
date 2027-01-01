@@ -171,10 +171,11 @@ func (s *Server) forwardTCP(r forwardRequest) {
 	dst := addrPort(id.LocalAddress, id.LocalPort)
 	lookups := dst == dnsAddr && s.upstream.Load().set() // Tether answers them, see dns.go
 	page := slices.Contains(*s.page.Load(), dst)
-	allowed := lookups || s.leaves(dst.Addr()) || page
+	here := dst == routeAddr // answered by Tether, see check.go
+	allowed := lookups || here || s.leaves(dst.Addr()) || page
 	// Only a connection leaves let through is closed by Block: DNS and the page stay open.
 	var to netip.Addr
-	if !lookups && !page {
+	if !lookups && !here && !page {
 		to = dst.Addr()
 	}
 	if a.refuse || !allowed {
@@ -215,7 +216,7 @@ func (s *Server) forwardTCP(r forwardRequest) {
 	}
 	defer untrackOut()
 	// A change of route since the dial has closed out already. One from here on also ends the wait below.
-	if !lookups && !s.egress.holds(route) {
+	if !lookups && !here && !s.egress.holds(route) {
 		resetOut()
 		refuse()
 		return
@@ -255,7 +256,7 @@ func (s *Server) forwardTCP(r forwardRequest) {
 	}
 	defer untrackIn()
 	// The route can have changed again before in was tracked and could be closed with the rest.
-	if !lookups && !s.egress.holds(route) {
+	if !lookups && !here && !s.egress.holds(route) {
 		resetIn()
 		resetOut()
 		return
@@ -342,8 +343,11 @@ func (s *Server) forwardTCP(r forwardRequest) {
 }
 
 // dialOut makes the iPhone's side of a device's connection: a TCP connection to dst, or, for
-// lookups to 10.7.0.1, DNS over TCP that Tether answers.
+// 10.7.0.1, what Tether answers itself: DNS over TCP, and which way the device came.
 func (s *Server) dialOut(ctx context.Context, dst netip.AddrPort, lookups bool) (net.Conn, error) {
+	if dst == routeAddr {
+		return answerConn(), nil
+	}
 	if lookups {
 		if c := s.lookupConn(); c != nil {
 			return c, nil

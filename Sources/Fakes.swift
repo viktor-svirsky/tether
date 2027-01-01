@@ -124,12 +124,32 @@ final class FakeServer: WireGuardServing {
         if running { stops += 1 }
         running = false
         page = []
+        check = nil
         if ended { onRunEnd?(.init(diagnostics)) }
     }
 
     func setPage(_ hosts: [String]) {
         guard running else { return }
         page = hosts
+    }
+
+    /// The connection check (#524), reported only while running, as a real run's goes with it.
+    var check: ServerCheck?
+    private(set) var checkStarts = 0
+    /// The last list the server had at each `cancelCheck`, to see that it came before the pause.
+    private(set) var setupsAtCancel: [WireGuardSetup?] = []
+
+    func startCheck() -> Int {
+        guard running else { return 0 }
+        if let check, check.state == .running { return check.id }
+        checkStarts += 1
+        check = ServerCheck(id: checkStarts, state: .running, internet: false, names: false)
+        return checkStarts
+    }
+
+    func cancelCheck() {
+        setupsAtCancel.append(lastSetup)
+        if check?.state == .running { check?.state = .cancelled }
     }
 
     /// The addresses of each listen, comma-separated, see `listen(on:)`.
@@ -177,7 +197,7 @@ final class FakeServer: WireGuardServing {
         return ServerSnapshot(totals: totals, peers: peers, proxy: proxy, stale: running ? stale : nil,
                               recentStale: running ? earlierStale + [stale].compactMap(\.self) : [],
                               diagnostics: running ? runDiagnostics : ServerDiagnostics(), probes: running ? probes : [:],
-                              carrier: running ? carrier : CarrierQuality())
+                              carrier: running ? carrier : CarrierQuality(), check: running ? check : nil)
     }
 
     func freshSnapshot() -> ServerSnapshot {

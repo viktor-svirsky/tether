@@ -28,7 +28,7 @@ final class ConfigPageHandlerTests: XCTestCase {
     /// names the proxy on the address the request came in on, IPv4 or IPv6, and sends the iPhone's own
     /// addresses direct.
     func testThePACNamesTheProxyWhereTheRequestCameIn() {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         let own = ["172.20.10.1", "2001:db8::1"]
         for (letIn, onScreen) in [(false, false), (true, true), (true, false)] {
             let page = inputs(letIn: letIn, onScreen: onScreen)
@@ -47,13 +47,13 @@ final class ConfigPageHandlerTests: XCTestCase {
     /// connection is refused and the device goes direct, and a file a browser keeps is right once the
     /// proxy is turned on. It also names the proxy and DIRECT after it, in the script itself.
     func testThePACNamesTheProxyWhateverItsSwitch() throws {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         guard case let .answer(response) = handler.answer(.pac, from: "172.20.10.3", inputs()) else { return XCTFail("not an answer") }
         XCTAssertTrue(String(decoding: response.body, as: UTF8.self).contains("PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT"))
     }
 
     func testThePageSaysWhatsMissing() {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         let cases: [(ConfigPageHandler.Inputs, ConfigPage.State, UInt)] = [
             (inputs(letIn: false), .openAddDevice, #line), // Add a device closed more than 10 minutes ago
             (inputs(letIn: false, onScreen: false), .openAddDevice, #line), // that comes first
@@ -68,12 +68,12 @@ final class ConfigPageHandlerTests: XCTestCase {
     }
 
     func testADownloadIsTheSessionsToSave() {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         XCTAssertEqual(handler.answer(.config(), from: "172.20.10.3", inputs()), .download(ready, host: "172.20.10.1", config: config))
     }
 
     func testNoDownloadWithoutEverythingItNeeds() {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         let cases: [(ConfigPageHandler.Inputs, ConfigPage.State, UInt)] = [
             (inputs(letIn: false), .openAddDevice, #line),
             (inputs(onScreen: false), .openTether, #line),
@@ -88,7 +88,7 @@ final class ConfigPageHandlerTests: XCTestCase {
 
     /// A HEAD says what a download would be and adds nothing.
     func testAHeadForTheConfigAddsNothing() {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         XCTAssertEqual(handler.answer(.configHead(), from: "172.20.10.3", inputs()),
                        .answer(ConfigPage.config(config, fileName: WireGuardSetup.fileName(for: "")).forHead))
         XCTAssertEqual(handler.answer(.configHead(), from: "172.20.10.3", inputs(onScreen: false)),
@@ -164,7 +164,7 @@ final class ConfigPageHandlerTests: XCTestCase {
     }
 
     func testRequestsItDoesntServe() {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         XCTAssertEqual(handler.answer(.notFound, from: "x", inputs()), .answer(ConfigPage.notFound))
         XCTAssertEqual(handler.answer(.notGet, from: "x", inputs()), .answer(ConfigPage.notGet))
         XCTAssertEqual(handler.answer(.malformed, from: "x", inputs()), .answer(ConfigPage.malformed))
@@ -176,7 +176,7 @@ final class ConfigPageHandlerTests: XCTestCase {
     /// from the address it knocks from. The page says so for a minute after its last knock, like the
     /// main screen, and only to that device: another one's tunnel may work.
     func testTheDeviceWhoseConfigNoLongerWorksIsToldSo() {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         let knock = StaleConfig(kind: .device, at: start, from: "172.20.10.3:51820")
         let cases: [(client: String, at: Date, said: ConfigPage.Stale?, line: UInt)] = [
             ("172.20.10.3", start, .thisDevice, #line),
@@ -200,7 +200,7 @@ final class ConfigPageHandlerTests: XCTestCase {
     /// Two removed devices may keep trying at once, and each hears about its own config, whichever
     /// knocked last. A device that knocked hears about itself before old server keys anyone may have.
     func testEachDeviceIsToldAboutItsOwnConfig() {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         let three = StaleConfig(kind: .device, at: start, from: "172.20.10.3:51820")
         let four = StaleConfig(kind: .device, at: start.addingTimeInterval(5), from: "172.20.10.4:51820")
         let oldKeys = StaleConfig(kind: .server, at: start)
@@ -221,7 +221,7 @@ final class ConfigPageHandlerTests: XCTestCase {
     /// opens the page hears it may be the one. Not a request from where Tether listens: that came
     /// through a tunnel that works, or from the iPhone itself.
     func testAConfigForOldKeysMayBeAnyDeviceButOneThatCameThroughTether() {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         let knock = StaleConfig(kind: .server, at: start)
         let cases: [(client: String, at: Date, said: ConfigPage.Stale?, line: UInt)] = [
             ("172.20.10.3", start, .oldKeys, #line),
@@ -241,7 +241,7 @@ final class ConfigPageHandlerTests: XCTestCase {
     /// devices and wg-quick send it around the tunnel, so those ask from where a device whose tunnel
     /// is live connects from (see `PeerActivity`). Anything else on the hotspot isn't connected.
     func testThePageSaysWhetherThisDeviceIsConnected() {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         let cases: [(client: String, live: [String], said: ConfigPage.Tunnel?, line: UInt)] = [
             ("172.20.10.1", [], .connected, #line),
             ("2001:db8::1", [], .connected, #line),
@@ -262,7 +262,7 @@ final class ConfigPageHandlerTests: XCTestCase {
     /// The device has to hear it whatever else the page says, and a download link it can't use
     /// says it too.
     func testTheLineComesWithEveryPage() {
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         let knock = StaleConfig(kind: .device, at: start, from: "172.20.10.3:51820")
         XCTAssertEqual(handler.answer(.page, from: "172.20.10.3", inputs(onScreen: false, stale: [knock])),
                        .answer(ConfigPage.page(.openTether, stale: .thisDevice)))

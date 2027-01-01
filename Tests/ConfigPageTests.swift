@@ -115,7 +115,7 @@ final class ConfigPageTests: XCTestCase {
         // Everything a download needs is there, so only the missing token keeps the ready device unclaimed.
         var setup = WireGuardSetup.new()
         setup.prepareReady()
-        let handler = ConfigPageHandler()
+        var handler = ConfigPageHandler()
         let inputs = ConfigPageHandler.Inputs(letIn: true, onScreen: true, ready: setup.ready, host: "172.20.10.1",
                                               config: "[Interface]\n", stale: [], hosts: ["172.20.10.1"], now: Date(), nonce: "a1b2")
         XCTAssertEqual(handler.answer(.configWithoutToken, from: "172.20.10.3", inputs),
@@ -476,5 +476,22 @@ final class ConfigPageTests: XCTestCase {
     func testThePACsURLIsOnThePagesAddress() {
         XCTAssertEqual(ConfigPage.pacURL(host: "172.20.10.1"), "http://172.20.10.1/proxy.pac")
         XCTAssertEqual(ConfigPage.pacURL(host: "2607:fb91::1"), "http://[2607:fb91::1]/proxy.pac")
+    }
+
+    /// The blue of the links and the buttons on both of the hotspot's pages reads, in both appearances.
+    func testTheBlueHasTextContrast() throws {
+        let page = String(decoding: ConfigPage.page(.openTether).body, as: UTF8.self)
+        let looks = page.components(separatedBy: ":root {").dropFirst().map { $0.prefix { $0 != "}" } }
+        XCTAssertEqual(looks.count, 2, "light and dark")
+        for (look, name) in zip(looks, ["light", "dark"]) {
+            func color(_ role: String) throws -> Palette.RGB {
+                let hex = try XCTUnwrap(look.components(separatedBy: "--\(role): #").dropFirst().first).prefix { $0.isHexDigit }
+                let full = hex.count == 3 ? hex.map { "\($0)\($0)" }.joined() : String(hex)
+                return Palette.RGB(try XCTUnwrap(UInt32(full, radix: 16)))
+            }
+            let blue = try color("accent")
+            XCTAssertGreaterThanOrEqual(blue.contrast(with: try color("bg")), 4.5, "links and the outlined button, \(name)")
+            XCTAssertGreaterThanOrEqual(try color("on-accent").contrast(with: blue), 4.5, "the filled button, \(name)")
+        }
     }
 }

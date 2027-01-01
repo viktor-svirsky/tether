@@ -25,6 +25,11 @@ protocol WireGuardServing: AnyObject {
     /// Opens the config page to the devices on exactly `hosts`, see `ConfigPageServing.readyHosts`.
     /// A start opens it nowhere.
     func setPage(_ hosts: [String])
+    /// Starts the iPhone's part of the config page's connection check (#524), or joins the running
+    /// one. The result comes in the stats under the number returned, 0 when none started.
+    func startCheck() -> Int
+    /// Ends a running check, and returns once nothing of it is on its way out.
+    func cancelCheck()
     /// The counters, the totals and each device's, only grow, across restarts. Which devices are
     /// connected, only while running, as of the server's last read of the handshakes: a second after
     /// a device's handshake at the soonest, and every 10 seconds (WireGuard/server.go).
@@ -180,7 +185,10 @@ final class HotspotSession {
     /// The limit per month on everything through Tether as saved, nil for none (#512).
     private(set) var totalLimit: UInt64? { willSet { willChange() } }
     /// That limit is reached and not lifted, so nothing gets through for anyone, see `followTotalLimit`.
-    private(set) var totalBlocked = false { willSet { willChange() } }
+    private(set) var totalBlocked = false {
+        willSet { willChange() }
+        didSet { if totalBlocked, !oldValue { cancelCheck() } }
+    }
     /// What the server says about the proxy, read with the speeds, and by the watcher in the background.
     private(set) var proxyStats = ProxyStats() { willSet { willChange() } }
     /// The server's starts, for `ProxyStats.run`.
@@ -333,6 +341,8 @@ final class HotspotSession {
     var onCellularWatch: (Bool) -> Void = { _ in }
     private let useCellular: () -> Bool
     private let pinReading: () -> Interfaces.PinReading
+    /// The tunnels the internet leaves through, see `Interfaces.tunnels`.
+    private let tunnels: () -> Set<String>
     /// The line that carries cellular data, as iOS names it. Never logged.
     private let dataLine: () -> String?
     private var cellularInterface: UInt32?
@@ -373,6 +383,8 @@ final class HotspotSession {
     private var startProblem: WireGuardProblem?
     /// What the config page answers, see `pageResponse`.
     private var pageHandler = ConfigPageHandler()
+    /// How often a connection check was cancelled: a result from before that says nothing after.
+    private var checkCancels = 0
     /// Clients the page refused that are in the log already, see `pageRefused`.
     private var refusedClients: Set<String> = []
     /// When the code behind Add a device works, by the clock, see `addWindowOpen`.
@@ -385,7 +397,10 @@ final class HotspotSession {
     /// Settings > Only share through a VPN is on and no VPN carries the internet, so the server lets
     /// no device through, nor the proxy, see `serverSetup`. Nothing saved changes: they're let through
     /// again as they were once a VPN is on.
-    private(set) var blockedWithoutVPN = false { willSet { willChange() } }
+    private(set) var blockedWithoutVPN = false {
+        willSet { willChange() }
+        didSet { if blockedWithoutVPN, !oldValue { cancelCheck() } }
+    }
     /// With no VPN: the one family a tunnel carries while the other goes around it, so the screen can
     /// say why the VPN doesn't count (#334). See `Interfaces.onlyFamily`.
     private(set) var vpnOnlyFamily: Interfaces.Family? { willSet { willChange() } }
@@ -424,7 +439,7 @@ final class HotspotSession {
          hadIPv6: @escaping () -> Bool = { false }, cellular: @escaping @MainActor () -> String = { "" },
          radio: @escaping @MainActor () -> String? = { nil }, knocker: HotspotKnocker = NetworkKnocker(),
          internetVPN: @escaping () -> Interfaces.Reading = { Interfaces.Reading() }, vpnToward: @escaping (String) -> String? = { _ in nil }, internetLeaves: @escaping (String) -> Bool = { _ in false }, onlyThroughVPN: @escaping () -> Bool = { false },
-         useCellular: @escaping () -> Bool = { false }, pinReading: @escaping () -> Interfaces.PinReading = { .unknown },
+         useCellular: @escaping () -> Bool = { false }, pinReading: @escaping () -> Interfaces.PinReading = { .unknown }, tunnels: @escaping () -> Set<String> = { [] },
          dataLine: @escaping () -> String? = { nil },
          wifiNetworks: @escaping () -> [WiFiNetwork] = { [] }, clock: @escaping () -> ContinuousClock.Instant = { .now },
          log: @escaping @MainActor (String) -> Void = { _ in }) {
@@ -454,6 +469,7 @@ final class HotspotSession {
         self.onlyThroughVPN = onlyThroughVPN
         self.useCellular = useCellular
         self.pinReading = pinReading
+        self.tunnels = tunnels
         self.dataLine = dataLine
         self.wifiNetworks = wifiNetworks
         self.clock = clock
@@ -869,6 +885,16 @@ final class HotspotSession {
         return chosen
     }
 
+    /// What the server was given last. A choice in Settings reaches it once Settings closes, so a
+    /// connection check until then asks this one.
+    private var sentDNS: DNSChoice.Upstream?
+
+    private func applyDNS() -> DNSChoice.Upstream {
+        let dns = serverDNS
+        sentDNS = dns
+        return dns
+    }
+
     private static func isOn(_ network: WiFiNetwork, _ dns: DNSChoice.Upstream) -> Bool {
         switch dns {
         case .servers(let servers): servers.contains(where: network.contains)
@@ -1001,7 +1027,7 @@ final class HotspotSession {
         followTotalLimit() // a start lets nothing through at the total limit
         pinGeneration = nil // the run that was pinned ends with this start
         do {
-            let (setup, dns, blockLocal) = (serverSetup, serverDNS, applyBlockLocal())
+            let (setup, dns, blockLocal) = (serverSetup, applyDNS(), applyBlockLocal())
             // From the check, not from now: iOS can suspend Tether in between and wake it on another network.
             var wifi: WiFiPermission?
             var use = CellularUse.off
@@ -1255,8 +1281,9 @@ final class HotspotSession {
     /// on outside the VPN. Pausing everything for a moment ends it, as a VPN that goes does.
     private func endConnectionsFromBeforeTheVPN() {
         log("only through a VPN: ending what was open before, so it opens again through the VPN")
+        cancelCheck()
         do {
-            try server.setPeers(Self.pausingAll(serverSetup), dns: serverDNS, blockLocal: applyBlockLocal())
+            try server.setPeers(Self.pausingAll(serverSetup), dns: applyDNS(), blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error)")
         }
@@ -1539,7 +1566,7 @@ final class HotspotSession {
         watchedConnected = []
         if !wireGuardConnected.isEmpty { wireGuardConnected = [] }
         // Stopped, the server keeps what it carried only for the addresses it's given: none.
-        try? server.setPeers(WireGuardSetup(serverPrivateKey: Data(), peers: []), dns: serverDNS, blockLocal: applyBlockLocal())
+        try? server.setPeers(WireGuardSetup(serverPrivateKey: Data(), peers: []), dns: applyDNS(), blockLocal: applyBlockLocal())
         for peer in devices.setup.peers { monthlyUsage.newCounters(peer.id) }
         finishRestore(pending)
         followTotalLimit() // also with no start to come
@@ -2037,25 +2064,35 @@ final class HotspotSession {
         followAddWindow() // by the clock, not only at the watcher's last round
         // No page on a Wi-Fi network: a connection accepted on the hotspot can outlive it.
         guard !onWiFi else { return ConfigPage.notFound }
+        // The check page reads this before it loads anything, and the iPhone's part starts by it, so
+        // the VPN is read now, not as of the last round (#524).
+        var through: Set<String> = []
+        switch request {
+        case .checkStart, .checkState:
+            checkVPN()
+            through = tunnels()
+        default: break
+        }
         let ready = wireGuardReady
         let now = self.now()
         let host = host(reachedFrom: client)
         // Read now: only the on-screen sampler keeps the knock, and the counts can be 20 s old.
         let snap = server.snapshot()
         activity.read(snap.peers, at: now)
-        let live = unpaused(Set(snap.peers.keys)).filter { activity.live($0, at: now) }
-        let inputs = ConfigPageHandler.Inputs(letIn: readyLetIn, onScreen: sceneActive, ready: ready, host: host,
+        let live = unpaused(Set(snap.peers.keys)).subtracting(pausedTunnels).filter { activity.live($0, at: now) }
+        var inputs = ConfigPageHandler.Inputs(letIn: readyLetIn, onScreen: sceneActive, ready: ready, host: host,
                                               config: ready.flatMap { wireGuardConfig(for: $0, host: host) },
                                               stale: snap.recentStale, hosts: boundHosts, now: now, nonce: ConfigPage.newNonce(),
                                               live: live.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) },
                                               localNetworks: !blockLocal(), language: language)
+        addCheckFacts(to: &inputs, snap, through: through)
         switch pageHandler.answer(request, from: client, inputs) {
         case let .answer(response):
             return response
         case let .download(ready, host, config):
             guard devices.claimReady(address: ready.address, host: host, replacing: replacing) else {
                 log("WireGuard: \(client) asked for the config, but the new device couldn't be saved")
-                return ConfigPage.page(.noConfig, status: .unavailable, language: language)
+                return ConfigPage.page(.noConfig, status: .unavailable, language: language, check: inputs.checkCode)
             }
             log("WireGuard: \(client) downloaded the config from the page")
             if let id = replacing { monthlyUsage.newCounters(id) }
@@ -2066,7 +2103,43 @@ final class HotspotSession {
             let response = ConfigPage.config(config, fileName: WireGuardSetup.fileName(for: name))
             pageHandler.downloaded(response, by: client, nonce: request.nonce, host: host, at: now)
             return response
+        case let .startCheck(run):
+            return pageHandler.checkStarted(run, id: server.startCheck(), from: client, inputs)
         }
+    }
+
+    /// The tunnels paused on the server, a paused device's new config and a schedule's pause too, by
+    /// their own pause: none while everyone is kept out. A paused tunnel still sends keepalives.
+    private var pausedTunnels: [String] {
+        if keptOut { return [] }
+        let setup = serverSetup
+        return setup.peers.filter { $0.paused != nil }.map(\.address) + [setup.ready].compactMap { $0?.paused != nil ? $0?.address : nil }
+    }
+
+    /// What the config page's connection check says of the iPhone (#524), see `ConnectionCheckPage`.
+    private func addCheckFacts(to inputs: inout ConfigPageHandler.Inputs, _ snap: ServerSnapshot, through: Set<String>) {
+        // Any VPN on the way out, also one that doesn't count for Only share through a VPN:
+        // Cloudflare can be reached through it, see `skipsCloudflare` in `ConnectionCheckPage`.
+        inputs.vpn = vpnInterface != nil || !through.isEmpty
+        inputs.checkCode = ConfigPage.newSecret()
+        inputs.keptOut = totalBlocked ? (blockedWithoutVPN ? .both : .total) : blockedWithoutVPN ? .vpn : .none
+        // Kept out, every one is paused for it, which says nothing of a device's own pause.
+        if !keptOut {
+            inputs.paused = pausedTunnels.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) }
+            inputs.proxyPaused = serverSetup.proxy?.paused != nil
+        }
+        inputs.check = snap.check
+        inputs.checkKey = server.running
+            ? sentDNS.map { ConnectionChecks.Key(dns: $0, vpn: vpnInterface, tunnels: through, serverRun: serverRuns, cancels: checkCancels) } : nil
+        inputs.totalResets = LimitAlert.day(totalPeriod.end, calendar: calendar, locale: Locale(identifier: inputs.language))
+    }
+
+    /// As everyone gets kept out, before the server hears of it: the iPhone's own check would
+    /// otherwise go on, and try its next address outside the VPN. The server's list doesn't change
+    /// with no device on it, so this can't wait for that.
+    private func cancelCheck() {
+        server.cancelCheck()
+        checkCancels += 1
     }
 
     /// On a memory warning.
@@ -2146,7 +2219,7 @@ final class HotspotSession {
         let setup = serverSetup
         sentSetup = setup
         do {
-            try server.setPeers(setup, dns: serverDNS, blockLocal: applyBlockLocal())
+            try server.setPeers(setup, dns: applyDNS(), blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error), restarting")
             // Never left running with the list from before: it may let in what this one keeps out.

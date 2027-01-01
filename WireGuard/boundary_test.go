@@ -193,6 +193,9 @@ func TestStatsMatchTheFixtureSwiftReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	carried(t, s)
+	// And a connection check (#524).
+	checkDials(s, answersAll)
+	checked(t, s, startCheck(t, s))
 	exported(t, s)
 	js, ok := statsJSON(false)
 	if !ok {

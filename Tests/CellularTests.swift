@@ -13,6 +13,41 @@ final class CellularUseTests: XCTestCase {
         "utun0: fe80::2%utun0", "utun1: 2607:fb90:9999::1", "utun6: fe80::6%utun6", "ipsec0: 2607:fb90:8888::1",
     ]
 
+    /// The check page's cache goes by what leaves through which tunnel (#524): the ones that
+    /// make `pinReading` see a VPN.
+    func testTheTunnelsTheInternetLeavesThroughAreTheOnesPinReadingSees() {
+        let interfaces = ["pdp_ip0: 10.20.30.40", "en0: 192.168.1.5", "utun4: 10.2.0.2", "ipsec0: 10.3.0.2"]
+        func both(_ route: @escaping (String) -> Interfaces.Route) -> (Set<String>, Interfaces.PinReading) {
+            (Interfaces.tunnels(nat64: { nil }, addresses: interfaces, route: route), Interfaces.pinReading(addresses: interfaces, route: route))
+        }
+        let none = both { _ in .local("10.20.30.40") }
+        XCTAssertEqual(none.0, [])
+        XCTAssertEqual(none.1, .clear)
+        let split = both { $0 == "1.1.1.1" ? .local("10.2.0.2") : $0 == "151.101.0.1" ? .local("10.3.0.2") : .local("10.20.30.40") }
+        XCTAssertEqual(split.0, ["1.1.1.1 utun4 10.2.0.2", "151.101.0.1 ipsec0 10.3.0.2"])
+        XCTAssertEqual(split.1, .detected)
+        // A split VPN that moves from one address to another stays on the same tunnel.
+        let moved = ["1.1.1.1", "151.101.0.1"].map { carried in both { $0 == carried ? .local("10.2.0.2") : .local("10.20.30.40") }.0 }
+        XCTAssertNotEqual(moved[0], moved[1])
+        XCTAssertEqual(both { _ in .unknown }.0, [])
+    }
+
+    /// On an IPv6-only carrier, a VPN can carry the prefix IPv4 leaves through and nothing else.
+    func testATunnelThatCarriesOnlyTheCarriersNAT64IsOneToo() {
+        let interfaces = ["pdp_ip0: 2607:fb90:1234::5", "pdp_ip0: 10.20.30.40", "utun4: fd00::2"]
+        func tunnels(ipv4: Interfaces.Route = .none, nat64: String?) -> Set<String> {
+            Interfaces.tunnels(nat64: { nat64 }, addresses: interfaces) {
+                $0.contains(":") ? .local($0.hasPrefix("2607:7700:0:1") ? "fd00::2" : "2607:fb90:1234::5") : ipv4
+            }
+        }
+        let found = tunnels(nat64: "2607:7700:0:1::/96")
+        XCTAssertEqual(found.count, 1)
+        XCTAssertTrue(found.first?.hasSuffix(" utun4 fd00::2") ?? false, "\(found)")
+        XCTAssertEqual(tunnels(nat64: "64:ff9b::/96"), [], "around it")
+        XCTAssertEqual(tunnels(nat64: ""), [], "still looked up")
+        XCTAssertEqual(tunnels(ipv4: .local("10.20.30.40"), nat64: "2607:7700:0:1::/96"), [], "IPv4 has a route, so it's not used")
+    }
+
     private func reading(_ addresses: [String]? = nil, ipv4: Route, ipv6: Route) -> Interfaces.PinReading {
         Interfaces.pinReading(addresses: addresses ?? interfaces) { $0.contains(":") ? ipv6 : ipv4 }
     }

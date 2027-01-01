@@ -73,7 +73,7 @@ final class HotspotSessionTests: XCTestCase {
                                  battery: { [unowned self] monitor in batteryMonitor.append(monitor); return monitor ? battery : .unknown },
                                  dns: { [unowned self] in dns }, blockLocal: { [unowned self] in blockLocal }, usageDefaults: usageDefaults,
                                  noteDefaults: noteDefaults, now: { [unowned self] in now }, hostName: names, hadIPv6: { [unowned self] in hadIPv6 }, cellular: cellular, radio: { [unowned self] in radio }, knocker: knocker,
-                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn, onlyFamily: onlyFamily, noIPv6Route: noIPv6Route) }, vpnToward: { [unowned self] in vpnToward[$0] }, onlyThroughVPN: { [unowned self] in onlyThroughVPN }, log: log)
+                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn, onlyFamily: onlyFamily, noIPv6Route: noIPv6Route) }, vpnToward: { [unowned self] in vpnToward[$0] }, onlyThroughVPN: { [unowned self] in onlyThroughVPN }, tunnels: { [unowned self] in tunnels }, log: log)
         session.localNetworkIntroduced = { [unowned self] in introduced }
     }
 
@@ -2122,7 +2122,282 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(server.page, [hotspot])
     }
 
+    private var tunnels: Set<String> = []
+
     private func body(_ response: ConfigPage.Response) -> String { String(decoding: response.body, as: UTF8.self) }
+
+    // MARK: The config page's connection check (#524)
+
+    /// A run, made the way a device makes one: the button on the page, then the page it opens.
+    private func checkRun(file: StaticString = #filePath, line: UInt = #line) throws -> String {
+        func value(_ start: String, in text: String) throws -> String {
+            let after = try XCTUnwrap(text.components(separatedBy: start).dropFirst().first, text, file: file, line: line)
+            return String(after.prefix { $0 != "\"" })
+        }
+        let code = try value("href=\"/check?c=", in: body(page.ask(.page)))
+        return try value("data-run=\"", in: body(page.ask(.check(code: code))))
+    }
+
+    private func checkSays(_ response: ConfigPage.Response, _ key: String, file: StaticString = #filePath, line: UInt = #line) -> String {
+        let all = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]
+        guard let value = key.split(separator: ".").reduce(all as Any?, { ($0 as? [String: Any])?[String($1)] }) else { return "none" }
+        if let flag = value as? Bool { return flag ? "yes" : "no" }
+        return "\(value)"
+    }
+
+    func testTheChecksStartAsksTheServerOnceAndReadsItsResult() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        let run = try checkRun()
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "phone.state"), "idle")
+        XCTAssertEqual(server.checkStarts, 0)
+        XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "phone.state"), "running")
+        XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "phone.state"), "running")
+        XCTAssertEqual(server.checkStarts, 1)
+        server.check = ServerCheck(id: 1, state: .done, internet: true, names: false)
+        let said = page.ask(.checkState(run: run))
+        XCTAssertEqual(["phone.state", "phone.internet", "phone.names", "keptOut", "vpn"].map { checkSays(said, $0) },
+                       ["done", "yes", "no", "none", "no"])
+    }
+
+    /// A DNS server picked in Settings reaches the server once Settings closes. Until then a check
+    /// asks the one from before, and what it found must not pass for the new one's.
+    func testACheckWhileSettingsIsOpenIsTheOldDNSServers() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        let run = try checkRun()
+        dns = .servers(["9.9.9.9"])
+        XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "phone.state"), "running")
+        server.check = ServerCheck(id: 1, state: .done, internet: true, names: true)
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "phone.state"), "done", "the server hasn't changed")
+        session.dnsChanged()
+        XCTAssertEqual(server.lastDNS, .servers(["9.9.9.9"]))
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "phone.state"), "cancelled")
+    }
+
+    /// The VPN is read for the request itself: the page decides by it whether to load anything.
+    func testNoCheckRunsWithoutTheVPNItsToGoThrough() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        let run = try checkRun()
+        onlyThroughVPN = true // and no round since
+        XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "keptOut"), "vpn")
+        XCTAssertEqual(server.checkStarts, 0)
+        vpn = "utun4"
+        let said = page.ask(.checkState(run: run))
+        XCTAssertEqual(checkSays(said, "keptOut"), "none")
+        XCTAssertEqual(checkSays(said, "vpn"), "yes")
+    }
+
+    /// The server knows nothing of Only share through a VPN, so a running check is ended before
+    /// the devices are paused for it, and it couldn't try its next address outside the VPN.
+    func testTheCheckIsCancelledBeforeEveryonesPausedForTheVPN() throws {
+        onlyThroughVPN = true
+        vpn = "utun4"
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        let run = try checkRun()
+        XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "phone.state"), "running")
+        let cancelled = server.setupsAtCancel.count
+        vpn = nil
+        session.checkVPN()
+        let before = try XCTUnwrap(server.setupsAtCancel.dropFirst(cancelled).first ?? nil, "not cancelled")
+        XCTAssertNil(before.ready?.paused, "cancelled before the pause went to the server")
+        XCTAssertNotNil(server.lastSetup?.ready?.paused)
+        XCTAssertEqual(server.check?.state, .cancelled)
+        vpn = "utun4"
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "phone.state"), "cancelled")
+    }
+
+    /// The switch turned on with a VPN already on ends what was open before, the check too.
+    func testTurningOnOnlyThroughAVPNCancelsTheCheck() throws {
+        vpn = "utun4"
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.checkVPN()
+        let run = try checkRun()
+        _ = page.ask(.checkStart(run: run))
+        let cancelled = server.setupsAtCancel.count
+        onlyThroughVPN = true
+        session.checkVPN()
+        XCTAssertGreaterThan(server.setupsAtCancel.count, cancelled)
+        XCTAssertEqual(server.check?.state, .cancelled)
+    }
+
+    /// With no device yet the server's list is the same paused or not, and the check still ends.
+    func testWithNoDeviceTheCheckIsCancelledWhenTheVPNGoes() throws {
+        onlyThroughVPN = true
+        vpn = "utun4"
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        let run = try checkRun()
+        XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "phone.state"), "running")
+        vpn = nil
+        session.checkVPN()
+        XCTAssertEqual(server.check?.state, .cancelled)
+    }
+
+    func testTheTotalLimitCancelsTheCheckAndStartsNone() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        // Room for a gigabyte more than what's counted already.
+        XCTAssertTrue(session.setTotalLimit(session.totalUsage.thisMonth.total + 1_000_000_000))
+        let run = try checkRun()
+        XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "phone.state"), "running")
+        server.totals = TrafficTotals(bytesUp: 0, bytesDown: 5_000_000_000)
+        session.sampleTraffic()
+        XCTAssertTrue(session.totalBlocked)
+        XCTAssertEqual(server.check?.state, .cancelled)
+        let next = try checkRun()
+        XCTAssertEqual(checkSays(page.ask(.checkStart(run: next)), "keptOut"), "total")
+        XCTAssertEqual(server.checkStarts, 1)
+    }
+
+    /// A VPN that carries only some of the internet doesn't count for Only share through a VPN, and
+    /// can still be the way to Cloudflare, so the page hears of it (#524).
+    func testTheCheckSaysAVPNThatDoesntCountIsOnToo() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        let run = try checkRun()
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "vpn"), "no")
+        tunnels = ["1.1.1.1 utun4 10.2.0.2"]
+        onlyFamily = .ipv4
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "vpn"), "yes")
+    }
+
+    /// A VPN that doesn't count changes which way the iPhone's check goes too: one starting, going
+    /// or taking another's place ends a running check, and an earlier result isn't shared.
+    func testAVPNThatDoesntCountStartingStoppingOrChangingEndsTheCheck() throws {
+        for (before, after) in [([], ["utun4 10.2.0.2"]), (["utun4 10.2.0.2"], []), (["utun4 10.2.0.2"], ["utun5 10.9.0.2"])] as [(Set<String>, Set<String>)] {
+            makeSession()
+            address = hotspot
+            session.syncWithHotspot()
+            tunnels = before
+            let run = try checkRun()
+            XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "phone.state"), "running")
+            tunnels = after
+            XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "phone.state"), "cancelled", "\(before) to \(after)")
+            // A finished one, then: another run soon after doesn't take it.
+            server.check = ServerCheck(id: server.checkStarts, state: .done, internet: true, names: true)
+            tunnels = before
+            now += ConnectionChecks.startEvery
+            let second = try checkRun()
+            XCTAssertEqual(checkSays(page.ask(.checkStart(run: second)), "phone.state"), "running")
+            server.check = ServerCheck(id: server.checkStarts, state: .done, internet: true, names: true)
+            XCTAssertEqual(checkSays(page.ask(.checkState(run: second)), "phone.state"), "done")
+            tunnels = after
+            let third = try checkRun()
+            XCTAssertEqual(checkSays(page.ask(.checkStart(run: third)), "phone.state"), "idle", "\(before) to \(after)")
+        }
+    }
+
+    /// One device's limit pauses only that device: the iPhone's check is everyone's and goes on.
+    func testADeviceAtItsOwnLimitLeavesTheCheckRunning() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        _ = page.ask(.config(), from: "172.20.10.2")
+        let device = try XCTUnwrap(session.wireGuardPeers.first)
+        server.connected = [device.address]
+        server.endpoints = [device.address: "172.20.10.2:51820"]
+        XCTAssertTrue(session.setLimit(device.id, session.usage(of: device.id).thisMonth.total + 1_000_000_000))
+        let run = try checkRun()
+        XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "phone.state"), "running")
+        let cancels = server.setupsAtCancel.count
+        server.peerTraffic = [device.address: TrafficTotals(bytesUp: 0, bytesDown: 5_000_000_000)]
+        session.sampleTraffic()
+        XCTAssertEqual(session.wireGuardPeers.first?.paused, .atLimit)
+        XCTAssertEqual(server.setupsAtCancel.count, cancels)
+        server.check = ServerCheck(id: 1, state: .done, internet: true, names: true)
+        let said = page.ask(.checkState(run: run), from: "172.20.10.2")
+        XCTAssertEqual(["phone.state", "paused", "keptOut"].map { checkSays(said, $0) }, ["done", "yes", "none"])
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run), from: "172.20.10.9"), "paused"), "no")
+    }
+
+    /// A new config for a paused device, taken while the check runs: the run goes on, and the device
+    /// is still paused once its new tunnel connects.
+    func testReplacingAPausedDeviceLeavesTheCheckRunning() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        _ = page.ask(.config(), from: "172.20.10.2")
+        session.closeAddWindow()
+        let device = try XCTUnwrap(session.wireGuardPeers.first)
+        session.pauseWireGuardDevice(device.id)
+        let run = try checkRun()
+        XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "phone.state"), "running")
+        let cancels = server.setupsAtCancel.count
+        session.openAddWindow(replacing: device.id)
+        XCTAssertEqual(page.ask(.config(), from: "172.20.10.2").status, .ok)
+        let replaced = try XCTUnwrap(session.wireGuardPeers.first)
+        XCTAssertEqual(session.wireGuardPeers.map(\.id), [device.id])
+        XCTAssertNotEqual(replaced.address, device.address)
+        XCTAssertNotNil(replaced.paused)
+        XCTAssertEqual(server.setupsAtCancel.count, cancels)
+        XCTAssertEqual(server.checkStarts, 1)
+        server.check = ServerCheck(id: 1, state: .done, internet: true, names: true)
+        // Nothing has come from the new tunnel yet, so nothing says where that device is.
+        let before = page.ask(.checkState(run: run), from: "172.20.10.2")
+        XCTAssertEqual(["phone.state", "paused"].map { checkSays(before, $0) }, ["done", "no"])
+        server.connected = [replaced.address]
+        server.endpoints = [replaced.address: "172.20.10.2:51821"]
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run), from: "172.20.10.2"), "paused"), "yes")
+    }
+
+    /// A paused device's new config, connected but not claimed yet, still sends keepalives: that
+    /// doesn't make it one that gets through.
+    func testAPausedDevicesUnclaimedNewConfigIsPausedToTheCheck() throws {
+        var saved = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(saved.addPeer(name: "iPad"))
+        saved.pausePeer(ipad.id, .byYou)
+        makeSession(saved: saved)
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow(replacing: ipad.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        // No round has claimed it yet.
+        server.connected = [ready.address]
+        server.endpoints = [ready.address: "172.20.10.2:51821"]
+        server.received = [ready.address: 100]
+        let run = try checkRun()
+        _ = page.ask(.checkState(run: run), from: "172.20.10.2")
+        now = now.addingTimeInterval(10)
+        server.received[ready.address] = 132
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run), from: "172.20.10.2"), "paused"), "yes")
+        XCTAssertTrue(body(page.ask(.page, from: "172.20.10.2")).contains("This device isn't connected to Tether."))
+        session.resumeWireGuardDevice(ipad.id)
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run), from: "172.20.10.2"), "paused"), "no")
+        XCTAssertTrue(body(page.ask(.page, from: "172.20.10.2")).contains("This device is connected to Tether."))
+    }
+
+    /// A paused device is told so by where its tunnel connects from, which the page's requests come
+    /// from too.
+    func testTheCheckTellsAPausedDeviceByItsAddress() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        _ = page.ask(.config(), from: "172.20.10.2")
+        let device = try XCTUnwrap(session.wireGuardPeers.first)
+        server.connected = [device.address]
+        server.endpoints = [device.address: "172.20.10.2:51820"]
+        let run = try checkRun()
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "paused"), "no")
+        session.pauseWireGuardDevice(device.id)
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "paused"), "yes")
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run), from: "172.20.10.9"), "paused"), "no")
+    }
 
     /// The code in a page's download link, new with each page. Nil for a page without one.
     private func linkCode(_ response: ConfigPage.Response) -> String? {
@@ -2130,6 +2405,11 @@ final class HotspotSessionTests: XCTestCase {
         guard let start = html.range(of: "href=\"\(ConfigPage.configPath)?")?.upperBound else { return nil }
         let query = html[start...].prefix { $0 != "\"" }.replacingOccurrences(of: "&amp;", with: "&")
         return ConfigPage.Request(Data("GET \(ConfigPage.configPath)?\(query) HTTP/1.1\r\n\r\n".utf8), hosts: []).nonce
+    }
+
+    /// The code in the connection check's button.
+    private func checkCode(_ response: ConfigPage.Response) -> String? {
+        body(response).components(separatedBy: "href=\"/check?c=").dropFirst().first.map { String($0.prefix { $0 != "\"" }) }
     }
 
     /// The download link of the page a browser on `client` gets now.
@@ -2269,6 +2549,20 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(logged.contains("WireGuard: 172.20.10.2 asked for the config, but the new device couldn't be saved"), "\(logged)")
     }
 
+    /// The page that says so has the connection check's button, whose code works once like any other.
+    func testTheButtonAfterAFailedSaveOpensOneRun() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        secrets.savesFail = true
+        let config = page.ask(.config())
+        XCTAssertEqual(config.status, .unavailable)
+        let code = try XCTUnwrap(body(config).components(separatedBy: "href=\"/check?c=").dropFirst().first).prefix { $0 != "\"" }
+        XCTAssertTrue(body(page.ask(.check(code: String(code)))).contains("data-run="))
+        XCTAssertFalse(body(page.ask(.check(code: String(code)))).contains("data-run="), "a second run for one button")
+    }
+
     /// A browser or download manager that fetches the same link twice gets the same config, and only
     /// one device is listed.
     func testTheSameLinkFetchedAgainSoonGetsTheSameConfig() {
@@ -2336,7 +2630,7 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(head.status, .ok)
         XCTAssertTrue(head.headOnly)
         let pageHead = page.ask(.pageHead)
-        XCTAssertEqual(pageHead, ConfigPage.page(.ready, tunnel: .notConnected, nonce: linkCode(pageHead)).forHead)
+        XCTAssertEqual(pageHead, ConfigPage.page(.ready, tunnel: .notConnected, nonce: linkCode(pageHead), check: checkCode(pageHead)).forHead)
         XCTAssertTrue(session.wireGuardPeers.isEmpty)
         XCTAssertEqual(session.wireGuardReady, ready)
         session.leftScreen()
@@ -2469,14 +2763,15 @@ final class HotspotSessionTests: XCTestCase {
         makeSession()
         address = hotspot
         session.syncWithHotspot()
-        XCTAssertEqual(page.ask(.page), ConfigPage.page(.openAddDevice, tunnel: .notConnected))
+        let first = page.ask(.page)
+        XCTAssertEqual(first, ConfigPage.page(.openAddDevice, tunnel: .notConnected, check: checkCode(first)))
         let closed = page.ask(.config())
         XCTAssertEqual(closed.status, .notFound)
         XCTAssertFalse(body(closed).contains("PrivateKey"))
         XCTAssertTrue(session.wireGuardPeers.isEmpty)
         session.openAddWindow()
         let ready = page.ask(.page)
-        XCTAssertEqual(ready, ConfigPage.page(.ready, tunnel: .notConnected, nonce: linkCode(ready)))
+        XCTAssertEqual(ready, ConfigPage.page(.ready, tunnel: .notConnected, nonce: linkCode(ready), check: checkCode(ready)))
         session.closeAddWindow()
         now = minutes(9.9)
         XCTAssertEqual(page.ask(.config(), from: "172.20.10.3").status, .ok)

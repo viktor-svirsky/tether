@@ -25,6 +25,9 @@ enum ConfigPage {
 
     static func newNonce() -> String { randomCode() }
 
+    /// 128 bits, for the connection check's codes, runs and script nonce, see `ConnectionCheckPage`.
+    static func newSecret() -> String { randomCode() + randomCode() }
+
     private static func randomCode() -> String {
         (0..<16).map { _ in String("0123456789abcdef".randomElement()!) }.joined()
     }
@@ -73,6 +76,9 @@ enum ConfigPage {
         case configWithoutToken
         /// The proxy auto-config file (#346), see `ConfigPage.pac`.
         case pac, pacHead
+        /// The connection check (#524), see `ConnectionCheckPage`: its page, with the button's code,
+        /// and a run's start and state. A HEAD of any of them does nothing.
+        case check(code: String?), checkStart(run: String?), checkState(run: String?), checkHead
 
         /// `hosts`: where the page listens, see `HotspotSession.boundHosts`.
         init(_ head: Data, hosts: [String]) {
@@ -97,14 +103,20 @@ enum ConfigPage {
             }
             let head = parts[0] == "HEAD"
             let target = parts[1]
+            let query = target.drop { $0 != "?" }.dropFirst().prefix { $0 != "#" }
+            let items = query.split(separator: "&")
+            func value(_ prefix: String) -> String? {
+                items.first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }.flatMap { $0.isEmpty ? nil : $0 }
+            }
             switch target.prefix(while: { $0 != "?" && $0 != "#" }) {
             case "/": self = head ? .pageHead : .page
             case Substring(ConfigPage.pacPath): self = head ? .pacHead : .pac
+            case Substring(ConnectionCheckPage.path): self = head ? .checkHead : .check(code: value("c="))
+            case Substring(ConnectionCheckPage.startPath): self = head ? .checkHead : .checkStart(run: value("r="))
+            case Substring(ConnectionCheckPage.statePath): self = head ? .checkHead : .checkState(run: value("r="))
             case Substring(ConfigPage.configPath):
-                let query = target.drop { $0 != "?" }.dropFirst().prefix { $0 != "#" }
-                let items = query.split(separator: "&")
                 let tokened = items.contains { $0 == "t=\(ConfigPage.token)" }
-                let nonce = items.first { $0.hasPrefix("n=") }.map { String($0.dropFirst(2)) }.flatMap { $0.isEmpty ? nil : $0 }
+                let nonce = value("n=")
                 self = tokened ? (head ? .configHead(nonce: nonce) : .config(nonce: nonce)) : head ? .pageHead : .configWithoutToken
             default: self = .notFound
             }
@@ -175,9 +187,11 @@ enum ConfigPage {
         var body: Data
         /// The answer to a HEAD: the GET's headers, Content-Length included, and no body.
         var headOnly = false
+        /// No scripts, except on the connection check's page, which replaces this.
+        var contentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
         /// Every answer closes the connection, is never cached (the config holds a private key),
-        /// is never sniffed into another type, and runs no scripts.
+        /// and is never sniffed into another type.
         var bytes: Data {
             let head = ["HTTP/1.1 \(status.line)",
                         "Content-Type: \(contentType)",
@@ -185,7 +199,7 @@ enum ConfigPage {
                         "Cache-Control: no-store",
                         "X-Content-Type-Options: nosniff",
                         "Referrer-Policy: no-referrer",
-                        "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                        "Content-Security-Policy: \(contentSecurityPolicy)",
                         "Connection: close"] + extraHeaders
             return Data((head.joined(separator: "\r\n") + "\r\n\r\n").utf8) + (headOnly ? Data() : body)
         }
@@ -290,6 +304,10 @@ enum ConfigPage {
               h = w.join(":");
             }
           }
+          // Tether's own address, for the connection check (#524): the proxy answers it, and with the
+          // proxy off, as a browser that kept this file may find it, a working tunnel does. Without a
+          // tunnel nothing answers there directly.
+          if (h == "10.7.0.1") return "PROXY \#(server):\#(ProxyAddress.port); DIRECT";
           for (k = 0; k < own.length; k++) {
             if (own[k] == h) return "DIRECT";
           }
@@ -377,24 +395,25 @@ enum ConfigPage {
         }
     }
 
-    /// `nonce`: the code for a ready page's download link, see `downloadPath`.
+    /// `nonce`: the code for a ready page's download link, see `downloadPath`. `check`: the one for
+    /// the connection check's button, none without it.
     static func page(_ state: State, stale: Stale? = nil, tunnel: Tunnel? = nil, nonce: String? = nil, status: Status = .ok,
-                     language: String = "en") -> Response {
-        Response(status: status, contentType: "text/html; charset=utf-8", body: Data(html(state, stale, tunnel, nonce, language).utf8))
+                     language: String = "en", check: String? = nil) -> Response {
+        Response(status: status, contentType: "text/html; charset=utf-8", body: Data(html(state, stale, tunnel, nonce, language, check).utf8))
     }
 
-    private static func escaped(_ text: String) -> String {
+    static func escaped(_ text: String) -> String {
         [("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("\"", "&quot;")].reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
 
     /// Where a translation puts a link or a command: it's swapped for the markup after escaping.
-    private static let mark = "\u{1}"
+    static let mark = "\u{1}"
 
-    private static func filled(_ text: String, _ markup: String) -> String {
+    static func filled(_ text: String, _ markup: String) -> String {
         escaped(text).replacingOccurrences(of: mark, with: markup)
     }
 
-    private static func html(_ state: State, _ stale: Stale?, _ tunnel: Tunnel?, _ nonce: String?, _ language: String) -> String {
+    private static func html(_ state: State, _ stale: Stale?, _ tunnel: Tunnel?, _ nonce: String?, _ language: String, _ check: String?) -> String {
         let words = Copy.words(in: language)
         let mac = #"<a href="https://apps.apple.com/app/wireguard/id1451685025">"# + escaped(String(localized: "the Mac App Store", bundle: words)) + "</a>"
         let windows = #"<a href="https://www.wireguard.com/install/">wireguard.com/install</a>"#
@@ -432,16 +451,30 @@ enum ConfigPage {
         // served at: that can be the download link, and each download claims the ready device.
         let refresh = state == .ready ? "" : "<meta http-equiv=\"refresh\" content=\"5; url=/\">\n"
         let notice = stale.map { "<p class=\"stale\">\(escaped($0.line(words)))</p>\n" } ?? tunnel.map { "<p id=\"tunnel\">\(escaped($0.line(words)))</p>\n" } ?? ""
-        return """
+        let button = check.map {
+            "\n" + ConnectionCheckPage.button(code: $0, String(localized: "Check the connection", bundle: words))
+                + "\n" + ConnectionCheckPage.cloudflareNote(words)
+        } ?? ""
+        return document(language, head: refresh, body: """
+        <main>
+        <h1>\(escaped(String(localized: "Connect to Tether", bundle: words)))</h1>
+        \(notice)\(content)\(button)
+        </main>
+        """)
+    }
+
+    /// A whole page in `language`, with the look both of the hotspot's pages share.
+    static func document(_ language: String, head: String = "", body: String) -> String {
+        """
         <!doctype html>
         <html lang="\(language)" dir="\(Locale.Language(identifier: language).characterDirection == .rightToLeft ? "rtl" : "ltr")">
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        \(refresh)<title>Tether</title>
+        \(head)<title>Tether</title>
         <style>
-        :root { color-scheme: light dark; --bg: #f2f2f7; --text: #1c1c1e; --muted: #6c6c70; --accent: #0073c7; --on-accent: #fff; }
-        @media (prefers-color-scheme: dark) { :root { --bg: #000; --text: #f2f2f7; --muted: #98989f; --accent: #4db3ff; --on-accent: #0b1a26; } }
+        :root { color-scheme: light dark; --bg: #f2f2f7; --text: #1c1c1e; --muted: #6c6c70; --accent: #0070c2; --on-accent: #fff; --bad: #c4001a; --good: #1a7f37; }
+        @media (prefers-color-scheme: dark) { :root { --bg: #000; --text: #f2f2f7; --muted: #98989f; --accent: #4db3ff; --on-accent: #0b1a26; --bad: #ff6961; --good: #4cd964; } }
         body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
         main { max-width: 520px; margin: 0 auto; padding: 24px 16px; }
         h1 { font-size: 28px; margin: 0 0 16px; }
@@ -452,13 +485,17 @@ enum ConfigPage {
         code { font: 15px ui-monospace, Menlo, Consolas, monospace; }
         .stale { color: var(--text); font-weight: 600; }
         .button { display: block; text-align: center; text-decoration: none; font-weight: 600; padding: 14px; border-radius: 12px; background: var(--accent); color: var(--on-accent); }
+        .second { background: none; color: var(--accent); border: 1px solid var(--accent); }
+        .note { color: var(--muted); font-size: 15px; text-align: center; }
+        .rows { list-style: none; padding: 0; }
+        .rows li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #8884; color: var(--text); }
+        .rows strong { text-align: end; white-space: nowrap; color: var(--muted); }
+        .rows strong[data-is="ok"] { color: var(--good); }
+        .rows strong[data-is="failed"] { color: var(--bad); }
         </style>
         </head>
         <body>
-        <main>
-        <h1>\(escaped(String(localized: "Connect to Tether", bundle: words)))</h1>
-        \(notice)\(content)
-        </main>
+        \(body)
         </body>
         </html>
 

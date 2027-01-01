@@ -571,7 +571,7 @@ final class Model: ObservableObject {
                        internetVPN: { [noIPv6Route = Interfaces.IPv6NoRouteWatch()] in Interfaces.reading(nat64: WireGuardServer.nat64Prefix, noIPv6Route: noIPv6Route) }, vpnToward: { Interfaces.vpn(toward: $0) }, internetLeaves: { Interfaces.internetLeaves(from: $0) },
                        onlyThroughVPN: { choices.onlyThroughVPN },
                        useCellular: { settings.bool(forKey: HotspotSession.useCellularKey) },
-                       pinReading: { Interfaces.pinReading() }, dataLine: { radio.dataLine },
+                       pinReading: { Interfaces.pinReading() }, tunnels: { Interfaces.tunnels(nat64: WireGuardServer.nat64Prefix) }, dataLine: { radio.dataLine },
                        wifiNetworks: Interfaces.ipv4Networks,
                        log: Self.append)
     }

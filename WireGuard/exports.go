@@ -279,6 +279,33 @@ func TetherWGProbeCarrier(target *C.char, count, everyMs C.int, series *C.int) (
 	return cerr(err)
 }
 
+// TetherWGCheck starts the iPhone's part of the config page's connection check (#524), or joins the
+// running one. The result comes in the stats under the number returned, 0 when none started.
+//
+//export TetherWGCheck
+func TetherWGCheck() (id C.int) {
+	// A panic that leaves here would end the whole app, see survive. Swift reads 0 as no check.
+	defer func() {
+		if recover() != nil {
+			id = 0
+		}
+	}()
+	n, err := check()
+	if err != nil {
+		return 0
+	}
+	return C.int(n)
+}
+
+// TetherWGCancelCheck ends a running check, and returns once nothing of it is on its way out.
+//
+//export TetherWGCancelCheck
+func TetherWGCancelCheck() {
+	// A panic that leaves here would end the whole app, see survive. There's no error to return.
+	defer func() { _ = recover() }()
+	cancelCheck()
+}
+
 // TetherWGStopProbes ends the running series, the carrier's too, when Tether leaves the screen.
 //
 //export TetherWGStopProbes

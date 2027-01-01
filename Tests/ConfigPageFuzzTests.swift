@@ -24,9 +24,12 @@ final class ConfigPageFuzzTests: XCTestCase {
             "GET \(ConfigPage.downloadPath(nonce: "0123456789abcdef")) HTTP/1.1\r\nHost: [fe80::1%bridge100]:80\r\n\r\n",
             "HEAD /Tether.conf?t=0 HTTP/1.0\r\nhost: 172.20.10.1:80\r\n\r\n",
             "GET /proxy.pac HTTP/1.1\r\nHost: 172.20.10.1\r\nAccept: */*\r\n\r\n",
+            "GET /check?c=0123456789abcdef0123456789abcdef HTTP/1.1\r\nHost: 172.20.10.1\r\n\r\n",
+            "GET /check/start?r=0123456789abcdef HTTP/1.1\r\nHost: 172.20.10.1\r\n\r\n",
+            "GET /check/state?r=0123456789abcdef HTTP/1.1\r\nHost: 172.20.10.1\r\n\r\n",
         ].map { Array($0.utf8) }
         let pieces = ["GET", "HEAD", " ", "/", "?", "#", "&", "t=", "n=", ":", "[", "]", "%", "\r\n", "Host:", "HTTP/1.",
-                      "fe80::1", "172.20.10.1", "proxy.pac", "\u{0}", "é"].map { Array($0.utf8) } + [[0xFF], [0xC3]]
+                      "fe80::1", "172.20.10.1", "proxy.pac", "check", "/start", "/state", "c=", "r=", "\u{0}", "é"].map { Array($0.utf8) } + [[0xFF], [0xC3]]
         var random = Seeded(state: 157)
         for i in 0..<100_000 {
             var bytes = seeds[i % seeds.count]
@@ -49,6 +52,11 @@ final class ConfigPageFuzzTests: XCTestCase {
                 if let nonce {
                     XCTAssertFalse(nonce.isEmpty, "iteration \(i)")
                     XCTAssertTrue(text?.contains("n=\(nonce)") == true, "iteration \(i): a code that wasn't sent")
+                }
+            case let .check(value), let .checkStart(value), let .checkState(value):
+                if let value {
+                    XCTAssertFalse(value.isEmpty, "iteration \(i)")
+                    XCTAssertTrue(text?.contains("=\(value)") == true, "iteration \(i): a code that wasn't sent")
                 }
             default: break
             }

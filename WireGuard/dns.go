@@ -303,7 +303,29 @@ type held struct {
 	mu     sync.Mutex
 	open   map[io.Closer]struct{} // nil once the task has ended
 	closed bool                   // ended by Close, not done
+	// keeps has the connections dialed for the task held until it ends, see ownConn. Only for a
+	// task that shares none, so not for a device's lookup: its DoH connection is the pool's.
+	keeps bool
 }
+
+// ownConn is a connection of a task that keeps its own. Closing it resets it, so the kernel sends
+// nothing more of it either, and returns only once it's closed, also when another call is at it: the
+// net package's Close doesn't wait then for a write still going.
+type ownConn struct {
+	net.Conn
+	close func()
+}
+
+func newOwnConn(conn net.Conn) *ownConn {
+	return &ownConn{conn, sync.OnceFunc(func() { resetTCP(conn) })}
+}
+
+func (c *ownConn) Close() error { c.close(); return nil }
+
+// ownDoH are the DoH clients of a task that shares no connection, in its ctx.
+type ownDoH struct{ client, spare *http.Client }
+
+type ownDoHKey struct{}
 
 // Close ends the task for a pause or removal, and what it holds with it.
 func (h *held) Close() error {
@@ -365,9 +387,11 @@ func hold(ctx context.Context, conn io.Closer) (release func(), err error) {
 // SYN that's about to leave: the dial may be past its look at the context. So without the wait, a
 // pause could return and a SYN go out after it, outside a VPN that just went (#336). A dial
 // returns at once when its context ends, so the wait is short. The ctx of a dial for an HTTP
-// transport's pool has the task's values but not its end, hence the ctx of its own.
+// transport's pool has the task's values but not its end, hence the ctx of its own. The connection
+// it makes is the caller's, or held from there on for a task that keeps its own, see held.keeps.
 func holdDial(ctx context.Context, dial func(context.Context) (net.Conn, error)) (net.Conn, error) {
-	if _, ok := ctx.Value(heldKey{}).(*held); !ok {
+	h, _ := ctx.Value(heldKey{}).(*held)
+	if h == nil {
 		return dial(ctx)
 	}
 	dialing, cancel := context.WithCancel(ctx)
@@ -379,7 +403,17 @@ func holdDial(ctx context.Context, dial func(context.Context) (net.Conn, error))
 	}
 	defer release()
 	defer close(w.done)
-	return dial(dialing)
+	conn, err := dial(dialing)
+	if err != nil || !h.keeps {
+		return conn, err
+	}
+	// Before w.done, so a close of the task finds either the dial or the connection.
+	own := newOwnConn(conn)
+	if _, err := hold(ctx, own); err != nil {
+		own.Close()
+		return nil, err
+	}
+	return own, nil
 }
 
 // dialWaitMax is the longest closing a task waits for a dial, see holdDial.
@@ -493,6 +527,14 @@ func (s *Server) askTCP(ctx context.Context, server netip.AddrPort, query []byte
 		return nil, err
 	}
 	conn = s.whileLive(conn)
+	// Held before the query is written and until it's closed, as askUDP's socket is, so a pause
+	// closes it before it returns, see newHeld.
+	release, err := hold(ctx, conn)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	defer release()
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
@@ -641,6 +683,9 @@ func (s *Server) doh(ctx context.Context, doh string, query []byte) ([]byte, err
 		results <- result{answer, err}
 	}
 	client, spare := s.dohNow(), s.spareNow()
+	if own, ok := ctx.Value(ownDoHKey{}).(ownDoH); ok {
+		client, spare = own.client, own.spare
+	}
 	go ask(client)
 	asked, pending := 1, 1
 	hedge := time.NewTimer(s.lookupTimeout * 2 / 5)

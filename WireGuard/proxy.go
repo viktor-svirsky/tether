@@ -818,6 +818,15 @@ func (r *proxyRun) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "Tether's proxy takes CONNECT host:port and http:// URLs", http.StatusBadRequest)
 		return
 	}
+	// Tether's own answer for the connection check, see check.go: nothing is dialed, and it marks no
+	// client served.
+	if req.Method == http.MethodGet && host == routeAddr.Addr().String() && port == routeAddr.Port() {
+		for name, value := range routeHeaders {
+			w.Header().Set(name, value)
+		}
+		io.WriteString(w, "proxy")
+		return
+	}
 	// The request ends with its client, and with off and Close.
 	ctx, cancel := context.WithCancel(req.Context())
 	defer cancel()
@@ -1034,12 +1043,7 @@ func (s *Server) lookupName(ctx context.Context, host string) ([]netip.Addr, err
 	}
 	var queries [2][]byte
 	for i, t := range []dnsmessage.Type{dnsmessage.TypeA, dnsmessage.TypeAAAA} {
-		b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: uint16(rand.Uint32()), RecursionDesired: true})
-		b.StartQuestions()
-		if err := b.Question(dnsmessage.Question{Name: name, Type: t, Class: dnsmessage.ClassINET}); err != nil {
-			return nil, err
-		}
-		if queries[i], err = b.Finish(); err != nil {
+		if queries[i], err = nameQuery(name, t); err != nil {
 			return nil, err
 		}
 	}
@@ -1079,6 +1083,16 @@ wait:
 		return all, nil
 	}
 	return nil, errors.Join(errs[0], errs[1])
+}
+
+// nameQuery asks for name's addresses of one family.
+func nameQuery(name dnsmessage.Name, t dnsmessage.Type) ([]byte, error) {
+	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: uint16(rand.Uint32()), RecursionDesired: true})
+	b.StartQuestions()
+	if err := b.Question(dnsmessage.Question{Name: name, Type: t, Class: dnsmessage.ClassINET}); err != nil {
+		return nil, err
+	}
+	return b.Finish()
 }
 
 // lookupGrace is how long lookupName waits for the other family once one has addresses: Happy
