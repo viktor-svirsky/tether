@@ -390,6 +390,14 @@ enum ConnectionCheckPage {
           loading[key].forEach(function (request) { request.abort(); });
         });
       }
+      // Paused since the first read. A pause from before it may be a neighbour's, see decide.
+      var pausedSince = false;
+      // The route's answer no longer holds once it's paused, also one on its way when that came.
+      function cutRoute() {
+        if (!device.route || !(device.route === "proxy" ? facts.proxyPaused : pausedSince)) return;
+        device.route = null;
+        device.cut = true;
+      }
       function find(selector) { return main.querySelector(selector); }
       function country(code) {
         try {
@@ -428,14 +436,10 @@ enum ConnectionCheckPage {
         var answer = null;
         try { answer = JSON.parse(await get(path + "?r=" + main.dataset.run, 4000)); } catch (e) {}
         if (answer && answer.phone) {
-          // Only a pause that came after the route answered: one from before may be a neighbour's.
-          var closed = device.route === "proxy" ? answer.proxyPaused : answer.paused && facts && !facts.paused;
-          if (device.route && closed) {
-            device.route = null;
-            device.cut = true;
-          }
+          pausedSince = answer.paused && (pausedSince || !!facts && !facts.paused);
           facts = answer;
           failures = 0;
+          cutRoute();
           // Also for a VPN that comes on part way, which takes back what loaded before. It stays so
           // when the VPN goes: it may be back before the next read.
           if (!device.skipped && skipsCloudflare(facts, location.hostname)) {
@@ -465,6 +469,7 @@ enum ConnectionCheckPage {
         return get(url, ms, loading[key]).then(function (text) {
           if (calledOff[key]) return;
           device[key] = text === null ? null : read(text);
+          cutRoute();
           show();
         });
       }

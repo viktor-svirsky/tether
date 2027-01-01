@@ -1084,6 +1084,16 @@ final class ConnectionCheckTests: XCTestCase {
         XCTAssertEqual(device.passed, [])
         // At an IPv6 address too, where no answer alone would say nothing.
         XCTAssertEqual(try visit(at: "2001:db8::1", [idle, done, factsJSON(proxyPaused: true)], route: "proxy").rows[1], "failed")
+        // The answer was still on its way when the pause came.
+        for (name, route, paused, advice) in [("the device", "tunnel", factsJSON(paused: true), "paused"),
+                                              ("the proxy", "proxy", factsJSON(proxyPaused: true), "proxyPaused")] {
+            let late = try visit([idle, done, paused], route: route, late: [self.route: 3000])
+            XCTAssertEqual(late.rows, ["ok", "failed", "failed", "ok", "ok", "ok"], name)
+            XCTAssertEqual(late.advice, [advice], name)
+            XCTAssertEqual(late.passed, [], name)
+        }
+        // Resumed by the time it came: it holds.
+        XCTAssertEqual(try visit([idle, factsJSON(paused: true), done], late: [route: 3000]).passed.count, 1)
         // The proxy paused takes nothing from a tunnel, nor does a pause that was there when it answered.
         XCTAssertEqual(try visit([idle, done, factsJSON(proxyPaused: true)]).passed.count, 1)
         XCTAssertEqual(try visit([factsJSON(paused: true, phone: "idle"), factsJSON(paused: true)]).passed.count, 1)
