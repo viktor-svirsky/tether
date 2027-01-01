@@ -425,6 +425,56 @@ final class ConnectionCheckTests: XCTestCase {
         let said = try XCTUnwrap(page.components(separatedBy: #"<div aria-live="polite">"#).dropFirst().first?.components(separatedBy: "</div>").first, page)
         XCTAssertEqual(said.components(separatedBy: "data-advice=").count, page.components(separatedBy: "data-advice=\"").count)
         XCTAssertEqual(said.components(separatedBy: "data-note=").count, page.components(separatedBy: "data-note=\"").count)
+        XCTAssertTrue(said.contains(#"<p id="passed" class="stale" hidden>All checks passed at <bdi id="passed-at"></bdi>.</p>"#), said)
+    }
+
+    private func checkPage() throws -> String {
+        body(response(.check(code: try XCTUnwrap(code(in: response(.page))))))
+    }
+
+    /// What the line of advice or the note `id` of the page says.
+    private func line(_ kind: String, _ id: String, in page: String) -> String? {
+        first("<p data-\(kind)=\"\(id)\"[^>]*>(.*?)</p>", in: page)
+    }
+
+    /// A row names what's checked, not that it works: "Doesn't work" after it doesn't argue with it.
+    func testTheRowsNameWhatIsChecked() throws {
+        let page = try checkPage()
+        let names = (1...6).map { first("<li aria-atomic=\"true\"><span>([^<]*)</span> <strong data-row=\"\($0)\">", in: page) }
+        XCTAssertEqual(names, ["Connection to Tether", "Tunnel or proxy", "Access through Tether", "iPhone's internet",
+                               "Website names (DNS)", "Web pages"])
+    }
+
+    /// The reader holds the other device: the VPN meant is the iPhone's.
+    func testTheVPNSpokenOfIsTheIPhones() throws {
+        let page = try checkPage()
+        XCTAssertEqual(line("note", "vpnOn", in: page), "The iPhone is using a VPN.")
+        let none = "No VPN carries all of the iPhone's internet, so nothing gets through. Turn one on there."
+        XCTAssertEqual(line("note", "vpnBlocked", in: page), none)
+        XCTAssertEqual(line("advice", "vpn", in: page), none)
+    }
+
+    /// A TV or a console has no WireGuard: the proxy's way is said too.
+    func testTheAdviceForNoAnswerCoversTheTunnelAndTheProxy() throws {
+        let page = try checkPage()
+        XCTAssertEqual(line("advice", "notConnected", in: page), "Tether didn't answer through a tunnel or proxy. "
+            + "If this device has a config, turn its tunnel on in WireGuard. If it uses the proxy, check its proxy settings.")
+        let paused = "If this device uses Tether's proxy, resume it in Tether on the iPhone."
+        XCTAssertEqual(line("advice", "proxyPaused", in: page), paused)
+        XCTAssertEqual(line("note", "proxyPaused", in: page), paused)
+        // The tunnel's way, plain, beside the proxy's advice.
+        XCTAssertEqual(line("note", "tunnel", in: page), "If this device has a config, turn its tunnel on in WireGuard.")
+    }
+
+    /// Where the advice is to add the tunnel again, the page that hands out configs is a tap away.
+    /// The link carries nothing of the run.
+    func testTheOldConfigAdviceLinksBackToTheConfigPage() throws {
+        let page = try checkPage()
+        for id in ["stale", "oldKeys"] {
+            let said = try XCTUnwrap(line("advice", id, in: page), id)
+            XCTAssertTrue(said.hasSuffix(#"add it again.<br><a href="/">Connect to Tether</a>"#), said)
+        }
+        XCTAssertEqual(page.components(separatedBy: #"href="/""#).count, 3, "nowhere else")
     }
 
     /// Once each: the rows are shown again with every read, and said again they'd never end.
@@ -446,8 +496,9 @@ final class ConnectionCheckTests: XCTestCase {
     }
 
     func testThePageIsInTheVisitorsLanguage() throws {
-        let english = ["Check the connection", "This device reaches Tether", "The tunnel or proxy works", "Tether lets it through",
-                       "The iPhone has internet", "Names work", "Pages load on this device", "Doesn't work", "Not tested",
+        let english = ["Check the connection", "Connection to Tether", "Tunnel or proxy", "Access through Tether",
+                       "iPhone's internet", "Website names (DNS)", "Web pages</span>", "Doesn't work", "Not tested", "The iPhone is using a VPN.",
+                       "No VPN carries all of", "check its proxy settings", "resume it in Tether", "All checks passed at",
                        "This check needs JavaScript.", "may be going out as hotspot traffic", "lost contact", "answer through a tunnel or proxy",
                        "couldn't be checked from this address", "Websites see this device",
                        "Pages weren't tested here"]
@@ -459,6 +510,7 @@ final class ConnectionCheckTests: XCTestCase {
             XCTAssertFalse(page.contains("\u{1}"), "\(language): a place for a link or a value left unfilled")
             XCTAssertFalse(page.contains("%@"), language)
             XCTAssertTrue(page.contains(#"<bdi id="seen-at"></bdi>"#), language)
+            XCTAssertTrue(page.contains(#"<bdi id="passed-at"></bdi>"#), language)
             for text in english {
                 XCTAssertEqual(page.contains(text), language == "en", "\(language): \(text)")
             }
@@ -549,7 +601,18 @@ final class ConnectionCheckTests: XCTestCase {
              Decision(rows: [ok, ok, ok, ok, ok, ok], advice: nil, notes: []), #line),
             // Nothing says whether this device is one of the proxy's.
             ("the proxy paused", factsJSON(proxyPaused: true), device(route: "null"),
-             Decision(rows: [ok, failed, unknown, ok, ok, ok], advice: "notConnected", notes: ["around", "proxyPaused"]), #line),
+             Decision(rows: [ok, failed, unknown, ok, ok, ok], advice: "proxyPaused", notes: ["around", "tunnel"]), #line),
+            ("the proxy paused, nothing loading", factsJSON(proxyPaused: true), device(route: "null", name: "null", address: "null"),
+             Decision(rows: [ok, failed, unknown, ok, unknown, failed], advice: "proxyPaused", notes: ["tunnel"]), #line),
+            ("the proxy paused, the iPhone still at it", factsJSON(proxyPaused: true, phone: "running"), device(route: "null"),
+             Decision(rows: [ok, failed, unknown, checking, checking, ok], advice: nil, notes: ["around", "proxyPaused"]), #line),
+            // What Tether knows of this device itself, or of an old config, comes first.
+            ("the proxy paused, and this device", factsJSON(paused: true, proxyPaused: true), device(route: "null"),
+             Decision(rows: [ok, failed, failed, ok, ok, ok], advice: "paused", notes: ["around", "proxyPaused"]), #line),
+            ("the proxy paused, its old config", factsJSON(stale: "device", proxyPaused: true), device(route: "null"),
+             Decision(rows: [ok, failed, unknown, ok, ok, ok], advice: "stale", notes: ["around", "proxyPaused"]), #line),
+            ("the proxy paused, somebody's old keys", factsJSON(stale: "server", proxyPaused: true), device(route: "null"),
+             Decision(rows: [ok, failed, unknown, ok, ok, ok], advice: "oldKeys", notes: ["around", "proxyPaused"]), #line),
             ("the proxy paused, but through Tether", factsJSON(proxyPaused: true), device(),
              Decision(rows: [ok, ok, ok, ok, ok, ok], advice: nil, notes: []), #line),
             ("no VPN", factsJSON(keptOut: "vpn", phone: "idle"), "{}",
@@ -614,11 +677,13 @@ final class ConnectionCheckTests: XCTestCase {
         }
     }
 
-    func testLostContactLeavesNothingChecking() throws {
-        XCTAssertEqual(try decide("null", "{}", lost: true),
-                       Decision(rows: ["ok", "unknown", "unknown", "unknown", "unknown", "unknown"], advice: "lost", notes: []))
-        XCTAssertEqual(try decide(factsJSON(phone: "running"), device(), lost: true).rows,
-                       ["ok", "ok", "ok", "unknown", "unknown", "ok"])
+    /// Nothing read before contact was lost still holds: not its rows, its notes or its advice.
+    func testLostContactLeavesOnlyThatStanding() throws {
+        let lost = Decision(rows: ["failed", "unknown", "unknown", "unknown", "unknown", "unknown"], advice: "lost", notes: [])
+        XCTAssertEqual(try decide("null", "{}", lost: true), lost)
+        XCTAssertEqual(try decide(factsJSON(), device(), lost: true), lost)
+        XCTAssertEqual(try decide(factsJSON(vpn: true, proxyPaused: true, phone: "running"), device(route: "null"), lost: true), lost)
+        XCTAssertEqual(try decide(factsJSON(keptOut: "both", phone: "idle"), "{}", lost: true), lost)
     }
 
     /// Only an address and a country as Cloudflare writes them are shown.
@@ -681,6 +746,8 @@ final class ConnectionCheckTests: XCTestCase {
         var advice: [String]
         var notes: [String]
         var seen: String?
+        /// The conclusion, each time it came up.
+        var passed: [String]
         /// When each request that hung was called off, by the stand-in's clock in ms.
         var calledOff: [String: Int]
     }
@@ -756,7 +823,17 @@ final class ConnectionCheckTests: XCTestCase {
         var advice = \(try json(try all(#"data-advice="(\w+)""#).map { $0[0] })).map(function (id) { return element({ advice: id }); });
         var notes = \(try json(try all(#"data-note="(\w+)""#).map { $0[0] })).map(function (id) { return element({ note: id }); });
         var words = \(try json(Dictionary(uniqueKeysWithValues: words.map { ($0[0], $0[1]) })));
-        var parts = { ".rows": element(), "#seen": element(), "#seen-at": element() };
+        var parts = { ".rows": element(), "#seen": element(), "#seen-at": element(), "#passed": element(), "#passed-at": element() };
+        // The time of day as the stand-in's clock, in the language asked for.
+        Date.prototype.toLocaleTimeString = function (language) { return language + "@" + clock; };
+        var passed = [];
+        (function (line) {
+          var hidden = true;
+          Object.defineProperty(line, "hidden", { get: function () { return hidden; }, set: function (value) {
+            if (hidden && !value) passed.push(parts["#passed-at"].textContent);
+            hidden = value;
+          } });
+        })(parts["#passed"]);
         var said = []; // each change of a row once the list shows, which a screen reader reads
         for (var i = 1; i <= 6; i++) (function (i, row) {
           var written = Object.getOwnPropertyDescriptor(row, "textContent");
@@ -786,7 +863,7 @@ final class ConnectionCheckTests: XCTestCase {
           rows: [1, 2, 3, 4, 5, 6].map(function (i) { return parts['[data-row="' + i + '"]'].dataset.is || ""; }),
           advice: advice.filter(function (p) { return !p.hidden; }).map(function (p) { return p.dataset.advice; }),
           notes: notes.filter(function (p) { return !p.hidden; }).map(function (p) { return p.dataset.note; }),
-          seen: parts["#seen"].hidden ? null : parts["#seen-at"].textContent, calledOff: calledOff, said: said })
+          seen: parts["#seen"].hidden ? null : parts["#seen-at"].textContent, calledOff: calledOff, said: said, passed: passed })
         """)
         return try JSONDecoder().decode(Visit.self, from: Data(try XCTUnwrap(result?.toString(), file: file, line: line).utf8))
     }
@@ -836,8 +913,15 @@ final class ConnectionCheckTests: XCTestCase {
         XCTAssertEqual(never.advice, ["lost"])
         let later = try visit([factsJSON(phone: "idle"), factsJSON(phone: "running"), nil])
         XCTAssertEqual(later.requests, [read, route, byName, byAddress, begun, read, read, read])
-        XCTAssertEqual(later.rows, ["ok", "ok", "ok", "unknown", "unknown", "ok"])
+        let lostRows = ["failed", "unknown", "unknown", "unknown", "unknown", "unknown"]
+        XCTAssertEqual(later.rows, lostRows)
         XCTAssertEqual(later.advice, ["lost"])
+        // After all six worked, with a note and an address showing.
+        let green = try visit([factsJSON(phone: "idle"), factsJSON(vpn: true), nil])
+        XCTAssertEqual(green.rows, lostRows)
+        XCTAssertEqual(green.notes, [])
+        XCTAssertNil(green.seen, "the address was read before")
+        XCTAssertEqual(green.passed, [])
         // One or two misses are no loss.
         let missed = try visit([factsJSON(phone: "idle"), factsJSON(phone: "running"), nil, nil, factsJSON()])
         XCTAssertEqual(missed.rows, ["ok", "ok", "ok", "ok", "ok", "ok"])
@@ -860,12 +944,11 @@ final class ConnectionCheckTests: XCTestCase {
 
     func testLosingContactTheScriptCallsOffWhatItStillLoads() throws {
         let idle = factsJSON(phone: "idle")
-        for (phone, rows) in [("done", ["ok", "ok", "ok", "ok", "unknown", "unknown"]),
-                              ("running", ["ok", "ok", "ok", "unknown", "unknown", "unknown"])] {
+        for phone in ["done", "running"] {
             let seen = try visit([idle, factsJSON(phone: phone), nil], hanging: [byName, byAddress])
             XCTAssertEqual(Set(seen.calledOff.keys), [byName, byAddress], phone)
             XCTAssertTrue(seen.calledOff.values.allSatisfy { $0 < 8000 }, "\(phone): \(seen.calledOff)")
-            XCTAssertEqual(seen.rows, rows, "\(phone): what was called off didn't fail")
+            XCTAssertEqual(seen.rows, ["failed", "unknown", "unknown", "unknown", "unknown", "unknown"], "\(phone): what was called off didn't fail")
             XCTAssertEqual(seen.advice, ["lost"], phone)
         }
     }
@@ -969,6 +1052,39 @@ final class ConnectionCheckTests: XCTestCase {
         XCTAssertTrue(seen.calledOff.values.allSatisfy { $0 < 4000 }, "\(seen.calledOff)")
         XCTAssertEqual(seen.rows, ["ok", "notTested", "failed", "notTested", "notTested", "notTested"])
         XCTAssertEqual(seen.advice, ["vpn"])
+    }
+
+    // MARK: The conclusion
+
+    /// All six work: said once, with the time the last read came in.
+    func testAllPassingTheScriptSaysSoOnceWithTheTime() throws {
+        let idle = factsJSON(phone: "idle")
+        let quick = try visit([idle, factsJSON()])
+        XCTAssertEqual(quick.passed, ["en@500"])
+        // Each read takes 3 s: all six work at 6.5 s, and the time said is the last read's.
+        let slow = try visit([idle, factsJSON()], late: [read: 3000])
+        XCTAssertEqual(slow.requests, [read, route, byName, byAddress, begun, read, read])
+        XCTAssertEqual(slow.passed, ["en@9500"])
+        // A VPN on the iPhone takes nothing from it.
+        XCTAssertEqual(try visit([factsJSON(vpn: true, phone: "idle"), factsJSON(vpn: true)]).passed, ["en@500"])
+    }
+
+    func testTheScriptConcludesNothingUnlessAllSixWork() throws {
+        let idle = factsJSON(phone: "idle"), done = factsJSON()
+        for (name, states) in [
+            ("lost at the last read", [idle, done, nil]),
+            ("kept out at the last read", [idle, done, factsJSON(keptOut: "total", phone: "cancelled")]),
+            ("cancelled at the last read", [idle, done, factsJSON(phone: "cancelled")]),
+            ("the iPhone has no internet", [idle, factsJSON(internet: false)]),
+            ("the iPhone never done", [idle, factsJSON(phone: "running")]),
+        ] {
+            XCTAssertEqual(try visit(states).passed, [], name)
+        }
+        XCTAssertEqual(try visit([idle, done], route: nil).passed, [], "no answer from Tether's address")
+        // Nothing to advise, but not all tried.
+        let untried = try visit(at: "[2001:db8::1]", [factsJSON(vpn: true, phone: "idle"), factsJSON(vpn: true)])
+        XCTAssertEqual(untried.advice, [])
+        XCTAssertEqual(untried.passed, [])
     }
 
     // MARK: The PAC

@@ -16333,119 +16333,6 @@
         }
       }
     },
-    "A VPN is on." : {
-      "comment" : "On the connection check page a device opens from the web page.",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يوجد VPN قيد التشغيل."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VPN চালু আছে।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein VPN ist aktiv."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hay una VPN activa."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un VPN est activé."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VPN चालू है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VPN aktif."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una VPN è attiva."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VPNがオンです。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VPN이 켜져 있습니다."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VPN jest włączony."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uma VPN está ativada."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VPN включен."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bir VPN açık."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VPN увімкнено."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VPN đang bật."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已开启 VPN。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已開啟 VPN。"
-          }
-        }
-      }
-    },
     "A data limit is near or reached" : {
       "localizations" : {
         "ar" : {
@@ -17451,6 +17338,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "關於%@"
+          }
+        }
+      }
+    },
+    "Access through Tether" : {
+      "comment" : "A row's name on the connection check page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الوصول عبر Tether"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether দিয়ে অ্যাক্সেস"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugang über Tether"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso a través de Tether"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accès via Tether"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether के ज़रिए पहुँच"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akses lewat Tether"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accesso tramite Tether"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether経由のアクセス"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether를 통한 접속"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dostęp przez Tether"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acesso pelo Tether"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ через Tether"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether üzerinden erişim"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ через Tether"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Truy cập qua Tether"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经由 Tether 访问"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "經由 Tether 存取"
           }
         }
       }
@@ -18907,6 +18907,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用 AirDrop 傳到 Mac，然後在 WireGuard 中打開。"
+          }
+        }
+      }
+    },
+    "All checks passed at %@." : {
+      "comment" : "On the connection check page, once everything works; the text is the time of day.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نجحت كل عمليات التحقق الساعة %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-এ সব পরীক্ষা সফল হয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Prüfungen um %@ bestanden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas las comprobaciones superadas a las %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les vérifications ont réussi à %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ पर सभी जाँच सफल रहीं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Semua pemeriksaan lolos pukul %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i controlli superati alle %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@にすべての確認に合格しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 모든 확인을 통과했습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wszystkie testy zaliczone o %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas as verificações passaram às %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все проверки пройдены в %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tüm denetimler saat %@ itibarıyla başarılı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Усі перевірки пройдено о %@."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã đạt mọi kiểm tra lúc %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 时所有检查均已通过。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 時所有檢查皆已通過。"
           }
         }
       }
@@ -22983,6 +23096,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已連線，已超過上限"
+          }
+        }
+      }
+    },
+    "Connection to Tether" : {
+      "comment" : "A row's name on the connection check page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الاتصال بـ Tether"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether-এর সাথে সংযোগ"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung zu Tether"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conexión con Tether"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion à Tether"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether से कनेक्शन"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koneksi ke Tether"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connessione a Tether"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tetherへの接続"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether 연결"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Połączenie z Tether"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conexão com o Tether"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связь с Tether"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether bağlantısı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зв’язок із Tether"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kết nối tới Tether"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与 Tether 的连接"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "與 Tether 的連線"
           }
         }
       }
@@ -32943,115 +33169,228 @@
         }
       }
     },
-    "If this device uses Tether's proxy, it's paused. Resume it in Tether on the iPhone." : {
+    "If this device has a config, turn its tunnel on in WireGuard." : {
       "comment" : "On the connection check page a device opens from the web page.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "إذا كان هذا الجهاز يستخدم الخادم الوكيل في Tether، فهو متوقف مؤقتًا. استأنفه من Tether على الـ iPhone."
+            "value" : "إذا كان لدى هذا الجهاز ملف إعداد، فشغّل نفقه في WireGuard."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "এই ডিভাইস Tether-এর প্রক্সি ব্যবহার করলে জেনে রাখুন, প্রক্সি পজ করা আছে। iPhone-এ Tether থেকে রিজিউম করুন।"
+            "value" : "এই ডিভাইসে কনফিগ থাকলে WireGuard-এ তার টানেল চালু করুন।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Falls dieses Gerät den Proxy von Tether nutzt: Er ist pausiert. Setze ihn in Tether auf dem iPhone fort."
+            "value" : "Wenn dieses Gerät eine Konfiguration hat, schalte ihren Tunnel in WireGuard ein."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si este dispositivo usa el proxy de Tether, el proxy está en pausa. Reanúdalo en Tether en el iPhone."
+            "value" : "Si este dispositivo tiene una configuración, activa su túnel en WireGuard."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si cet appareil utilise le proxy de Tether, celui-ci est en pause. Réactivez-le dans Tether sur l’iPhone."
+            "value" : "Si cet appareil a une configuration, activez son tunnel dans WireGuard."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अगर यह डिवाइस Tether का प्रॉक्सी इस्तेमाल करता है, तो वह पॉज़ है। iPhone पर Tether में उसे फिर शुरू करें।"
+            "value" : "अगर इस डिवाइस में कॉन्फ़िग है, तो WireGuard में उसका टनल चालू करें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jika perangkat ini memakai proxy Tether, proxy sedang dijeda. Lanjutkan di Tether pada iPhone."
+            "value" : "Jika perangkat ini punya konfigurasi, nyalakan tunnel-nya di WireGuard."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se questo dispositivo usa il proxy di Tether, il proxy è in pausa. Riprendilo in Tether sull’iPhone."
+            "value" : "Se questo dispositivo ha una configurazione, attiva il suo tunnel in WireGuard."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このデバイスがTetherのプロキシを使っている場合、プロキシは一時停止中です。iPhoneのTetherで再開してください。"
+            "value" : "このデバイスに構成がある場合は、WireGuardでトンネルをオンにしてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 기기가 Tether의 프록시를 사용한다면 프록시가 일시 정지된 상태입니다. iPhone의 Tether에서 재개하세요."
+            "value" : "이 기기에 구성이 있으면 WireGuard에서 해당 터널을 켜세요."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jeśli to urządzenie używa proxy Tether, to proxy jest wstrzymane. Wznów je w Tether na iPhonie."
+            "value" : "Jeśli to urządzenie ma konfigurację, włącz jej tunel w WireGuard."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se este dispositivo usa o proxy do Tether, o proxy está em pausa. Retome-o no Tether no iPhone."
+            "value" : "Se este dispositivo tiver uma configuração, ative o túnel dele no WireGuard."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Если это устройство использует прокси Tether, то прокси на паузе. Снимите паузу в Tether на iPhone."
+            "value" : "Если у этого устройства есть конфигурация, включите ее туннель в WireGuard."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu aygıt Tether’in proxy’sini kullanıyorsa proxy duraklatılmış durumda. iPhone’da Tether’den sürdürün."
+            "value" : "Bu aygıtta bir yapılandırma varsa tünelini WireGuard’da açın."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Якщо цей пристрій використовує проксі Tether, то проксі на паузі. Зніміть паузу в Tether на iPhone."
+            "value" : "Якщо на цьому пристрої є конфігурація, увімкніть її тунель у WireGuard."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nếu thiết bị này dùng proxy của Tether thì proxy đang tạm dừng. Hãy tiếp tục proxy trong Tether trên iPhone."
+            "value" : "Nếu thiết bị này có cấu hình, hãy bật tunnel của nó trong WireGuard."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如果此设备使用 Tether 的代理：代理已暂停。请在 iPhone 上的 Tether 中继续使用代理。"
+            "value" : "如果此设备有配置，请在 WireGuard 中打开其隧道。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如果此裝置使用 Tether 的代理伺服器：代理伺服器已暫停。請在 iPhone 上的 Tether 中恢復。"
+            "value" : "如果此裝置有設定檔，請在 WireGuard 中開啟其通道。"
+          }
+        }
+      }
+    },
+    "If this device uses Tether's proxy, resume it in Tether on the iPhone." : {
+      "comment" : "On the connection check page a device opens from the web page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إذا كان هذا الجهاز يستخدم الخادم الوكيل في Tether، فاستأنف الخادم الوكيل من Tether على الـ iPhone."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই ডিভাইস Tether-এর প্রক্সি ব্যবহার করলে, iPhone-এ Tether থেকে প্রক্সি রিজিউম করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falls dieses Gerät den Proxy von Tether nutzt, setze ihn in Tether auf dem iPhone fort."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si este dispositivo usa el proxy de Tether, reanuda el proxy en Tether en el iPhone."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si cet appareil utilise le proxy de Tether, réactivez le proxy dans Tether sur l’iPhone."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगर यह डिवाइस Tether का प्रॉक्सी इस्तेमाल करता है, तो iPhone पर Tether में प्रॉक्सी फिर शुरू करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jika perangkat ini memakai proxy Tether, lanjutkan proxy di Tether pada iPhone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se questo dispositivo usa il proxy di Tether, riprendi il proxy in Tether sull’iPhone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスがTetherのプロキシを使っている場合は、iPhoneのTetherでプロキシを再開してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기기가 Tether의 프록시를 사용한다면 iPhone의 Tether에서 프록시를 재개하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeśli to urządzenie używa proxy Tether, wznów proxy w Tether na iPhonie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se este dispositivo usa o proxy do Tether, retome o proxy no Tether no iPhone."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если это устройство использует прокси Tether, снимите прокси с паузы в Tether на iPhone."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu aygıt Tether’in proxy’sini kullanıyorsa iPhone’da Tether’den proxy’yi sürdürün."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо цей пристрій використовує проксі Tether, зніміть проксі з паузи в Tether на iPhone."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nếu thiết bị này dùng proxy của Tether, hãy tiếp tục proxy trong Tether trên iPhone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果此设备使用 Tether 的代理，请在 iPhone 上的 Tether 中继续使用代理。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果此裝置使用 Tether 的代理伺服器，請在 iPhone 上的 Tether 中恢復代理伺服器。"
           }
         }
       }
@@ -43787,119 +44126,6 @@
         }
       }
     },
-    "Names work" : {
-      "comment" : "A row's name on the connection check page: site names are looked up (DNS).",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أسماء المواقع تعمل"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "নাম কাজ করে"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Namen funktionieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los nombres funcionan"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les noms fonctionnent"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "नाम काम करते हैं"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nama situs berfungsi"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I nomi funzionano"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名前解決ができる"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이름 찾기가 작동함"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nazwy działają"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os nomes funcionam"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Имена сайтов находятся"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adlar çözülüyor"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Імена сайтів знаходяться"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tên miền hoạt động"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "域名能解析"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "網域名稱能解析"
-          }
-        }
-      }
-    },
     "Near the total limit: %@." : {
       "localizations" : {
         "ar" : {
@@ -44568,6 +44794,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒有 VPN"
+          }
+        }
+      }
+    },
+    "No VPN carries all of the iPhone's internet, so nothing gets through. Turn one on there." : {
+      "comment" : "On the connection check page a device opens from the web page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يوجد VPN ينقل كل اتصال الـ iPhone بالإنترنت، لذا لا يمر أي شيء. شغّل VPN عليه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "কোনো VPN iPhone-এর সব ইন্টারনেট ট্রাফিক বহন করছে না, তাই কিছুই যেতে পারে না। সেখানে একটি VPN চালু করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein VPN überträgt den gesamten Internetverkehr des iPhone, daher kommt nichts durch. Schalte dort eines ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna VPN transmite todo el tráfico de internet del iPhone, así que no pasa nada. Activa una en él."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun VPN ne transporte tout le trafic internet de l’iPhone, donc rien ne passe. Activez-en un sur l’iPhone."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कोई VPN iPhone का पूरा इंटरनेट ट्रैफ़िक नहीं ले जा रहा, इसलिए कुछ भी आर-पार नहीं जाता। वहाँ VPN चालू करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada VPN yang membawa semua lalu lintas internet iPhone, jadi tidak ada data yang lewat. Aktifkan VPN di sana."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna VPN trasporta tutto il traffico internet dell’iPhone, quindi non passa nulla. Attivane una lì."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhoneのインターネット通信をすべて通すVPNがないため、何も通信できません。iPhoneでVPNをオンにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone의 모든 인터넷 트래픽을 전달하는 VPN이 없어 어떤 데이터도 통과하지 못합니다. iPhone에서 VPN을 켜세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Żaden VPN nie przesyła całego ruchu internetowego iPhone’a, więc nic nie przechodzi. Włącz tam VPN."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhuma VPN transporta todo o tráfego de internet do iPhone, então nada passa. Ative uma nele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ни один VPN не передает весь интернет-трафик iPhone, поэтому ничего не проходит. Включите VPN на нем."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir VPN iPhone’un tüm internet trafiğini taşımıyor, bu yüzden hiçbir şey geçmiyor. Orada bir VPN açın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жоден VPN не передає весь інтернет-трафік iPhone, тому нічого не проходить. Увімкніть VPN на ньому."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có VPN nào truyền toàn bộ lưu lượng internet của iPhone, nên không có gì đi qua được. Hãy bật VPN trên iPhone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有 VPN 承载 iPhone 的全部互联网流量，因此任何流量都无法通过。请在 iPhone 上开启 VPN。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有 VPN 承載 iPhone 的全部網際網路流量，因此任何流量都無法通過。請在 iPhone 上開啟 VPN。"
           }
         }
       }
@@ -54054,119 +54393,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "頁面網址"
-          }
-        }
-      }
-    },
-    "Pages load on this device" : {
-      "comment" : "A row's name on the connection check page.",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الصفحات تُحمّل على هذا الجهاز"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "এই ডিভাইসে পেজ লোড হয়"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seiten laden auf diesem Gerät"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las páginas cargan en este dispositivo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les pages se chargent sur cet appareil"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "इस डिवाइस पर पेज लोड होते हैं"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Halaman bisa dimuat di perangkat ini"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le pagine si caricano su questo dispositivo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このデバイスでページが開ける"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 기기에서 페이지가 열림"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Strony wczytują się na tym urządzeniu"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "As páginas carregam neste dispositivo"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Страницы открываются на этом устройстве"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu aygıtta sayfalar yükleniyor"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сторінки відкриваються на цьому пристрої"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trang tải được trên thiết bị này"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此设备能打开网页"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此裝置能開啟網頁"
           }
         }
       }
@@ -70634,115 +70860,115 @@
         }
       }
     },
-    "Tether didn't answer through a tunnel or proxy. If this device has a config, turn its tunnel on in WireGuard." : {
+    "Tether didn't answer through a tunnel or proxy. If this device has a config, turn its tunnel on in WireGuard. If it uses the proxy, check its proxy settings." : {
       "comment" : "On the connection check page a device opens from the web page.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لم يستجب Tether عبر نفق أو خادم وكيل. إذا كان لدى هذا الجهاز ملف إعداد، فشغّل نفقه في WireGuard."
+            "value" : "لم يستجب Tether عبر نفق أو خادم وكيل. إذا كان لدى هذا الجهاز ملف إعداد، فشغّل نفقه في WireGuard. إذا كان يستخدم الخادم الوكيل، فتحقق من إعدادات الخادم الوكيل فيه."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether কোনো টানেল বা প্রক্সি দিয়ে সাড়া দেয়নি। এই ডিভাইসে কনফিগ থাকলে WireGuard-এ তার টানেল চালু করুন।"
+            "value" : "Tether কোনো টানেল বা প্রক্সি দিয়ে সাড়া দেয়নি। এই ডিভাইসে কনফিগ থাকলে WireGuard-এ তার টানেল চালু করুন। এটি প্রক্সি ব্যবহার করলে, এর প্রক্সি সেটিংস দেখুন।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether hat weder über einen Tunnel noch über einen Proxy geantwortet. Wenn dieses Gerät eine Konfiguration hat, schalte ihren Tunnel in WireGuard ein."
+            "value" : "Tether hat weder über einen Tunnel noch über einen Proxy geantwortet. Wenn dieses Gerät eine Konfiguration hat, schalte ihren Tunnel in WireGuard ein. Wenn es den Proxy nutzt, prüfe seine Proxy-Einstellungen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether no respondió a través de un túnel ni de un proxy. Si este dispositivo tiene una configuración, activa su túnel en WireGuard."
+            "value" : "Tether no respondió a través de un túnel ni de un proxy. Si este dispositivo tiene una configuración, activa su túnel en WireGuard. Si usa el proxy, revisa sus ajustes de proxy."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether n’a répondu ni par un tunnel ni par un proxy. Si cet appareil a une configuration, activez son tunnel dans WireGuard."
+            "value" : "Tether n’a répondu ni par un tunnel ni par un proxy. Si cet appareil a une configuration, activez son tunnel dans WireGuard. S’il utilise le proxy, vérifiez ses réglages de proxy."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether ने किसी टनल या प्रॉक्सी से जवाब नहीं दिया। अगर इस डिवाइस में कॉन्फ़िग है, तो WireGuard में उसका टनल चालू करें।"
+            "value" : "Tether ने किसी टनल या प्रॉक्सी से जवाब नहीं दिया। अगर इस डिवाइस में कॉन्फ़िग है, तो WireGuard में उसका टनल चालू करें। अगर यह प्रॉक्सी इस्तेमाल करता है, तो इसकी प्रॉक्सी सेटिंग जाँचें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether tidak menjawab lewat tunnel atau proxy. Jika perangkat ini punya konfigurasi, nyalakan tunnel-nya di WireGuard."
+            "value" : "Tether tidak menjawab lewat tunnel atau proxy. Jika perangkat ini punya konfigurasi, nyalakan tunnel-nya di WireGuard. Jika memakai proxy, periksa pengaturan proxynya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether non ha risposto tramite un tunnel o un proxy. Se questo dispositivo ha una configurazione, attiva il suo tunnel in WireGuard."
+            "value" : "Tether non ha risposto tramite un tunnel o un proxy. Se questo dispositivo ha una configurazione, attiva il suo tunnel in WireGuard. Se usa il proxy, controlla le sue impostazioni proxy."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tetherはトンネルやプロキシ経由で応答しませんでした。このデバイスに構成がある場合は、WireGuardでトンネルをオンにしてください。"
+            "value" : "Tetherはトンネルやプロキシ経由で応答しませんでした。このデバイスに構成がある場合は、WireGuardでトンネルをオンにしてください。プロキシを使っている場合は、このデバイスのプロキシ設定を確認してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether가 터널이나 프록시를 통해 응답하지 않았습니다. 이 기기에 구성이 있으면 WireGuard에서 해당 터널을 켜세요."
+            "value" : "Tether가 터널이나 프록시를 통해 응답하지 않았습니다. 이 기기에 구성이 있으면 WireGuard에서 해당 터널을 켜세요. 프록시를 사용한다면 이 기기의 프록시 설정을 확인하세요."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether nie odpowiedział przez tunel ani proxy. Jeśli to urządzenie ma konfigurację, włącz jej tunel w WireGuard."
+            "value" : "Tether nie odpowiedział przez tunel ani proxy. Jeśli to urządzenie ma konfigurację, włącz jej tunel w WireGuard. Jeśli korzysta z proxy, sprawdź jego ustawienia proxy."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Tether não respondeu por um túnel nem por um proxy. Se este dispositivo tiver uma configuração, ative o túnel dele no WireGuard."
+            "value" : "O Tether não respondeu por um túnel nem por um proxy. Se este dispositivo tiver uma configuração, ative o túnel dele no WireGuard. Se ele usa o proxy, verifique os ajustes de proxy dele."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether не ответил через туннель или прокси. Если у этого устройства есть конфигурация, включите ее туннель в WireGuard."
+            "value" : "Tether не ответил через туннель или прокси. Если у этого устройства есть конфигурация, включите ее туннель в WireGuard. Если оно использует прокси, проверьте на нем настройки прокси."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether bir tünel veya proxy üzerinden yanıt vermedi. Bu aygıtta bir yapılandırma varsa tünelini WireGuard’da açın."
+            "value" : "Tether bir tünel veya proxy üzerinden yanıt vermedi. Bu aygıtta bir yapılandırma varsa tünelini WireGuard’da açın. Proxy kullanıyorsa proxy ayarlarını kontrol edin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether не відповів через тунель або проксі. Якщо на цьому пристрої є конфігурація, увімкніть її тунель у WireGuard."
+            "value" : "Tether не відповів через тунель або проксі. Якщо на цьому пристрої є конфігурація, увімкніть її тунель у WireGuard. Якщо він використовує проксі, перевірте на ньому налаштування проксі."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether không phản hồi qua tunnel hay proxy. Nếu thiết bị này có cấu hình, hãy bật tunnel của nó trong WireGuard."
+            "value" : "Tether không phản hồi qua tunnel hay proxy. Nếu thiết bị này có cấu hình, hãy bật tunnel của nó trong WireGuard. Nếu thiết bị dùng proxy, hãy kiểm tra cài đặt proxy của nó."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether 没有经由隧道或代理作出回应。如果此设备有配置，请在 WireGuard 中打开其隧道。"
+            "value" : "Tether 没有经由隧道或代理作出回应。如果此设备有配置，请在 WireGuard 中打开其隧道。如果它使用代理，请检查它的代理设置。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tether 沒有經由通道或代理伺服器回應。如果此裝置有設定檔，請在 WireGuard 中開啟其通道。"
+            "value" : "Tether 沒有經由通道或代理伺服器回應。如果此裝置有設定檔，請在 WireGuard 中開啟其通道。如果它使用代理伺服器，請檢查它的代理伺服器設定。"
           }
         }
       }
@@ -72749,119 +72975,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tether 會將這些資料保留在 iPhone 上，大約每天傳送一次。關閉統計資料會將其刪除。"
-          }
-        }
-      }
-    },
-    "Tether lets it through" : {
-      "comment" : "A row's name on the connection check page.",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "‏Tether يسمح له بالمرور"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether এটিকে যেতে দেয়"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether lässt es durch"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether lo deja pasar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether le laisse passer"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether इसे जाने देता है"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether mengizinkannya lewat"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether lo lascia passare"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tetherが通信を通している"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether가 통과시킴"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether je przepuszcza"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Tether deixa passar"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether его пропускает"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether geçmesine izin veriyor"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether його пропускає"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether cho thiết bị đi qua"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether 允许它通过"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tether 允許它通過"
           }
         }
       }
@@ -77579,115 +77692,115 @@
         }
       }
     },
-    "The iPhone has internet" : {
-      "comment" : "A row's name on the connection check page.",
+    "The iPhone is using a VPN." : {
+      "comment" : "On the connection check page a device opens from the web page.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "الـ iPhone متصل بالإنترنت"
+            "value" : "الـ iPhone يستخدم VPN."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone-এ ইন্টারনেট আছে"
+            "value" : "iPhone একটি VPN ব্যবহার করছে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das iPhone hat Internet"
+            "value" : "Das iPhone nutzt ein VPN."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El iPhone tiene internet"
+            "value" : "El iPhone está usando una VPN."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’iPhone a Internet"
+            "value" : "L’iPhone utilise un VPN."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone में इंटरनेट है"
+            "value" : "iPhone VPN इस्तेमाल कर रहा है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone punya internet"
+            "value" : "iPhone sedang memakai VPN."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’iPhone ha internet"
+            "value" : "L’iPhone sta usando una VPN."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhoneがインターネットに接続できる"
+            "value" : "iPhoneはVPNを使用中です。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone이 인터넷에 연결됨"
+            "value" : "iPhone이 VPN을 사용 중입니다."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone ma internet"
+            "value" : "iPhone korzysta z VPN."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O iPhone tem internet"
+            "value" : "O iPhone está usando uma VPN."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "У iPhone есть интернет"
+            "value" : "iPhone использует VPN."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone’da internet var"
+            "value" : "iPhone bir VPN kullanıyor."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone має інтернет"
+            "value" : "iPhone використовує VPN."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone có internet"
+            "value" : "iPhone đang dùng VPN."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone 能访问互联网"
+            "value" : "iPhone 正在使用 VPN。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone 能連上網際網路"
+            "value" : "iPhone 正在使用 VPN。"
           }
         }
       }
@@ -80381,119 +80494,6 @@
         }
       }
     },
-    "The tunnel or proxy works" : {
-      "comment" : "On the connection check page a device opens from the web page.",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "النفق أو الخادم الوكيل يعمل"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "টানেল বা প্রক্সি কাজ করছে"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tunnel oder Proxy funktioniert"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El túnel o el proxy funciona"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le tunnel ou le proxy fonctionne"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "टनल या प्रॉक्सी काम करता है"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tunnel atau proxy berfungsi"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il tunnel o il proxy funziona"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "トンネルまたはプロキシが機能している"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "터널 또는 프록시가 작동함"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tunel lub proxy działa"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O túnel ou o proxy funciona"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Туннель или прокси работает"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tünel veya proxy çalışıyor"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Тунель або проксі працює"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tunnel hoặc proxy hoạt động"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隧道或代理正常"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通道或代理伺服器正常"
-          }
-        }
-      }
-    },
     "The two don't match." : {
       "localizations" : {
         "ar" : {
@@ -81729,119 +81729,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此裝置能用位址開啟頁面，用網域名稱卻打不開。請關閉此裝置上自有的 DNS 設定或 DNS App。"
-          }
-        }
-      }
-    },
-    "This device reaches Tether" : {
-      "comment" : "A row's name on the connection check page.",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "هذا الجهاز يصل إلى Tether"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "এই ডিভাইস Tether-এ পৌঁছায়"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Gerät erreicht Tether"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este dispositivo llega a Tether"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cet appareil atteint Tether"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "यह डिवाइस Tether तक पहुँचता है"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Perangkat ini menjangkau Tether"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo dispositivo raggiunge Tether"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このデバイスからTetherに届く"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 기기에서 Tether에 접근 가능"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To urządzenie łączy się z Tether"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este dispositivo alcança o Tether"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Устройство связывается с Tether"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu aygıt Tether’e ulaşıyor"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пристрій зв’язується з Tether"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Thiết bị này liên lạc được với Tether"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此设备能访问 Tether"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此裝置能連到 Tether"
           }
         }
       }
@@ -84656,6 +84543,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "通道"
+          }
+        }
+      }
+    },
+    "Tunnel or proxy" : {
+      "comment" : "A row's name on the connection check page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "النفق أو الخادم الوكيل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "টানেল বা প্রক্সি"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunnel oder Proxy"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Túnel o proxy"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunnel ou proxy"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टनल या प्रॉक्सी"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunnel atau proxy"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunnel o proxy"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トンネルまたはプロキシ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터널 또는 프록시"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunel lub proxy"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Túnel ou proxy"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Туннель или прокси"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tünel veya proxy"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тунель або проксі"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunnel hoặc proxy"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隧道或代理"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通道或代理伺服器"
           }
         }
       }
@@ -89029,6 +89029,232 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在背景喚醒 Tether，與打開 App 相同。若接下來 10 分鐘內有裝置加入個人熱點，它就會開始分享。請將它放在「設定個人熱點」之後，或放在「接上充電器時」的自動化操作中。"
+          }
+        }
+      }
+    },
+    "Web pages" : {
+      "comment" : "A row's name on the connection check page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صفحات الويب"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ওয়েব পেজ"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Webseiten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas web"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages web"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वेब पेज"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halaman web"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagine web"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Webページ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "웹페이지"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strony internetowe"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas da web"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Веб-страницы"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web sayfaları"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вебсторінки"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trang web"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网页"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "網頁"
+          }
+        }
+      }
+    },
+    "Website names (DNS)" : {
+      "comment" : "A row's name on the connection check page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أسماء المواقع (DNS)"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ওয়েবসাইটের নাম (DNS)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Website-Namen (DNS)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombres de sitios web (DNS)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noms de sites (DNS)"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वेबसाइट के नाम (DNS)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nama situs web (DNS)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nomi dei siti (DNS)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Webサイト名（DNS）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "웹사이트 이름(DNS)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nazwy stron (DNS)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nomes de sites (DNS)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Имена сайтов (DNS)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web sitesi adları (DNS)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Імена сайтів (DNS)"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tên trang web (DNS)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站域名（DNS）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "網站網域名稱（DNS）"
           }
         }
       }
@@ -97471,6 +97697,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iPhone 或 iPad"
+          }
+        }
+      }
+    },
+    "iPhone's internet" : {
+      "comment" : "A row's name on the connection check page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إنترنت الـ iPhone"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone-এর ইন্টারনেট"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet des iPhone"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet del iPhone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet de l’iPhone"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone का इंटरनेट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet iPhone"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet dell’iPhone"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhoneのインターネット"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone의 인터넷"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet iPhone’a"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet do iPhone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Интернет на iPhone"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone’un interneti"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інтернет на iPhone"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet của iPhone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 的互联网连接"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 的網際網路連線"
           }
         }
       }

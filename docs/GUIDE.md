@@ -194,18 +194,18 @@ A device can't connect? Check Settings > Privacy & Security > Local Network: Tet
 
 The page at `http://172.20.10.1` (on an IPv6-only hotspot, the iPhone's IPv6 address) has **Check the connection**. Open it on the device that has the trouble, with its tunnel or proxy on as usual. It shows, step by step:
 
-- **This device reaches Tether**: the page loaded from the iPhone.
-- **The tunnel or proxy works**: Tether answered the device through one of them, at `http://10.7.0.1/`. That doesn't show the rest of the device's traffic takes it: a config with narrowed Allowed IPs, or a proxy only some apps use, leaves the rest outside. Pages that load with this step failing may be going out as hotspot traffic, which the carrier can see and count. At the iPhone's IPv6 address, Chrome doesn't let the page ask `10.7.0.1`, so the step says Unknown there unless an answer comes; a device with IPv4 can check from `http://172.20.10.1`.
-- **Tether lets it through**: fails for a paused device, and while Only share through a VPN has no VPN or the total data limit is reached. In those last two, nothing else is tried.
-- **The iPhone has internet**: Tether connects to Cloudflare from the iPhone.
-- **Names work**: the DNS server picked in Tether finds `www.cloudflare.com`, and the device opens that name.
-- **Pages load on this device**: the device loads a test page from Cloudflare.
+- **Connection to Tether**: the page loaded from the iPhone.
+- **Tunnel or proxy**: Tether answered the device through one of them, at `http://10.7.0.1/`. That doesn't show the rest of the device's traffic takes it: a config with narrowed Allowed IPs, or a proxy only some apps use, leaves the rest outside. Pages that load with this step failing may be going out as hotspot traffic, which the carrier can see and count. At the iPhone's IPv6 address, Chrome doesn't let the page ask `10.7.0.1`, so the step says Unknown there unless an answer comes; a device with IPv4 can check from `http://172.20.10.1`.
+- **Access through Tether**: fails for a paused device, and while Only share through a VPN has no VPN or the total data limit is reached. In those last two, nothing else is tried.
+- **iPhone's internet**: Tether connects to Cloudflare from the iPhone.
+- **Website names (DNS)**: the DNS server picked in Tether finds `www.cloudflare.com`, and the device opens that name.
+- **Web pages**: the device loads a test page from Cloudflare.
 
-Under the steps is one line on what to do about the first that fails, and the address and country websites see the device at. The page needs JavaScript. It isn't there while you share over Wi-Fi.
+Under the steps is one line on what to do about the first that fails, and the address and country websites see the device at. When all six work, the page says all checks passed and at what time. Where the advice is to add the tunnel again, it links to the page that hands out the config. The page needs JavaScript. It isn't there while you share over Wi-Fi.
 
-The check loads `https://www.cloudflare.com/cdn-cgi/trace` and `https://1.1.1.1/cdn-cgi/trace` on the device, which counts as the device's data, and Cloudflare sees those requests like any other. Nothing runs until someone taps the button. No result is saved, and none is sent to the internet. If the page itself says it lost contact, turn the tunnel or proxy off and open the iPhone's address again.
+The check loads `https://www.cloudflare.com/cdn-cgi/trace` and `https://1.1.1.1/cdn-cgi/trace` on the device, which counts as the device's data, and Cloudflare sees those requests like any other. Nothing runs until someone taps the button. No result is saved, and none is sent to the internet. If the page itself says it lost contact, the first step turns to Doesn't work and the others to Unknown: turn the tunnel or proxy off and open the iPhone's address again.
 
-With a VPN on the iPhone and the page opened at the iPhone's IPv6 address, the device loads nothing from Cloudflare: the request would name that address, which the VPN is there to keep from it. Pages load on this device and, unless the iPhone found no names, Names work then say Not tested. A device with IPv4 can open `http://172.20.10.1` and check from there.
+With a VPN on the iPhone and the page opened at the iPhone's IPv6 address, the device loads nothing from Cloudflare: the request would name that address, which the VPN is there to keep from it. Web pages and, unless the iPhone found no names, Website names (DNS) then say Not tested. A device with IPv4 can open `http://172.20.10.1` and check from there.
 
 Something broken goes in a [bug report](https://github.com/viktor-svirsky/tether/issues/new?template=bug.yml). Attach the log to it: Settings > Share the log saves a text file of what Tether did lately, with your keys and full addresses left out.
 

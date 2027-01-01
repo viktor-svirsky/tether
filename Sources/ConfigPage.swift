@@ -473,7 +473,7 @@ enum ConfigPage {
         <meta name="viewport" content="width=device-width, initial-scale=1">
         \(head)<title>Tether</title>
         <style>
-        :root { color-scheme: light dark; --bg: #f2f2f7; --text: #1c1c1e; --muted: #6c6c70; --accent: #0073c7; --on-accent: #fff; --bad: #c4001a; --good: #1a7f37; }
+        :root { color-scheme: light dark; --bg: #f2f2f7; --text: #1c1c1e; --muted: #6c6c70; --accent: #0070c2; --on-accent: #fff; --bad: #c4001a; --good: #1a7f37; }
         @media (prefers-color-scheme: dark) { :root { --bg: #000; --text: #f2f2f7; --muted: #98989f; --accent: #4db3ff; --on-accent: #0b1a26; --bad: #ff6961; --good: #4cd964; } }
         body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
         main { max-width: 520px; margin: 0 auto; padding: 24px 16px; }

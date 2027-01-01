@@ -165,17 +165,17 @@ enum ConnectionCheckPage {
         let title = String(localized: "Check the connection", bundle: words)
         let needsScript = String(localized: "This check needs JavaScript.", bundle: words)
         let again = String(localized: "Check again", bundle: words)
-        func line(_ kind: String, _ id: String, _ text: String, _ markup: String = "") -> String {
+        func line(_ kind: String, _ id: String, _ text: String, _ markup: String = "", after: String = "") -> String {
             let text = markup.isEmpty ? ConfigPage.escaped(text) : ConfigPage.filled(text, markup)
-            return "<p data-\(kind)=\"\(id)\"\(kind == "advice" ? " class=\"stale\"" : "") hidden>\(text)</p>"
+            return "<p data-\(kind)=\"\(id)\"\(kind == "advice" ? " class=\"stale\"" : "") hidden>\(text)\(after)</p>"
         }
         let rows = [
-            String(localized: "This device reaches Tether", bundle: words),
-            String(localized: "The tunnel or proxy works", bundle: words),
-            String(localized: "Tether lets it through", bundle: words),
-            String(localized: "The iPhone has internet", bundle: words),
-            String(localized: "Names work", bundle: words),
-            String(localized: "Pages load on this device", bundle: words),
+            String(localized: "Connection to Tether", bundle: words),
+            String(localized: "Tunnel or proxy", bundle: words),
+            String(localized: "Access through Tether", bundle: words),
+            String(localized: "iPhone's internet", bundle: words),
+            String(localized: "Website names (DNS)", bundle: words),
+            String(localized: "Web pages", bundle: words),
         ].enumerated().map { "<li aria-atomic=\"true\"><span>\(ConfigPage.escaped($0.element))</span> <strong data-row=\"\($0.offset + 1)\"></strong></li>" }
         func link(_ url: String) -> String { "<a href=\"\(url)\"><bdi dir=\"ltr\">\(url)</bdi></a>" }
         let states = [
@@ -185,20 +185,25 @@ enum ConnectionCheckPage {
             ("notTested", String(localized: "Not tested", bundle: words)),
             ("checking", String(localized: "Checking", bundle: words)),
         ].map { "<span data-state=\"\($0.0)\">\(ConfigPage.escaped($0.1))</span>" }
-        let noVPN = String(localized: "No VPN is on, so nothing gets through. It works again when a VPN is on.", bundle: words)
+        let noVPN = String(localized: "No VPN carries all of the iPhone's internet, so nothing gets through. Turn one on there.", bundle: words)
+        let proxyPaused = String(localized: "If this device uses Tether's proxy, resume it in Tether on the iPhone.", bundle: words)
+        // The main page, which hands out configs. Nothing of this run goes with it.
+        let back = "<br><a href=\"/\">\(ConfigPage.escaped(String(localized: "Connect to Tether", bundle: words)))</a>"
         let lines = [
-            line("note", "vpnOn", String(localized: "A VPN is on.", bundle: words)),
+            line("note", "vpnOn", String(localized: "The iPhone is using a VPN.", bundle: words)),
             line("note", "around", String(localized: "Pages load, but the tunnel or proxy didn't answer, so they may be going out as hotspot traffic.", bundle: words)),
-            line("note", "proxyPaused", String(localized: "If this device uses Tether's proxy, it's paused. Resume it in Tether on the iPhone.", bundle: words)),
+            line("note", "proxyPaused", proxyPaused),
+            line("note", "tunnel", String(localized: "If this device has a config, turn its tunnel on in WireGuard.", bundle: words)),
             line("note", "ipv6VPN", String(localized: "Pages weren't tested here: it would show Cloudflare the iPhone's address outside its VPN. If this device can open \(ConfigPage.mark), check from there.", bundle: words),
                  link(ipv4)),
             line("note", "ipv6Route", String(localized: "The tunnel or proxy couldn't be checked from this address. If this device can open \(ConfigPage.mark), check from there.", bundle: words),
                  link(ipv4)),
             line("note", "vpnBlocked", noVPN),
             line("advice", "paused", String(localized: "This device is paused in Tether. Resume it in Tether on the iPhone.", bundle: words)),
-            line("advice", "stale", ConfigPage.Stale.thisDevice.line(words)),
-            line("advice", "oldKeys", ConfigPage.Stale.oldKeys.line(words)),
-            line("advice", "notConnected", String(localized: "Tether didn't answer through a tunnel or proxy. If this device has a config, turn its tunnel on in WireGuard.", bundle: words)),
+            line("advice", "stale", ConfigPage.Stale.thisDevice.line(words), after: back),
+            line("advice", "oldKeys", ConfigPage.Stale.oldKeys.line(words), after: back),
+            line("advice", "proxyPaused", proxyPaused),
+            line("advice", "notConnected", String(localized: "Tether didn't answer through a tunnel or proxy. If this device has a config, turn its tunnel on in WireGuard. If it uses the proxy, check its proxy settings.", bundle: words)),
             line("advice", "vpn", noVPN),
             line("advice", "total", String(localized: "The total data limit is reached, so nothing gets through until \(totalResets).", bundle: words)),
             line("advice", "noInternet", String(localized: "The iPhone couldn't reach the internet. Check its cellular data, and its VPN if one is on.", bundle: words)),
@@ -209,6 +214,7 @@ enum ConnectionCheckPage {
             line("advice", "lost", String(localized: "This page lost contact with Tether. Turn off the tunnel or proxy on this device, then open \(ConfigPage.mark).", bundle: words),
                  link(direct)),
         ]
+        let passed = ConfigPage.filled(String(localized: "All checks passed at \(ConfigPage.mark).", bundle: words), "<bdi id=\"passed-at\"></bdi>")
         let seen = ConfigPage.filled(String(localized: "Websites see this device at \(ConfigPage.mark).", bundle: words), "<bdi id=\"seen-at\"></bdi>")
         var response = response(ConfigPage.document(language, body: """
         <main data-run="\(run)">
@@ -218,6 +224,7 @@ enum ConnectionCheckPage {
         \(rows.joined(separator: "\n"))
         </ol>
         <div aria-live="polite">
+        <p id="passed" class="stale" hidden>\(passed)</p>
         \(lines.joined(separator: "\n"))
         </div>
         <p id="seen" hidden>\(seen)</p>
@@ -277,6 +284,8 @@ enum ConnectionCheckPage {
     // name and address aren't asked, or no longer, see skipsCloudflare. ipv6: the page is at an IPv6
     // address.
     function decide(facts, device, lost) {
+      // Without contact nothing read before still holds, the first row's "ok" too.
+      if (lost) return { rows: ["failed", "unknown", "unknown", "unknown", "unknown", "unknown"], advice: "lost", notes: [] };
       var loaded = !!(device.name || device.address);
       var pending = device.name === undefined || device.address === undefined;
       var rows = ["ok", "checking", "checking", "checking", "checking", "checking"], notes = [], advice = null;
@@ -315,14 +324,11 @@ enum ConnectionCheckPage {
         if (device.skipped) notes.push("ipv6VPN");
         else if (blind) notes.push("ipv6Route");
       }
-      if (lost) {
-        rows = rows.map(function (row) { return row === "checking" ? "unknown" : row; });
-        advice = "lost";
-      } else if (rows.indexOf("checking") < 0) {
+      if (rows.indexOf("checking") < 0) {
         var first = rows.indexOf("failed");
         // What the iPhone knows of this device itself.
         var own = facts && (facts.paused ? "paused" : facts.stale === "device" ? "stale" : null);
-        if (first === 1) advice = own || (facts.stale === "server" ? "oldKeys" : "notConnected");
+        if (first === 1) advice = own || (facts.stale === "server" ? "oldKeys" : facts.proxyPaused ? "proxyPaused" : "notConnected");
         else if (blind && own) advice = own;
         else if (first === 2) advice = facts.keptOut === "vpn" ? "vpn" : "total";
         else if (first === 3) advice = "noInternet";
@@ -330,6 +336,8 @@ enum ConnectionCheckPage {
         else if (first === 5) advice = "noPages";
         else if (rows.some(function (row, i) { return row === "unknown" && !(blind && i === 1); })) advice = "unknown";
       }
+      // The proxy's line is said once: as the advice, it leaves its note's place to the tunnel's way.
+      if (advice === "proxyPaused") notes[notes.indexOf("proxyPaused")] = "tunnel";
       return { rows: rows, advice: advice, notes: notes };
     }
 
@@ -401,7 +409,7 @@ enum ConnectionCheckPage {
           ip.textContent = trace.ip;
           at.append(i ? " / " : "", ip, name ? " (" + name + ")" : "");
         });
-        find("#seen").hidden = !traces.length || facts.keptOut !== "none";
+        find("#seen").hidden = !traces.length || facts.keptOut !== "none" || failures >= 3;
       }
       function show() {
         var result = decide(facts, device, failures >= 3);
@@ -482,6 +490,11 @@ enum ConnectionCheckPage {
       if (facts.phone.state === "idle" || facts.phone.state === "running") {
         facts.phone = { state: "unavailable" };
         show();
+      }
+      // Every read and measurement is in, so no row changes after this: said once, with when.
+      if (decide(facts, device, false).rows.every(function (row) { return row === "ok"; })) {
+        find("#passed-at").textContent = new Date().toLocaleTimeString(document.documentElement.lang, { hour: "numeric", minute: "2-digit" });
+        find("#passed").hidden = false;
       }
     }
 
