@@ -282,7 +282,7 @@ enum ConnectionCheckPage {
     // facts: /check/state's answer, null before it's read. device: what this browser measured, each
     // of route, name and address missing while it's still asked, and null when it failed. skipped:
     // name and address aren't asked, or no longer, see skipsCloudflare. ipv6: the page is at an IPv6
-    // address.
+    // address. cut: the route answered, then a pause closed it.
     function decide(facts, device, lost) {
       // Without contact nothing read before still holds, the first row's "ok" too.
       if (lost) return { rows: ["failed", "unknown", "unknown", "unknown", "unknown", "unknown"], advice: "lost", notes: [] };
@@ -299,13 +299,13 @@ enum ConnectionCheckPage {
       } else if (facts) {
         var phone = facts.phone, done = phone.state === "done";
         var over = phone.state !== "idle" && phone.state !== "running";
-        blind = !!device.ipv6 && device.route === null;
+        blind = !!device.ipv6 && device.route === null && !device.cut;
         rows[2] = "ok";
         if (device.route !== undefined) rows[1] = device.route ? "ok" : blind ? "unknown" : "failed";
         // Paused, going by its address, or maybe one of the paused proxy's: let through only if an
         // answer shows it.
         if ((facts.paused || facts.proxyPaused) && !device.route) {
-          rows[2] = device.route === undefined ? "checking" : facts.paused ? "failed" : "unknown";
+          rows[2] = device.route === undefined ? "checking" : facts.paused || device.cut ? "failed" : "unknown";
         }
         if (over) rows[3] = !done ? "unknown" : phone.internet ? "ok" : "failed";
         if (done && !phone.names) rows[4] = "failed";
@@ -317,7 +317,8 @@ enum ConnectionCheckPage {
           rows[5] = "notTested";
           if (over) rows[4] = done && !phone.names ? "failed" : "notTested";
         }
-        if (rows[1] === "failed" && loaded) notes.push("around");
+        // What loaded before a pause went through Tether.
+        if (rows[1] === "failed" && loaded && !device.cut) notes.push("around");
         if (device.route === null && facts.proxyPaused) notes.push("proxyPaused");
         if (facts.vpn) notes.push("vpnOn");
         // Either note says where to check from.
@@ -427,6 +428,12 @@ enum ConnectionCheckPage {
         var answer = null;
         try { answer = JSON.parse(await get(path + "?r=" + main.dataset.run, 4000)); } catch (e) {}
         if (answer && answer.phone) {
+          // Only a pause that came after the route answered: one from before may be a neighbour's.
+          var closed = device.route === "proxy" ? answer.proxyPaused : answer.paused && facts && !facts.paused;
+          if (device.route && closed) {
+            device.route = null;
+            device.cut = true;
+          }
           facts = answer;
           failures = 0;
           // Also for a VPN that comes on part way, which takes back what loaded before. It stays so

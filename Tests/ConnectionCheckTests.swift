@@ -1069,6 +1069,26 @@ final class ConnectionCheckTests: XCTestCase {
         XCTAssertEqual(try visit([factsJSON(vpn: true, phone: "idle"), factsJSON(vpn: true)]).passed, ["en@500"])
     }
 
+    /// Paused after the route answered: that answer no longer holds, and what loaded went through Tether.
+    func testAPausePartWayTakesBackTheRouteItCloses() throws {
+        let idle = factsJSON(phone: "idle"), done = factsJSON()
+        let proxy = try visit([idle, done, factsJSON(proxyPaused: true)], route: "proxy")
+        XCTAssertEqual(proxy.rows, ["ok", "failed", "failed", "ok", "ok", "ok"])
+        XCTAssertEqual(proxy.advice, ["proxyPaused"])
+        XCTAssertEqual(proxy.notes, ["tunnel"], "not that pages go around Tether")
+        XCTAssertEqual(proxy.passed, [])
+        let device = try visit([idle, done, factsJSON(paused: true)])
+        XCTAssertEqual(device.rows, ["ok", "failed", "failed", "ok", "ok", "ok"])
+        XCTAssertEqual(device.advice, ["paused"])
+        XCTAssertEqual(device.notes, [])
+        XCTAssertEqual(device.passed, [])
+        // At an IPv6 address too, where no answer alone would say nothing.
+        XCTAssertEqual(try visit(at: "2001:db8::1", [idle, done, factsJSON(proxyPaused: true)], route: "proxy").rows[1], "failed")
+        // The proxy paused takes nothing from a tunnel, nor does a pause that was there when it answered.
+        XCTAssertEqual(try visit([idle, done, factsJSON(proxyPaused: true)]).passed.count, 1)
+        XCTAssertEqual(try visit([factsJSON(paused: true, phone: "idle"), factsJSON(paused: true)]).passed.count, 1)
+    }
+
     func testTheScriptConcludesNothingUnlessAllSixWork() throws {
         let idle = factsJSON(phone: "idle"), done = factsJSON()
         for (name, states) in [
