@@ -885,6 +885,16 @@ final class HotspotSession {
         return chosen
     }
 
+    /// What the server was given last. A choice in Settings reaches it once Settings closes, so a
+    /// connection check until then asks this one.
+    private var sentDNS: DNSChoice.Upstream?
+
+    private func applyDNS() -> DNSChoice.Upstream {
+        let dns = serverDNS
+        sentDNS = dns
+        return dns
+    }
+
     private static func isOn(_ network: WiFiNetwork, _ dns: DNSChoice.Upstream) -> Bool {
         switch dns {
         case .servers(let servers): servers.contains(where: network.contains)
@@ -1017,7 +1027,7 @@ final class HotspotSession {
         followTotalLimit() // a start lets nothing through at the total limit
         pinGeneration = nil // the run that was pinned ends with this start
         do {
-            let (setup, dns, blockLocal) = (serverSetup, serverDNS, applyBlockLocal())
+            let (setup, dns, blockLocal) = (serverSetup, applyDNS(), applyBlockLocal())
             // From the check, not from now: iOS can suspend Tether in between and wake it on another network.
             var wifi: WiFiPermission?
             var use = CellularUse.off
@@ -1273,7 +1283,7 @@ final class HotspotSession {
         log("only through a VPN: ending what was open before, so it opens again through the VPN")
         cancelCheck()
         do {
-            try server.setPeers(Self.pausingAll(serverSetup), dns: serverDNS, blockLocal: applyBlockLocal())
+            try server.setPeers(Self.pausingAll(serverSetup), dns: applyDNS(), blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error)")
         }
@@ -1541,7 +1551,7 @@ final class HotspotSession {
         watchedConnected = []
         if !wireGuardConnected.isEmpty { wireGuardConnected = [] }
         // Stopped, the server keeps what it carried only for the addresses it's given: none.
-        try? server.setPeers(WireGuardSetup(serverPrivateKey: Data(), peers: []), dns: serverDNS, blockLocal: applyBlockLocal())
+        try? server.setPeers(WireGuardSetup(serverPrivateKey: Data(), peers: []), dns: applyDNS(), blockLocal: applyBlockLocal())
         for peer in devices.setup.peers { monthlyUsage.newCounters(peer.id) }
         finishRestore(pending)
         followTotalLimit() // also with no start to come
@@ -2105,7 +2115,7 @@ final class HotspotSession {
         }
         inputs.check = snap.check
         inputs.checkKey = server.running
-            ? ConnectionChecks.Key(dns: serverDNS, vpn: vpnInterface, tunnels: through, serverRun: serverRuns, cancels: checkCancels) : nil
+            ? sentDNS.map { ConnectionChecks.Key(dns: $0, vpn: vpnInterface, tunnels: through, serverRun: serverRuns, cancels: checkCancels) } : nil
         inputs.totalResets = LimitAlert.day(totalPeriod.end, calendar: calendar, locale: Locale(identifier: inputs.language))
     }
 
@@ -2194,7 +2204,7 @@ final class HotspotSession {
         let setup = serverSetup
         sentSetup = setup
         do {
-            try server.setPeers(setup, dns: serverDNS, blockLocal: applyBlockLocal())
+            try server.setPeers(setup, dns: applyDNS(), blockLocal: applyBlockLocal())
         } catch {
             log("WireGuard devices: \(error), restarting")
             // Never left running with the list from before: it may let in what this one keeps out.

@@ -2161,6 +2161,22 @@ final class HotspotSessionTests: XCTestCase {
                        ["done", "yes", "no", "none", "no"])
     }
 
+    /// A DNS server picked in Settings reaches the server once Settings closes. Until then a check
+    /// asks the one from before, and what it found must not pass for the new one's.
+    func testACheckWhileSettingsIsOpenIsTheOldDNSServers() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        let run = try checkRun()
+        dns = .servers(["9.9.9.9"])
+        XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "phone.state"), "running")
+        server.check = ServerCheck(id: 1, state: .done, internet: true, names: true)
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "phone.state"), "done", "the server hasn't changed")
+        session.dnsChanged()
+        XCTAssertEqual(server.lastDNS, .servers(["9.9.9.9"]))
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "phone.state"), "cancelled")
+    }
+
     /// The VPN is read for the request itself: the page decides by it whether to load anything.
     func testNoCheckRunsWithoutTheVPNItsToGoThrough() throws {
         makeSession()
