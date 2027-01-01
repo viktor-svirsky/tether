@@ -1,0 +1,137 @@
+import XCTest
+
+/// A guest's device (#525): Keep this device in Add a device and on the device's screen, and until when
+/// on its row. The demos' clock stands at 6:00 PM.
+final class GuestDeviceTests: TetherUITestCase {
+    private let help = "After that time this config stops working and the device is removed. The proxy, if on, still lets anyone on the hotspot in."
+
+    /// A time with iOS's narrow space before PM read as a plain one.
+    private func plain(_ text: String) -> String { text.replacingOccurrences(of: "\u{202F}", with: " ") }
+
+    /// Keep this device, then a choice from its menu.
+    private func pick(_ length: String, from id: String) {
+        let keep = element(id)
+        waitUntilStill(keep)
+        keep.tap()
+        XCTAssertTrue(app.buttons[length].waitForExistence(timeout: 5), length)
+        app.buttons[length].tap()
+        waitUntilGone(app.buttons[length])
+    }
+
+    private func waitForLabel(_ element: XCUIElement, containing part: String, file: StaticString = #filePath, line: UInt = #line) {
+        let done = expectation(for: NSPredicate { _, _ in element.exists && self.plain(element.label).contains(part) }, evaluatedWith: element)
+        XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 5), .completed,
+                       "\(part) not in \(element.exists ? element.label : "nothing")", file: file, line: line)
+    }
+
+    func testADeviceIsKeptAlwaysUntilATimeIsPickedOnItsScreen() throws {
+        launch(.sharing)
+        openDevice("iPad")
+        let keep = reveal(element("device.keep"))
+        XCTAssertTrue(keep.label.contains("Keep this device"), keep.label)
+        XCTAssertTrue(keep.label.contains("Always"), keep.label)
+        XCTAssertTrue(reveal(app.staticTexts[help]).exists)
+        keep.tap()
+        for length in ["Always", "For 1 hour", "Until tomorrow"] {
+            XCTAssertTrue(app.buttons[length].waitForExistence(timeout: 5), length)
+        }
+        app.buttons["For 1 hour"].tap()
+        waitForLabel(keep, containing: "Until 7:00 PM")
+        try audit(only: "device.keep")
+        // The status keeps its word, and the guest line is under it.
+        reveal(element("device.guest"))
+        XCTAssertEqual(staticText("device.status").label, "Connected")
+        XCTAssertEqual(plain(staticText("device.guest").label), "Guest until 7:00 PM")
+        try audit(only: "device.guest")
+        goBack(to: "Tether")
+        let row = reveal(element("device.iPad"))
+        XCTAssertTrue(plain(row.label).contains("Guest until 7:00 PM"), row.label)
+        XCTAssertTrue(row.label.contains("Connected"), row.label)
+    }
+
+    func testUntilTomorrowSaysTomorrowAndAlwaysTakesItBack() {
+        launch(.sharing)
+        openDevice("iPad")
+        reveal(element("device.keep"))
+        pick("Until tomorrow", from: "device.keep")
+        waitForLabel(element("device.keep"), containing: "Until tomorrow, 6:00 AM")
+        reveal(element("device.guest"))
+        XCTAssertEqual(plain(staticText("device.guest").label), "Guest until tomorrow, 6:00 AM")
+        reveal(element("device.keep"))
+        pick("Always", from: "device.keep")
+        waitForLabel(element("device.keep"), containing: "Always")
+        waitUntilGone(element("device.guest"))
+    }
+
+    func testAPausedGuestSaysBoth() {
+        launch(.guest)
+        openDevice("iPad")
+        let pause = reveal(element("device.pause"))
+        pause.tap()
+        app.buttons["For 1 hour"].tap()
+        let status = staticText("device.status")
+        waitForLabel(status, containing: "Paused until ")
+        XCTAssertEqual(plain(label(of: "device.guest")), "Guest until 7:00 PM")
+        goBack(to: "Tether")
+        let row = reveal(element("device.iPad"))
+        XCTAssertTrue(plain(row.label).contains("Paused until 7:00 PM"), row.label)
+        XCTAssertTrue(plain(row.label).contains("Guest until 7:00 PM"), row.label)
+    }
+
+    func testOnceADeviceConnectsAddADeviceKeepsItForAWhile() throws {
+        launch(.addDeviceDone)
+        XCTAssertTrue(element("add.step1").waitForExistence(timeout: 5))
+        lowerTheKeyboard()
+        let keep = element("add.keep")
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        XCTAssertTrue(keep.label.contains("Always"), keep.label)
+        XCTAssertEqual(label(of: "add.guestHelp"), help)
+        pick("For 1 hour", from: "add.keep")
+        waitForLabel(keep, containing: "Until 7:00 PM")
+        XCTAssertEqual(label(of: "add.result"), "Connected", "the sheet stays as it was")
+        try audit(only: "add.")
+        element("add.done").tap()
+        waitUntilGone(element("add.step1"))
+        let row = reveal(element("device.iPad"))
+        XCTAssertTrue(plain(row.label).contains("Guest until 7:00 PM"), row.label)
+    }
+
+    func testAGuestTimeThatCantBeSavedSaysSoAndStaysAlways() {
+        launch(.addDeviceDoneUnsaved)
+        XCTAssertTrue(element("add.step1").waitForExistence(timeout: 5))
+        lowerTheKeyboard()
+        XCTAssertTrue(element("add.keep").waitForExistence(timeout: 5))
+        pick("For 1 hour", from: "add.keep")
+        XCTAssertTrue(staticText("add.guestProblem").waitForExistence(timeout: 5))
+        XCTAssertEqual(staticText("add.guestProblem").label, "The guest time couldn't be saved. It stays until you remove it.")
+        XCTAssertTrue(element("add.keep").label.contains("Always"), element("add.keep").label)
+    }
+
+    /// The `guestEnds` demo's iPad goes 20 seconds after launch, with a new config being given to it.
+    func testAtItsTimeTheDeviceGoesWithItsScreenAndItsNewConfig() {
+        launch(.guestEnds)
+        openDevice("iPad")
+        reveal(element("device.newConfig")).tap()
+        XCTAssertTrue(element("add.step1").waitForExistence(timeout: 5))
+        waitUntilGone(element("add.step1"), timeout: 40)
+        waitUntilGone(app.navigationBars["iPad"])
+        XCTAssertTrue(element("status.title").waitForExistence(timeout: 5))
+        assertNowhere(element("device.iPad"))
+        XCTAssertTrue(reveal(element("device.Windows PC")).exists)
+    }
+
+    /// The name's keyboard covers what's under it. A drag on the sheet lowers it, and more of them
+    /// bring the sheet's end up.
+    private func lowerTheKeyboard() {
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let window = app.windows.firstMatch
+        func drag(from: CGFloat, to: CGFloat) {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: from))
+                .press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: to)))
+        }
+        drag(from: 0.4, to: 0.5)
+        waitUntilGone(app.keyboards.firstMatch)
+        for _ in 0..<4 { drag(from: 0.6, to: 0.2) }
+        waitUntilStill(element("add.done"))
+    }
+}

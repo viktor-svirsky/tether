@@ -11,7 +11,7 @@ final class DemoScenarioTests: XCTestCase {
     /// Sharing on a Wi-Fi network that then ended: nothing runs, and no device is connected any more.
     private let wifiEnded: Set<DemoScenario> = [.wifiLeft, .wifiAddressChanged, .wifiInterrupted]
     /// The list shows both states: the iPad connected, the Windows PC not.
-    private let iPadConnected: Set<DemoScenario> = [.sharing, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying,
+    private let iPadConnected: Set<DemoScenario> = [.sharing, .guest, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying,
                                                     .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig,
                                                     .notUsingTether, .vpnIPv4Only, .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
                                                     .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff,
@@ -20,6 +20,17 @@ final class DemoScenarioTests: XCTestCase {
     private let noSpeed: Set<DemoScenario> = [.waiting, .wireGuardLockedWaiting, .localNetworkIntro, .noDevices, .wireGuardUnsaved,
                                               .addDeviceScreen, .addDeviceComputer, .addDeviceComputerIPv6, .addDeviceNoAddress, .addDeviceConnects,
                                               .totalBlocked]
+
+    /// The iPad of the guest demos stays until 7:00 PM (#525), and in `guestEnds` that time comes.
+    func testTheGuestDemosHaveAGuestIPad() async throws {
+        let end = DemoScenario.now.addingTimeInterval(3600)
+        XCTAssertEqual(DemoState(.guest).makeSession().wireGuardPeers.map(\.expires), [end, nil])
+        var demo = DemoState(.guestEnds)
+        demo.connectsAfter = 0
+        let session = demo.makeSession()
+        for _ in 0..<100 where session.wireGuardPeers.count > 1 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(session.wireGuardPeers.map(\.name), ["Windows PC"])
+    }
 
     /// Only its own demo has a device on the hotspot that isn't using Tether. The iPad answers the
     /// knock too, from where its handshake comes, so it isn't listed (#109).

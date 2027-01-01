@@ -40,6 +40,8 @@ struct TetherBackup: Codable, Equatable {
         var pause: WireGuardSetup.Pause?
         var limit: UInt64?
         var schedule: WireGuardSetup.Schedule?
+        /// When a guest's device goes (#525), in seconds since 1970. Nil stays.
+        var expires: Double?
     }
 
     struct Proxy: Codable, Equatable {
@@ -70,9 +72,11 @@ struct TetherBackup: Codable, Equatable {
         self.made = made
         self.app = app
         serverPrivateKey = setup.serverPrivateKey
-        devices = setup.peers.map {
+        // Not a guest whose time is up and is still to be removed (#525).
+        devices = setup.peers.filter { $0.expires.map { $0 > made } ?? true }.map {
             Device(id: $0.id, name: $0.name, publicKey: $0.publicKey, address: $0.address, host: $0.host,
-                   hotspotHost: $0.hotspotHost, pause: $0.pauseWithoutSchedule(at: made), limit: $0.limit, schedule: $0.schedule)
+                   hotspotHost: $0.hotspotHost, pause: $0.pauseWithoutSchedule(at: made), limit: $0.limit, schedule: $0.schedule,
+                   expires: $0.expires?.timeIntervalSince1970)
         }
         proxy = setup.proxy.map { Proxy(id: $0.id, on: $0.on, pause: $0.pauseWithoutSchedule(at: made), limit: $0.limit, schedule: $0.schedule) }
         self.settings = settings
@@ -109,7 +113,7 @@ struct TetherBackup: Codable, Equatable {
             let name = DeviceName.saved(printable)
             return WireGuardSetup.Peer(id: device.id, name: name.isEmpty ? "Device" : name, publicKey: device.publicKey,
                                        address: device.address, host: device.host, hotspotHost: device.hotspotHost, paused: device.pause, limit: device.limit,
-                                       schedule: try checked(device.schedule))
+                                       schedule: try checked(device.schedule), expires: device.expires.map(Date.init(timeIntervalSince1970:)))
         }
         return WireGuardSetup(serverPrivateKey: serverPrivateKey, peers: peers,
                               proxy: try proxy.map { WireGuardSetup.Proxy(id: $0.id, on: $0.on, paused: $0.pause, limit: $0.limit, schedule: try checked($0.schedule)) },
@@ -138,6 +142,8 @@ struct TetherBackup: Codable, Equatable {
             case otherAddress
             /// The proxy is on here, and off or missing in the backup.
             case proxyOff
+            /// A guest whose time is up: the backup has it, and it isn't restored.
+            case guestTimeOver
 
             /// Under its name in the warning.
             var text: String {
@@ -146,6 +152,7 @@ struct TetherBackup: Codable, Equatable {
                 case .otherServerKey: String(localized: "Set up with this iPhone's current keys, which the backup replaces. Give it a new config after the restore.", bundle: Copy.bundle)
                 case .otherAddress: String(localized: "The backup gives it another address. Give it a new config after the restore.", bundle: Copy.bundle)
                 case .proxyOff: String(localized: "The backup turns it off.", bundle: Copy.bundle)
+                case .guestTimeOver: String(localized: "Its guest time is over.", bundle: Copy.bundle)
                 }
             }
         }
@@ -154,6 +161,30 @@ struct TetherBackup: Codable, Equatable {
         /// Nil for the proxy.
         var publicKey: Data?
         var reason: Reason
+    }
+
+    /// What a restore over `here` at `now` gives: the backup's setup without the guests whose time is
+    /// up (#525), with this iPhone's time for a device it has, and what's cut off or left out. The
+    /// preview, its warning and the restore all take it from here. `here` is without its own guests
+    /// whose time is up, see `HotspotSession.restoring`.
+    func restoring(over here: WireGuardSetup?, at now: Date) throws -> (setup: WireGuardSetup, cutOff: [CutOff]) {
+        var restored = try setup() // every entry checked, before any is left out
+        var left: [WireGuardSetup.Peer] = []
+        restored.peers = restored.peers.compactMap { peer in
+            // By its id too: a backup from before its new config has its old key.
+            let over = here?.expiredGuests?.contains { $0.publicKey == peer.publicKey || $0.id == peer.id } == true
+            let mine = here?.peers.first { $0.publicKey == peer.publicKey } ?? here?.peers.first { $0.id == peer.id }
+            guard !over, mine != nil || peer.expires.map({ $0 > now }) ?? true else {
+                left.append(peer)
+                return nil
+            }
+            var peer = peer
+            if let mine { peer.expires = mine.expires }
+            return peer
+        }
+        restored.expiredGuests = here?.expiredGuests
+        restored.remember(left.map { WireGuardSetup.ExpiredGuest(id: $0.id, publicKey: $0.publicKey) })
+        return (restored, (here.map(cutOff(from:)) ?? []) + left.map { CutOff(name: $0.name, publicKey: $0.publicKey, reason: .guestTimeOver) })
     }
 
     /// What a restore over `here` cuts off: the devices in its order, then the proxy. A device's
@@ -540,7 +571,8 @@ enum Backup {
     /// Add a device's code while it works (`codeWorks`): a device that scanned it but hasn't connected
     /// can't be seen, so it can't be listed.
     static func confirmation(cutOff: [TetherBackup.CutOff], codeWorks: Bool = false) -> String {
-        let names = cutOff.filter { $0.reason != .proxyOff }.map(\.name)
+        // A guest whose time is up wasn't connecting anyway.
+        let names = cutOff.filter { $0.reason != .proxyOff && $0.reason != .guestTimeOver }.map(\.name)
         var lines = [String(localized: "Tether uses the backup's keys and settings.", bundle: Copy.bundle)]
         if let last = names.last, let first = names.first {
             var list = last

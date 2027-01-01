@@ -329,3 +329,10 @@ enum UsingTether {
         return wiFi ? String(localized: "Over Wi-Fi · \(using)", bundle: Copy.bundle) : using
     }
 }
+
+extension WireGuardSetup.Peer {
+    /// A guest's row and screen (#525) say until when, next to its status, whatever that is.
+    func guestUntil(now: Date, calendar: Calendar = .current) -> String? {
+        expires.map { String(localized: "Guest until \(Format.until($0, now: now, calendar: calendar))", bundle: Copy.bundle) }
+    }
+}

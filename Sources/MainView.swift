@@ -143,7 +143,7 @@ struct MainView: View {
                         HomeDeviceRow(name: peer.name, status: status,
                                       state: status.label(now: model.clockNow, standing: model.limitStanding(of: peer.id)),
                                       used: Format.used(model.usage(of: peer.id).thisMonth.total, model.usagePeriod, limit: peer.limit),
-                                      newConfig: model.newConfig(peer))
+                                      newConfig: model.newConfig(peer), guest: peer.guestUntil(now: model.clockNow))
                     }
                     .navigationLinkIndicatorVisibility(.hidden)
                     .accessibilityIdentifier("device.\(peer.name)")
@@ -356,6 +356,8 @@ struct HomeDeviceRow: View {
     let state: String
     let used: String
     var newConfig: HotspotSession.NewConfig? = nil
+    /// Until when a guest stays (#525), under the state, which stays as it is.
+    var guest: String? = nil
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -390,6 +392,12 @@ struct HomeDeviceRow: View {
             }
             .font(.subheadline)
             .foregroundStyle(Theme.secondary)
+            if let guest {
+                Text(guest)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             // A step further down than the lines above, so it reads as its own line (#412).
             if let newConfig { OldAddressLabel(reason: newConfig).padding(.top, 4) }
         }

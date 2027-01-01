@@ -186,6 +186,29 @@ private struct LimitMeter: View {
     }
 }
 
+/// How long the device stays (#525): what's saved under the title, and a menu of the choices, since a
+/// saved time isn't one of them. A picked time is saved at once.
+struct KeepMenu: View {
+    let expires: Date?
+    let now: Date
+    let id: String
+    let keep: (WireGuardSetup.KeepLength) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(WireGuardSetup.KeepLength.allCases, id: \.self) { length in
+                Button(length.title) { keep(length) }
+            }
+        } label: {
+            DashLabel(Copy.keepDevice, note: expires.map { String(localized: "Until \(Format.until($0, now: now, calendar: .current))", bundle: Copy.bundle) }
+                      ?? WireGuardSetup.KeepLength.always.title)
+                .rowMark(.menu)
+        }
+        .foregroundStyle(Theme.ink)
+        .accessibilityIdentifier(id)
+    }
+}
+
 /// Under the status: Pause, outlined in ink, which asks how long as Do Not Disturb does (#312), or
 /// Resume once it's paused, filled in ink since it's the main action then. Both sit in the same place.
 /// `id` is "device" or "proxy": `<id>.pause` and `<id>.resume`.

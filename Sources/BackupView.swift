@@ -248,10 +248,11 @@ struct RestoreSheet: View {
     }
 
     @ViewBuilder private func preview(_ backup: TetherBackup) -> some View {
-        let cutOff = model.cutOff(by: backup)
+        // As restore would save it. Open checked it restores, so nothing's lost to try?.
+        let restoring = model.restoring(backup)
+        let cutOff = restoring?.cutOff ?? []
         let changes = model.settingsChanges(by: backup)
-        // As restore saves them: names cleaned up. Open checked it restores, so nothing's lost to try?.
-        let restored = try? backup.setup()
+        let restored = restoring?.setup
         Section {
             Text("Made on \(backup.made.formatted(date: .abbreviated, time: .omitted)) by Tether \(backup.app)")
                 .foregroundStyle(Theme.ink)
@@ -273,18 +274,9 @@ struct RestoreSheet: View {
         .paperRow()
         settings(changes.filter { !$0.notice }, title: String(localized: "Settings that change", bundle: Copy.bundle))
         settings(changes.filter(\.notice), title: Copy.notifyMeWhen)
-        if !cutOff.isEmpty {
-            Section {
-                ForEach(cutOff, id: \.self) {
-                    DashLabel($0.reason == .proxyOff ? ProxyStatus.title : $0.name, note: $0.reason.text)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("restore.cutOff.\($0.name)")
-                }
-            } header: {
-                PaperHeader(title: String(localized: "Stop connecting", bundle: Copy.bundle))
-            }
-            .paperRow()
-        }
+        // Guests whose time is up are left out (#525), which isn't a device that stops connecting here.
+        cutOffSection(cutOff.filter { $0.reason != .guestTimeOver }, title: String(localized: "Stop connecting", bundle: Copy.bundle))
+        cutOffSection(cutOff.filter { $0.reason == .guestTimeOver }, title: String(localized: "Not restored", bundle: Copy.bundle))
         Section {
             if let problem { line(problem, id: "restore.problem") }
             Button("Restore") {
@@ -302,6 +294,22 @@ struct RestoreSheet: View {
             }
         }
         .paperRow()
+    }
+
+    /// Devices, and the proxy, with why under each. None, no section.
+    @ViewBuilder private func cutOffSection(_ devices: [TetherBackup.CutOff], title: String) -> some View {
+        if !devices.isEmpty {
+            Section {
+                ForEach(devices, id: \.self) {
+                    DashLabel($0.reason == .proxyOff ? ProxyStatus.title : $0.name, note: $0.reason.text)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("restore.cutOff.\($0.name)")
+                }
+            } header: {
+                PaperHeader(title: title)
+            }
+            .paperRow()
+        }
     }
 
     /// The settings that change, "old → new" under each title, so a long value wraps. None, no section.

@@ -93,6 +93,9 @@ final class Model: ObservableObject {
     var wireGuardReady: WireGuardSetup.Ready? { session.wireGuardReady }
     var wireGuardReadyProblem: String? { session.wireGuardReadyProblem }
     var wireGuardDeviceProblem: HotspotSession.DeviceProblem? { session.wireGuardDeviceProblem }
+    /// Guests whose time is up (#525), see `HotspotSession.timeUp`.
+    var timeUp: Set<WireGuardSetup.Peer.ID> { session.timeUp }
+    var guestProblem: HotspotSession.DeviceProblem? { session.guestProblem }
     var wireGuardProblem: WireGuardProblem? { session.wireGuardProblem }
     var sharing: Bool { session.sharing }
     /// The HTTP proxy (#78), see `HotspotSession.proxy`. Paused, limited and counted by its id, like a device.
@@ -929,9 +932,10 @@ final class Model: ObservableObject {
     /// version can't decode it, which a newer Tether may (#372).
     var keysReadable: Bool { session.backupSetup != nil }
 
-    /// What a restore of `backup` cuts off here (#388), none while the setup can't be read.
-    func cutOff(by backup: TetherBackup) -> [TetherBackup.CutOff] {
-        session.backupSetup.map(backup.cutOff) ?? []
+    /// What restoring `backup` would give here, and what it cuts off (#388), see
+    /// `HotspotSession.restoring`. Nothing is cut off while the setup can't be read.
+    func restoring(_ backup: TetherBackup) -> (setup: WireGuardSetup, cutOff: [TetherBackup.CutOff])? {
+        session.restoring(backup)
     }
 
     /// Add a device's code works now, see `HotspotSession.addWindowOpen`: a restore ends it, and a
@@ -969,6 +973,11 @@ final class Model: ObservableObject {
 
     /// See `HotspotSession.setSchedule`.
     func setSchedule(_ id: WireGuardSetup.Peer.ID, _ schedule: WireGuardSetup.Schedule?) { session.setSchedule(id, schedule) }
+
+    /// See `HotspotSession.keepWireGuardDevice`.
+    func keepWireGuardDevice(_ id: WireGuardSetup.Peer.ID, for length: WireGuardSetup.KeepLength) {
+        session.keepWireGuardDevice(id, for: length)
+    }
 
     /// See `HotspotSession.removeWireGuardDevice`.
     @discardableResult

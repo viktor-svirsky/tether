@@ -53,4 +53,11 @@ final class AddWindowTests: XCTestCase {
         window.leftScreen(now: start)
         XCTAssertFalse(window.isOpen(now: start, sceneActive: false))
     }
+
+    /// A window ended at once, for a guest (#525), stays ended as its sheet closes.
+    func testClosingASheetTheWindowDroppedOpensNothing() {
+        var window = AddWindow()
+        window.sheetClosed(now: start, sceneActive: true)
+        XCTAssertFalse(window.isOpen(now: start, sceneActive: true))
+    }
 }

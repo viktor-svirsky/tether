@@ -21,6 +21,10 @@ enum DemoScenario: String, CaseIterable {
     case noDevices
     /// Two devices, the iPad connected and the Windows PC not, and a speed.
     case sharing
+    /// Like `sharing`, but the iPad is a guest until 7:00 PM (#525).
+    case guest
+    /// Like `guest`, with the iPad off and at an old address, and its time up `connectsAfter` seconds after launch.
+    case guestEnds
     /// Like `sharing`, but the Keychain is locked: WireGuard isn't running and there's no QR code.
     case wireGuardLocked
     /// Like `sharing`, but the saved WireGuard keys can't be decoded, so only starting over gets past it.
@@ -235,15 +239,17 @@ struct DemoState {
     func secrets() -> SecretStore {
         let secrets = InMemorySecrets()
         switch scenario {
-        case .sharing, .totalNear, .totalBlocked, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
+        case .sharing, .guest, .guestEnds, .totalNear, .totalBlocked, .wireGuardLocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .localNetworkDenied, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
              .proxy, .proxyIPv6, .addDeviceProxy, .addDeviceProxyWorking,
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
              .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
              .wifiWaiting, .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted,
              .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular:
             var setup = WireGuardSetup.new()
-            let ipad = setup.addPeer(name: "iPad")
+            // `guestEnds`: off and at an old address, so its screen offers a new config for the sheet to close.
+            let ipad = setup.addPeer(name: "iPad", host: scenario == .guestEnds ? "2001:db8::1" : nil)
             if scenario == .paused, let ipad { setup.pausePeer(ipad.id, .byYou) }
+            if [.guest, .guestEnds].contains(scenario), let ipad { setup.keepPeer(ipad.id, until: DemoScenario.now.addingTimeInterval(3600)) }
             // A 10 GB limit, so its screen shows the meter. The Windows PC has none.
             if let ipad { setup.limitPeer(ipad.id, 10_000_000_000) }
             // A documentation address. The demo listens on 172.20.10.1, so it's an old one.
@@ -302,7 +308,7 @@ struct DemoState {
     /// session shows the iPad paused instead. In `limits` the Pixel's is up too.
     var connected: Set<String> {
         if scenario == .limits { return ["10.7.0.2", "10.7.0.4"] }
-        return ([.sharing, .totalNear, .totalBlocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
+        return ([.sharing, .guest, .totalNear, .totalBlocked, .expiring, .qrCodeUnsaved, .notificationsOff, .notifying, .settingsScreen, .addDeviceWaiting, .addDeviceDone, .addDeviceDoneUnsaved, .oldAddress, .nameNotAnswered, .staleConfig, .paused, .notUsingTether, .vpnIPv4Only,
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
                  .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
                  .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted,
@@ -581,6 +587,7 @@ struct DemoState {
         if scenario == .manyWarnings { session.watch() }
         if scenario == .addDeviceProxyWorking { loadAPage(through: server, session) }
         if scenario == .addDeviceConnects { connectTheNextDevice(through: server, session) }
+        if scenario == .guestEnds { endTheGuest(session, clock) }
         if scenario == .restoreBackupNewDevice {
             session.openAddWindow()
             session.closeAddWindow() // its code works 10 more minutes, and the demo's clock stands still
@@ -646,6 +653,19 @@ extension DemoState {
                 session.sampleTraffic()
                 return
             }
+        }
+    }
+}
+
+/// The `guestEnds` demo's guest: after `connectsAfter` seconds the clock is at its end, and a round of
+/// the watcher a demo doesn't have runs.
+extension DemoState {
+    @MainActor
+    fileprivate func endTheGuest(_ session: HotspotSession, _ clock: DemoClock) {
+        Task { [weak session, connectsAfter] in
+            try? await Task.sleep(for: .seconds(connectsAfter))
+            clock.now = DemoScenario.now.addingTimeInterval(3600)
+            session?.watch()
         }
     }
 }

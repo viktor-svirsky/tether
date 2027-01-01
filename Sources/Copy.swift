@@ -56,6 +56,10 @@ enum Copy {
     /// A device's screen while it isn't connected (M1).
     static var notConnectedHint: String { String(localized: "On that device, join the hotspot and turn on its tunnel in WireGuard.", bundle: bundle) }
 
+    /// How long a device stays (#525): the row on its screen and in Add a device, and the help under it.
+    static var keepDevice: String { String(localized: "Keep this device", bundle: bundle) }
+    static var guestHelp: String { String(localized: "After that time this config stops working and the device is removed. The proxy, if on, still lets anyone on the hotspot in.", bundle: bundle) }
+
     /// The label for a device's or the proxy's monthly cap (M4).
     static var dataLimit: String { String(localized: "Data limit", bundle: bundle) }
     /// The monthly limit on everything through Tether (#512): its row in Settings and in a restore.
