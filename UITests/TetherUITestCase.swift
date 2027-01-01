@@ -114,9 +114,10 @@ class TetherUITestCase: XCTestCase {
         cancel.tap()
     }
 
-    /// Kept with the results, to look at.
+    /// Kept with the results, to look at. Of the app: on the iPhone Duo the main screen can be the
+    /// other, black one.
     func screenshot(_ name: String) -> XCTAttachment {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         return shot

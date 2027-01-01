@@ -234,12 +234,12 @@ final class AccessibilityTests: TetherUITestCase {
     /// Ready's title is longer than "Sharing": at the largest text size it wraps and the card's way to
     /// stop is still reached, also in a language written without spaces.
     func testReadyAtTheLargestTextKeepsItsWords() {
-        for language in ["en", "ja"] {
-            launch(.noDevices, arguments: largestText + ["-AppleLanguages", "(\(language))"])
-            add(screenshot("home-ready-largest-\(language)"))
+        for (scenario, language) in [(Scenario.noDevices, "en"), (.noDevices, "ja"), (.disconnected, "ja"), (.disconnected, "zh-Hans")] {
+            launch(scenario, arguments: largestText + ["-AppleLanguages", "(\(language))"])
+            add(screenshot("home-\(scenario)-largest-\(language)"))
             XCTAssertLessThanOrEqual(element("status.title").frame.maxX, app.windows.firstMatch.frame.maxX, language)
             reveal(element("status.headline"), maxSwipes: 30)
-            add(screenshot("home-ready-largest-\(language)-line"))
+            add(screenshot("home-\(scenario)-largest-\(language)-line"))
             XCTAssertTrue(reveal(element("status.stopHint"), maxSwipes: 60).exists, language)
             app.terminate()
         }

@@ -195,6 +195,8 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(Copy.titleLines("Compartiendo"), 1)
         XCTAssertEqual(Copy.titleLines("Идет раздача"), 2)
         XCTAssertEqual(Copy.titleLines("共享中"), 1)
+        XCTAssertEqual(Copy.titleLines("没有设备连接"), 1)
+        XCTAssertEqual(Copy.titleLines("接続中のデバイスなし"), 2, "too long for one line at the largest text")
         XCTAssertEqual(Copy.titleLines("まだTetherを使っているデバイスはありません"), 3, "a long one without spaces wraps")
     }
 
