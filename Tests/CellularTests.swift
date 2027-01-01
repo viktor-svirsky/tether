@@ -13,6 +13,22 @@ final class CellularUseTests: XCTestCase {
         "utun0: fe80::2%utun0", "utun1: 2607:fb90:9999::1", "utun6: fe80::6%utun6", "ipsec0: 2607:fb90:8888::1",
     ]
 
+    /// The check page's cache goes by which tunnels the internet leaves through (#524): the ones that
+    /// make `pinReading` see a VPN.
+    func testTheTunnelsTheInternetLeavesThroughAreTheOnesPinReadingSees() {
+        let interfaces = ["pdp_ip0: 10.20.30.40", "en0: 192.168.1.5", "utun4: 10.2.0.2", "ipsec0: 10.3.0.2"]
+        func both(_ route: @escaping (String) -> Interfaces.Route) -> (Set<String>, Interfaces.PinReading) {
+            (Interfaces.tunnels(addresses: interfaces, route: route), Interfaces.pinReading(addresses: interfaces, route: route))
+        }
+        let none = both { _ in .local("10.20.30.40") }
+        XCTAssertEqual(none.0, [])
+        XCTAssertEqual(none.1, .clear)
+        let split = both { $0 == "1.1.1.1" ? .local("10.2.0.2") : $0 == "151.101.0.1" ? .local("10.3.0.2") : .local("10.20.30.40") }
+        XCTAssertEqual(split.0, ["utun4 10.2.0.2", "ipsec0 10.3.0.2"])
+        XCTAssertEqual(split.1, .detected)
+        XCTAssertEqual(both { _ in .unknown }.0, [])
+    }
+
     private func reading(_ addresses: [String]? = nil, ipv4: Route, ipv6: Route) -> Interfaces.PinReading {
         Interfaces.pinReading(addresses: addresses ?? interfaces) { $0.contains(":") ? ipv6 : ipv4 }
     }

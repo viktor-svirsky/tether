@@ -73,7 +73,7 @@ final class HotspotSessionTests: XCTestCase {
                                  battery: { [unowned self] monitor in batteryMonitor.append(monitor); return monitor ? battery : .unknown },
                                  dns: { [unowned self] in dns }, blockLocal: { [unowned self] in blockLocal }, usageDefaults: usageDefaults,
                                  noteDefaults: noteDefaults, now: { [unowned self] in now }, hostName: names, hadIPv6: { [unowned self] in hadIPv6 }, cellular: cellular, radio: { [unowned self] in radio }, knocker: knocker,
-                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn, onlyFamily: onlyFamily, noIPv6Route: noIPv6Route) }, vpnToward: { [unowned self] in vpnToward[$0] }, onlyThroughVPN: { [unowned self] in onlyThroughVPN }, pinReading: { [unowned self] in pin }, log: log)
+                                 internetVPN: { [unowned self] in Interfaces.Reading(vpn: vpn, onlyFamily: onlyFamily, noIPv6Route: noIPv6Route) }, vpnToward: { [unowned self] in vpnToward[$0] }, onlyThroughVPN: { [unowned self] in onlyThroughVPN }, tunnels: { [unowned self] in tunnels }, log: log)
         session.localNetworkIntroduced = { [unowned self] in introduced }
     }
 
@@ -2122,7 +2122,7 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(server.page, [hotspot])
     }
 
-    private var pin = Interfaces.PinReading.unknown
+    private var tunnels: Set<String> = []
 
     private func body(_ response: ConfigPage.Response) -> String { String(decoding: response.body, as: UTF8.self) }
 
@@ -2253,9 +2253,35 @@ final class HotspotSessionTests: XCTestCase {
         session.syncWithHotspot()
         let run = try checkRun()
         XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "vpn"), "no")
-        pin = .detected
+        tunnels = ["utun4 10.2.0.2"]
         onlyFamily = .ipv4
         XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "vpn"), "yes")
+    }
+
+    /// A VPN that doesn't count changes which way the iPhone's check goes too: one starting, going
+    /// or taking another's place ends a running check, and an earlier result isn't shared.
+    func testAVPNThatDoesntCountStartingStoppingOrChangingEndsTheCheck() throws {
+        for (before, after) in [([], ["utun4 10.2.0.2"]), (["utun4 10.2.0.2"], []), (["utun4 10.2.0.2"], ["utun5 10.9.0.2"])] as [(Set<String>, Set<String>)] {
+            makeSession()
+            address = hotspot
+            session.syncWithHotspot()
+            tunnels = before
+            let run = try checkRun()
+            XCTAssertEqual(checkSays(page.ask(.checkStart(run: run)), "phone.state"), "running")
+            tunnels = after
+            XCTAssertEqual(checkSays(page.ask(.checkState(run: run)), "phone.state"), "cancelled", "\(before) to \(after)")
+            // A finished one, then: another run soon after doesn't take it.
+            server.check = ServerCheck(id: server.checkStarts, state: .done, internet: true, names: true)
+            tunnels = before
+            now += ConnectionChecks.startEvery
+            let second = try checkRun()
+            XCTAssertEqual(checkSays(page.ask(.checkStart(run: second)), "phone.state"), "running")
+            server.check = ServerCheck(id: server.checkStarts, state: .done, internet: true, names: true)
+            XCTAssertEqual(checkSays(page.ask(.checkState(run: second)), "phone.state"), "done")
+            tunnels = after
+            let third = try checkRun()
+            XCTAssertEqual(checkSays(page.ask(.checkStart(run: third)), "phone.state"), "idle", "\(before) to \(after)")
+        }
     }
 
     /// One device's limit pauses only that device: the iPhone's check is everyone's and goes on.

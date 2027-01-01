@@ -14,6 +14,8 @@ struct ConnectionChecks {
     struct Key: Equatable {
         var dns: DNSChoice.Upstream
         var vpn: String?
+        /// Also a VPN's that doesn't count, which the check goes through all the same.
+        var tunnels: Set<String> = []
         var serverRun: Int
         /// How often a check was cancelled for a pause of everyone.
         var cancels: Int
@@ -117,9 +119,9 @@ struct ConnectionChecks {
 
 /// The page at /check on the hotspot: what works between the device that opens it and the internet,
 /// row by row, and what to do about the first that doesn't. Its script loads a test page from
-/// Cloudflare and asks 10.7.0.1 which way it came, see WireGuard/check.go, and `decide` in it, a
-/// pure function the tests run, makes the rows. All the words are in the HTML, in the visitor's
-/// language: the script only shows them.
+/// Cloudflare and asks 10.7.0.1 whether a tunnel or the proxy answers there, see WireGuard/check.go,
+/// and `decide` in it, a pure function the tests run, makes the rows. All the words are in the HTML,
+/// in the visitor's language: the script only shows them.
 enum ConnectionCheckPage {
     static let path = "/check"
     static let startPath = "/check/start"
@@ -163,7 +165,7 @@ enum ConnectionCheckPage {
         }
         let rows = [
             String(localized: "This device reaches Tether", bundle: words),
-            String(localized: "This device goes through Tether", bundle: words),
+            String(localized: "The tunnel or proxy works", bundle: words),
             String(localized: "Tether lets it through", bundle: words),
             String(localized: "The iPhone has internet", bundle: words),
             String(localized: "Names work", bundle: words),
@@ -180,15 +182,17 @@ enum ConnectionCheckPage {
         let noVPN = String(localized: "No VPN is on, so nothing gets through. It works again when a VPN is on.", bundle: words)
         let lines = [
             line("note", "vpnOn", String(localized: "A VPN is on.", bundle: words)),
-            line("note", "around", String(localized: "Pages load, but not through Tether: this is hotspot traffic.", bundle: words)),
+            line("note", "around", String(localized: "Pages load, but the tunnel or proxy didn't answer, so they may be going out as hotspot traffic.", bundle: words)),
             line("note", "proxyPaused", String(localized: "If this device uses Tether's proxy, it's paused. Resume it in Tether on the iPhone.", bundle: words)),
             line("note", "ipv6VPN", String(localized: "Pages weren't tested here: it would show Cloudflare the iPhone's address outside its VPN. If this device can open \(ConfigPage.mark), check from there.", bundle: words),
+                 link(ipv4)),
+            line("note", "ipv6Route", String(localized: "The tunnel or proxy couldn't be checked from this address. If this device can open \(ConfigPage.mark), check from there.", bundle: words),
                  link(ipv4)),
             line("note", "vpnBlocked", noVPN),
             line("advice", "paused", String(localized: "This device is paused in Tether. Resume it in Tether on the iPhone.", bundle: words)),
             line("advice", "stale", ConfigPage.Stale.thisDevice.line(words)),
             line("advice", "oldKeys", ConfigPage.Stale.oldKeys.line(words)),
-            line("advice", "notConnected", ConfigPage.Tunnel.notConnected.line(words)),
+            line("advice", "notConnected", String(localized: "Tether didn't answer through a tunnel or proxy. If this device has a config, turn its tunnel on in WireGuard.", bundle: words)),
             line("advice", "vpn", noVPN),
             line("advice", "total", String(localized: "The total data limit is reached, so nothing gets through until \(totalResets).", bundle: words)),
             line("advice", "noInternet", String(localized: "The iPhone couldn't reach the internet. Check its cellular data, and its VPN if one is on.", bundle: words)),
@@ -262,19 +266,29 @@ enum ConnectionCheckPage {
     // The rows, each ok, failed, unknown, notTested or checking, the line of advice and the notes.
     // facts: /check/state's answer, null before it's read. device: what this browser measured, each
     // of route, name and address missing while it's still asked, and null when it failed. skipped:
-    // name and address are never asked, see skipsCloudflare.
+    // name and address are never asked, see skipsCloudflare. ipv6: the page is at an IPv6 address.
     function decide(facts, device, lost) {
       var loaded = !!(device.name || device.address);
       var pending = device.name === undefined || device.address === undefined;
       var rows = ["ok", "checking", "checking", "checking", "checking", "checking"], notes = [], advice = null;
+      // A browser may keep a page at an IPv6 address from asking 10.7.0.1: Chrome's Local Network
+      // Access blocks a public page's request to a local address, and a page over http can't ask to
+      // be let. No answer says nothing there.
+      var blind = false;
       if (facts && facts.keptOut !== "none") {
         rows = ["ok", "notTested", "failed", "notTested", "notTested", "notTested"];
         if (facts.keptOut === "both") notes.push("vpnBlocked");
       } else if (facts) {
         var phone = facts.phone, done = phone.state === "done";
         var over = phone.state !== "idle" && phone.state !== "running";
+        blind = !!device.ipv6 && device.route === null;
         rows[2] = "ok";
-        if (device.route !== undefined) rows[1] = device.route ? "ok" : "failed";
+        if (device.route !== undefined) rows[1] = device.route ? "ok" : blind ? "unknown" : "failed";
+        // Paused, going by its address, or maybe one of the paused proxy's: let through only if an
+        // answer shows it.
+        if ((facts.paused || facts.proxyPaused) && !device.route) {
+          rows[2] = device.route === undefined ? "checking" : facts.paused ? "failed" : "unknown";
+        }
         if (over) rows[3] = !done ? "unknown" : phone.internet ? "ok" : "failed";
         if (done && !phone.names) rows[4] = "failed";
         else if (over && device.name) rows[4] = "ok";
@@ -286,21 +300,26 @@ enum ConnectionCheckPage {
           if (over) rows[4] = done && !phone.names ? "failed" : "notTested";
         }
         if (rows[1] === "failed" && loaded) notes.push("around");
-        if (rows[1] === "failed" && facts.proxyPaused) notes.push("proxyPaused");
+        if (device.route === null && facts.proxyPaused) notes.push("proxyPaused");
         if (facts.vpn) notes.push("vpnOn");
+        // Either note says where to check from.
         if (device.skipped) notes.push("ipv6VPN");
+        else if (blind) notes.push("ipv6Route");
       }
       if (lost) {
         rows = rows.map(function (row) { return row === "checking" ? "unknown" : row; });
         advice = "lost";
       } else if (rows.indexOf("checking") < 0) {
         var first = rows.indexOf("failed");
-        if (first === 1) advice = facts.paused ? "paused" : facts.stale === "device" ? "stale" : facts.stale === "server" ? "oldKeys" : "notConnected";
+        // What the iPhone knows of this device itself.
+        var own = facts && (facts.paused ? "paused" : facts.stale === "device" ? "stale" : null);
+        if (first === 1) advice = own || (facts.stale === "server" ? "oldKeys" : "notConnected");
+        else if (blind && own) advice = own;
         else if (first === 2) advice = facts.keptOut === "vpn" ? "vpn" : "total";
         else if (first === 3) advice = "noInternet";
         else if (first === 4) advice = facts.phone.state === "done" && !facts.phone.names ? "dns" : "byName";
         else if (first === 5) advice = "noPages";
-        else if (rows.indexOf("unknown") >= 0) advice = "unknown";
+        else if (rows.some(function (row, i) { return row === "unknown" && !(blind && i === 1); })) advice = "unknown";
       }
       return { rows: rows, advice: advice, notes: notes };
     }
@@ -346,7 +365,7 @@ enum ConnectionCheckPage {
     }
 
     async function check(main) {
-      var facts = null, device = {}, failures = 0;
+      var facts = null, device = { ipv6: location.hostname.indexOf(":") >= 0 }, failures = 0;
       function find(selector) { return main.querySelector(selector); }
       function country(code) {
         try {

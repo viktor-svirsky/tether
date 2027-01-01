@@ -184,6 +184,23 @@ enum Interfaces {
         pinReading(addresses: addresses(), route: route(toward:))
     }
 
+    static func tunnels() -> Set<String> {
+        tunnels(addresses: addresses(), route: route(toward:))
+    }
+
+    /// The tunnels some of `internetProbes` leave through, each with its address there: the ones that
+    /// make `pinReading` see a VPN, counting or not, and which they are.
+    static func tunnels(addresses: [String], route: (String) -> Route) -> Set<String> {
+        let lines = parse(addresses)
+        return Set(internetProbes.flatMap { probe -> [String] in
+            guard case .local(let address) = route(probe) else { return [] }
+            let names = lines.filter { $0.address == address }.map(\.name)
+            return !names.isEmpty && names.allSatisfy(isTunnel) ? names.map { "\($0) \(address)" } : []
+        })
+    }
+
+    private static func isTunnel(_ name: String) -> Bool { name.hasPrefix("utun") || name.hasPrefix("ipsec") }
+
     /// Stricter than `reading`, since a pin goes around a VPN: any of `internetProbes` through a
     /// tunnel is one, also alone, and clear needs every route there is to leave on Wi-Fi or cellular.
     /// No IPv6 route counts neither way: a Wi-Fi without IPv6 has none with and without a VPN. No IPv4
@@ -200,7 +217,7 @@ enum Interfaces {
                 unsure = true
             case .local(let address):
                 let names = Set(lines.filter { $0.address == address }.map(\.name))
-                if !names.isEmpty, names.allSatisfy({ $0.hasPrefix("utun") || $0.hasPrefix("ipsec") }) { return .detected }
+                if !names.isEmpty, names.allSatisfy(isTunnel) { return .detected }
                 if names.count == 1, let name = names.first, name.hasPrefix("en") || name.hasPrefix("pdp_ip") {
                     routed = true
                 } else {
@@ -219,7 +236,7 @@ enum Interfaces {
             guard case .local(let address) = route else { return [] }
             return Set(lines.filter { $0.address == address }.map(\.name))
         }
-        guard let first = names.first, first.count == 1, let name = first.first, name.hasPrefix("utun") || name.hasPrefix("ipsec"),
+        guard let first = names.first, first.count == 1, let name = first.first, isTunnel(name),
               names.allSatisfy({ $0 == first }) else { return nil }
         return name
     }

@@ -11,7 +11,8 @@ package main
 //
 // And the answer at http://10.7.0.1/, see answerConn and the proxy's ServeHTTP and serveSocks. Only
 // a tunnel reaches that address, and the proxy answers it itself, so a device that reads "tunnel" or
-// "proxy" there goes through Tether, which no look at recent traffic could tell.
+// "proxy" there has one that works, which no look at recent traffic could tell. It says nothing of
+// the device's other traffic: narrowed AllowedIPs, or a proxy only some apps use, leave that out.
 
 import (
 	"bufio"

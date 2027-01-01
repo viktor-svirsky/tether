@@ -341,6 +341,8 @@ final class HotspotSession {
     var onCellularWatch: (Bool) -> Void = { _ in }
     private let useCellular: () -> Bool
     private let pinReading: () -> Interfaces.PinReading
+    /// The tunnels the internet leaves through, see `Interfaces.tunnels`.
+    private let tunnels: () -> Set<String>
     /// The line that carries cellular data, as iOS names it. Never logged.
     private let dataLine: () -> String?
     private var cellularInterface: UInt32?
@@ -437,7 +439,7 @@ final class HotspotSession {
          hadIPv6: @escaping () -> Bool = { false }, cellular: @escaping @MainActor () -> String = { "" },
          radio: @escaping @MainActor () -> String? = { nil }, knocker: HotspotKnocker = NetworkKnocker(),
          internetVPN: @escaping () -> Interfaces.Reading = { Interfaces.Reading() }, vpnToward: @escaping (String) -> String? = { _ in nil }, internetLeaves: @escaping (String) -> Bool = { _ in false }, onlyThroughVPN: @escaping () -> Bool = { false },
-         useCellular: @escaping () -> Bool = { false }, pinReading: @escaping () -> Interfaces.PinReading = { .unknown },
+         useCellular: @escaping () -> Bool = { false }, pinReading: @escaping () -> Interfaces.PinReading = { .unknown }, tunnels: @escaping () -> Set<String> = { [] },
          dataLine: @escaping () -> String? = { nil },
          wifiNetworks: @escaping () -> [WiFiNetwork] = { [] }, clock: @escaping () -> ContinuousClock.Instant = { .now },
          log: @escaping @MainActor (String) -> Void = { _ in }) {
@@ -467,6 +469,7 @@ final class HotspotSession {
         self.onlyThroughVPN = onlyThroughVPN
         self.useCellular = useCellular
         self.pinReading = pinReading
+        self.tunnels = tunnels
         self.dataLine = dataLine
         self.wifiNetworks = wifiNetworks
         self.clock = clock
@@ -2038,13 +2041,11 @@ final class HotspotSession {
         guard !onWiFi else { return ConfigPage.notFound }
         // The check page reads this before it loads anything, and the iPhone's part starts by it, so
         // the VPN is read now, not as of the last round (#524).
-        var vpn = false
+        var through: Set<String> = []
         switch request {
         case .checkStart, .checkState:
             checkVPN()
-            // Any VPN on the way out, also one that doesn't count for Only share through a VPN:
-            // Cloudflare can be reached through it, see `skipsCloudflare` in `ConnectionCheckPage`.
-            vpn = vpnInterface != nil || pinReading() == .detected
+            through = tunnels()
         default: break
         }
         let ready = wireGuardReady
@@ -2059,8 +2060,7 @@ final class HotspotSession {
                                               stale: snap.recentStale, hosts: boundHosts, now: now, nonce: ConfigPage.newNonce(),
                                               live: live.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) },
                                               localNetworks: !blockLocal(), language: language)
-        inputs.vpn = vpn
-        addCheckFacts(to: &inputs, snap)
+        addCheckFacts(to: &inputs, snap, through: through)
         switch pageHandler.answer(request, from: client, inputs) {
         case let .answer(response):
             return response
@@ -2084,7 +2084,10 @@ final class HotspotSession {
     }
 
     /// What the config page's connection check says of the iPhone (#524), see `ConnectionCheckPage`.
-    private func addCheckFacts(to inputs: inout ConfigPageHandler.Inputs, _ snap: ServerSnapshot) {
+    private func addCheckFacts(to inputs: inout ConfigPageHandler.Inputs, _ snap: ServerSnapshot, through: Set<String>) {
+        // Any VPN on the way out, also one that doesn't count for Only share through a VPN:
+        // Cloudflare can be reached through it, see `skipsCloudflare` in `ConnectionCheckPage`.
+        inputs.vpn = vpnInterface != nil || !through.isEmpty
         inputs.checkCode = ConfigPage.newSecret()
         inputs.keptOut = totalBlocked ? (blockedWithoutVPN ? .both : .total) : blockedWithoutVPN ? .vpn : .none
         // Kept out, every one is paused for it, which says nothing of a device's own pause.
@@ -2097,7 +2100,7 @@ final class HotspotSession {
         }
         inputs.check = snap.check
         inputs.checkKey = server.running
-            ? ConnectionChecks.Key(dns: serverDNS, vpn: vpnInterface, serverRun: serverRuns, cancels: checkCancels) : nil
+            ? ConnectionChecks.Key(dns: serverDNS, vpn: vpnInterface, tunnels: through, serverRun: serverRuns, cancels: checkCancels) : nil
         inputs.totalResets = LimitAlert.day(totalPeriod.end, calendar: calendar, locale: Locale(identifier: inputs.language))
     }
 

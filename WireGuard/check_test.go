@@ -681,8 +681,7 @@ func TestTheProxyAnswersForItselfOverSOCKS(t *testing.T) {
 	}
 }
 
-// The check page's proof that the device's requests go through its tunnel: nothing else answers at
-// 10.7.0.1.
+// The check page's proof that the device's tunnel works: nothing else answers at 10.7.0.1.
 func TestTheTunnelAnswersForItself(t *testing.T) {
 	s, c := setup(t)
 	dialed := checkDials(s, answersAll)

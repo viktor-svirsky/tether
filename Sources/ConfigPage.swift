@@ -304,8 +304,10 @@ enum ConfigPage {
               h = w.join(":");
             }
           }
-          // Tether's own address, which the proxy answers for the connection check (#524).
-          if (h == "10.7.0.1") return "PROXY \#(server):\#(ProxyAddress.port)";
+          // Tether's own address, for the connection check (#524): the proxy answers it, and with the
+          // proxy off, as a browser that kept this file may find it, a working tunnel does. Without a
+          // tunnel nothing answers there directly.
+          if (h == "10.7.0.1") return "PROXY \#(server):\#(ProxyAddress.port); DIRECT";
           for (k = 0; k < own.length; k++) {
             if (own[k] == h) return "DIRECT";
           }

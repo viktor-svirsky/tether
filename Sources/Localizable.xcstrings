@@ -54171,115 +54171,115 @@
         }
       }
     },
-    "Pages load, but not through Tether: this is hotspot traffic." : {
+    "Pages load, but the tunnel or proxy didn't answer, so they may be going out as hotspot traffic." : {
       "comment" : "On the connection check page a device opens from the web page.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تُحمّل الصفحات، لكن ليس عبر Tether: هذه بيانات نقطة الاتصال."
+            "value" : "تُحمّل الصفحات، لكن النفق أو الخادم الوكيل لم يستجب، لذا قد تمر كبيانات نقطة الاتصال."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "পেজ লোড হয়, কিন্তু Tether-এর মধ্য দিয়ে নয়: এটি হটস্পট ট্রাফিক।"
+            "value" : "পেজ লোড হয়, কিন্তু টানেল বা প্রক্সি সাড়া দেয়নি, তাই সেগুলো হটস্পট ট্রাফিক হিসেবে যেতে পারে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seiten laden, aber nicht über Tether: Das ist Hotspot-Datenverkehr."
+            "value" : "Seiten laden, aber der Tunnel oder Proxy hat nicht geantwortet. Sie laufen also möglicherweise als Hotspot-Datenverkehr."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las páginas cargan, pero no a través de Tether: es tráfico de punto de acceso."
+            "value" : "Las páginas cargan, pero el túnel o el proxy no respondió, así que puede que salgan como tráfico de punto de acceso."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les pages se chargent, mais sans passer par Tether : c’est du trafic de partage de connexion."
+            "value" : "Les pages se chargent, mais le tunnel ou le proxy n’a pas répondu : elles passent peut-être comme trafic de partage de connexion."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "पेज लोड होते हैं, पर Tether से होकर नहीं: यह हॉटस्पॉट ट्रैफ़िक है।"
+            "value" : "पेज लोड होते हैं, पर टनल या प्रॉक्सी ने जवाब नहीं दिया, इसलिए हो सकता है कि वे हॉटस्पॉट ट्रैफ़िक के रूप में जा रहे हों।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Halaman bisa dimuat, tetapi tidak lewat Tether: ini lalu lintas hotspot."
+            "value" : "Halaman bisa dimuat, tetapi tunnel atau proxy tidak menjawab, jadi mungkin keluar sebagai lalu lintas hotspot."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le pagine si caricano, ma non passando da Tether: è traffico hotspot."
+            "value" : "Le pagine si caricano, ma il tunnel o il proxy non ha risposto, quindi potrebbero uscire come traffico hotspot."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ページは開けますが、Tetherを経由していません。インターネット共有の通信です。"
+            "value" : "ページは開けますが、トンネルまたはプロキシから応答がありませんでした。インターネット共有の通信になっている可能性があります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "페이지는 열리지만 Tether를 거치지 않습니다. 핫스팟 데이터로 나갑니다."
+            "value" : "페이지는 열리지만 터널이나 프록시가 응답하지 않았습니다. 핫스팟 데이터로 나가고 있을 수 있습니다."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Strony się wczytują, ale nie przez Tether: to ruch hotspotu."
+            "value" : "Strony się wczytują, ale tunel lub proxy nie odpowiedział, więc mogą iść jako ruch hotspotu."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As páginas carregam, mas não pelo Tether: isso é tráfego de Acesso Pessoal."
+            "value" : "As páginas carregam, mas o túnel ou o proxy não respondeu, então elas podem estar saindo como tráfego de Acesso Pessoal."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Страницы открываются, но не через Tether: это трафик режима модема."
+            "value" : "Страницы открываются, но туннель или прокси не ответил, так что это может быть трафик режима модема."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sayfalar yükleniyor ama Tether üzerinden değil: bu erişim noktası trafiği."
+            "value" : "Sayfalar yükleniyor ama tünel veya proxy yanıt vermedi; erişim noktası trafiği olarak çıkıyor olabilir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сторінки відкриваються, але не через Tether: це трафік точки доступу."
+            "value" : "Сторінки відкриваються, але тунель або проксі не відповів, тож це може бути трафік точки доступу."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trang vẫn tải được nhưng không qua Tether: đây là dữ liệu điểm truy cập."
+            "value" : "Trang vẫn tải được nhưng tunnel hoặc proxy không phản hồi, nên có thể đang đi ra dưới dạng dữ liệu điểm truy cập."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "网页能打开，但没有经由 Tether：走的是热点流量。"
+            "value" : "网页能打开，但隧道或代理没有回应，因此走的可能是热点流量。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "網頁能開啟，但沒有經由 Tether：走的是熱點流量。"
+            "value" : "網頁能開啟，但通道或代理伺服器沒有回應，因此走的可能是熱點流量。"
           }
         }
       }
@@ -70634,6 +70634,119 @@
         }
       }
     },
+    "Tether didn't answer through a tunnel or proxy. If this device has a config, turn its tunnel on in WireGuard." : {
+      "comment" : "On the connection check page a device opens from the web page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يستجب Tether عبر نفق أو خادم وكيل. إذا كان لدى هذا الجهاز ملف إعداد، فشغّل نفقه في WireGuard."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether কোনো টানেল বা প্রক্সি দিয়ে সাড়া দেয়নি। এই ডিভাইসে কনফিগ থাকলে WireGuard-এ তার টানেল চালু করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether hat weder über einen Tunnel noch über einen Proxy geantwortet. Wenn dieses Gerät eine Konfiguration hat, schalte ihren Tunnel in WireGuard ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether no respondió a través de un túnel ni de un proxy. Si este dispositivo tiene una configuración, activa su túnel en WireGuard."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether n’a répondu ni par un tunnel ni par un proxy. Si cet appareil a une configuration, activez son tunnel dans WireGuard."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether ने किसी टनल या प्रॉक्सी से जवाब नहीं दिया। अगर इस डिवाइस में कॉन्फ़िग है, तो WireGuard में उसका टनल चालू करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether tidak menjawab lewat tunnel atau proxy. Jika perangkat ini punya konfigurasi, nyalakan tunnel-nya di WireGuard."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether non ha risposto tramite un tunnel o un proxy. Se questo dispositivo ha una configurazione, attiva il suo tunnel in WireGuard."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tetherはトンネルやプロキシ経由で応答しませんでした。このデバイスに構成がある場合は、WireGuardでトンネルをオンにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether가 터널이나 프록시를 통해 응답하지 않았습니다. 이 기기에 구성이 있으면 WireGuard에서 해당 터널을 켜세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether nie odpowiedział przez tunel ani proxy. Jeśli to urządzenie ma konfigurację, włącz jej tunel w WireGuard."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Tether não respondeu por um túnel nem por um proxy. Se este dispositivo tiver uma configuração, ative o túnel dele no WireGuard."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether не ответил через туннель или прокси. Если у этого устройства есть конфигурация, включите ее туннель в WireGuard."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether bir tünel veya proxy üzerinden yanıt vermedi. Bu aygıtta bir yapılandırma varsa tünelini WireGuard’da açın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether не відповів через тунель або проксі. Якщо на цьому пристрої є конфігурація, увімкніть її тунель у WireGuard."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether không phản hồi qua tunnel hay proxy. Nếu thiết bị này có cấu hình, hãy bật tunnel của nó trong WireGuard."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether 没有经由隧道或代理作出回应。如果此设备有配置，请在 WireGuard 中打开其隧道。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tether 沒有經由通道或代理伺服器回應。如果此裝置有設定檔，請在 WireGuard 中開啟其通道。"
+          }
+        }
+      }
+    },
     "Tether has no device called %@ any more." : {
       "localizations" : {
         "ar" : {
@@ -80155,6 +80268,232 @@
         }
       }
     },
+    "The tunnel or proxy couldn't be checked from this address. If this device can open %@, check from there." : {
+      "comment" : "On the connection check page a device opens from the web page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر التحقق من النفق أو الخادم الوكيل من هذا العنوان. إذا استطاع هذا الجهاز فتح %@، فتحقق من هناك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এই ঠিকানা থেকে টানেল বা প্রক্সি পরীক্ষা করা যায়নি। এই ডিভাইস %@ খুলতে পারলে সেখান থেকে পরীক্ষা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von dieser Adresse aus ließen sich Tunnel und Proxy nicht prüfen. Falls dieses Gerät %@ öffnen kann, prüfe von dort aus."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde esta dirección no se ha podido comprobar el túnel ni el proxy. Si este dispositivo puede abrir %@, haz la comprobación desde allí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de vérifier le tunnel ou le proxy depuis cette adresse. Si cet appareil peut ouvrir %@, lancez la vérification depuis cette adresse."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस पते से टनल या प्रॉक्सी की जाँच नहीं हो सकी। अगर यह डिवाइस %@ खोल सकता है, तो वहाँ से जाँचें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunnel atau proxy tidak bisa diperiksa dari alamat ini. Jika perangkat ini bisa membuka %@, periksa dari sana."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da questo indirizzo non è stato possibile controllare il tunnel o il proxy. Se questo dispositivo riesce ad aprire %@, controlla da lì."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアドレスからはトンネルやプロキシを確認できませんでした。このデバイスで%@を開ける場合は、そこから確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 주소에서는 터널이나 프록시를 확인할 수 없었습니다. 이 기기에서 %@을(를) 열 수 있다면 거기에서 확인하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z tego adresu nie udało się sprawdzić tunelu ani proxy. Jeśli to urządzenie może otworzyć %@, sprawdź stamtąd."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível verificar o túnel nem o proxy a partir deste endereço. Se este dispositivo conseguir abrir %@, verifique por lá."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С этого адреса проверить туннель или прокси не удалось. Если это устройство может открыть %@, проверьте оттуда."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tünel veya proxy bu adresten denetlenemedi. Bu aygıt %@ adresini açabiliyorsa oradan denetleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З цієї адреси не вдалося перевірити тунель або проксі. Якщо цей пристрій може відкрити %@, перевірте звідти."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không kiểm tra được tunnel hay proxy từ địa chỉ này. Nếu thiết bị này mở được %@, hãy kiểm tra từ đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法从此地址检查隧道或代理。如果此设备能打开 %@，请在那里检查。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法從此位址檢查通道或代理伺服器。如果此裝置能開啟 %@，請在那裡檢查。"
+          }
+        }
+      }
+    },
+    "The tunnel or proxy works" : {
+      "comment" : "On the connection check page a device opens from the web page.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "النفق أو الخادم الوكيل يعمل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "টানেল বা প্রক্সি কাজ করছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunnel oder Proxy funktioniert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El túnel o el proxy funciona"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tunnel ou le proxy fonctionne"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टनल या प्रॉक्सी काम करता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunnel atau proxy berfungsi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tunnel o il proxy funziona"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トンネルまたはプロキシが機能している"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터널 또는 프록시가 작동함"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunel lub proxy działa"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O túnel ou o proxy funciona"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Туннель или прокси работает"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tünel veya proxy çalışıyor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тунель або проксі працює"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunnel hoặc proxy hoạt động"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隧道或代理正常"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通道或代理伺服器正常"
+          }
+        }
+      }
+    },
     "The two don't match." : {
       "localizations" : {
         "ar" : {
@@ -80938,119 +81277,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此裝置無法載入測試頁面。請檢查其瀏覽器的內容阻擋器和防火牆。"
-          }
-        }
-      }
-    },
-    "This device goes through Tether" : {
-      "comment" : "A row's name on the connection check page.",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "هذا الجهاز يمر عبر Tether"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "এই ডিভাইস Tether-এর মধ্য দিয়ে যায়"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Gerät läuft über Tether"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este dispositivo pasa por Tether"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cet appareil passe par Tether"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "यह डिवाइस Tether से होकर जाता है"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Perangkat ini lewat Tether"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo dispositivo passa da Tether"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このデバイスはTetherを経由している"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 기기가 Tether를 거침"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To urządzenie korzysta z Tether"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este dispositivo passa pelo Tether"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Трафик устройства идет через Tether"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu aygıt Tether üzerinden geçiyor"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Трафік пристрою йде через Tether"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Thiết bị này đi qua Tether"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此设备经由 Tether 上网"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此裝置經由 Tether 上網"
           }
         }
       }

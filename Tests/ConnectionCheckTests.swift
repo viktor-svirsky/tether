@@ -390,14 +390,17 @@ final class ConnectionCheckTests: XCTestCase {
     func testThePageNamesTheIPv4AddressForWhatItLeavesUntried() throws {
         let code = try XCTUnwrap(code(in: response(.page)))
         let page = body(response(.check(code: code), from: "fe80::5%bridge100"))
-        let note = try XCTUnwrap(page.components(separatedBy: #"<p data-note="ipv6VPN""#).dropFirst().first?.components(separatedBy: "</p>").first, page)
-        XCTAssertTrue(note.contains(#"href="http://172.20.10.1""#), note)
+        for id in ["ipv6VPN", "ipv6Route"] {
+            let note = try XCTUnwrap(page.components(separatedBy: "<p data-note=\"\(id)\"").dropFirst().first?.components(separatedBy: "</p>").first, page)
+            XCTAssertTrue(note.contains(#"href="http://172.20.10.1""#), note)
+        }
     }
 
     func testThePageIsInTheVisitorsLanguage() throws {
-        let english = ["Check the connection", "This device reaches Tether", "This device goes through Tether", "Tether lets it through",
+        let english = ["Check the connection", "This device reaches Tether", "The tunnel or proxy works", "Tether lets it through",
                        "The iPhone has internet", "Names work", "Pages load on this device", "Doesn't work", "Not tested",
-                       "This check needs JavaScript.", "Pages load, but not through Tether", "lost contact", "Websites see this device",
+                       "This check needs JavaScript.", "may be going out as hotspot traffic", "lost contact", "answer through a tunnel or proxy",
+                       "couldn't be checked from this address", "Websites see this device",
                        "Pages weren't tested here"]
         for language in Copy.bundle.localizations where language != "Base" {
             let code = try XCTUnwrap(code(in: response(.page, inputs(language: language))))
@@ -464,11 +467,13 @@ final class ConnectionCheckTests: XCTestCase {
 
     private let trace = #"{"ip":"203.0.113.7","loc":"UA"}"#
 
-    private func device(route: String? = "\"tunnel\"", name: String? = "TRACE", address: String? = "TRACE") -> String {
+    private func device(route: String? = "\"tunnel\"", name: String? = "TRACE", address: String? = "TRACE", ipv6: Bool = false,
+                        skipped: Bool = false) -> String {
+        let flags = (ipv6 ? ["\"ipv6\":true"] : []) + (skipped ? ["\"skipped\":true"] : [])
         let parts = [("route", route), ("name", name), ("address", address)].compactMap { key, value in
             value.map { "\"\(key)\":\($0 == "TRACE" ? trace : $0)" }
         }
-        return "{\(parts.joined(separator: ","))}"
+        return "{\((flags + parts).joined(separator: ","))}"
     }
 
     func testEveryRowFailingInTurn() throws {
@@ -483,7 +488,9 @@ final class ConnectionCheckTests: XCTestCase {
             ("not connected, not loading", factsJSON(), device(route: "null", name: "null", address: "null"),
              Decision(rows: [ok, failed, ok, ok, unknown, failed], advice: "notConnected", notes: []), #line),
             ("paused", factsJSON(paused: true), device(route: "null"),
-             Decision(rows: [ok, failed, ok, ok, ok, ok], advice: "paused", notes: ["around"]), #line),
+             Decision(rows: [ok, failed, failed, ok, ok, ok], advice: "paused", notes: ["around"]), #line),
+            ("paused, but not yet tried", factsJSON(paused: true), device(route: nil),
+             Decision(rows: [ok, checking, checking, ok, ok, ok], advice: nil, notes: []), #line),
             ("its old config", factsJSON(stale: "device"), device(route: "null", name: "null", address: "null"),
              Decision(rows: [ok, failed, ok, ok, unknown, failed], advice: "stale", notes: []), #line),
             ("somebody's old keys", factsJSON(stale: "server"), device(route: "null"),
@@ -491,8 +498,11 @@ final class ConnectionCheckTests: XCTestCase {
             // A working tunnel says more than an old knock or a paused neighbour.
             ("old keys, but through Tether", factsJSON(stale: "server", paused: true), device(),
              Decision(rows: [ok, ok, ok, ok, ok, ok], advice: nil, notes: []), #line),
+            // Nothing says whether this device is one of the proxy's.
             ("the proxy paused", factsJSON(proxyPaused: true), device(route: "null"),
-             Decision(rows: [ok, failed, ok, ok, ok, ok], advice: "notConnected", notes: ["around", "proxyPaused"]), #line),
+             Decision(rows: [ok, failed, unknown, ok, ok, ok], advice: "notConnected", notes: ["around", "proxyPaused"]), #line),
+            ("the proxy paused, but through Tether", factsJSON(proxyPaused: true), device(),
+             Decision(rows: [ok, ok, ok, ok, ok, ok], advice: nil, notes: []), #line),
             ("no VPN", factsJSON(keptOut: "vpn", phone: "idle"), "{}",
              Decision(rows: [ok, untested, failed, untested, untested, untested], advice: "vpn", notes: []), #line),
             ("the total limit", factsJSON(keptOut: "total", phone: "idle"), "{}",
@@ -519,6 +529,36 @@ final class ConnectionCheckTests: XCTestCase {
              Decision(rows: [ok, ok, ok, unknown, ok, ok], advice: "unknown", notes: []), #line),
             ("no advice until all is in", factsJSON(internet: false), device(name: nil),
              Decision(rows: [ok, ok, ok, failed, checking, ok], advice: nil, notes: []), #line),
+        ]
+        for (name, facts, device, expected, line) in cases {
+            XCTAssertEqual(try decide(facts, device, line: line), expected, name, line: line)
+        }
+    }
+
+    /// A browser may keep a page at an IPv6 address from asking 10.7.0.1 (Chrome's Local Network
+    /// Access), so no answer there says nothing. An answer still counts, and what Tether knows itself
+    /// is still said.
+    func testNoAnswerAtAnIPv6AddressIsUnknown() throws {
+        let ok = "ok", failed = "failed", unknown = "unknown", untested = "notTested"
+        func silent(skipped: Bool = false) -> String { device(route: "null", ipv6: true, skipped: skipped) }
+        let cases: [(String, String, String, Decision, UInt)] = [
+            ("answered", factsJSON(), device(ipv6: true), Decision(rows: [ok, ok, ok, ok, ok, ok], advice: nil, notes: []), #line),
+            ("no answer", factsJSON(), silent(),
+             Decision(rows: [ok, unknown, ok, ok, ok, ok], advice: nil, notes: ["ipv6Route"]), #line),
+            ("paused", factsJSON(paused: true), silent(),
+             Decision(rows: [ok, unknown, failed, ok, ok, ok], advice: "paused", notes: ["ipv6Route"]), #line),
+            ("its old config", factsJSON(stale: "device"), silent(),
+             Decision(rows: [ok, unknown, ok, ok, ok, ok], advice: "stale", notes: ["ipv6Route"]), #line),
+            // Somebody's old keys say nothing of this device.
+            ("somebody's old keys", factsJSON(stale: "server"), silent(),
+             Decision(rows: [ok, unknown, ok, ok, ok, ok], advice: nil, notes: ["ipv6Route"]), #line),
+            ("the proxy paused", factsJSON(proxyPaused: true), silent(),
+             Decision(rows: [ok, unknown, unknown, ok, ok, ok], advice: "unknown", notes: ["proxyPaused", "ipv6Route"]), #line),
+            ("another step failing", factsJSON(internet: false), device(route: "null", name: "null", address: "null", ipv6: true),
+             Decision(rows: [ok, unknown, ok, failed, unknown, failed], advice: "noInternet", notes: ["ipv6Route"]), #line),
+            // The pages' own note already says where to check from.
+            ("beside a VPN", factsJSON(vpn: true), device(route: "null", name: nil, address: nil, ipv6: true, skipped: true),
+             Decision(rows: [ok, unknown, ok, ok, untested, untested], advice: nil, notes: ["vpnOn", "ipv6VPN"]), #line),
         ]
         for (name, facts, device, expected, line) in cases {
             XCTAssertEqual(try decide(facts, device, line: line), expected, name, line: line)
@@ -771,6 +811,19 @@ final class ConnectionCheckTests: XCTestCase {
         XCTAssertGreaterThan(seen.requests.filter { $0 == read }.count, 10, "asked all along")
     }
 
+    func testNoAnswerFromTethersAddressFailsAtTheIPv4AddressAlone() throws {
+        let states = [factsJSON(phone: "idle"), factsJSON()]
+        let v4 = try visit(states, route: nil)
+        XCTAssertEqual(v4.rows[1], "failed")
+        XCTAssertEqual(v4.notes, ["around"])
+        XCTAssertEqual(v4.advice, ["notConnected"])
+        let v6 = try visit(at: "[2001:db8::1]", states, route: nil)
+        XCTAssertEqual(v6.rows, ["ok", "unknown", "ok", "ok", "ok", "ok"])
+        XCTAssertEqual(v6.notes, ["ipv6Route"])
+        XCTAssertEqual(v6.advice, [])
+        XCTAssertEqual(try visit(at: "[2001:db8::1]", states).rows[1], "ok")
+    }
+
     func testBesideAVPNAnIPv6PageAsksCloudflareNothing() throws {
         let states = [factsJSON(vpn: true, phone: "idle"), factsJSON(vpn: true)]
         let seen = try visit(at: "[2001:db8::1]", states)
@@ -789,16 +842,17 @@ final class ConnectionCheckTests: XCTestCase {
 
     // MARK: The PAC
 
-    /// 10.7.0.1 is where Tether says which way a device came: through the proxy, and never direct,
-    /// where nothing answers it.
-    func testThePACSendsTethersAddressToTheProxyAlone() throws {
+    /// 10.7.0.1 is where Tether answers a device's tunnel or proxy: by the proxy first, and with that
+    /// one off, as a browser that kept the PAC may find it, by the tunnel, which is "direct" here.
+    /// Without a tunnel nothing answers there.
+    func testThePACSendsTethersAddressToTheProxyThenDirect() throws {
         for localNetworks in [false, true] {
             let pac = ConfigPage.pac(proxy: "172.20.10.1", localNetworks: localNetworks, own: hosts)
             let context = try XCTUnwrap(JSContext())
             context.evaluateScript(String(decoding: pac.body, as: UTF8.self))
             let find = try XCTUnwrap(context.objectForKeyedSubscript("FindProxyForURL"))
             for host in ["10.7.0.1", "::ffff:10.7.0.1"] {
-                XCTAssertEqual(find.call(withArguments: ["http://\(host)/", host]).toString(), "PROXY 172.20.10.1:\(ProxyAddress.port)", host)
+                XCTAssertEqual(find.call(withArguments: ["http://\(host)/", host]).toString(), "PROXY 172.20.10.1:\(ProxyAddress.port); DIRECT", host)
             }
         }
     }
