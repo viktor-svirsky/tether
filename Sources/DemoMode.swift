@@ -150,8 +150,21 @@ enum DemoScenario: String, CaseIterable {
     /// Like `wifiSharing`, and then Tether couldn't watch the network, which ended it.
     case wifiInterrupted
 
+    /// Like `sharing`, but no device is connected: Tether is ready.
+    case disconnected
+    /// Like `disconnected`, with the proxy on and two connections open: only the proxy is in use.
+    case proxyOnly
+    /// Like `wifiSharing`, but no device is connected.
+    case wifiDisconnected
+    /// Like `sharing`, with every note that can be dismissed at once and the expiry warning: the notes
+    /// fold and the warning stays.
+    case manyNotes
+    /// Like `restoreBackup`, with many devices with long names here and Add a device's code still
+    /// working: the longest confirmation.
+    case restoreBackupLong
+
     /// The demos on a Wi-Fi network instead of the hotspot.
-    var onWiFi: Bool { [.wifiWaiting, .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted].contains(self) || useCellular }
+    var onWiFi: Bool { [.wifiWaiting, .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted, .wifiDisconnected].contains(self) || useCellular }
 
     /// The demos with the cellular data switch on.
     var useCellular: Bool { [.wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular].contains(self) }
@@ -227,6 +240,7 @@ struct DemoState {
         let chosen = UserDefaults.standard.double(forKey: "demoDownSpeed")
         // Nothing gets through at the total limit.
         guard scenario != .totalBlocked else { return }
+        guard ![.disconnected, .wifiDisconnected].contains(scenario) else { return }
         downSpeed = chosen > 0 ? min(chosen, 200_000_000) : 3_200_000
         upSpeed = 400_000
     }
@@ -240,7 +254,8 @@ struct DemoState {
              .vpnBlocked, .stoppedIdle, .stoppedBattery, .limits, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
              .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
              .wifiWaiting, .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted,
-             .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular:
+             .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular,
+             .disconnected, .proxyOnly, .wifiDisconnected, .manyNotes, .restoreBackupLong:
             var setup = WireGuardSetup.new()
             let ipad = setup.addPeer(name: "iPad")
             if scenario == .paused, let ipad { setup.pausePeer(ipad.id, .byYou) }
@@ -253,7 +268,13 @@ struct DemoState {
                 if let pc { setup.limitPeer(pc.id, 5_000_000_000) }
                 if let pixel = setup.addPeer(name: "Pixel") { setup.limitPeer(pixel.id, 1_000_000_000) }
             }
-            if Self.proxyOn.contains(scenario) { setup.turnProxy(on: true) }
+            if scenario == .restoreBackupLong {
+                for name in ["Living room Apple TV 4K, third generation", "Grandma's Android tablet in the kitchen", "Travel router in the camper van",
+                             "PlayStation 5 in the upstairs bedroom", "Work laptop with the broken Wi-Fi card"] {
+                    _ = setup.addPeer(name: name)
+                }
+            }
+            if Self.proxyOn.contains(scenario) || scenario == .proxyOnly { setup.turnProxy(on: true) }
             setup.totalLimit = scenario == .totalNear ? 3_300_000_000 : scenario == .totalBlocked ? 3_000_000_000 : nil
             secrets.data = try? JSONEncoder().encode(setup) // no ready device yet: loading makes and saves one
         case .wireGuardNeedsReset:
@@ -306,7 +327,7 @@ struct DemoState {
                  .vpnBlocked, .stoppedIdle, .stoppedBattery, .manyWarnings, .addDeviceProxyOff, .askNotifications, .replaceDevice, .linkNoReply,
                  .restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .stats, .historyUnreadable,
                  .wifiSharing, .wifiNamed, .wifiInternet, .wifiLeft, .wifiAddressChanged, .wifiInterrupted,
-                 .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
+                 .wifiCellular, .wifiCellularVPN, .wifiCellularUnknownVPN, .wifiNoCellular, .manyNotes, .restoreBackupLong] + Self.proxyOn).contains(scenario) ? ["10.7.0.2"] : []
     }
 
     /// The demos with the proxy on.
@@ -318,16 +339,16 @@ struct DemoState {
     /// When this build stops opening: two days on for `expiring` and `manyWarnings`, installed five
     /// days ago, never for the others.
     var expiry: AppExpiry.Profile? {
-        [.expiring, .manyWarnings].contains(scenario)
+        [.expiring, .manyWarnings, .manyNotes].contains(scenario)
             ? AppExpiry.Profile(expires: DemoScenario.now.addingTimeInterval(2 * 86_400), created: DemoScenario.now.addingTimeInterval(-5 * 86_400))
             : nil
     }
 
     /// Home offers notifications at launch (M7).
-    var offersNotifications: Bool { scenario == .askNotifications }
+    var offersNotifications: Bool { scenario == .askNotifications || scenario == .manyNotes }
 
     /// Home shows the note on anonymous stats (#431). A demo has nowhere to send, so only this one does.
-    var showsStatsNote: Bool { scenario == .stats }
+    var showsStatsNote: Bool { scenario == .stats || scenario == .manyNotes }
 
     /// The stats queue, in its own folder, emptied at each launch. `stats` starts with a row of each
     /// kind from the demo's day. Never the app's.
@@ -357,7 +378,7 @@ struct DemoState {
     var lastStop: LastStop? {
         let at = DemoScenario.now.addingTimeInterval(-2 * 3600)
         return switch scenario {
-        case .stoppedIdle, .manyWarnings: LastStop(at: at, reason: .idle(.thirtyMinutes))
+        case .stoppedIdle, .manyWarnings, .manyNotes: LastStop(at: at, reason: .idle(.thirtyMinutes))
         case .stoppedBattery: LastStop(at: at, reason: .lowBattery(percent: 19))
         default: nil
         }
@@ -377,7 +398,7 @@ struct DemoState {
 
     /// The backup the restore demos open, sealed at launch, nil for the others.
     func backupFile() -> Data? {
-        guard [.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile].contains(scenario) else { return nil }
+        guard [.restoreBackup, .restoreBackupNewer, .restoreBackupNewDevice, .restoreOpenedFile, .restoreBackupLong].contains(scenario) else { return nil }
         var other = WireGuardSetup.new()
         _ = other.addPeer(name: "iPad")
         _ = other.addPeer(name: "MacBook\u{7}") // saved by another app or a bug: restore drops the bell
@@ -527,7 +548,7 @@ struct DemoState {
                                                    lastError: "TCP to 203.0.113.9:443: connect: connection refused")
         }
         // The proxy's devices: two pages open and 85 MB this month on its screen, or one page loading.
-        if [.proxy, .proxyIPv6].contains(scenario) {
+        if [.proxy, .proxyIPv6, .proxyOnly].contains(scenario) {
             server.proxyOpen = 2
             server.proxyTraffic = TrafficTotals(bytesUp: 5_000_000, bytesDown: 80_000_000)
         }
@@ -579,6 +600,12 @@ struct DemoState {
         if scenario.onWiFi, !session.running { session.sampleTraffic() }
         // A watcher round reads the battery, which only it does.
         if scenario == .manyWarnings { session.watch() }
+        // Stop with Tether on screen does nothing, which Home's note says (M11).
+        if scenario == .manyNotes { session.stopNow() }
+        if scenario == .restoreBackupLong {
+            session.openAddWindow()
+            session.closeAddWindow()
+        }
         if scenario == .addDeviceProxyWorking { loadAPage(through: server, session) }
         if scenario == .addDeviceConnects { connectTheNextDevice(through: server, session) }
         if scenario == .restoreBackupNewDevice {

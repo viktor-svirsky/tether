@@ -79,7 +79,8 @@ final class WidgetStateTests: XCTestCase {
     /// The Live Activity says waiting only while Tether really waits for a device on the hotspot.
     func testTheLiveActivitySaysWhereTetherStands() {
         XCTAssertEqual(WidgetState.activityHeadline(sharing: false, count: 0, blockedWithoutVPN: false, problem: nil), "Waiting for a device on the hotspot")
-        XCTAssertEqual(WidgetState.activityHeadline(sharing: true, count: 0, blockedWithoutVPN: false, problem: nil), "Sharing, no device connected")
+        XCTAssertEqual(WidgetState.activityHeadline(sharing: true, count: 0, blockedWithoutVPN: false, problem: nil), "No device connected")
+        XCTAssertEqual(WidgetState.activityHeadline(sharing: true, count: 0, blockedWithoutVPN: false, problem: nil, proxyInUse: true), "Sharing")
         XCTAssertEqual(WidgetState.activityHeadline(sharing: true, count: 1, blockedWithoutVPN: false, problem: nil), "Sharing with 1 device")
         XCTAssertEqual(WidgetState.activityHeadline(sharing: true, count: 3, blockedWithoutVPN: false, problem: nil), "Sharing with 3 devices")
         XCTAssertEqual(WidgetState.activityHeadline(sharing: true, count: 2, blockedWithoutVPN: true, problem: nil), "No VPN, devices kept out")
@@ -94,7 +95,11 @@ final class WidgetStateTests: XCTestCase {
                        "Tether couldn't keep running in the background. Open it once.")
         XCTAssertEqual(WidgetState.activityLine(sharing: true, count: 2, names: ["iPad", "Pixel"], problem: nil), "iPad, Pixel")
         XCTAssertEqual(WidgetState.activityLine(sharing: true, count: 3, names: ["iPad"], problem: nil), "iPad, 2 more")
-        XCTAssertEqual(WidgetState.activityLine(sharing: true, count: 0, names: [], problem: nil), "No device connected")
+        // With no names the headline already says it.
+        XCTAssertEqual(WidgetState.activityLine(sharing: true, count: 0, names: [], problem: nil), "")
+        XCTAssertEqual(WidgetState.activityLine(sharing: true, count: 0, names: [], problem: nil, proxyInUse: true), "The proxy is in use")
+        XCTAssertEqual(WidgetState.activityLine(sharing: true, count: 0, names: [], problem: nil, blockedWithoutVPN: true), "No device connected",
+                       "the headline says there's no VPN")
         XCTAssertEqual(WidgetState.activityLine(sharing: false, count: 0, names: [], problem: nil), "")
     }
 
@@ -108,9 +113,57 @@ final class WidgetStateTests: XCTestCase {
     func testTheTitleSaysWhereTetherStands() {
         XCTAssertEqual(WidgetState().title, "Stopped")
         XCTAssertEqual(WidgetState(awake: true).title, "Waiting")
-        XCTAssertEqual(WidgetState(sharing: true, awake: true).title, "Sharing")
+        XCTAssertEqual(WidgetState(sharing: true, awake: true).title, "No device connected")
+        XCTAssertEqual(WidgetState(sharing: true, awake: true, proxyInUse: true).title, "Sharing")
         XCTAssertEqual(sharing.title, "Sharing with 1")
         XCTAssertEqual(WidgetState(sharing: true, awake: true, blockedWithoutVPN: true).title, "No VPN")
+    }
+
+    /// Ready is sharing with nothing connected: no green, and nothing said twice. The proxy alone
+    /// is connected, though it counts no device.
+    func testReadyAndTheProxyAlone() {
+        let ready = WidgetState(sharing: true, awake: true)
+        let proxy = WidgetState(sharing: true, awake: true, proxyInUse: true)
+        XCTAssertFalse(ready.live)
+        XCTAssertTrue(proxy.live)
+        XCTAssertTrue(sharing.live)
+        XCTAssertFalse(WidgetState().live)
+        XCTAssertFalse(WidgetState(sharing: true, awake: true, blockedWithoutVPN: true, proxyInUse: true).live)
+        XCTAssertTrue(proxy.proxyOnly)
+        XCTAssertFalse(ready.proxyOnly)
+        var both = sharing
+        both.proxyInUse = true
+        XCTAssertFalse(both.proxyOnly)
+        // Under the medium widget's title, in the names' place.
+        XCTAssertNil(ready.deviceNote, "the title says no device is connected")
+        XCTAssertEqual(proxy.deviceNote, "The proxy is in use")
+        XCTAssertNil(sharing.deviceNote, "the names are there")
+        XCTAssertEqual(WidgetState(sharing: true, awake: true, blockedWithoutVPN: true).deviceNote, "No device connected")
+        XCTAssertNil(WidgetState().deviceNote)
+    }
+
+    /// The Live Activity's one line in the Dynamic Island has no dot with nothing after it.
+    func testTheLiveActivitysOneLineHasNoDanglingDot() {
+        XCTAssertEqual(WidgetState.activityOneLine("No device connected", ""), "No device connected")
+        XCTAssertEqual(WidgetState.activityOneLine("Sharing with 1 device", "iPad"), "Sharing with 1 device · iPad")
+    }
+
+    /// Only a connection gets the Live Activity's green.
+    func testTheLiveActivityIsLiveOnlyWhileSomethingIsConnected() {
+        XCTAssertTrue(WidgetState.activityLive(sharing: true, count: 1, proxyInUse: false))
+        XCTAssertTrue(WidgetState.activityLive(sharing: true, count: 0, proxyInUse: true))
+        XCTAssertFalse(WidgetState.activityLive(sharing: true, count: 0, proxyInUse: false))
+        XCTAssertFalse(WidgetState.activityLive(sharing: false, count: 0, proxyInUse: false))
+    }
+
+    /// A state an older Tether saved says nothing of the proxy.
+    func testAStateFromBeforeTheProxyStillReads() throws {
+        let old = Data(#"{"sharing":true,"awake":true,"connected":[],"vpn":false,"blockedWithoutVPN":false}"#.utf8)
+        let state = try JSONDecoder().decode(WidgetState.self, from: old)
+        XCTAssertNil(state.proxyInUse)
+        XCTAssertEqual(state.title, "No device connected")
+        let proxy = WidgetState(sharing: true, awake: true, proxyInUse: true)
+        XCTAssertEqual(try JSONDecoder().decode(WidgetState.self, from: JSONEncoder().encode(proxy)), proxy)
     }
 
     // MARK: The app group

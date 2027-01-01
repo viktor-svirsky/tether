@@ -59,6 +59,18 @@ final class WiFiModeTests: XCTestCase {
                                  wifiNetworks: { [unowned self] in networks }, clock: { [unowned self] in instant })
     }
 
+    /// Over Wi-Fi nobody uses Tether until a device connects, and there's no proxy to count.
+    func testOverWiFiWhoUsesTetherSaysSo() {
+        makeSession()
+        XCTAssertTrue(session.setProxy(on: true))
+        join()
+        XCTAssertTrue(session.approveWiFi(session.wifiOffer!))
+        server.proxyOpen = 1
+        session.sampleTraffic()
+        XCTAssertFalse(session.proxyInUse)
+        XCTAssertEqual(session.usingTether, UsingTether(wiFi: true), "the proxy that isn't there isn't added either")
+    }
+
     /// Time passes on both clocks, with no watcher round in it.
     private func pass(_ seconds: Int) {
         now += TimeInterval(seconds)

@@ -74,5 +74,50 @@ final class SettingsDNSTests: TetherUITestCase {
         try audit(only: "newDevices.")
     }
 
+    /// At the largest text size the choice sits under its name, in its own row: on a small iPhone
+    /// "DNS" was drawn over the heading above, and the choice ran into the row below.
+    func testAtTheLargestTextSizeTheRowStaysInItsPlace() {
+        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        launch(.sharing, arguments: largest)
+        openSettings()
+        let menu = reveal(app.buttons["newDevices.dns"].firstMatch, maxSwipes: 40)
+        add(screenshot("settings-dns-largest"))
+        XCTAssertGreaterThanOrEqual(menu.frame.minY, sectionHeader("Your devices").frame.maxY - 1, "over the heading")
+        XCTAssertEqual(menu.label, "DNS")
+        XCTAssertEqual(value(of: menu), "Cloudflare (1.1.1.1, no filtering)")
+        menu.tap()
+        // The first two choices fill the menu at this size, and the rest scroll.
+        let second = "Cloudflare (1.1.1.2, blocks malware)"
+        XCTAssertTrue(app.buttons[second].waitForExistence(timeout: 5))
+        app.buttons[second].tap()
+        waitUntilGone(app.buttons[second])
+        XCTAssertEqual(value(of: menu), second)
+        app.terminate()
+        // The choice that asks for more, with its field in a row of its own under the menu's.
+        launch(.sharing, arguments: largest + ["-newDevices.dns", "controlD"])
+        openSettings()
+        let picked = reveal(app.buttons["newDevices.dns"].firstMatch, maxSwipes: 40)
+        XCTAssertEqual(value(of: picked), "Control D (your profile, over HTTPS)")
+        let bottom = picked.frame.maxY
+        let field = element("newDevices.controlD")
+        XCTAssertTrue(field.exists)
+        XCTAssertLessThanOrEqual(bottom, field.frame.minY + 1, "into the next row")
+    }
+
+    func testAtTheLargestTextSizeTheRowStaysInItsPlaceInALongAndARightToLeftLanguage() {
+        for language in ["de", "ar"] {
+            launch(.sharing, arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+                                         "-newDevices.dns", "controlD", "-AppleLanguages", "(\(language))"])
+            element("settings.open").tap()
+            XCTAssertTrue(app.buttons["settings.done"].waitForExistence(timeout: 5))
+            let menu = reveal(app.buttons["newDevices.dns"].firstMatch, maxSwipes: 40)
+            add(screenshot("settings-dns-largest-\(language)"))
+            let field = element("newDevices.controlD")
+            XCTAssertTrue(field.exists, language)
+            XCTAssertLessThanOrEqual(menu.frame.maxY, field.frame.minY + 1, "\(language): into the next row")
+            app.terminate()
+        }
+    }
+
     static let controlDFooter = "Your devices ask Tether, and Tether asks your Control D profile over HTTPS. Pick the country sites see in Control D, under Redirect (a paid plan). A device whose DNS in WireGuard isn't 10.7.0.1 keeps its own: set it to 10.7.0.1 there. Control D can see which sites your devices visit."
 }

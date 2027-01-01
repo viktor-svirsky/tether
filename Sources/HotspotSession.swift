@@ -1274,8 +1274,7 @@ final class HotspotSession {
             connected = unpaused(snapshot.connected)
             proxyStats = snapshot.proxy
         }
-        let proxyInUse = proxy.map { ProxyStatus($0, stats: proxyStats, hotspotOn: running, keptOut: blockedWithoutVPN, onlyFamily: vpnOnlyFamily, totalBlocked: totalBlocked).inUse } ?? false
-        return ShortcutReply.State(running: running, connected: connected.count, problem: wireGuardProblem, proxyInUse: proxyInUse,
+        return ShortcutReply.State(running: running, connected: connected.count, problem: wireGuardProblem, proxyInUse: proxyInUse(proxyStats),
                                    idleStopped: idleStopped != nil, stoppedByYou: idleStopped?.byYou == true,
                                    lowBattery: idleStopped?.lowBattery != nil, unplugged: idleStopped?.lowBattery == .unplugged,
                                    keptAlive: !running || keepAlive.sounding, blockedWithoutVPN: blockedWithoutVPN,
@@ -1347,6 +1346,22 @@ final class HotspotSession {
     /// screen, or the sound, sounding while the hotspot is on, or at least playing while Tether waits
     /// for it (a call can take the sound for a while then).
     private var heldAwake: Bool { sceneActive || (running ? keepAlive.sounding : keepAlive.playing) }
+
+    /// A connection is open on the proxy and it lets it through: what Home, the widgets and
+    /// Shortcuts count as using Tether. On a Wi-Fi network there's no proxy.
+    var proxyInUse: Bool { proxyInUse(proxyStats) }
+
+    private func proxyInUse(_ stats: ProxyStats) -> Bool {
+        guard !onWiFi, let proxy, proxy.on else { return false }
+        return ProxyStatus(proxy, stats: stats, hotspotOn: running, keptOut: blockedWithoutVPN, onlyFamily: vpnOnlyFamily, totalBlocked: totalBlocked).inUse
+    }
+
+    /// Who uses Tether, by the latest read on screen, for Home.
+    var usingTether: UsingTether {
+        UsingTether(devices: wireGuardConnected.count, proxy: proxyInUse,
+                    paused: wireGuardPeers.filter { $0.paused != nil }.count,
+                    added: !wireGuardPeers.isEmpty || !onWiFi && proxy?.on == true, wiFi: onWiFi)
+    }
 
     /// The connected devices for the widgets, in the list's order, by the latest read.
     var connectedPeers: [WireGuardSetup.Peer] {
@@ -2426,11 +2441,12 @@ final class HotspotSession {
         carrierRunning = series > 0
     }
 
-    /// The carrier's card shows on Home: on screen and in front, where the status card says Sharing.
+    /// The carrier's card shows on Home: on screen and in front, where the status card says Sharing,
+    /// or that no device is connected.
     private var carrierShown: Bool {
         sceneActive && homeInFront && !onWiFi && !totalBlocked
             && HomeStatus(localNetworkDenied: localNetworkDenied(), problem: wireGuardProblem, sharing: sharing,
-                          blockedWithoutVPN: blockedWithoutVPN, onlyFamily: vpnOnlyFamily) == .sharing
+                          blockedWithoutVPN: blockedWithoutVPN, onlyFamily: vpnOnlyFamily).showsCarrier
     }
 
     /// The card went while a series may run, or what it measures changed: the carrier's series ends,
