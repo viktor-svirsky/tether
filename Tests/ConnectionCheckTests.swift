@@ -307,6 +307,19 @@ final class ConnectionCheckTests: XCTestCase {
         }
     }
 
+    /// With the stats unread, nothing says the old check still runs, and the server answers a start with
+    /// its number: it still has the settings it began with.
+    func testACheckStillRunningKeepsTheSettingsItBeganWith() throws {
+        let first = try newRun(), second = try newRun()
+        XCTAssertTrue(try begin(first).started)
+        key.dns = .servers(["9.9.9.9"])
+        let later = start.addingTimeInterval(ConnectionChecks.startEvery)
+        XCTAssertTrue(try begin(second, inputs(at: later)).started)
+        for run in [first, second] {
+            XCTAssertEqual(try state(run, inputs(at: later, check: check(1))).phone.state, "cancelled")
+        }
+    }
+
     /// The page may still be testing the device's side: what the iPhone found no longer holds.
     func testAFinishedResultIsntKeptOnceSomethingChanged() throws {
         for (change, noServer, then) in [

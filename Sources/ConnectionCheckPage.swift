@@ -115,8 +115,9 @@ struct ConnectionChecks {
         guard let i = index(of: run, at: now) else { return }
         runs[i].check = id
         lastStart = (id, now)
-        guard id != 0 else { return }
-        results.removeAll { $0.id == id }
+        // The server gives a check still running its old number, also where a failed read hid that it
+        // runs: that one keeps the settings it began with.
+        guard id != 0, !results.contains(where: { $0.id == id }) else { return }
         results.append((id, key, .running))
         results.removeFirst(max(0, results.count - Self.kept))
     }
