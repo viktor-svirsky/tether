@@ -2054,7 +2054,7 @@ final class HotspotSession {
         // Read now: only the on-screen sampler keeps the knock, and the counts can be 20 s old.
         let snap = server.snapshot()
         activity.read(snap.peers, at: now)
-        let live = unpaused(Set(snap.peers.keys)).filter { activity.live($0, at: now) }
+        let live = unpaused(Set(snap.peers.keys)).subtracting(pausedTunnels).filter { activity.live($0, at: now) }
         var inputs = ConfigPageHandler.Inputs(letIn: readyLetIn, onScreen: sceneActive, ready: ready, host: host,
                                               config: ready.flatMap { wireGuardConfig(for: $0, host: host) },
                                               stale: snap.recentStale, hosts: boundHosts, now: now, nonce: ConfigPage.newNonce(),
@@ -2083,6 +2083,14 @@ final class HotspotSession {
         }
     }
 
+    /// The tunnels paused on the server, a paused device's new config and a schedule's pause too, by
+    /// their own pause: none while everyone is kept out. A paused tunnel still sends keepalives.
+    private var pausedTunnels: [String] {
+        if keptOut { return [] }
+        let setup = serverSetup
+        return setup.peers.filter { $0.paused != nil }.map(\.address) + [setup.ready].compactMap { $0?.paused != nil ? $0?.address : nil }
+    }
+
     /// What the config page's connection check says of the iPhone (#524), see `ConnectionCheckPage`.
     private func addCheckFacts(to inputs: inout ConfigPageHandler.Inputs, _ snap: ServerSnapshot, through: Set<String>) {
         // Any VPN on the way out, also one that doesn't count for Only share through a VPN:
@@ -2092,11 +2100,8 @@ final class HotspotSession {
         inputs.keptOut = totalBlocked ? (blockedWithoutVPN ? .both : .total) : blockedWithoutVPN ? .vpn : .none
         // Kept out, every one is paused for it, which says nothing of a device's own pause.
         if !keptOut {
-            let setup = serverSetup
-            var paused = setup.peers.filter { $0.paused != nil }.map(\.address)
-            if let ready = setup.ready, ready.paused != nil { paused.append(ready.address) }
-            inputs.paused = paused.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) }
-            inputs.proxyPaused = setup.proxy?.paused != nil
+            inputs.paused = pausedTunnels.compactMap { PeerStats.address(snap.peers[$0]?.endpoint) }
+            inputs.proxyPaused = serverSetup.proxy?.paused != nil
         }
         inputs.check = snap.check
         inputs.checkKey = server.running

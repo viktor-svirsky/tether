@@ -2339,6 +2339,32 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertEqual(checkSays(page.ask(.checkState(run: run), from: "172.20.10.2"), "paused"), "yes")
     }
 
+    /// A paused device's new config, connected but not claimed yet, still sends keepalives: that
+    /// doesn't make it one that gets through.
+    func testAPausedDevicesUnclaimedNewConfigIsPausedToTheCheck() throws {
+        var saved = WireGuardSetup.new()
+        let ipad = try XCTUnwrap(saved.addPeer(name: "iPad"))
+        saved.pausePeer(ipad.id, .byYou)
+        makeSession(saved: saved)
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow(replacing: ipad.id)
+        let ready = try XCTUnwrap(session.wireGuardReady)
+        // No round has claimed it yet.
+        server.connected = [ready.address]
+        server.endpoints = [ready.address: "172.20.10.2:51821"]
+        server.received = [ready.address: 100]
+        let run = try checkRun()
+        _ = page.ask(.checkState(run: run), from: "172.20.10.2")
+        now = now.addingTimeInterval(10)
+        server.received[ready.address] = 132
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run), from: "172.20.10.2"), "paused"), "yes")
+        XCTAssertTrue(body(page.ask(.page, from: "172.20.10.2")).contains("This device isn't connected to Tether."))
+        session.resumeWireGuardDevice(ipad.id)
+        XCTAssertEqual(checkSays(page.ask(.checkState(run: run), from: "172.20.10.2"), "paused"), "no")
+        XCTAssertTrue(body(page.ask(.page, from: "172.20.10.2")).contains("This device is connected to Tether."))
+    }
+
     /// A paused device is told so by where its tunnel connects from, which the page's requests come
     /// from too.
     func testTheCheckTellsAPausedDeviceByItsAddress() throws {
