@@ -149,6 +149,14 @@ final class ConnectionCheckTests: XCTestCase {
         XCTAssertNotNil(self.code(in: again), "and the button is there to get another")
     }
 
+    func testACodeKeptTwiceStillOpensOneRun() {
+        var checks = ConnectionChecks()
+        checks.keep("ab12", at: start)
+        checks.keep("ab12", at: start)
+        XCTAssertNotNil(checks.open("ab12", at: start))
+        XCTAssertNil(checks.open("ab12", at: start))
+    }
+
     func testWithoutAGoodCodeNothingRuns() {
         for code in [nil, "", "0123456789abcdef0123456789abcdef"] {
             let page = response(.check(code: code))
@@ -583,12 +591,15 @@ final class ConnectionCheckTests: XCTestCase {
         var advice: [String]
         var notes: [String]
         var seen: String?
+        /// When each request that hung was called off, by the stand-in's clock in ms.
+        var calledOff: [String: Int]
     }
 
     /// Runs the page's script to its end, with the elements of the page itself, a clock that jumps to
     /// the next timer and a `fetch` answered here. `states`: the answers to /check/start and
-    /// /check/state in turn, the last one for good, nil for no answer from Tether.
-    private func visit(at host: String = "172.20.10.1", _ states: [String?], route: String? = "tunnel",
+    /// /check/state in turn, the last one for good, nil for no answer from Tether. `hanging`: the
+    /// addresses that answer nothing until the script gives up on them.
+    private func visit(at host: String = "172.20.10.1", _ states: [String?], route: String? = "tunnel", hanging: [String] = [],
                        file: StaticString = #filePath, line: UInt = #line) throws -> Visit {
         let code = try XCTUnwrap(code(in: response(.page)))
         let page = body(response(.check(code: code)))
@@ -617,9 +628,15 @@ final class ConnectionCheckTests: XCTestCase {
         function AbortController() { this.signal = {}; var signal = this.signal; this.abort = function () { if (signal.abort) signal.abort(); }; }
         function TextDecoder() { this.decode = function (bytes) { return bytes ? String.fromCharCode.apply(null, bytes) : ""; }; }
         var states = \(try json(states.map { $0 as Any? ?? NSNull() })), route = \(try json(route as Any? ?? NSNull()));
-        function fetch(url) {
+        var hanging = \(try json(hanging)), calledOff = {};
+        function fetch(url, options) {
           var path = url.split("?")[0], text = "ip=203.0.113.7\\nloc=DE\\n";
           requests.push(path);
+          if (hanging.indexOf(path) >= 0) {
+            return new Promise(function (resolve, reject) {
+              options.signal.abort = function () { calledOff[path] = clock; reject(new Error("called off")); };
+            });
+          }
           if (path.indexOf("/check/") === 0) text = states.length > 1 ? states.shift() : states[0];
           if (path === "http://10.7.0.1/") text = route;
           if (text === null) return Promise.reject(new Error("refused"));
@@ -661,7 +678,7 @@ final class ConnectionCheckTests: XCTestCase {
           rows: [1, 2, 3, 4, 5, 6].map(function (i) { return parts['[data-row="' + i + '"]'].dataset.is || ""; }),
           advice: advice.filter(function (p) { return !p.hidden; }).map(function (p) { return p.dataset.advice; }),
           notes: notes.filter(function (p) { return !p.hidden; }).map(function (p) { return p.dataset.note; }),
-          seen: parts["#seen"].hidden ? null : parts["#seen-at"].textContent })
+          seen: parts["#seen"].hidden ? null : parts["#seen-at"].textContent, calledOff: calledOff })
         """)
         return try JSONDecoder().decode(Visit.self, from: Data(try XCTUnwrap(result?.toString(), file: file, line: line).utf8))
     }
@@ -719,17 +736,53 @@ final class ConnectionCheckTests: XCTestCase {
         XCTAssertEqual(missed.advice, [])
     }
 
+    /// Kept out while the pages are still asked: what's on its way would go around Tether.
+    func testKeptOutTheScriptCallsOffWhatItStillLoads() throws {
+        let idle = factsJSON(phone: "idle"), out = factsJSON(keptOut: "vpn", phone: "cancelled")
+        // While the iPhone's part runs, and after it ended.
+        for states in [[idle, factsJSON(phone: "running"), out], [idle, factsJSON(), factsJSON(), out]] {
+            let seen = try visit(states, hanging: [byName, byAddress])
+            XCTAssertEqual(Set(seen.calledOff.keys), [byName, byAddress], "\(states.count)")
+            XCTAssertTrue(seen.calledOff.values.allSatisfy { $0 < 4000 }, "before their own 8 s: \(seen.calledOff)")
+            XCTAssertEqual(seen.rows, ["ok", "notTested", "failed", "notTested", "notTested", "notTested"])
+            XCTAssertEqual(seen.advice, ["vpn"])
+            XCTAssertEqual(seen.requests.last, read, "nothing is asked after")
+        }
+    }
+
+    func testLosingContactTheScriptCallsOffWhatItStillLoads() throws {
+        let idle = factsJSON(phone: "idle")
+        for (phone, rows) in [("done", ["ok", "ok", "ok", "ok", "unknown", "unknown"]),
+                              ("running", ["ok", "ok", "ok", "unknown", "unknown", "unknown"])] {
+            let seen = try visit([idle, factsJSON(phone: phone), nil], hanging: [byName, byAddress])
+            XCTAssertEqual(Set(seen.calledOff.keys), [byName, byAddress], phone)
+            XCTAssertTrue(seen.calledOff.values.allSatisfy { $0 < 8000 }, "\(phone): \(seen.calledOff)")
+            XCTAssertEqual(seen.rows, rows, "\(phone): what was called off didn't fail")
+            XCTAssertEqual(seen.advice, ["lost"], phone)
+        }
+    }
+
+    /// With the iPhone's part done, a page that hangs is still given its time.
+    func testAPageThatHangsIsWaitedForAndFails() throws {
+        let seen = try visit([factsJSON(phone: "idle"), factsJSON()], hanging: [byName])
+        XCTAssertEqual(seen.calledOff, [byName: 8000])
+        XCTAssertEqual(seen.rows, ["ok", "ok", "ok", "ok", "failed", "ok"])
+        XCTAssertEqual(seen.advice, ["byName"])
+        XCTAssertGreaterThan(seen.requests.filter { $0 == read }.count, 10, "asked all along")
+    }
+
     func testBesideAVPNAnIPv6PageAsksCloudflareNothing() throws {
         let states = [factsJSON(vpn: true, phone: "idle"), factsJSON(vpn: true)]
         let seen = try visit(at: "[2001:db8::1]", states)
-        XCTAssertEqual(seen.requests, [read, route, begun, read])
+        // The device's own fetch is still out when the start answers, so the state is read once more.
+        XCTAssertEqual(seen.requests, [read, route, begun, read, read])
         XCTAssertEqual(seen.rows, ["ok", "ok", "ok", "ok", "notTested", "notTested"])
         XCTAssertEqual(seen.notes, ["vpnOn", "ipv6VPN"])
         XCTAssertNil(seen.seen)
         // Either alone tells Cloudflare nothing new.
         for (host, states) in [("172.20.10.1", states), ("[2001:db8::1]", [factsJSON(phone: "idle"), factsJSON()])] {
             let seen = try visit(at: host, states)
-            XCTAssertEqual(seen.requests, [read, route, byName, byAddress, begun, read], host)
+            XCTAssertEqual(seen.requests, [read, route, byName, byAddress, begun, read, read], host)
             XCTAssertEqual(seen.rows[5], "ok", host)
         }
     }

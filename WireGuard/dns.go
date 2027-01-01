@@ -494,6 +494,13 @@ func (s *Server) askTCP(ctx context.Context, server netip.AddrPort, query []byte
 	}
 	conn = s.whileLive(conn)
 	defer conn.Close()
+	// Held before the query is written, as askUDP's socket is, so a pause closes it before it
+	// returns, see newHeld.
+	release, err := hold(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	// One write, so the length and the query leave in one segment.

@@ -9,9 +9,9 @@ package main
 // knows nothing of Only share through a VPN, so Swift cancels a running check before it pauses
 // everyone, see CancelCheck.
 //
-// And the answer at http://10.7.0.1/, see answerConn and the proxy's ServeHTTP. Only a tunnel
-// reaches that address, and the proxy answers it itself, so a device that reads "tunnel" or "proxy"
-// there goes through Tether, which no look at recent traffic could tell.
+// And the answer at http://10.7.0.1/, see answerConn and the proxy's ServeHTTP and serveSocks. Only
+// a tunnel reaches that address, and the proxy answers it itself, so a device that reads "tunnel" or
+// "proxy" there goes through Tether, which no look at recent traffic could tell.
 
 import (
 	"bufio"
@@ -157,7 +157,14 @@ func (s *Server) checkNames(ctx context.Context) bool {
 		}
 		wg.Go(func() {
 			// A blocking server answers with 0.0.0.0, which finds nothing.
-			if slices.ContainsFunc(addressesIn(s.resolve(ctx, query, false)), forwardable) {
+			usable := func(answer []byte) bool { return slices.ContainsFunc(addressesIn(answer), forwardable) }
+			answer := s.resolve(ctx, query, false)
+			// A server may cut an answer off (TC) for the asker to come again over TCP, as a device
+			// does.
+			if !usable(answer) && len(answer) >= dnsHeaderLen && answer[2]&0x02 != 0 {
+				answer = s.resolve(ctx, query, true)
+			}
+			if usable(answer) {
 				found.Store(true)
 				cancel() // the other family isn't waited for
 			}
@@ -175,6 +182,21 @@ var routeAddr = netip.AddrPortFrom(dnsAddr.Addr(), 80)
 var routeHeaders = map[string]string{"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store", "Connection": "close",
 	"Content-Type": "text/plain"}
 
+// writeRoute answers a GET at routeAddr with the way it came, and says the connection ends.
+func writeRoute(w io.Writer, route string) {
+	answer := "HTTP/1.1 200 OK\r\nContent-Length: " + strconv.Itoa(len(route)) + "\r\n"
+	for name, value := range routeHeaders {
+		answer += name + ": " + value + "\r\n"
+	}
+	io.WriteString(w, answer+"\r\n"+route)
+}
+
+// askedRoute says whether r sends a GET, whatever its path.
+func askedRoute(r io.Reader) bool {
+	req, err := http.ReadRequest(bufio.NewReader(io.LimitReader(r, 8<<10)))
+	return err == nil && req.Method == http.MethodGet
+}
+
 // answerConn is a device's connection to routeAddr through its tunnel: forwardTCP copies the
 // device's side to it as it would to a connection it dialed, as for lookupConn. A GET, whatever its
 // path, gets "tunnel", and anything else the connection's end.
@@ -182,14 +204,8 @@ func answerConn() net.Conn {
 	requestsIn, requestsOut := io.Pipe()
 	answersIn, answersOut := io.Pipe()
 	go func() {
-		req, err := http.ReadRequest(bufio.NewReader(io.LimitReader(requestsIn, 8<<10)))
-		if err == nil && req.Method == http.MethodGet {
-			const body = "tunnel"
-			answer := "HTTP/1.1 200 OK\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n"
-			for name, value := range routeHeaders {
-				answer += name + ": " + value + "\r\n"
-			}
-			io.WriteString(answersOut, answer+"\r\n"+body)
+		if askedRoute(requestsIn) {
+			writeRoute(answersOut, "tunnel")
 		}
 		answersOut.Close()              // the device's side gets a FIN
 		io.Copy(io.Discard, requestsIn) // until the connection closes, so no write is left waiting

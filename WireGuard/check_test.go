@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -52,9 +55,41 @@ func hangs(ctx context.Context, _ string) error {
 	return ctx.Err()
 }
 
-// udpDNS is a DNS server on UDP only, answering each question with what answer gives for its type.
-// asked counts the queries.
-func udpDNS(t *testing.T, answer func(dnsmessage.Type) (dnsmessage.RCode, []netip.Addr)) (at netip.AddrPort, asked *atomic.Int32) {
+// dnsAnswer is a DNS server's answer to query, with what answer gives for its type, TC set when
+// cut. Nil for a query it can't read.
+func dnsAnswer(query []byte, answer func(dnsmessage.Type) (dnsmessage.RCode, []netip.Addr), cut bool) []byte {
+	var p dnsmessage.Parser
+	h, err := p.Start(query)
+	if err != nil {
+		return nil
+	}
+	q, err := p.Question()
+	if err != nil {
+		return nil
+	}
+	rcode, addrs := answer(q.Type)
+	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: h.ID, Response: true, RCode: rcode, Truncated: cut})
+	b.StartQuestions()
+	b.Question(q)
+	b.StartAnswers()
+	for _, a := range addrs {
+		rh := dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET, TTL: 60}
+		if a.Is4() {
+			b.AResource(rh, dnsmessage.AResource{A: a.As4()})
+		} else {
+			b.AAAAResource(rh, dnsmessage.AAAAResource{AAAA: a.As16()})
+		}
+	}
+	m, err := b.Finish()
+	if err != nil {
+		return nil
+	}
+	return m
+}
+
+// udpDNS is a DNS server on UDP only, answering each question with what answer gives for its type,
+// TC set when cut. asked counts the queries.
+func udpDNS(t *testing.T, answer func(dnsmessage.Type) (dnsmessage.RCode, []netip.Addr), cut ...bool) (at netip.AddrPort, asked *atomic.Int32) {
 	t.Helper()
 	c, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {
@@ -69,33 +104,11 @@ func udpDNS(t *testing.T, answer func(dnsmessage.Type) (dnsmessage.RCode, []neti
 			if err != nil {
 				return
 			}
-			var p dnsmessage.Parser
-			h, err := p.Start(buf[:n])
-			if err != nil {
-				continue
-			}
-			q, err := p.Question()
-			if err != nil {
+			m := dnsAnswer(buf[:n], answer, len(cut) > 0 && cut[0])
+			if m == nil {
 				continue
 			}
 			asked.Add(1)
-			rcode, addrs := answer(q.Type)
-			b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: h.ID, Response: true, RCode: rcode})
-			b.StartQuestions()
-			b.Question(q)
-			b.StartAnswers()
-			for _, a := range addrs {
-				rh := dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET, TTL: 60}
-				if a.Is4() {
-					b.AResource(rh, dnsmessage.AResource{A: a.As4()})
-				} else {
-					b.AAAAResource(rh, dnsmessage.AAAAResource{AAAA: a.As16()})
-				}
-			}
-			m, err := b.Finish()
-			if err != nil {
-				continue
-			}
 			c.WriteTo(m, from)
 		}
 	}()
@@ -496,6 +509,175 @@ func wantRoute(t *testing.T, status int, header http.Header, body, route string)
 	}
 	if header.Get("Access-Control-Allow-Origin") != "*" || header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("headers %v", header)
+	}
+}
+
+// slowClose is a connection that takes a while to close, so a test sees whether someone waited.
+type slowClose struct {
+	net.Conn
+	closed atomic.Bool
+}
+
+func (c *slowClose) Close() error {
+	time.Sleep(50 * time.Millisecond)
+	err := c.Conn.Close()
+	c.closed.Store(true)
+	return err
+}
+
+// cutOffCheck is a check server whose DNS server cuts every UDP answer off, with what udp gives, and
+// answers over TCP with what tcp gives, never when tcp is nil. conns returns the TCP connections
+// that asked it.
+func cutOffCheck(t *testing.T, udp, tcp func(dnsmessage.Type) (dnsmessage.RCode, []netip.Addr)) (s *Server, conns func() []*slowClose) {
+	t.Helper()
+	s, _ = checkServer(t)
+	at, _ := udpDNS(t, udp, true)
+	s.SetDNS(&dnsUpstream{udp: []netip.AddrPort{at}})
+	var mu sync.Mutex
+	var asked []*slowClose
+	s.mu.Lock()
+	s.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		near, far := net.Pipe()
+		if strings.HasSuffix(address, ":443") {
+			far.Close()
+			return near, nil
+		}
+		conn := &slowClose{Conn: near}
+		go func() {
+			defer far.Close()
+			var size [2]byte
+			if _, err := io.ReadFull(far, size[:]); err != nil {
+				return
+			}
+			query := make([]byte, binary.BigEndian.Uint16(size[:]))
+			if _, err := io.ReadFull(far, query); err != nil {
+				return
+			}
+			mu.Lock()
+			asked = append(asked, conn)
+			mu.Unlock()
+			if tcp == nil {
+				io.Copy(io.Discard, far)
+				return
+			}
+			m := dnsAnswer(query, tcp, false)
+			far.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(m))), m...))
+		}()
+		return conn, nil
+	}
+	s.mu.Unlock()
+	return s, func() []*slowClose {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(asked)
+	}
+}
+
+// nothing answers with no address.
+func nothing(dnsmessage.Type) (dnsmessage.RCode, []netip.Addr) { return dnsmessage.RCodeSuccess, nil }
+
+// bothFound answers A and AAAA lookups with an address each.
+func bothFound(t dnsmessage.Type) (dnsmessage.RCode, []netip.Addr) {
+	if t == dnsmessage.TypeA {
+		return found(t)
+	}
+	return dnsmessage.RCodeSuccess, []netip.Addr{netip.MustParseAddr("2001:db8::1")}
+}
+
+// A server may cut a UDP answer off for the asker to come again over TCP, which devices do (#524).
+func TestACheckAsksAgainOverTCPForACutOffAnswer(t *testing.T) {
+	for name, tc := range map[string]struct {
+		udp, tcp       func(dnsmessage.Type) (dnsmessage.RCode, []netip.Addr)
+		names, overTCP bool
+	}{
+		"found over TCP":               {nothing, found, true, true},
+		"nothing over TCP either":      {nothing, nothing, false, true},
+		"an address in the cut answer": {bothFound, nothing, true, false},
+		"no answer over TCP, in time":  {nothing, nil, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, conns := cutOffCheck(t, tc.udp, tc.tcp)
+			s.mu.Lock()
+			s.lookupTimeout = scaled(500 * time.Millisecond)
+			s.mu.Unlock()
+			if r := checked(t, s, startCheck(t, s)); r.State != checkDone || r.Names != tc.names {
+				t.Fatalf("result %+v", r)
+			}
+			if asked := len(conns()) > 0; asked != tc.overTCP {
+				t.Fatalf("asked over TCP: %v", asked)
+			}
+		})
+	}
+}
+
+// The lookup over TCP is the check's too: a cancel returns only once its connections are closed.
+func TestCancellingACheckClosesItsLookupsOverTCPFirst(t *testing.T) {
+	s, conns := cutOffCheck(t, nothing, nil)
+	startCheck(t, s)
+	if !waitFor(scaled(5*time.Second), func() bool { return len(conns()) == 2 }) {
+		t.Fatalf("%d lookups over TCP", len(conns()))
+	}
+	s.CancelCheck()
+	for _, c := range conns() {
+		if !c.closed.Load() {
+			t.Fatal("cancelled with a lookup's connection still open")
+		}
+	}
+}
+
+// A SOCKS5 client reaches Tether's own address too: Chrome names it, Firefox and curl send it as an
+// IPv4 address. It's answered as the HTTP proxy answers it, and counted the same way: not at all.
+func TestTheProxyAnswersForItselfOverSOCKS(t *testing.T) {
+	s, proxy := proxyOn(t)
+	dialed := checkDials(s, answersAll)
+	name := append([]byte{5, socksConnect, 0, socksName, 8}, "10.7.0.1\x00\x50"...)
+	address := []byte{5, socksConnect, 0, socksIPv4, 10, 7, 0, 1, 0, 80}
+	connect := func(request []byte) net.Conn {
+		t.Helper()
+		conn := socksHello(t, proxy)
+		if rep, _, ok := socksSend(conn, request); !ok || rep != socksOK {
+			t.Fatalf("CONNECT got %d, %v", rep, ok)
+		}
+		return conn
+	}
+	for _, request := range [][]byte{address, name} {
+		conn := connect(request)
+		fmt.Fprint(conn, "GET / HTTP/1.1\r\nHost: 10.7.0.1\r\n\r\n")
+		r := bufio.NewReader(conn)
+		resp, err := http.ReadResponse(r, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		wantRoute(t, resp.StatusCode, resp.Header, string(body), "proxy")
+		if !ended(conn, r) {
+			t.Fatal("left open")
+		}
+	}
+	// Anything but a GET gets the connection's end, as through a tunnel.
+	conn := connect(address)
+	fmt.Fprint(conn, "POST / HTTP/1.1\r\nHost: 10.7.0.1\r\nContent-Length: 0\r\n\r\n")
+	if b, _ := io.ReadAll(conn); len(b) != 0 {
+		t.Fatalf("a POST got %q", b)
+	}
+	if st := s.statsMessage().Proxy; len(st.Served) != 0 || st.Up != 0 || st.Down != 0 {
+		t.Fatalf("counted %+v", st)
+	}
+	if _, rep := socksConnectTo(t, proxy, "10.7.0.1:443"); rep != socksNotAllowed {
+		t.Fatalf("another port got %d", rep)
+	}
+	if got := dialed(); len(got) != 0 {
+		t.Fatalf("dialed %v", got)
+	}
+	// A pause ends one still waiting to ask, and refuses the next.
+	waiting := connect(address)
+	s.SetProxy(true, true)
+	fmt.Fprint(waiting, "GET / HTTP/1.1\r\nHost: 10.7.0.1\r\n\r\n")
+	if b, _ := io.ReadAll(waiting); len(b) != 0 {
+		t.Fatalf("paused, got %q", b)
+	}
+	if _, rep := socksConnectTo(t, proxy, "10.7.0.1:80"); rep != socksNotAllowed {
+		t.Fatalf("paused, CONNECT got %d", rep)
 	}
 }
 

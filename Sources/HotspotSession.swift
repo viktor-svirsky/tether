@@ -2067,7 +2067,6 @@ final class HotspotSession {
         case let .download(ready, host, config):
             guard devices.claimReady(address: ready.address, host: host, replacing: replacing) else {
                 log("WireGuard: \(client) asked for the config, but the new device couldn't be saved")
-                pageHandler.keepCheckCode(inputs)
                 return ConfigPage.page(.noConfig, status: .unavailable, language: language, check: inputs.checkCode)
             }
             log("WireGuard: \(client) downloaded the config from the page")

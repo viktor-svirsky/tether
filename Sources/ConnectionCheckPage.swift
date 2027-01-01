@@ -44,8 +44,9 @@ struct ConnectionChecks {
     private var results: [(id: Int, key: Key, phone: Phone)] = []
     private var lastStart: (id: Int, at: Date)?
 
-    /// A code put in a page.
+    /// A code put in a page. One already kept stays one: it opens one run.
     mutating func keep(_ code: String, at now: Date) {
+        guard !codes.contains(where: { $0.code == code }) else { return }
         codes.append((code, now))
         codes.removeFirst(max(0, codes.count - Self.kept))
     }
@@ -318,9 +319,11 @@ enum ConnectionCheckPage {
       return { ip: ip[1], loc: loc && /^[A-Z]{2}$/.test(loc[1]) ? loc[1] : "" };
     }
 
-    // The body of a 200, of 4 KB at most, within ms. Null for anything else.
-    async function get(url, ms) {
+    // The body of a 200, of 4 KB at most, within ms. Null for anything else. requests: takes what
+    // calls this one off.
+    async function get(url, ms, requests) {
       var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, ms);
+      if (requests) requests.push(stop);
       try {
         var response = await fetch(url, { signal: stop.signal, credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer" });
         if (response.status !== 200) return null;
@@ -400,8 +403,16 @@ enum ConnectionCheckPage {
         await sleep(500);
       }
       if (facts.keptOut !== "none") return;
+      // Kept out, or with contact lost, what's still on its way may go around the iPhone's rules, as
+      // hotspot traffic. Called off, it says nothing: it didn't fail.
+      var loading = [], calledOff = false;
+      function callOff() {
+        calledOff = true;
+        loading.forEach(function (request) { request.abort(); });
+      }
       function measure(key, url, ms, read) {
-        return get(url, ms).then(function (text) {
+        return get(url, ms, loading).then(function (text) {
+          if (calledOff) return;
           device[key] = text === null ? null : read(text);
           show();
         });
@@ -412,14 +423,18 @@ enum ConnectionCheckPage {
         asked.push(measure("name", "https://www.cloudflare.com/cdn-cgi/trace", 8000, readTrace),
                    measure("address", "https://1.1.1.1/cdn-cgi/trace", 8000, readTrace));
       }
-      var measured = Promise.all(asked);
-      // A start is asked again while the iPhone waits its turn. It starts once for this page.
+      var waiting = true;
+      var measured = Promise.all(asked).then(function () { waiting = false; });
+      // A start is asked again while the iPhone waits its turn. It starts once for this page. Asked
+      // on while this device still loads, to hear of being kept out.
       var path = "/check/start", until = Date.now() + 20000;
       while (Date.now() < until) {
         var answer = await ask(path);
-        if (failures >= 3 || facts.keptOut !== "none") return;
-        if (answer && answer.phone.state !== "idle" && answer.phone.state !== "running") break;
-        if (answer) path = answer.phone.state === "idle" ? "/check/start" : "/check/state";
+        if (failures >= 3 || facts.keptOut !== "none") return callOff();
+        if (answer) {
+          path = answer.phone.state === "idle" ? "/check/start" : "/check/state";
+          if (answer.phone.state !== "idle" && answer.phone.state !== "running" && !waiting) break;
+        }
         await sleep(path === "/check/start" ? 1000 : 500);
       }
       await measured;

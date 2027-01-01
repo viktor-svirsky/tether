@@ -2481,6 +2481,20 @@ final class HotspotSessionTests: XCTestCase {
         XCTAssertTrue(logged.contains("WireGuard: 172.20.10.2 asked for the config, but the new device couldn't be saved"), "\(logged)")
     }
 
+    /// The page that says so has the connection check's button, whose code works once like any other.
+    func testTheButtonAfterAFailedSaveOpensOneRun() throws {
+        makeSession()
+        address = hotspot
+        session.syncWithHotspot()
+        session.openAddWindow()
+        secrets.savesFail = true
+        let config = page.ask(.config())
+        XCTAssertEqual(config.status, .unavailable)
+        let code = try XCTUnwrap(body(config).components(separatedBy: "href=\"/check?c=").dropFirst().first).prefix { $0 != "\"" }
+        XCTAssertTrue(body(page.ask(.check(code: String(code)))).contains("data-run="))
+        XCTAssertFalse(body(page.ask(.check(code: String(code)))).contains("data-run="), "a second run for one button")
+    }
+
     /// A browser or download manager that fetches the same link twice gets the same config, and only
     /// one device is listed.
     func testTheSameLinkFetchedAgainSoonGetsTheSameConfig() {

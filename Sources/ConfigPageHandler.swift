@@ -139,7 +139,7 @@ struct ConfigPageHandler {
     }
 
     /// The code in `inputs` went out in a page's button.
-    mutating func keepCheckCode(_ inputs: Inputs) {
+    private mutating func keepCheckCode(_ inputs: Inputs) {
         if let code = inputs.checkCode { checks.keep(code, at: inputs.now) }
     }
 

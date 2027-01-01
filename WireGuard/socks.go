@@ -229,6 +229,15 @@ func (r *proxyRun) serveSocks(c *proxyConn, deadline time.Time) {
 			refuse(socksNotAllowed)
 			return
 		}
+		// Tether's own answer for the connection check, as ServeHTTP gives it: nothing is dialed,
+		// and nothing counts. Within the handshake time, and a pause resets it like any other.
+		if req.host == routeAddr.Addr().String() && req.port == routeAddr.Port() {
+			if _, err := c.Write(socksReply(socksOK, netip.AddrPort{})); err == nil && askedRoute(c.Conn) {
+				writeRoute(c, "proxy")
+			}
+			c.Close()
+			return
+		}
 		ctx, cancel := context.WithDeadline(r.ctx, deadline)
 		out, err := r.dial(ctx, req.host, req.port, nil)
 		cancel()
