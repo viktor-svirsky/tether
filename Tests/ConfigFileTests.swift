@@ -22,7 +22,16 @@ final class ConfigFileTests: XCTestCase {
         try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
     }
 
+    /// CI's App job runs on a Mac that can be locked, where no file with complete protection can be written.
+    private func skipOnALockedMac() throws {
+        do { try Data().write(to: folder.appendingPathComponent("probe"), options: [.atomic, .completeFileProtection]) } catch {
+            throw XCTSkip("The Mac is locked: a file only readable while unlocked can't be written")
+        }
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("probe"))
+    }
+
     func testRemovingLeavesNoConfigButOtherFilesStay() throws {
+        try skipOnALockedMac()
         let url = try XCTUnwrap(ConfigFile.write("[Interface]\n", named: ""))
         XCTAssertEqual(url.lastPathComponent, "Tether.conf")
         try Data("old".utf8).write(to: folder.appendingPathComponent("Tether-Device-2.conf")) // left by a crash
@@ -35,6 +44,7 @@ final class ConfigFileTests: XCTestCase {
     func testTheFileIsWrittenWithCompleteProtection() throws {
         XCTAssertTrue(ConfigFile.writing.contains(.completeFileProtection))
         XCTAssertTrue(ConfigFile.writing.contains(.atomic))
+        try skipOnALockedMac()
         let url = try XCTUnwrap(ConfigFile.write("[Interface]\nPrivateKey = x\n", named: "iPad"))
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "[Interface]\nPrivateKey = x\n")
     }
