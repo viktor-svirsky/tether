@@ -42,6 +42,7 @@ final class StatsTests: TetherUITestCase {
         waitUntilGone(element("note.stats"))
         // On a small iPhone finding the note scrolled the button away.
         for _ in 0..<6 where !element("settings.open").exists { scroll(by: -400) }
+        reveal(element("settings.open"))
         openSettings()
         XCTAssertEqual(value(of: reveal(element("settings.stats"))), "0")
         XCTAssertTrue(label(of: "settings.statsScreen").contains("Off"), label(of: "settings.statsScreen"))
