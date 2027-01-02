@@ -267,7 +267,10 @@ final class StatusCardTests: TetherUITestCase {
             // The system's, so the strip is the status bar and not the gap under it, where the list may show.
             let bar = XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch
             guard bar.exists, bar.frame.height > 0 else { throw XCTSkip("no status bar to read") }
-            // Between the clock and the icons: the clock may turn a minute between the two screenshots.
+            // Between the clock and the icons. On an iPhone with a Home button the clock is in it, so it
+            // mustn't turn a minute between the two screenshots.
+            let second = Calendar.current.component(.second, from: Date())
+            if second > 35 { Thread.sleep(forTimeInterval: Double(61 - second)) }
             let f = bar.frame
             let strip = CGRect(x: f.minX + f.width * 0.3, y: f.minY, width: f.width * 0.35, height: f.height)
             try assertUnchanged(strip, whenScrolling: element("status.title"), appearance)

@@ -44,7 +44,9 @@ final class SettingsHelpTests: TetherUITestCase {
         openSettings()
         let wake = reveal(element("settings.wake"))
         XCTAssertTrue(wake.label.contains("Start without opening Tether"), wake.label)
-        XCTAssertLessThan(wake.frame.maxY, reveal(element("settings.log")).frame.minY + 1, "above Share the log")
+        // Both read after the scroll, which moves them.
+        let log = reveal(element("settings.log"))
+        XCTAssertLessThan(wake.frame.maxY, log.frame.minY + 1, "above Share the log")
         XCTAssertFalse(element("settings.wakeHelp").exists, "hidden at first")
         reveal(element("settings.wake")).tap()
         let ways = reveal(element("settings.wakeHelp")).label
