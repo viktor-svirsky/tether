@@ -45,7 +45,8 @@ final class SettingsResetDayTests: TetherUITestCase {
         XCTAssertEqual(showHelp("data", "data.footer").label, Self.footer)
         add(screenshot("settings-reset-day"))
         try audit()
-        menu.tap()
+        // The help opened above pushes the row off a small iPhone's screen.
+        reveal(menu).tap()
         for choice in ["1st", "2nd", "3rd", "4th"] {
             XCTAssertTrue(app.buttons[choice].waitForExistence(timeout: 3), choice)
         }

@@ -420,7 +420,8 @@ class TetherUITestCase: XCTestCase {
         guard bar.exists else { return false }
         let frame = element.frame
         if frame.maxY > bar.frame.maxY { return frame.minY < bar.frame.maxY + 24 }
-        guard frame.intersects(bar.frame) else { return false }
+        // Above the bar: scrolled past it, on a sheet up to the dimmed screen behind.
+        guard frame.intersects(bar.frame) else { return frame.maxY <= bar.frame.minY }
         let mine = element.identifier.isEmpty
             ? bar.descendants(matching: .any).matching(NSPredicate(format: "label == %@", element.label))
             : bar.descendants(matching: .any).matching(identifier: element.identifier)
